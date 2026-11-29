@@ -6,9 +6,9 @@ import { flushPromises } from "../support/helpers.js";
 const { makeHarness } = extensionHarnessEnvironment();
 
 describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
-  it("owns focus above the editor, centers confirmations and workspace, and restores focus", async () => {
+  it("keeps both reader sizes above the editor, centers child pages and confirmations, and restores focus", async () => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
-    const { tui, input } = h.renderer!;
+    const { tui, terminal, input } = h.renderer!;
     const editor = tui.getFocusedComponent();
     const view = shortcut(h, "ctrl+\\")(h.context);
     await flushPromises(); tui.renderNow();
@@ -16,13 +16,32 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const widget = tui.getFocusedComponent();
     expect(widget).not.toBe(editor);
     expect(h.widgetLines(100).join("\n")).toContain("Refined prompt");
-    input("w"); tui.renderNow();
-    expect(tui.hasOverlay()).toBe(true);
-    input("\x1b"); tui.renderNow();
-    expect(tui.hasOverlay()).toBe(true);
+    expect(h.context.ui.setWidget).toHaveBeenCalledWith(expect.any(String), expect.any(Function), { placement: "aboveEditor" });
+    input("v"); tui.renderNow();
     expect(tui.getFocusedComponent()).toBe(widget);
+    expect(h.widgetLines(100)).toHaveLength(24);
+    expect(h.widgetLines(100).join("\n")).toContain("v Back");
+    Object.assign(terminal, { columns: 40, rows: 12 });
+    tui.renderNow();
+    expect(h.widgetLines(40)).toHaveLength(5);
+    expect(h.widgetLines(40).at(-1)).toContain("Esc Back");
+    Object.assign(terminal, { columns: 100, rows: 40 });
+    tui.renderNow();
+    input("f"); tui.renderNow();
+    expect(tui.getFocusedComponent()).not.toBe(widget);
+    expect(h.widgetLines(100)).toEqual([]);
+    input("\x1b"); tui.renderNow();
+    expect(tui.getFocusedComponent()).toBe(widget);
+    expect(h.widgetLines(100)).toHaveLength(24);
+    input("w"); tui.renderNow();
+    expect(tui.getFocusedComponent()).not.toBe(widget);
+    expect(h.widgetLines(100)).toEqual([]);
+    input("\x1b"); tui.renderNow();
+    expect(tui.getFocusedComponent()).toBe(widget);
+    expect(h.widgetLines(100)).toHaveLength(24);
     input("a"); tui.renderNow();
-    expect(tui.hasOverlay()).toBe(true);
+    expect(tui.getFocusedComponent()).not.toBe(widget);
+    expect(h.widgetLines(100)).toEqual([]);
     expect(h.editorWrites).toEqual([]);
     input("y"); await view;
     expect(h.editorWrites).toEqual(["Refined prompt"]);

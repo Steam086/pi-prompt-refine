@@ -192,7 +192,7 @@ describe("round workspace integration", () => {
     harness.holdPanel();
     const view = shortcut(harness, "ctrl+\\")(harness.context);
     const lines = harness.panelLines(100).join("\n");
-    expect(lines).toContain("Generating · fake-chat");
+    expect(lines).toContain("Refining prompt…");
     expect(harness.getEditor()).toBe("Current draft");
     await flushPromises();
     expect(harness.complete).toHaveBeenCalledTimes(2);
@@ -349,7 +349,7 @@ describe("round workspace integration", () => {
     harness.setEditorText("Next round draft");
     harness.holdPanel();
     const view = shortcut(harness, "ctrl+\\")(harness.context);
-    expect(harness.panelLines().join("\n")).toContain("Generating · fake-chat");
+    expect(harness.panelLines().join("\n")).toContain("Refining prompt…");
     await flushPromises();
     expect(harness.complete).toHaveBeenCalledTimes(2);
     const second = JSON.parse((harness.complete.mock.calls[1] as any[])[1].messages[0].content[0].text);

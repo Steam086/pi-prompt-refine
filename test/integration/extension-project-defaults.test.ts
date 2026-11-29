@@ -72,7 +72,6 @@ describe("project defaults through the extension", () => {
     h.panelInput("q"); await view;
 
     h.setEditorText("Following request"); view = shortcut(h, "ctrl+\\")(h.context);
-    expect(output()).toContain("1 preference");
     h.panelInput("\r"); await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(2);
     const next = JSON.parse((h.complete.mock.calls[1] as any[])[1].messages[0].content[0].text);

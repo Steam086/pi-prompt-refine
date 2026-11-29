@@ -146,7 +146,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             modelPicker = factory(tui, theme, keybindings, finishModelPicker);
             workspace.focused = false;
             tui.requestRender();
-          }), origin, (id) => { if (!closed) quick?.followRun(id); }).catch(() => {
+          }), origin, (id) => { if (!closed) quick?.followRun(id, "model"); }).catch(() => {
             if (!closed) notify(ctx, "Could not select optimizer model; existing work kept.", "error");
           }).finally(() => {
             choosingModel = false;
@@ -164,7 +164,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         usagePositions.set(sessionId, usagePosition);
         const actions = workspaceActions({
           ctx, sessionId, isClosed: () => closed, isUsage: () => workspace.isUsage(),
-          position, usagePosition, openModelPicker, onRevisionRun: (id) => quick?.followRun(id), finish: (value) => finish(value),
+          position, usagePosition, openModelPicker, onRevisionRun: (id) => quick?.followRun(id, "revision"), finish: (value) => finish(value),
         });
         const workspace = new RefineWorkspace(panel, tui, theme, keybindings, actions, (text) => {
           void copyToClipboard(text).catch(() => {
@@ -322,7 +322,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           const widget: Component & { focused?: boolean } = {
             get focused() { return content.focused; },
             set focused(value: boolean | undefined) { content.focused = !!value; },
-            render: width => overlay ? [] : content.render(width).slice(0, 12),
+            render: width => overlay ? [] : content.render(width),
             invalidate: () => content.invalidate(),
             handleInput: data => { content.handleInput?.(data); sync(); },
           };

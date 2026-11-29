@@ -28,6 +28,13 @@ capture() {
   t display-message -p "$1 #{pane_width}x#{pane_height} hardware-cursor=#{cursor_flag}" >> "$out/geometry.txt"
   if [[ -n ${REFINE_CAPTURE_HOOK:-} ]]; then "$REFINE_CAPTURE_HOOK" "$sock" "$out/$1.png" "$theme"; fi
 }
+assert_reader_above_editor() {
+  local pane="$out/$1.txt" draft=$2 header footer editor
+  header=$(rg -n 'Refine · (Ready|Revising)' "$pane" | cut -d: -f1)
+  footer=$(rg -n '^╰─+╯$' "$pane" | tail -1 | cut -d: -f1)
+  editor=$(rg -Fnx -- "$draft" "$pane" | tail -1 | cut -d: -f1)
+  [[ -n $header && -n $footer && -n $editor && $header -lt $footer && $footer -lt $editor ]]
+}
 > "$out/geometry.txt"
 wait_for 'Use Ctrl'
 capture hidden
@@ -42,7 +49,7 @@ key Escape
 sleep .25
 key -l 'Review scheduling'
 key C-\\
-wait_for 'Generating'
+wait_for 'Refining prompt…'
 key Enter Enter Escape
 wait_for '1 running'
 capture background
@@ -50,14 +57,28 @@ wait_for '1 ready'
 key C-\\
 wait_for 'a Accept'
 capture short
-preview_line=$(grep -n "Refine · Ready" "$out/short.txt" | cut -d: -f1)
-editor_line=$(grep -n "Review scheduling" "$out/short.txt" | tail -1 | cut -d: -f1)
-[[ $preview_line -lt $editor_line ]]
+assert_reader_above_editor short 'Review scheduling'
+if rg -q 'm Model|p Preferences|n New draft|w Workspace' "$out/short.txt"; then exit 1; fi
+key -l '?'
+wait_for 'Refine · Help'
+wait_for 'w Workspace'
+capture help
+key Escape
+wait_for 'Refine · Ready'
 key Enter Enter
 sleep .15
 wait_for 'a Accept'
 [[ $(rg -c '^fixture stream$' "$box/events") == 1 ]]
 ! rg -q '^user message_start' "$box/events" || exit 1
+key f
+wait_for 'Additional requirements'
+key -l 'Keep the original scope.'
+key C-s
+wait_for 'Refine · Revising'
+capture revising
+assert_reader_above_editor revising 'Review scheduling'
+rg -Fq 'Review the scheduling design and explain the main trade-offs.' "$out/revising.txt"
+wait_for 'a Accept'
 key w
 wait_for 'Usage'
 key Escape
@@ -112,22 +133,31 @@ key PageDown
 sleep .13
 capture scrolled
 key v
-wait_for 'Full preview'
+wait_for 'v Back'
 capture expanded
+assert_reader_above_editor expanded 'Long fixture'
 key Escape
 sleep .18
 for pair in 80x24 160x50 240x60 48x18 40x12; do
   t resize-window -x "${pair%x*}" -y "${pair#*x}"
   sleep .18
+  wait_for '? Help'
   wait_for 'a Accept'
   capture "ready-$pair"
 done
+key v
+wait_for 'Esc Back'
+wait_for 'a Accept'
+wait_for 'Long fixture'
+capture expanded-40x12
+key Escape
+wait_for 'Esc Close'
 key Escape
 sleep .25
 key -l 'afnwxv'
 sleep .1
 wait_for 'Long fixtureafnwxv'
-[[ $(rg -c '^fixture stream$' "$box/events") == 3 ]]
+[[ $(rg -c '^fixture stream$' "$box/events") == 4 ]]
 key C-u
 t resize-window -x 80 -y 24
 for ((i=0; i<18; i++)); do printf '  paste %s 中文\n' "$i"; done > "$box/paste"
@@ -142,6 +172,6 @@ key Escape
 sleep .18
 key C-\\
 wait_for 'a Accept'
-[[ $(rg -c '^fixture stream$' "$box/events") == 4 ]]
+[[ $(rg -c '^fixture stream$' "$box/events") == 5 ]]
 [[ $(rg -c '^user message_start' "$box/events") == 1 ]]
 cp "$box/events" "$out/events.txt"

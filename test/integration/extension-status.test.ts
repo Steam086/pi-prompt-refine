@@ -38,10 +38,10 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.holdPanel();
     let view = shortcut(harness, "ctrl+\\")(harness.context);
     await vi.waitFor(() => expect(harness.complete).toHaveBeenCalledTimes(1));
-    expect(harness.panelLines().join("\n")).toContain("Generating · fake-chat");
+    expect(harness.panelLines().join("\n")).toMatch(/Refining\s+fake-chat/);
     harness.panelInput("\x1c"); await view;
     view = shortcut(harness, "ctrl+\\")(harness.context);
-    expect(harness.panelLines().join("\n")).toContain("Generating");
+    expect(harness.panelLines().join("\n")).toContain("Refining prompt…");
     expect(harness.getEditor()).toBe("Draft A");
     expect(harness.complete).toHaveBeenCalledTimes(1);
     resolve({ content: [{ type: "text", text: JSON.stringify({ prompt: "Fresh completed result", title: "Live preview" }) }], stopReason: "stop" });

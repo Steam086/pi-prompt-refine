@@ -4,7 +4,7 @@ For installation and your first rewrite, start with the [README](../README.md). 
 
 ## Work with drafts and results
 
-Press `Ctrl+\` in the editor to open a compact centered preview. Press `a` to put the full result in the editor. Pi handles the next editor submission. Use `v` for a full-height reading pane, `f` for revision instructions, or `w` for the workspace. Esc returns one level. Closing a running preview moves its progress to the single line above the editor.
+Press `Ctrl+\` to open the quick preview above the Pi editor. Scroll long prompts with the arrow keys, or press `v` for a taller reader in the same place. Press `a` and confirm to put the full result in the editor without sending it. Use `f` to revise, `w` to open the workspace, or `?` to find other shortcuts. `Esc` returns one level. Closing a running preview leaves the rewrite running and shows its progress above the editor.
 
 The workspace has three tabs: **Preview** for the current round, **Usage** for current and earlier records, and **Settings** for configuration. Use the Left and Right arrow keys to switch tabs and `?` to see the actions available for your current selection. Press `Esc` from a top-level tab to close the workspace. Settings asks before discarding staged changes. In a subpage, such as Usage record details, `Esc` returns to the parent page.
 

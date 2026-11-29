@@ -135,7 +135,8 @@ describe("quick preview transactions", () => {
     expect(h.complete).toHaveBeenCalledTimes(3);
     expect(h.complete.mock.calls[2]![1]).toEqual({ ...second![1],
       messages: [{ ...second![1].messages[0], timestamp: expect.any(Number) }] });
-    expect(screen(h)).toContain("Generating");
+    expect(screen(h)).toContain("Refine · Refining");
+    expect(screen(h)).toContain("Refining prompt…");
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
     h.panelInput("q"); await b;
   });
@@ -144,12 +145,12 @@ describe("quick preview transactions", () => {
     const h = await makeHarness(); h.holdPanel();
     let view = open(h);
     await flushPromises();
-    h.panelInput("v"); expect(screen(h)).toContain("Full preview");
+    h.panelInput("v"); expect(screen(h)).toContain("v Back");
     h.panelInput("f");
     h.panelInput("afmvw"); h.panelInput("\r"); h.panelInput("second");
     h.panelInput("\x1bp"); await flushPromises(); expect(screen(h)).toContain("Preferences");
     h.panelInput("\x1b"); expect(screen(h)).toContain("afmvw");
-    h.panelInput("\x1b"); expect(screen(h)).toContain("Full preview");
+    h.panelInput("\x1b"); expect(screen(h)).toContain("v Back");
     h.panelInput("f"); h.panelInput("\x1c"); await view;
     view = open(h); h.panelInput("f"); expect(screen(h)).toContain("second");
     h.complete.mockResolvedValueOnce(refinement("Revised candidate"));
@@ -159,10 +160,58 @@ describe("quick preview transactions", () => {
     expect(screen(h)).toContain("2/2");
     h.panelInput("\x1b[D"); expect(screen(h)).toContain("Refined prompt");
     h.panelInput("v"); h.panelInput("w"); expect(screen(h)).toContain("Usage");
-    h.panelInput("\x1b"); expect(screen(h)).toContain("Full preview");
+    h.panelInput("\x1b"); expect(screen(h)).toContain("v Back");
     h.panelInput("a"); screen(h); h.panelInput("y"); await view;
     expect(h.getEditor()).toBe("Refined prompt"); expect(h.sent).toEqual([]);
     view = open(h); expect(screen(h)).toContain("1/2"); h.panelInput("q"); await view;
+  });
+
+  it.each([false, true])("keeps a pending revision read-only in the same reader (expanded=%s)", async expanded => {
+    const h = await makeHarness();
+    h.complete.mockResolvedValueOnce(refinement("Previous first\nPrevious second\nPrevious third"));
+    h.holdPanel();
+    const view = open(h);
+    await flushPromises();
+    if (expanded) h.panelInput("v");
+    const height = h.panelLines(100).length;
+    let finish!: (result: ReturnType<typeof refinement>) => void;
+    h.complete.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    h.panelInput("f");
+    h.panelInput("Another pass");
+    h.panelInput("\x13");
+    await flushPromises();
+    expect(h.complete).toHaveBeenCalledTimes(2);
+    h.setEditorText("New editor text");
+    const pending = screen(h);
+    expect(pending).toContain("Refine · Revising · 2/2");
+    expect(pending).toContain("Editor changed");
+    expect(pending).toContain("Previous third");
+    expect(pending).toContain("x Cancel");
+    expect(pending).not.toMatch(/a Accept|f Revise/);
+    expect(h.panelLines(100)).toHaveLength(height);
+    h.panelInput("a"); h.panelInput("y"); h.panelInput("f");
+    expect(screen(h)).toContain("Refine · Revising · 2/2");
+    expect(h.getEditor()).toBe("New editor text");
+    expect(h.editorWrites).toEqual([]);
+    expect(h.sent).toEqual([]);
+
+    h.panelInput("\x1b[D");
+    expect(screen(h)).toContain("Refine · Ready · 1/2");
+    h.panelInput("\x1b[C");
+    expect(screen(h)).toContain("Refine · Revising · 2/2");
+    finish(refinement("Revised candidate"));
+    await flushPromises();
+    const ready = screen(h);
+    expect(ready).toContain("Refine · Ready · 2/2");
+    expect(ready).toContain("Revised candidate");
+    expect(ready).not.toContain("Previous third");
+    expect(ready).toContain(expanded ? "v Back" : "v Expand");
+    expect(h.panelLines(100)).toHaveLength(height);
+    if (expanded) { h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand"); }
+    h.panelInput("\x1b"); await view;
+    expect(h.complete).toHaveBeenCalledTimes(2);
+    expect(h.editorWrites).toEqual([]);
+    expect(h.sent).toEqual([]);
   });
 
   it("drops an open confirmation at the committed round boundary and recaptures the exact same draft", async () => {
