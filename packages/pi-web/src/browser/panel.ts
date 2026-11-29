@@ -46,7 +46,15 @@ export class RefinePanel extends HTMLElement {
   constructor() {
     super();
     const style = element("style");
-    style.textContent = `:host{display:block;color:inherit;font:inherit;min-width:0}*{box-sizing:border-box}section{min-width:0}label{display:grid;gap:.35rem;margin:.6rem 0}textarea,select,button{font:inherit;color:inherit;background:inherit;border:1px solid currentColor;border-radius:.25rem;padding:.4rem}textarea{width:100%;min-height:12rem;resize:vertical}button{margin:.2rem}button:disabled{opacity:.5}select{max-width:100%;width:100%}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:1rem}article{max-height:60vh;overflow:auto;overflow-wrap:anywhere}article h4,article h5{font:inherit;font-weight:bold;margin:1rem 0 .25rem}article section{border-block-start:1px solid currentColor;margin-block-start:1rem}article pre{font:inherit;white-space:pre-wrap;margin:.25rem 0}h2,h3{font-size:1em}p{overflow-wrap:anywhere}[role=alert]{font-weight:bold} :focus-visible{outline:2px solid currentColor;outline-offset:2px}`;
+    style.textContent = `:host{display:block;color:inherit;font:inherit;min-width:0}*{box-sizing:border-box}section{min-width:0}label{display:grid;gap:.35rem;margin:.6rem 0}textarea,select,button{font:inherit;color:inherit;background:inherit;border:1px solid currentColor;border-radius:.25rem;padding:.4rem}textarea{width:100%;min-height:12rem;resize:vertical}button{margin:.2rem}button:disabled{opacity:.5}select{max-width:100%;width:100%}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:1rem}article{max-height:60vh;overflow:auto;overflow-wrap:anywhere}article h4{font:inherit;font-weight:bold;margin:1rem 0 .25rem}article pre{font:inherit;white-space:pre-wrap;margin:.25rem 0}h2,h3{font-size:1em}p{overflow-wrap:anywhere}[role=alert]{font-weight:bold} :focus-visible{outline:2px solid currentColor;outline-offset:2px}
+      article > pre:first-of-type,.result-notes pre{color:var(--pi-text,inherit);font-weight:normal}
+      .result-notes{margin-block-start:1rem}
+      .result-notes h4{color:var(--pi-muted,inherit);font-weight:normal;margin:0 0 1rem}
+      .result-notes h4 span{color:var(--pi-dim,inherit)}
+      .result-notes h5{font:inherit;font-weight:bold;color:var(--pi-accent,inherit);margin:0}
+      .result-notes pre{margin:0}
+      .result-notes pre + h5{margin-block-start:1rem}
+      .result-notes .unavailable{color:var(--pi-warning,inherit)}`;
     this.notice.setAttribute("role", "status"); this.notice.setAttribute("aria-live", "polite");
     this.original.spellcheck = false; this.original.maxLength = 100_000;
     this.original.addEventListener("input", () => {
@@ -179,9 +187,14 @@ export class RefinePanel extends HTMLElement {
     );
     if (run.additional?.length) {
       const notes = element("section");
-      notes.append(element("h4", "Result notes · preview only"));
+      notes.className = "result-notes";
+      const heading = element("h4", "Result notes");
+      heading.append(element("span", " · preview only"));
+      notes.append(heading);
       for (const note of run.additional) {
-        notes.append(element("h5", note.name), element("pre", note.text ?? "Note unavailable for this run."));
+        const body = element("pre", note.text ?? "Note unavailable for this run.");
+        if (note.text === undefined) body.className = "unavailable";
+        notes.append(element("h5", note.name), body);
       }
       this.output.append(notes);
     }

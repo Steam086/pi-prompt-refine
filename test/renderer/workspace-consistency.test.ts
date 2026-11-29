@@ -150,11 +150,11 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
           const summary = summaryText(summaryWithNotes);
           const notesAt = summary.indexOf("Result notes · preview only");
           expect(notesAt).toBeGreaterThan(resultAt);
-          expect(summary.slice(notesAt - 3, notesAt + 4)).toEqual([
-            "", "─".repeat(24), "", "Result notes · preview only", "", "In Your Own Words", "只讨论 **范围** 😀",
+          expect(summary.slice(notesAt - 2, notesAt + 4)).toEqual([
+            "Another line�[31m", "", "Result notes · preview only", "", "In Your Own Words", "只讨论 **范围** 😀",
           ]);
-          expect(summaryWithNotes[notesAt - 2]).toContain(theme.fg("muted", "─".repeat(24)));
-          expect(summaryWithNotes[notesAt]).toContain(theme.fg("text", theme.bold("Result notes")) + theme.fg("muted", " · preview only"));
+          expect(summaryWithNotes[notesAt]).toContain(theme.fg("muted", "Result notes") + theme.fg("dim", " · preview only"));
+          expect(summaryWithNotes[notesAt + 2]).toContain(theme.fg("accent", theme.bold("In Your Own Words")));
           expect(summaryWithNotes[notesAt + 3]).toContain(theme.getFgAnsi("text") + "只讨论 **范围** 😀");
           delete result.additional;
         }
@@ -267,7 +267,9 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         const lastPage = frame("Result notes").join("\n");
         input("\x1b[B");
         const notes = [initialNotes, firstPage, lastPage, frame("End of notes", false).join("\n")].join("\n");
-        expect(notes).toContain(theme.fg("text", theme.bold("In Your Own Words")));
+        expect(notes).toContain(theme.fg("muted", "Result notes") + theme.fg("dim", " · preview only"));
+        expect(notes).toContain(theme.fg("accent", theme.bold("In Your Own Words")));
+        expect(notes).toContain(theme.fg("accent", theme.bold("Limits")));
         expect(notes).toContain(theme.getFgAnsi("text") + "只讨论 **范围** 😀");
         expect(notes).toContain(theme.getFgAnsi("warning") + "Note unavailable");
         expect(position.selectedId).toBe(1);

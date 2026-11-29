@@ -1,9 +1,9 @@
-import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { TaskDisplayRecord } from "./history.js";
 import { fittingKeyHints, type KeyHint } from "./key-hints.js";
 import { fittingHints } from "./panel-layout.js";
-import { READING_WIDTH, sanitizeTerminalText } from "./presentation.js";
+import { READING_WIDTH, resultNoteLines, sanitizeTerminalText } from "./presentation.js";
 import { workspaceHeight, type PanelPlacement } from "./workspace-overlay.js";
 
 export function quickTarget(records: readonly TaskDisplayRecord[], round: number | undefined, text: string,
@@ -113,11 +113,11 @@ export class QuickReader {
   confirmationVisible = false;
   acceptVisible = false;
   private anchors = new Map<string, { paragraph: number; line: number }>();
-  private lines: { text: string; paragraph: number; line: number }[] = [];
+  private lines: { text: string; paragraph: number; line: number; styled: boolean }[] = [];
   private view = 1;
   private offset = 0;
   private key = "";
-  private wrapped?: { body: string; width: number };
+  private wrapped?: { body: string; notes: readonly string[]; width: number };
   private locked?: { width: number; rows: number; height: number };
 
   scroll(key: string) {
@@ -148,15 +148,17 @@ export class QuickReader {
       record.status === "unsent" ? record.input.draft : record.status === "error" ?
         (record.error === "timeout" ? "Model request timed out." : `Request failed: ${record.error ?? "failed"}`) :
       `Optimizer: ${record.input.model.id} · ${preferences} preference${preferences === 1 ? "" : "s"}`);
-    if (this.expanded && record.candidate?.additional?.length) body += "\n\nResult notes · preview only\n" +
-      record.candidate.additional.map(note => note.name + "\n" + (note.text ?? "Note unavailable for this run.")).join("\n\n");
     const wrapWidth = Math.min(READING_WIDTH, inner);
     if (this.help) body = quickHelp(hints, wrapWidth);
     if (question && !replacing) body = question.text;
-    if (body !== this.wrapped?.body || wrapWidth !== this.wrapped.width) {
-      this.lines = sanitizeTerminalText(body).split("\n").flatMap((p, paragraph) =>
-        wrapTextWithAnsi(p, wrapWidth).map((text, line) => ({ text, paragraph, line })));
-      this.wrapped = { body, width: wrapWidth };
+    const notes = this.expanded && !this.help && (!question || replacing) ? resultNoteLines(record.candidate?.additional, theme) : [];
+    const wrapped = this.wrapped;
+    if (body !== wrapped?.body || wrapWidth !== wrapped.width || notes.length !== wrapped.notes.length ||
+      notes.some((text, i) => text !== wrapped.notes[i])) {
+      const plain = sanitizeTerminalText(body).split("\n");
+      this.lines = [...plain, ...notes].flatMap((text, paragraph) =>
+        wrapTextWithAnsi(text, wrapWidth).map((text, line) => ({ text, paragraph, line, styled: paragraph >= plain.length })));
+      this.wrapped = { body, notes, width: wrapWidth };
     }
     const questionLines = replacing ? wrapTextWithAnsi(question.text, wrapWidth) : [];
     const chrome = frame ? 5 : 2;
@@ -174,8 +176,9 @@ export class QuickReader {
     const start = anchor ? this.lines.findIndex(line => line.paragraph === anchor.paragraph) : 0;
     const end = anchor ? this.lines.findLastIndex(line => line.paragraph === anchor.paragraph) : 0;
     const anchoredLine = start < 0 ? this.lines.length : Math.min(end, start + (anchor?.line ?? 0));
+    const hasVisibleText = ({ text }: { text: string }) => stripTerminalSequences(text).trim().length > 0;
     this.offset = replacing
-      ? Math.max(0, this.lines.findIndex(line => line.text.trim().length > 0))
+      ? Math.max(0, this.lines.findIndex(hasVisibleText))
       : Math.max(0, Math.min(this.lines.length - this.view, anchoredLine));
     const overflow = this.lines.length > this.view;
     const statusLabel = previous !== undefined ? "Revising" : labels[record.status];
@@ -196,7 +199,7 @@ export class QuickReader {
     const actionLine = question ? fittingKeyHints([["Esc", "Back"], ["y", confirmLabel]], inner, theme, "  ") :
       this.help ? fittingKeyHints(helpActions, inner, theme, "  ", "secondary-compact") :
       quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0, theme, this.focused);
-    const excerptVisible = this.lines.slice(this.offset, this.offset + this.view).some(line => line.text.trim().length > 0);
+    const excerptVisible = this.lines.slice(this.offset, this.offset + this.view).some(hasVisibleText);
     this.acceptVisible = !question && !this.help && !!record.candidate && excerptVisible && inner >= visibleWidth("a Accept");
     this.confirmationVisible = !!question && height >= chrome + questionLines.length + 1 &&
       (replacing ? excerptVisible : this.offset === 0 && this.lines.length <= this.view) && height <= confirmationLimit &&
@@ -207,7 +210,10 @@ export class QuickReader {
     }
     return [...(frame ? [border("╭" + "─".repeat(width - 2) + "╮")] : []), line(header),
       ...(frame ? [line(theme.fg("borderMuted", "─".repeat(inner)))] : []),
-      ...Array.from({length: this.view}, (_, i) => line(theme.fg(this.focused ? "text" : "muted", this.lines[this.offset + i]?.text ?? ""))),
+      ...Array.from({ length: this.view }, (_, i) => {
+        const wrappedLine = this.lines[this.offset + i];
+        return line(wrappedLine?.styled ? wrappedLine.text + "\x1b[0m" : theme.fg(this.focused ? "text" : "muted", wrappedLine?.text ?? ""));
+      }),
       ...questionLines.map(text => line(theme.fg("text", text))),
       line(actionLine),
       ...(frame ? [border("╰" + "─".repeat(width - 2) + "╯")] : [])];

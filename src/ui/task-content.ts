@@ -152,11 +152,7 @@ export class TaskContent {
       original && !record.input.draft ? this.muted("Empty prompt · ") + formatKeyHint(["i", "Edit original"], this.theme)
         : this.theme.fg("text", sanitizeTerminalText(original ? record.input.draft : record.candidate!.text)),
     ];
-    if (!original) {
-      const notes = record.candidate?.additional;
-      if (notes?.length && runPreview && height >= 12) body.push("", this.muted("─".repeat(Math.min(24, bodyWidth))));
-      body.push(...resultNoteLines(notes, this.theme));
-    }
+    if (!original) body.push(...resultNoteLines(record.candidate?.additional, this.theme));
     if (options.inspecting || options.usage) {
       if (record.input.editingInstruction) body.push("", this.heading("Initial editing instruction"), "", this.theme.fg("text", sanitizeTerminalText(record.input.editingInstruction)));
       if (!row.original && record.candidate && !original) body.push("", this.heading("Original prompt"), "", this.theme.fg("text", sanitizeTerminalText(record.input.draft)));

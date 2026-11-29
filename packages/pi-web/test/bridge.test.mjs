@@ -243,9 +243,11 @@ test("run receipts retain their target before options arrive and never migrate i
   const saved = Object.getOwnPropertyDescriptor(globalThis, "HTMLElement");
   const savedDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
   const node = tag => ({
-    tag, textContent: "", children: [],
+    tag, children: [], text: "",
+    get textContent() { return this.text + this.children.map(child => child.textContent).join(""); },
+    set textContent(text) { this.text = text; this.children = []; },
     append(...children) { this.children.push(...children); },
-    replaceChildren(...children) { this.children = children; },
+    replaceChildren(...children) { this.children = children; this.text = ""; },
   });
   try {
     Object.defineProperty(globalThis, "document", { configurable: true, value: { createElement: node } });
@@ -257,16 +259,20 @@ test("run receipts retain their target before options arrive and never migrate i
     Object.defineProperty(runs, "value", { get: () => value, set: (next) => { value = options.some((o) => o.value === next) ? next : ""; } });
     const panel = Object.assign(Object.create(RefinePanel.prototype), {
       client: { hello: { binding }, query: async () => ({ id: "run-1", model: { provider: "mock", id: "model" }, status: "generated", original: "original",
-        text: "Candidate", additional: [{ name: "Intent", text: "<literal>" }, { name: "Missing" }] }) },
+        text: "Candidate **literal**", additional: [{ name: "Intent <em>", text: "<literal>\n正文 **范围** 😀" }, { name: "Missing" }] }) },
       runs, output: node("article"), selectedRunId: "", selectedRunBinding: "",
     });
     await panel.receipt({ outcome: "started", taskId: "task-1", runId: "run-1" });
     assert.equal(runs.value, ""); assert.equal(panel.selectedRunId, "run-1");
-    assert.equal(panel.output.children[1].textContent, "Candidate");
-    const notes = panel.output.children[2];
+    const [, result, notes, original] = panel.output.children;
+    assert.equal(result.textContent, "Candidate **literal**");
     assert.equal(notes.tag, "section");
-    assert.deepEqual(notes.children.map(child => child.textContent),
-      ["Result notes · preview only", "Intent", "<literal>", "Missing", "Note unavailable for this run."]);
+    assert.deepEqual(notes.children.map(child => [child.tag, child.textContent]), [
+      ["h4", "Result notes · preview only"], ["h5", "Intent <em>"], ["pre", "<literal>\n正文 **范围** 😀"],
+      ["h5", "Missing"], ["pre", "Note unavailable for this run."],
+    ]);
+    assert.deepEqual(notes.children[0].children.map(child => [child.tag, child.textContent]), [["span", " · preview only"]]);
+    assert.equal(original.textContent, "Original");
     options.push({ value: "run-1" }); panel.restoreRunSelection();
     assert.equal(runs.value, "run-1");
     panel.client.hello = { binding: { ...binding, lifecycleEpoch: 2 } }; panel.restoreRunSelection();

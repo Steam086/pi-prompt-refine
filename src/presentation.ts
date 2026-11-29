@@ -41,10 +41,12 @@ export function resultNoteHint(notes: readonly ResultNote[] | undefined, theme: 
 /** Literal, read-only run metadata, laid out in the result's existing scroll pane. */
 export function resultNoteLines(notes: readonly ResultNote[] | undefined, theme: PresentationTheme): string[] {
   if (!notes?.length) return [];
-  const lines = ["", theme.fg("text", theme.bold("Result notes")) + theme.fg("muted", " · preview only")];
+  const lines = ["", theme.fg("muted", "Result notes") + theme.fg("dim", " · preview only")];
   for (const note of notes) {
-    lines.push("", theme.fg("text", theme.bold(sanitizeTerminalText(note.name).replace(/\n/g, " "))),
-      note.text ? theme.fg("text", sanitizeTerminalText(note.text)) : theme.fg("warning", "Note unavailable for this run."));
+    lines.push("", theme.fg("accent", theme.bold(sanitizeTerminalText(note.name).replace(/\n/g, " "))));
+    if (note.text) {
+      for (const line of sanitizeTerminalText(note.text).split("\n")) lines.push(line ? theme.fg("text", line) : "");
+    } else lines.push(theme.fg("warning", "Note unavailable for this run."));
   }
   return lines;
 }

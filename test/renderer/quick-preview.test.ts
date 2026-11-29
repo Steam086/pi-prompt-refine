@@ -84,6 +84,47 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(expanded.join("\n")).toContain("Another note.");
   });
 
+  it("separates expanded notes from the prompt and preserves their styles when focus changes", () => {
+    const theme = getThemeByName(name)!;
+    const bold = vi.spyOn(theme, "bold").mockImplementation(text => `\x1b[1m${text}\x1b[22m`);
+    const run = record(1);
+    const prompt = "Rewrite **literally**";
+    const longWord = "x".repeat(48);
+    run.candidate!.text = prompt;
+    run.candidate!.additional = [
+      { name: "Intent\n**literal**\x1b[2J", text: `只讨论 **范围** <tag>\r\n\r\n${longWord} Wrapped\t😀` },
+      { name: "Limits" },
+    ];
+    const reader = new QuickReader();
+    reader.expanded = true;
+    const render = () => reader.render(52, 40, run, "", false, false, 0, theme);
+    try {
+      const active = render();
+      expect(active.join("\n")).not.toContain("\x1b[2J");
+      expect(active.every(line => visibleWidth(line) === 52)).toBe(true);
+      const body = active.map(line => strip(line).slice(1, -1).trim());
+      const start = body.indexOf(prompt);
+      expect(start).toBeGreaterThan(0);
+      expect(body.slice(start, start + 12)).toEqual([
+        prompt, "", "Result notes · preview only", "", "Intent **literal**�[2J", "只讨论 **范围** <tag>",
+        "", longWord, "Wrapped    😀", "", "Limits", "Note unavailable for this run.",
+      ]);
+      expect(active[start]).toContain(theme.fg("text", prompt));
+      expect(active[start + 2]).toContain(theme.fg("muted", "Result notes") + theme.fg("dim", " · preview only"));
+      expect(active[start + 4]).toContain(theme.fg("accent", theme.bold("Intent **literal**�[2J")));
+      expect(active[start + 5]).toContain(theme.fg("text", "只讨论 **范围** <tag>"));
+      expect(active[start + 7]).toContain(theme.getFgAnsi("text") + longWord);
+      expect(active[start + 8]).toContain(theme.getFgAnsi("text") + "Wrapped    😀");
+      expect(active[start + 10]).toContain(theme.fg("accent", theme.bold("Limits")));
+      expect(active[start + 11]).toContain(theme.fg("warning", "Note unavailable for this run."));
+      reader.focused = false;
+      const inactive = render();
+      expect(inactive[start]).toContain(theme.fg("muted", prompt));
+      expect(inactive.slice(start + 1, start + 12).map(line => line.replaceAll(theme.fg("borderMuted", "│"), "│")))
+        .toEqual(active.slice(start + 1, start + 12).map(line => line.replaceAll(theme.fg("borderAccent", "│"), "│")));
+    } finally { bold.mockRestore(); }
+  });
+
   it("uses the border or frameless title to show keyboard focus without moving text", () => {
     const theme = getThemeByName(name)!;
     const run = record(1);
