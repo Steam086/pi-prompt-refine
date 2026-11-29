@@ -227,7 +227,7 @@ describe("top action hints", () => {
     }
   });
   it.each(["dark", "light"])("keeps hint columns and visibility fixed across Tab toggles in %s", (name) => {
-    const { panel, theme, size } = create(name);
+    const { panel } = create(name);
     for (let width = 20; width <= 140; width++) {
       const hints = () => frameHints(panel.render(width)).map(stripVTControlCharacters);
       const before = hints();

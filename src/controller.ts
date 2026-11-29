@@ -6,7 +6,7 @@ import { composeRevision, resultNoteRequests, preferenceKey, preferenceValidatio
 
 import type {
   RefineRequestInput, RefineRequest, Candidate, CandidateToken, RestoreSnapshot, RestoreToken,
-  RequestSource, ControllerState, Scheduler, RefineControllerOptions, RefineStopReason, RecordIdentity, TriggerResult,
+  RequestSource, ControllerState, Scheduler, RefineControllerOptions, RefineStopReason, TriggerResult,
 } from "./request-types.js";
 export type {
   RefinePhase, RefineStopReason, RefineRequestInput, RefineRequest, RefineCompletion,

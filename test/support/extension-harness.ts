@@ -220,7 +220,7 @@ export function extensionHarnessEnvironment() {
         editorWrites.push(text);
       },
       editor: vi.fn(async () => "Edited candidate"),
-      confirm: vi.fn((_title: string, message: string) => {
+      confirm: vi.fn<ExtensionContext["ui"]["confirm"]>(() => {
         if (shouldDeferConfirm) {
           return new Promise<boolean>((resolve) => { confirmResolve = resolve; });
         }

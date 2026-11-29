@@ -270,7 +270,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               }
               const keys: Record<string, PreviewAction> = {
                 a: "accept", e: "edit", s: "send", x: "dismiss", d: "dismiss", z: "restore",
-                r: "optimize", m: "model", c: "cycle", q: "close",
+                r: "optimize", m: "model", q: "close",
               };
               const action = key ? keys[key] : undefined;
               if (action === "close") { leaveWorkspace(); return; }
