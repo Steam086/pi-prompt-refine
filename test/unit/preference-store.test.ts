@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { PREFERENCE_MAX_BYTES, PreferenceStore } from "../../src/preference-store.js";
+import { BUILTIN_PREFERENCES, PREFERENCE_MAX_BYTES, PreferenceStore } from "../../src/preference-store.js";
 import { composeRevision, searchPreferences, selectPreference, type PreferenceMetadata, type RevisionPreference } from "../../src/revision-preferences.js";
 
 const dirs: string[] = [];
@@ -114,7 +114,19 @@ describe("preference persistence", () => {
   });
 });
 
-describe("bundled starter preferences", () => {
+describe("shipped preferences", () => {
+  it("ships built-in and starter preferences without Chinese text", async () => {
+    const f = await setup();
+    const store = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
+    const { entries, errors } = await store.load({ initializeStarters: true });
+    expect(errors).toEqual({});
+    expect(entries.map(({ scope }) => scope)).toEqual(expect.arrayContaining(["builtin", "global"]));
+    for (const { name, body, metadata } of entries) {
+      expect(metadata?.description, name).toBeTruthy();
+      expect([name, body, metadata?.description].join("\n"), name).not.toMatch(/\p{Script=Han}/u);
+    }
+  });
+
   it("initializes only the missing global library and respects edits and an intentionally empty library", async () => {
     const f = await setup();
     const project = await f.store.save("project", { name: "Project preference", body: "Project only" });

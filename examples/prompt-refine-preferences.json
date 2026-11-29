@@ -7,7 +7,7 @@
       "name": "Translate Prompt to English",
       "body": "Translate the prompt's natural-language content into English; leave existing English unchanged unless it needs an edit. Preserve its meaning, tone, uncertainty, structure, and formatting. Keep code, commands, paths, identifiers, URLs, numbers, units, versions, and explicitly verbatim text unchanged, including non-English literals. Translate response-language instructions faithfully: an English prompt does not imply a request for an English answer. Return no bilingual copy or translation commentary.",
       "metadata": {
-        "description": "Translate the prompt into English without changing literals or the requested answer language. 将 prompt 译成英文；保留字面量和原有回答语言要求。",
+        "description": "Translate the prompt into English without changing literals or the requested answer language.",
         "kind": "rewrite",
         "activation": "manual"
       }

@@ -8,7 +8,7 @@ import { ProjectPreferenceDefaults } from "./project-preference-defaults.js";
 export const BUILTIN_PREFERENCES: readonly RevisionPreference[] = [{
   scope: "builtin", id: "in-your-own-words", version: 1, name: "In Your Own Words",
   body: "In the user's conversational language, briefly restate the goal and the problem they want to solve in your own words. Use the draft, relevant conversation and current corrections. Mention a material ambiguity only if it changes the intended outcome. When revising, describe the intended task after the correction. Use one or two sentences.",
-  metadata: { kind: "result", activation: "manual", description: "用一两句话复述优化模型理解的用户意图，供发送前核对。" },
+  metadata: { kind: "result", activation: "manual", description: "Review the rewrite model's one- or two-sentence restatement of your intent before sending." },
 }];
 
 export const PREFERENCE_MAX_BYTES = 1024 * 1024;
