@@ -160,11 +160,11 @@ describe("preference rendering and responsiveness", () => {
     f.panel.handleInput(down); check(["Enter/Space", "Edit"]);
     f.panel.handleInput(down); check(["Enter/Space", "Save"]);
     expect(text(f.panel, 20)).toContain("Esc ^S Save ↑↓");
-    f.panel.handleInput(esc); check(["y", "Discard"], ["Esc", "Keep editing"]);
-    f.panel.handleInput("y"); f.panel.handleInput("d"); check(["y", "Delete"], ["Esc", "Cancel"]);
+    f.panel.handleInput(esc); check(["Esc", "Back"], ["Enter", "Read"]);
+    f.panel.handleInput("d"); check(["y", "Delete"], ["Esc", "Back"]);
   });
 
-  it.each(["dark", "light"])("anchors form shortcuts across arrow navigation and centers discard with the safe shortcut first (%s)", async (theme) => {
+  it.each(["dark", "light"])("anchors form shortcuts across arrow navigation and leaves the form without saving (%s)", async (theme) => {
     const f = setup([], "", theme, [a], "manage"); await loaded(f.panel);
     for (const width of [40, 58, 100]) {
       const header = () => frameHeader(f.panel.render(width)).map(stripVTControlCharacters);
@@ -196,19 +196,13 @@ describe("preference rendering and responsiveness", () => {
     expect(compact[typeRow + 1]).toContain("● Task requirements");
     expect(compact[typeRow + 2]).toContain("○ Result notes");
     expect(compact.join("\n")).toContain("↵ Next");
-    f.panel.handleInput(esc);
-    const lines = f.panel.render(100).map(stripVTControlCharacters);
-    const question = lines.findIndex((line) => line.includes("Discard unsaved form?"));
-    const actions = lines[question + 1]!;
-    expect(question).toBeGreaterThan(0);
-    expect(Math.abs((question + 0.5) - (lines.length - 1) / 2)).toBeLessThanOrEqual(1);
-    expect(actions.trim()).toBe("Esc Keep editing · y Discard");
-    expect(Math.abs(actions.indexOf("Esc") - (100 - visibleWidth(actions.trim())) / 2)).toBeLessThanOrEqual(1);
-    f.panel.handleInput(esc);
     expect(text(f.panel)).toContain("Draft instr!uction");
     expect(text(f.panel)).toContain("Second line");
     expect(highlightedRow(f.panel)).toMatch(/Type:.*● Task requirements/);
     expect(shortcuts()).toContain("Enter/Space Next option");
+    f.panel.handleInput(esc);
+    expect(text(f.panel)).not.toContain("Draft name");
+    expect(text(f.panel)).not.toContain("Save new preference");
     expect(f.repo.save).not.toHaveBeenCalled();
   });
 

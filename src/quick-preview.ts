@@ -26,6 +26,9 @@ export function quickTarget(records: readonly TaskDisplayRecord[], round: number
 
 const labels = { unsent: "Unsent", queued: "Queued", generating: "Refining", generated: "Ready",
   error: "Failed", cancelled: "Cancelled", interrupted: "Interrupted" };
+const spinnerFrames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+export const QUICK_SPINNER_INTERVAL_MS = 100;
+export type QuickQuestion = { action: "replace" | "new"; text: string };
 
 export function isQuickRunning(record: TaskDisplayRecord): boolean {
   return record.status === "queued" || record.status === "generating";
@@ -35,18 +38,19 @@ export function quickRevisionPreview(record: TaskDisplayRecord): string | undefi
   return isQuickRunning(record) ? record.input.revision?.previousCandidate : undefined;
 }
 
-function quickHints(record: TaskDisplayRecord, expanded: boolean, multiple: boolean): KeyHint[] {
+function quickHints(record: TaskDisplayRecord, expanded: boolean, multiple: boolean, hideKey?: string): KeyHint[] {
   const hints: KeyHint[] = [];
+  const running = isQuickRunning(record);
   if (record.candidate) hints.push(["a", "Accept"], ["f", "Revise"]);
-  if (expanded || record.candidate) hints.push(["v", expanded ? "Back" : "Expand"]);
+  if (!running && (expanded || record.candidate)) hints.push(["v", expanded ? "Back" : "Expand"]);
   if (record.status === "unsent") hints.push(["Enter", "Start"]);
-  if (isQuickRunning(record)) hints.push(["x", "Cancel"]);
   if (["cancelled", "error", "interrupted"].includes(record.status)) hints.push(["r", "Retry"]);
-  hints.push(["Esc", expanded ? "Back" : "Close"], ["?", "Help"]);
+  hints.push(["Esc", running ? (record.input.revision ? "Cancel revision" : "Cancel") : expanded ? "Back" : "Close"], ["?", "Help"]);
+  if (running && hideKey) hints.push([hideKey, "Hide · keep running"]);
   if (multiple) hints.push(["←→", "Switch"]);
-  if (!expanded && !isQuickRunning(record)) hints.push(["m", "Model"]);
+  if (!expanded && !running) hints.push(["m", "Model"]);
   if (!expanded && (record.candidate || record.status === "unsent")) hints.push(["p", "Preferences"]);
-  if (!expanded) hints.push(["n", "New draft"]);
+  if (!expanded && !running) hints.push(["n", "New draft"]);
   hints.push(["w", "Workspace"], ["↑↓", "Scroll · PgUp/PgDn Page · Home/End"]);
   return hints;
 }
@@ -64,20 +68,22 @@ function quickHelp(hints: KeyHint[], width: number): string {
 }
 
 function quickFooter(hints: KeyHint[], width: number, noteCount: number, theme: Theme, focused: boolean): string {
-  const essentials = hints.filter(([key]) => ["a", "Enter", "x", "r", "Esc", "?"].includes(key));
+  const essentials = hints.filter(([key]) => ["a", "Enter", "r", "Esc", "?"].includes(key));
   const extras = hints.filter(([key]) => key === "f" || key === "v");
-  const shown = new Set<KeyHint>();
+  const shown = new Map<KeyHint, string>();
   let room = width + 2;
   for (const hint of [...essentials, ...extras]) {
-    const columns = visibleWidth(hint.join(" ")) + 2;
+    const full = hint.join(" ");
+    const text = hint[0] === "Esc" && hint[1] === "Cancel revision" && visibleWidth(full) + 2 > room ? "Esc Cancel" : full;
+    const columns = visibleWidth(text) + 2;
     if (columns > room) continue;
-    shown.add(hint);
+    shown.set(hint, text);
     room -= columns;
   }
   const notes = noteCount ? ` (${noteCount} ${noteCount === 1 ? "note" : "notes"})` : "";
-  return hints.filter(hint => shown.has(hint)).map(([key, label]) =>
-    theme.fg(key === "a" && focused ? "accent" : "muted", `${key} ${label}` +
-      (key === "v" && visibleWidth(notes) <= room ? notes : ""))).join("  ");
+  return hints.filter(hint => shown.has(hint)).map(hint =>
+    theme.fg(hint[0] === "a" && focused ? "accent" : "muted", shown.get(hint)! +
+      (hint[0] === "v" && visibleWidth(notes) <= room ? notes : ""))).join("  ");
 }
 
 function quickHeader(title: string, index: string, counts: string, changed: boolean, model: string, elapsed: number,
@@ -99,9 +105,8 @@ export class QuickReader {
   focused = true;
   expanded = false;
   help = false;
-  question?: string;
-  confirmationPreview = false;
   confirmationVisible = false;
+  acceptVisible = false;
   private anchors = new Map<string, { paragraph: number; line: number }>();
   private lines: { text: string; paragraph: number; line: number }[] = [];
   private view = 1;
@@ -122,34 +127,37 @@ export class QuickReader {
   }
 
   render(width: number, rows: number, record: TaskDisplayRecord, index: string, multiple: boolean,
-    changed: boolean, elapsed: number, theme: Theme, placement?: PanelPlacement) {
+    changed: boolean, elapsed: number, theme: Theme, placement?: PanelPlacement,
+    { question, hideKey }: { question?: QuickQuestion; hideKey?: string } = {}) {
     const budget = Math.max(3, this.expanded ? workspaceHeight(rows, "dock") : Math.floor(rows * .3));
     const confirmationLimit = workspaceHeight(rows, placement);
     const frame = width >= 48 && budget >= 6;
     const inner = Math.max(1, width - (frame ? 4 : 0));
-    const hints = quickHints(record, this.expanded, multiple);
+    const hints = quickHints(record, this.expanded, multiple, hideKey);
     this.key = record.id + (this.help ? "-help" : "");
     const previous = quickRevisionPreview(record);
+    const running = isQuickRunning(record);
+    const replacing = question?.action === "replace";
     const preferences = record.input.preferences?.length ?? 0;
-    let body = previous ?? record.candidate?.text ?? (isQuickRunning(record) ? "Refining prompt…" :
-      record.status === "unsent" ? record.input.draft : record.status === "error" ? `Request failed: ${record.error ?? "failed"}` :
+    let body = previous ?? record.candidate?.text ?? (running ? (record.status === "queued" ? "Waiting to start…" : "Optimizing your prompt…") :
+      record.status === "unsent" ? record.input.draft : record.status === "error" ?
+        (record.error === "timeout" ? "Model request timed out." : `Request failed: ${record.error ?? "failed"}`) :
       `Optimizer: ${record.input.model.id} · ${preferences} preference${preferences === 1 ? "" : "s"}`);
     if (this.expanded && record.candidate?.additional?.length) body += "\n\nResult notes · preview only\n" +
       record.candidate.additional.map(note => note.name + "\n" + (note.text ?? "Note unavailable for this run.")).join("\n\n");
     const wrapWidth = Math.min(READING_WIDTH, inner);
     if (this.help) body = quickHelp(hints, wrapWidth);
-    if (this.question && !this.confirmationPreview) body = this.question;
+    if (question && !replacing) body = question.text;
     if (body !== this.wrapped?.body || wrapWidth !== this.wrapped.width) {
       this.lines = sanitizeTerminalText(body).split("\n").flatMap((p, paragraph) =>
         wrapTextWithAnsi(p, wrapWidth).map((text, line) => ({ text, paragraph, line })));
       this.wrapped = { body, width: wrapWidth };
     }
-    const questionLines = this.question && this.confirmationPreview
-      ? wrapTextWithAnsi(sanitizeTerminalText(this.question), wrapWidth) : [];
+    const questionLines = replacing ? wrapTextWithAnsi(question.text, wrapWidth) : [];
     const chrome = frame ? 5 : 2;
     let height = Math.min(budget, chrome + Math.max(1, Math.min(5, this.lines.length)));
-    if (this.question) {
-      const bodyHeight = placement === "dock" && this.confirmationPreview ? Math.min(5, this.lines.length) : this.lines.length;
+    if (question) {
+      const bodyHeight = replacing ? Math.min(5, this.lines.length) : this.lines.length;
       height = this.expanded ? confirmationLimit : Math.min(confirmationLimit, chrome + questionLines.length + bodyHeight);
     } else if (this.expanded) height = budget;
     else if (!this.help) {
@@ -161,36 +169,40 @@ export class QuickReader {
     const start = anchor ? this.lines.findIndex(line => line.paragraph === anchor.paragraph) : 0;
     const end = anchor ? this.lines.findLastIndex(line => line.paragraph === anchor.paragraph) : 0;
     const anchoredLine = start < 0 ? this.lines.length : Math.min(end, start + (anchor?.line ?? 0));
-    this.offset = this.question && this.confirmationPreview
+    this.offset = replacing
       ? Math.max(0, this.lines.findIndex(line => line.text.trim().length > 0))
       : Math.max(0, Math.min(this.lines.length - this.view, anchoredLine));
     const overflow = this.lines.length > this.view;
-    const status = this.question ? "Confirm" : this.help ? "Help" : theme.fg(
-      record.status === "generated" ? "success" : record.status === "error" ? "error" : isQuickRunning(record) ? "accent" : "muted",
-      previous !== undefined ? "Revising" : labels[record.status]);
-    const title = theme.fg(this.focused && !frame ? "accent" : "text", theme.bold("Refine")) + " · " + status;
+    const statusLabel = previous !== undefined ? "Revising" : labels[record.status];
+    const spinner = record.status === "generating" ? spinnerFrames[Math.floor(Date.now() / QUICK_SPINNER_INTERVAL_MS) % spinnerFrames.length] + " " : "";
+    const status = question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
+      record.status === "generated" ? "success" : record.status === "error" ? "error" : running ? "text" : "muted",
+      spinner + statusLabel);
+    const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(this.focused ? "● Refine" : "  Refine")) + " · " + status;
     const counts = overflow ? `Lines ${this.offset + 1}–${this.offset + this.view}/${this.lines.length}` : "";
-    const header = quickHeader(title, index, counts, changed, record.input.model.id, elapsed, inner, theme);
+    const header = quickHeader(title, index, counts, changed && !replacing, record.input.model.id, elapsed, inner, theme);
     const border = (s: string) => theme.fg(this.focused ? "borderAccent" : "borderMuted", s);
     const line = (s: string) => {
       const fit = truncateToWidth(s, inner, "");
       return frame ? border("│") + " " + fit + " ".repeat(inner - visibleWidth(fit) + 1) + border("│") : fit;
     };
     const helpActions: KeyHint[] = overflow ? [["?", "Back"], ["↑↓", "Scroll"], ["Esc", "Back"]] : [["?", "Back"], ["Esc", "Back"]];
-    const actionLine = this.question ? fittingKeyHints([["Esc", "Keep"], ["y", "Confirm"]], inner, theme, "  ") :
+    const confirmLabel = replacing ? "Replace" : "Confirm";
+    const actionLine = question ? fittingKeyHints([["Esc", "Back"], ["y", confirmLabel]], inner, theme, "  ") :
       this.help ? fittingKeyHints(helpActions, inner, theme, "  ", "secondary-compact") :
       quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0, theme, this.focused);
-    this.confirmationVisible = !!this.question && height >= chrome + questionLines.length + 1 &&
-      (this.confirmationPreview ? this.lines.slice(this.offset, this.offset + this.view).some(line => line.text.trim().length > 0)
-        : this.offset === 0 && this.lines.length <= this.view) && height <= confirmationLimit &&
-      visibleWidth(actionLine) >= visibleWidth("Esc Keep  y Confirm");
-    if (this.question && !this.confirmationVisible) {
-      return ["Resize to confirm", "Esc Keep"].slice(0, confirmationLimit)
+    const excerptVisible = this.lines.slice(this.offset, this.offset + this.view).some(line => line.text.trim().length > 0);
+    this.acceptVisible = !question && !this.help && !!record.candidate && excerptVisible && inner >= visibleWidth("a Accept");
+    this.confirmationVisible = !!question && height >= chrome + questionLines.length + 1 &&
+      (replacing ? excerptVisible : this.offset === 0 && this.lines.length <= this.view) && height <= confirmationLimit &&
+      visibleWidth(actionLine) >= visibleWidth(`Esc Back  y ${confirmLabel}`);
+    if (question && !this.confirmationVisible) {
+      return ["Resize to confirm", "Esc Back"].slice(0, confirmationLimit)
         .map(text => theme.fg("muted", truncateToWidth(text, width, "")));
     }
     return [...(frame ? [border("╭" + "─".repeat(width - 2) + "╮")] : []), line(header),
       ...(frame ? [line(theme.fg("borderMuted", "─".repeat(inner)))] : []),
-      ...Array.from({length: this.view}, (_, i) => line(theme.fg("text", this.lines[this.offset + i]?.text ?? ""))),
+      ...Array.from({length: this.view}, (_, i) => line(theme.fg(this.focused ? "text" : "muted", this.lines[this.offset + i]?.text ?? ""))),
       ...questionLines.map(text => line(theme.fg("text", text))),
       line(actionLine),
       ...(frame ? [border("╰" + "─".repeat(width - 2) + "╯")] : [])];

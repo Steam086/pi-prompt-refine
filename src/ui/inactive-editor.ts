@@ -3,7 +3,7 @@ import { stripTerminalSequences, type TUI, type TuiMainScreen } from "@earendil-
 
 type FocusAwareTui = TUI & Partial<Pick<TuiMainScreen, "getFocusedComponent">>;
 
-export function muteInactiveEditor(tui: FocusAwareTui, theme: Theme): (() => void) | undefined {
+export function muteInactiveEditor(tui: FocusAwareTui, theme: Theme, showReturnHint?: () => boolean): (() => void) | undefined {
   const editor = tui.getFocusedComponent?.();
   if (!editor || !("getText" in editor) || typeof editor.getText !== "function" ||
       !("setText" in editor) || typeof editor.setText !== "function") return;
@@ -16,8 +16,14 @@ export function muteInactiveEditor(tui: FocusAwareTui, theme: Theme): (() => voi
   let active = true;
   const render = (width: number) => {
     const lines = original.call(editor, width);
-    return !active || tui.getFocusedComponent?.() === editor ? lines
-      : lines.map(line => theme.fg("muted", stripTerminalSequences(line)));
+    if (!active || tui.getFocusedComponent?.() === editor) return lines;
+    return lines.map((line, index) => {
+      const plain = stripTerminalSequences(line);
+      if (!/^─+$/.test(plain)) return theme.fg("muted", plain);
+      const hint = " Esc to return ";
+      if (index !== 0 || plain.length < hint.length + 2 || !showReturnHint?.()) return theme.fg("borderMuted", plain);
+      return theme.fg("borderMuted", plain.slice(0, -hint.length - 1)) + theme.fg("muted", hint) + theme.fg("borderMuted", "─");
+    });
   };
   if (!Reflect.defineProperty(editor, "render", { configurable: true, writable: true, ...descriptor, value: render })) return;
   return () => {

@@ -102,10 +102,11 @@ describe.each(["regular", "fullscreen"] as const)("preference selection terminal
       expect(current).toEqual({ ...original, version: 2 });
       const expected = structuredClone(current);
       input("e"); input("\x1b[Z"); input("\x05"); input("\x15"); input("Renamed 中文😀"); render();
-      input("\x1b"); expect(render()).not.toContain("Discard unsaved form?");
-      input("\x1b"); expect(render()).toContain("Discard unsaved form?");
-      input("n"); expect(render()).toContain("Renamed 中文😀");
+      input("\x1b"); expect(render()).toContain("Renamed 中文😀");
+      input("\x1b"); expect(render()).not.toContain("Edit library entry");
       expect(save).toHaveBeenCalledTimes(2);
+      input("e"); expect(render()).not.toContain("Renamed 中文😀");
+      input("\x1b[Z"); input("\x05"); input("\x15"); input("Renamed 中文😀");
       input("\x13"); await settled(); render();
       expect(save).toHaveBeenLastCalledWith(original.scope, { name: "Renamed 中文😀", body: original.body }, expected);
       expect(close).not.toHaveBeenCalled();

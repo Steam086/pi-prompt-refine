@@ -147,8 +147,8 @@ export function renderModelPicker(options: ModelPickerOptions, width: number, ro
 
 /** Model selection shares the workspace shell, including when embedded as a child page. */
 export function renderFramedModelPicker(options: ModelPickerOptions, width: number, rows: number, theme: Theme,
-  placement?: PanelPlacement): string[] {
+  placement?: PanelPlacement, focused = false): string[] {
   if (width < 1) return [];
   return workspaceFrame(width, rows, renderModelPicker(options, workspaceViewport(width, rows, placement).width, rows, theme,
-    workspaceLayout(width, rows, placement)), theme, placement);
+    workspaceLayout(width, rows, placement)), theme, placement, focused);
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { stripVTControlCharacters as strip } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { QuickReader, quickTarget } from "../../src/quick-preview.js";
@@ -11,14 +11,16 @@ const document = Array.from({length: 40}, (_, i) => `第${i}段 🧑‍💻 é\
 describe.each(["light", "dark"])("%s quick reader", name => {
   it("replaces a question that cannot fit with a non-confirmable resize prompt", () => {
     const reader = new QuickReader();
-    reader.question = "Replace editor? The editor has changed since this prompt was captured.";
-    const small = reader.render(14, 6, record(1), "", false, true, 0, getThemeByName(name)!).map(strip).join("\n");
+    const question = { action: "replace", text: "Replace editor? The current text differs from the original prompt." } as const;
+    const render = (width: number, rows: number) =>
+      reader.render(width, rows, record(1), "", false, true, 0, getThemeByName(name)!, undefined, { question }).map(strip).join("\n");
+    const small = render(14, 6);
     expect(small).toContain("Resize");
-    expect(small).not.toContain("y Confirm");
+    expect(small).not.toContain("y Replace");
     expect(reader.confirmationVisible).toBe(false);
-    const large = reader.render(80, 40, record(1), "", false, true, 0, getThemeByName(name)!).map(strip).join("\n");
-    expect(large).toContain(reader.question);
-    expect(large).toContain("y Confirm");
+    const large = render(80, 40);
+    expect(large).toContain(question.text);
+    expect(large).toContain("y Replace");
     expect(reader.confirmationVisible).toBe(true);
   });
 
@@ -90,16 +92,18 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const active = render(80);
     const activeNarrow = render(40);
     expect(active[0]).toContain(theme.getFgAnsi("borderAccent"));
-    expect(activeNarrow[0]).toContain(theme.fg("accent", theme.bold("Refine")));
+    expect(activeNarrow[0]).toContain(theme.fg("accent", theme.bold("● Refine")));
+    expect(active[1]).toContain(theme.fg("accent", theme.bold("● Refine")));
 
     reader.focused = false;
     const inactive = render(80);
     const inactiveNarrow = render(40);
     expect(inactive[0]).toContain(theme.getFgAnsi("borderMuted"));
     expect(inactive.at(-2)).toContain(theme.fg("muted", "a Accept"));
-    expect(inactiveNarrow[0]).toContain(theme.fg("text", theme.bold("Refine")));
-    expect(inactive.map(strip)).toEqual(active.map(strip));
-    expect(inactiveNarrow.map(strip)).toEqual(activeNarrow.map(strip));
+    expect(inactiveNarrow[0]).toContain(theme.fg("muted", theme.bold("  Refine")));
+    expect(inactive.join("\n")).toContain(theme.fg("muted", run.candidate!.text.split("\n")[0]!));
+    expect(inactive.map(strip)).toEqual(active.map(line => strip(line).replace("● Refine", "  Refine")));
+    expect(inactiveNarrow.map(strip)).toEqual(activeNarrow.map(line => strip(line).replace("● Refine", "  Refine")));
   });
 
   it("right aligns safe muted run metadata and keeps status and navigation at narrow widths", () => {
@@ -108,12 +112,12 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     run.input.model.id = "优化器\n模型\x1b[2J";
     run.candidate!.text = document;
     const render = (width: number) => new QuickReader().render(width, 40, run, "2/2", true, true, 2, theme);
-    const wide = render(80);
-    expect(wide.every(line => !line.includes("\n") && !line.includes("\x1b[2J") && visibleWidth(line) <= 80)).toBe(true);
-    expect(strip(wide[1]!)).toMatch(/^│ Refine · Ready · 2\/2 · Lines 1–5\/\d+ · Editor changed +优化器 模型�\[2J · 2s │$/);
+    const wide = render(84);
+    expect(wide.every(line => !line.includes("\n") && !line.includes("\x1b[2J") && visibleWidth(line) <= 84)).toBe(true);
+    expect(strip(wide[1]!)).toMatch(/^│ ● Refine · Ready · 2\/2 · Lines 1–5\/\d+ · Editor changed +优化器 模型�\[2J · 2s │$/);
     expect(wide[1]).toContain(theme.fg("muted", "优化器 模型�[2J · 2s"));
     const narrow = strip(render(47)[0]!);
-    expect(narrow).toMatch(/^Refine · Ready · 2\/2 · Lines 1–5\/\d+ · Changed$/);
+    expect(narrow).toMatch(/^● Refine · Ready · 2\/2 · Lines 1–5\/\d+ +2s$/);
     expect(narrow).not.toContain("优化器");
     expect(strip(render(10)[0]!)).toContain("Refine");
   });
@@ -128,9 +132,10 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(render({ ...pending, status: "queued" }).join("\n")).toContain("Refine · Queued");
     const refining = render(pending);
     expect(refining).toHaveLength(6);
-    expect(refining.join("\n")).toContain("Refine · Refining");
-    expect(refining.join("\n")).toContain("Refining prompt…");
-    expect(refining.at(-2)).toContain("x Cancel  Esc Close  ? Help");
+    expect(refining.join("\n")).toMatch(/Refine · [\u2801-\u28ff] Refining/);
+    expect(refining.join("\n")).toContain("Optimizing your prompt…");
+    expect(refining.at(-2)).toContain("Esc Cancel  ? Help");
+    expect(refining.at(-2)).not.toMatch(/x Cancel|Esc Close/);
     reader.help = true;
     const help = render(pending);
     expect(help.join("\n")).toContain("Refine · Help");
@@ -148,10 +153,25 @@ describe.each(["light", "dark"])("%s quick reader", name => {
         instruction: "Another pass", previousCandidate: "Frozen previous text",
       } } });
       expect(revising).toHaveLength(result.length);
-      expect(revising.join("\n")).toContain("Refine · Revising");
+      expect(revising.join("\n")).toMatch(/Refine · (?:[\u2801-\u28ff] )?Revising/);
       expect(revising.join("\n")).toContain("Frozen previous text");
       expect(revising.at(-2)).not.toMatch(/Accept|Revise/);
     }
+  });
+
+  it("animates generating without changing layout or treating status as focus", () => {
+    const theme = getThemeByName(name)!;
+    const run = { ...record(1), status: "generating" as const, candidate: undefined };
+    const reader = new QuickReader();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    try {
+      const first = reader.render(80, 40, run, "", false, false, 2, theme);
+      clock.mockReturnValue(100);
+      const next = reader.render(80, 40, run, "", false, false, 2, theme);
+      expect(first[1]).toContain(theme.fg("text", "⠋ Refining"));
+      expect(next[1]).toBe(first[1]!.replace("⠋", "⠙"));
+      expect(next.slice(2)).toEqual(first.slice(2));
+    } finally { clock.mockRestore(); }
   });
 
   it.each(sizes)("bounds and locks Ready at %i×%i and preserves independent reading positions", (cols, rows) => {

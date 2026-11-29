@@ -60,8 +60,20 @@ key Escape
 sleep .25
 key -l 'Review scheduling'
 key C-\\
-wait_for 'Refining prompt…'
-key Enter Enter Escape
+wait_for 'Optimizing your prompt…'
+wait_for 'Esc Cancel'
+capture refining
+key Escape
+for ((i=0; i<100; i++)); do
+  if ! screen | rg -Fq 'Esc Cancel'; then break; fi
+  sleep .05
+done
+! screen | rg -Fq 'Esc Cancel'
+key C-\\
+wait_for 'Cancelled'
+key r
+wait_for 'Optimizing your prompt…'
+key Enter Enter C-\\
 wait_for '1 running'
 capture background
 wait_for '1 ready'
@@ -69,7 +81,8 @@ key C-\\
 wait_for 'a Accept'
 capture short
 assert_cursor short 0
-assert_reader_above_editor short 'Review scheduling' 'Refine · Ready'
+assert_reader_above_editor short 'Review scheduling' '● Refine · Ready'
+rg -Fq 'Esc to return' "$out/short.txt"
 if rg -q 'm Model|p Preferences|n New draft|w Workspace' "$out/short.txt"; then exit 1; fi
 key -l '?'
 wait_for 'Refine · Help'
@@ -80,15 +93,15 @@ wait_for 'Refine · Ready'
 key Enter Enter
 sleep .15
 wait_for 'a Accept'
-[[ $(rg -c '^fixture stream$' "$box/events") == 1 ]]
+[[ $(rg -c '^fixture stream$' "$box/events") == 2 ]]
 ! rg -q '^user message_start' "$box/events" || exit 1
 key f
 wait_for 'Additional requirements'
 key -l 'Keep the original scope.'
 key C-s
-wait_for 'Refine · Revising'
+wait_for 'Esc Cancel revision'
 capture revising
-assert_reader_above_editor revising 'Review scheduling' 'Refine · Revising'
+assert_reader_above_editor revising 'Review scheduling' 'Revising'
 rg -Fq 'Review the scheduling design and explain the main trade-offs.' "$out/revising.txt"
 wait_for 'a Accept'
 key p
@@ -125,13 +138,20 @@ sleep .2
 wait_for 'Review scheduling'
 wait_for 'a Accept'
 key a
-wait_for 'y Confirm'
-capture confirmation
-assert_reader_above_editor confirmation 'Review scheduling' 'Refine · Confirm'
-key y
-sleep .22
+wait_for 'Prompt refined.'
 capture accepted
 assert_cursor accepted 1
+! rg -q 'a Accept|Esc to return' "$out/accepted.txt"
+t send-keys -H 1b 5b 34 35 3b 35 75 # Pi's native ctrl+- Undo.
+for ((i=0; i<100; i++)); do
+  if screen | rg -qx 'Review scheduling'; then break; fi
+  sleep .05
+done
+screen | rg -qx 'Review scheduling'
+key C-\\
+wait_for 'a Accept'
+key a
+wait_for 'Prompt refined.'
 key Enter
 wait_for 'Review the scheduling design'
 for ((i=0; i<60 && $(rg -c '^user message_start' "$box/events" || echo 0) == 0; i++)); do sleep .05; done
@@ -191,7 +211,7 @@ sleep .25
 key -l 'afnwxv'
 sleep .1
 wait_for 'Long fixtureafnwxv'
-[[ $(rg -c '^fixture stream$' "$box/events") == 4 ]]
+[[ $(rg -c '^fixture stream$' "$box/events") == 5 ]]
 key C-u
 t resize-window -x 80 -y 24
 for ((i=0; i<18; i++)); do printf '  paste %s 中文\n' "$i"; done > "$box/paste"
@@ -206,6 +226,6 @@ key Escape
 sleep .18
 key C-\\
 wait_for 'a Accept'
-[[ $(rg -c '^fixture stream$' "$box/events") == 5 ]]
+[[ $(rg -c '^fixture stream$' "$box/events") == 6 ]]
 [[ $(rg -c '^user message_start' "$box/events") == 1 ]]
 cp "$box/events" "$out/events.txt"

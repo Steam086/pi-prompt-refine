@@ -422,7 +422,7 @@ export class RefineWorkspace implements Component, Focusable {
     const rows = this.tui.terminal.rows;
     const placement = this.placement();
     const viewport = workspaceViewport(width, rows, placement);
-    return workspaceFrame(width, rows, this.renderContent(viewport.width), this.theme, placement);
+    return workspaceFrame(width, rows, this.renderContent(viewport.width), this.theme, placement, this.hasFocus);
   }
 
   private renderContent(width: number): string[] {

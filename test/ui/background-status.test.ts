@@ -108,7 +108,7 @@ describe.each(["dark", "light"])("background banner (%s)", (name) => {
 
   it("uses semantic state colors and neutral bold branding/keys, not bold states", () => {
     const line = render(mixed)[0]!;
-    for (const part of [theme.fg("text", theme.bold("Refine")), theme.fg("accent", "3 running"), theme.fg("accent", " 42s"),
+    for (const part of [theme.fg("text", theme.bold("Refine")), theme.fg("text", "3 running"), theme.fg("muted", " 42s"),
       theme.fg("muted", "2 queued"), theme.fg("success", "1 new"), theme.fg("error", "1 failed"),
       theme.fg("muted", " · "), formatKeyHint(["ctrl+\\", "Open"], theme)]) expect(line).toContain(part);
     expect(line).not.toContain(theme.bold("3 running"));
@@ -139,7 +139,7 @@ describe.each(["dark", "light"])("background banner (%s)", (name) => {
     expect(plain(mixed, 45)).toBe("3 run · 1 new · 1 fail · ctrl+\\ Open");
     expect(plain(mixed, 35)).toBe("3 run · 1 fail · ctrl+\\ Open");
     expect(plain(mixed, 20)).toBe("3 run · ctrl+\\ Open");
-    expect(render(mixed, 20)[0]).toContain(theme.fg("accent", "3 run"));
+    expect(render(mixed, 20)[0]).toContain(theme.fg("text", "3 run"));
     expect(render(mixed, 20)[0]).toContain(formatKeyHint(["ctrl+\\", "Open"], theme));
     expect(plain(summary({ queued: 2, newResults: 1, failed: 1 }), 20)).toBe("1 fail · ctrl+\\ Open");
     expect(plain(summary({ queued: 2 }), 20)).toBe("2 queue ctrl+\\ Open");

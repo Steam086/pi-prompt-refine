@@ -34,7 +34,7 @@ export function workspaceLayout(width: number, rows: number, placement?: PanelPl
     viewport.width >= 40 ? 2 : viewport.width >= 16 ? 1 : 0);
 }
 
-export function workspaceFrame(width: number, rows: number, content: string[], theme: Theme, placement?: PanelPlacement): string[] {
+export function workspaceFrame(width: number, rows: number, content: string[], theme: Theme, placement?: PanelPlacement, focused = false): string[] {
   const viewport = workspaceViewport(width, rows, placement);
   const fit = (line: string) => {
     const fitted = truncateToWidth(line, viewport.width, "");
@@ -42,7 +42,7 @@ export function workspaceFrame(width: number, rows: number, content: string[], t
   };
   const body = Array.from({ length: viewport.rows }, (_, index) => fit(content[index] ?? ""));
   if (!viewport.framed) return body;
-  const border = (text: string) => theme.fg(placement === "dock" ? "borderAccent" : "borderMuted", text);
+  const border = (text: string) => theme.fg(focused ? "borderAccent" : "borderMuted", text);
   const edge = border("│");
   return [border(`╭${"─".repeat(width - 2)}╮`), ...body.map((line) => edge + line + edge),
     border(`╰${"─".repeat(width - 2)}╯`)];

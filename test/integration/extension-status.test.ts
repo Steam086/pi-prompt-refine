@@ -41,7 +41,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.panelLines().join("\n")).toMatch(/Refining\s+fake-chat/);
     harness.panelInput("\x1c"); await view;
     view = shortcut(harness, "ctrl+\\")(harness.context);
-    expect(harness.panelLines().join("\n")).toContain("Refining prompt…");
+    expect(harness.panelLines().join("\n")).toContain("Optimizing your prompt…");
     expect(harness.getEditor()).toBe("Draft A");
     expect(harness.complete).toHaveBeenCalledTimes(1);
     resolve({ content: [{ type: "text", text: JSON.stringify({ prompt: "Fresh completed result", title: "Live preview" }) }], stopReason: "stop" });
@@ -50,7 +50,6 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.getEditor()).toBe("Draft A");
     expect(harness.customCalls()).toBe(2);
     harness.panelInput("a");
-    harness.panelLines(); harness.panelInput("y");
     await view;
     expect(harness.getEditor()).toBe("Fresh completed result");
     expect(harness.widgetLines()).toEqual([]);

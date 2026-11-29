@@ -215,7 +215,7 @@ describe("shared refine workspace", () => {
       workspace.handleInput("\t");
       expect(workspace.render(100)).toEqual(settings);
     }
-    expect(paint.mock.calls.filter(([color]) => color !== "borderMuted")).toEqual([]);
+    expect(paint.mock.calls.filter(([color]) => color !== "borderMuted" && color !== "borderAccent")).toEqual([]);
     expect(optimizer).toHaveBeenCalledOnce();
     paint.mockRestore();
     optimizer.mockRestore();
@@ -254,7 +254,7 @@ describe("shared refine workspace", () => {
     for (let i = 0; i < 13; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }
     paint.mockClear();
     for (let i = 0; i < 26; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }
-    expect(paint.mock.calls.filter(([color]) => color !== "borderMuted")).toEqual([]);
+    expect(paint.mock.calls.filter(([color]) => color !== "borderMuted" && color !== "borderAccent")).toEqual([]);
     expect(optimizer).toHaveBeenCalledOnce();
     paint.mockRestore();
     optimizer.mockReturnValue({ model: "provider/updated-model", thinking: "low", thinkingEnabled: true });

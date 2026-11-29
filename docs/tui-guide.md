@@ -4,7 +4,11 @@ For installation and your first rewrite, start with the [README](../README.md). 
 
 ## Work with drafts and results
 
-Press `Ctrl+\` to open the quick preview above the Pi editor. The Pi editor stays visible but muted, without its cursor. Scroll long prompts with the arrow keys, or press `v` for a taller reader in the same place. Expand also shows any result notes below the prompt. Press `a` and confirm to put the full result in the editor without sending it. Confirmations, Revise (`f`), Preferences (`p`) and the model picker (`m`) stay above the editor. Press `w` to open the separate workspace or `?` for shortcuts. `Esc` returns one level. Closing a running preview leaves the rewrite running and shows its progress above the editor.
+Press `Ctrl+\` to open the quick preview above the Pi editor. Refine highlights its border and title while it owns the keyboard. The editor stays visible but muted, without its cursor. Scroll with the arrow keys, or press `v` to expand the reader and see any result notes.
+
+Press `a` to put the full result in the editor without sending it. If the editor contains unrelated text, Refine asks before replacing it. To undo acceptance, use Pi's editor undo key shown in the notification or run `/refine restore` before sending.
+
+Press `Esc` to go back one level without applying changes. In **Refining**, it cancels the request and returns to the editor. In **Revising**, it cancels only the revision and returns to its source result. Press the Refine shortcut again to hide a running preview without stopping the request. **Revise** (`f`), **Preferences** (`p`), and model selection (`m`) stay above the editor. Press `w` for the workspace or `?` for shortcuts.
 
 The workspace has three tabs: **Preview** for the current round, **Usage** for current and earlier records, and **Settings** for configuration. Use the Left and Right arrow keys to switch tabs and `?` to see the actions available for your current selection. Press `Esc` from a top-level tab to close the workspace. Settings asks before discarding staged changes. In a subpage, such as Usage record details, `Esc` returns to the parent page.
 
@@ -31,7 +35,7 @@ In **Preview**, press `p` on an editable **Unsent** original to choose preferenc
 
 From the **Library** list, press `n` to add an entry or use `e` and `d` to edit or delete the highlighted entry. Add highlights **Name** and Edit highlights **Instruction**. Use `↑` and `↓` to browse fields and `Enter` or `Space` to edit text. In **Instruction**, `Enter` inserts a newline and the arrow keys move the cursor. Press `Esc` to return to the fields and `Ctrl+S` to save to the library. Existing drafts retain their captured versions. To use a new version in an existing draft, deselect the old entry and select it again. In **Usage**, `p` on a run opens a read-only audit of its adopted preferences.
 
-On **Type** or **Scope**, press `Enter` or `Space` to cycle through the options in display order. The filled dot marks the current value. **Scope** is editable when adding an entry. When the form asks about unsaved edits, `Esc` returns to the form and `y` discards it. In the library, press `?` for shortcuts.
+On **Type** or **Scope**, press `Enter` or `Space` to cycle through the options in display order. The filled dot marks the current value. **Scope** is editable when adding an entry. Press `Esc` from the form to return to the library without saving. In the library, press `?` for shortcuts.
 
 For an existing result, press `f` to open **Revise**, then `Alt+P` (or `Tab`, then `Enter`) to choose preferences for the revision draft. `Ctrl+S` in Revise or `Enter` on an Unsent original starts a rewrite; `Space` in a chooser never does.
 

@@ -1,5 +1,7 @@
 # 快速预览实现与验收记录
 
+这是初版快速预览的历史记录，按键和截图不代表当前交互。当前行为见 [TUI 指南](../tui-guide.md#work-with-drafts-and-results)。
+
 实验分支 `t3/implement-inline-ui`，起点 `3319719ba320b5f25d400fbdc0281ee72df4c1f3`。输入规范的 SHA-256 为 `b78e33eb42e9c6860538beb7421828d07808f4b9eb04d2e7cde1460032e83956`。环境为锁文件中的 Pi coding-agent / tui 1.6.0、Node 24.18.0、tmux 3.7c、Alacritty 0.17.0。
 
 ## 焦点与宿主限制

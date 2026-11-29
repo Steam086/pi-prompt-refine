@@ -1,5 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Component, KeybindingsManager, TUI } from "@earendil-works/pi-tui";
+import type { Component, Focusable, KeybindingsManager, TUI } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { CandidateToken } from "../request-types.js";
@@ -12,6 +12,6 @@ export type NotifyCurrent = (message: string, type?: "info" | "warning" | "error
 export type NotifyIfSameSession = (sessionId: string, message: string) => void;
 export type ModelSelection = { modelKey: string; thinkingLevel?: ModelThinkingLevel } | undefined;
 export type ModelPickerPresenter = (factory: (tui: TUI, theme: Theme, keybindings: KeybindingsManager,
-  done: (selection: ModelSelection) => void, placement?: PanelPlacement) => Component) => Promise<ModelSelection>;
+  done: (selection: ModelSelection) => void, placement?: PanelPlacement) => Component & Focusable) => Promise<ModelSelection>;
 export type PreviewAction = "accept" | "edit" | "send" | "dismiss" | "restore" | "close" | "optimize" | "model" | "cycle";
 export type WorkspaceSelection = { action: PreviewAction; generation: number; token?: CandidateToken };

@@ -216,15 +216,13 @@ describe("three-action preference library", () => {
     expect(f.library.entries[0]!.name).toBe(entry.name);
   });
 
-  it.each(["dark", "light"])("saves edited safe names and retains explicit discard boundaries (%s)", async (themeName) => {
+  it.each(["dark", "light"])("saves edited safe names only on an explicit save (%s)", async (themeName) => {
     const entry = { ...a, name: "Original \x1b]52;c;name-payload\x07" };
     const f = setup([selectPreference(entry)], "", themeName, [entry]); await loaded(f.panel);
     f.panel.handleInput("e");
     f.panel.handleInput(backTab);
     f.panel.handleInput("\x05"); f.panel.handleInput("\x15"); f.panel.handleInput("Renamed 中文😀");
-    f.panel.handleInput(esc); expect(text(f.panel)).not.toContain("Discard unsaved form?");
-    f.panel.handleInput(esc); expect(text(f.panel)).toContain("Discard unsaved form?");
-    f.panel.handleInput("n"); expect(text(f.panel)).toContain("Name: Renamed 中文😀");
+    f.panel.handleInput(esc); expect(text(f.panel)).toContain("Name: Renamed 中文😀");
     expect(f.repo.save).not.toHaveBeenCalled();
     save(f.panel); await loaded(f.panel);
     expect(f.repo.save).toHaveBeenCalledExactlyOnceWith(entry.scope, { name: "Renamed 中文😀", body: entry.body }, entry);
@@ -390,16 +388,18 @@ describe("three-action preference library", () => {
     expect(f.updateSelection).toHaveBeenCalledExactlyOnceWith([]);
   });
 
-  it("keeps form text on write conflict and requires explicit discard", async () => {
+  it("keeps form text on write conflict until Esc leaves the form", async () => {
     const f = setup(); await loaded(f.panel);
     f.repo.save.mockRejectedValueOnce(new Error("Conflict: changed elsewhere"));
     f.panel.handleInput("n"); f.panel.handleInput("New title"); save(f.panel); await loaded(f.panel);
     expect(text(f.panel)).toContain("Conflict"); expect(text(f.panel)).toContain("New title");
     f.panel.handleInput(esc); expect(text(f.panel)).toContain("› Name: New title");
-    f.panel.handleInput(esc); expect(text(f.panel)).toContain("Discard unsaved form?");
-    f.panel.handleInput(esc); expect(text(f.panel)).toContain("New title");
-    f.panel.handleInput(esc); f.panel.handleInput("y");
-    expect(text(f.panel)).toContain("Form discarded"); expect(f.close).not.toHaveBeenCalled();
+    f.panel.handleInput(esc); expect(text(f.panel)).not.toContain("Save new preference");
+    expect(f.close).not.toHaveBeenCalled();
+    f.panel.handleInput("n");
+    expect(text(f.panel)).toContain("Save new preference");
+    expect(text(f.panel)).not.toContain("New title");
+    expect(f.repo.save).toHaveBeenCalledTimes(1);
   });
 
   it("updates selections immediately, preserving off-search selections and selection order", async () => {

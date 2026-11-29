@@ -1,4 +1,3 @@
-import { stripVTControlCharacters } from "node:util";
 import { CURSOR_MARKER, Editor, stripTerminalSequences, Text } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { extensionHarnessEnvironment, refinement, shortcut } from "../support/extension-harness.js";
@@ -30,22 +29,26 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const widget = tui.getFocusedComponent();
     expect(widget).not.toBe(editor);
     expect(h.widgetLines(100)[0]).toContain(theme.getFgAnsi("borderAccent"));
-    const muted = original.map(line => theme.fg("muted", stripTerminalSequences(line)));
-    expect(editor.render(100)).toEqual(muted);
+    const dimmed = editor.render(100);
+    expect(dimmed[0]).toContain(theme.getFgAnsi("borderMuted"));
+    expect(dimmed[0]).toContain("Esc to return");
+    expect(dimmed.slice(1).map(stripTerminalSequences)).toEqual(original.slice(1).map(stripTerminalSequences));
+    expect(screen().some(line => stripTerminalSequences(line).includes("Underlying Pi conversation"))).toBe(true);
     expect(draftLine()).toContain(theme.getFgAnsi("muted") + draft);
     expect(draftLine()).not.toContain("\x1b[7m");
 
     const overlay = tui.showOverlay(new Text("Host overlay", 0, 0));
     tui.renderNow();
     expect(h.widgetLines(100)[0]).toContain(theme.getFgAnsi("borderMuted"));
-    expect(editor.render(100)).toEqual(muted);
+    expect(editor.render(100)[0]).not.toContain("Esc to return");
     overlay.hide(); tui.renderNow();
     expect(tui.getFocusedComponent()).toBe(widget);
     expect(h.widgetLines(100)[0]).toContain(theme.getFgAnsi("borderAccent"));
 
     input("f"); tui.renderNow();
     expect(h.widgetLines(100).join("\n")).toContain(CURSOR_MARKER);
-    expect(editor.render(100)).toEqual(muted);
+    expect(editor.render(100)[0]).not.toContain("Esc to return");
+    expect(editor.render(100)[1]).toBe(dimmed[1]);
     input("\x1b"); tui.renderNow();
     input("\x1b"); await view; tui.renderNow();
     expect(tui.getFocusedComponent()).toBe(editor);
@@ -90,20 +93,14 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     input("\x1b"); tui.renderNow();
     expect(tui.getFocusedComponent()).toBe(widget);
     expect(h.widgetLines(100)).toHaveLength(24);
-    input("a"); tui.renderNow();
-    expect(tui.getFocusedComponent()).toBe(widget);
-    const confirmation = stripVTControlCharacters(h.widgetLines(100).join("\n"));
-    expect(confirmation).toContain("Accept this result into the editor?");
-    expect(confirmation).toContain("y Confirm");
-    expect(h.widgetLines(100)).toHaveLength(24);
-    input("\x1b"); tui.renderNow();
-    expect(h.editorWrites).toEqual([]);
-    expect(h.widgetLines(100).join("\n")).toContain("v Back");
-    input("a"); tui.renderNow();
-    input("y"); await view;
+    input("a");
     expect(h.editorWrites).toEqual(["Refined prompt"]);
+    await view;
     expect(tui.getFocusedComponent()).toBe(editor);
     expect(tui.hasOverlay()).toBe(false);
+    expect(h.notifications.at(-1)).toContain("Prompt refined.");
+    input("\x1b[45;5u"); // Pi's default ctrl+- binding, encoded with CSI u.
+    expect(h.getEditor()).toBe("Draft A");
     expect(h.sent).toEqual([]);
   });
 
@@ -115,6 +112,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     for (const [key, label] of [["p", "Preferences"], ["m", "Run original with another model"], ["n", "Start a new draft?"]]) {
       input(key!); tui.renderNow();
       expect(h.widgetLines(100).join("\n")).toContain(label);
+      expect(h.widgetLines(100)[0]).toContain(getThemeByName("dark")!.getFgAnsi("borderAccent"));
       expect(h.widgetLines(100).length).toBeLessThanOrEqual(24);
       input("\x1b"); await flushPromises(); tui.renderNow();
       expect(h.widgetLines(100).join("\n")).toContain("a Accept");
@@ -126,7 +124,26 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.sent).toEqual([]);
   });
 
-  it.each(["a", "w"])("preserves another overlay through shutdown (quick action %s)", async key => {
+  it("dims the editor for the standalone model picker and restores focus on Esc", async () => {
+    const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
+    const { tui, input } = h.renderer!;
+    const theme = getThemeByName("dark")!;
+    const editor = tui.getFocusedComponent()!;
+    h.holdPanel();
+    const choosing = h.command("model", h.context);
+    await flushPromises(); tui.renderNow();
+    expect(tui.getFocusedComponent()).not.toBe(editor);
+    expect(h.panelLines(100)[0]).toContain(theme.getFgAnsi("borderAccent"));
+    expect(editor.render(100)[0]).toContain(theme.getFgAnsi("borderMuted"));
+    expect(editor.render(100).join("\n")).not.toContain(CURSOR_MARKER);
+    input("\x1b"); await choosing; tui.renderNow();
+    expect(tui.getFocusedComponent()).toBe(editor);
+    expect(editor.render(100).join("\n")).toContain(CURSOR_MARKER);
+    expect(h.editorWrites).toEqual([]);
+    expect(h.complete).not.toHaveBeenCalled();
+  });
+
+  it.each(["n", "w"])("preserves another overlay through shutdown (quick action %s)", async key => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, input } = h.renderer!;
     const editor = tui.getFocusedComponent()!;
@@ -153,37 +170,47 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const { tui, terminal, input } = h.renderer!;
     const view = shortcut(h, "ctrl+\\")(h.context);
     await flushPromises(); tui.renderNow();
-    Object.assign(terminal, { columns: 14, rows: 6 });
-    input("a"); tui.renderNow(); input("y");
-    expect(h.editorWrites).toEqual([]);
-    Object.assign(terminal, { columns: 100, rows: 40 });
+    h.setEditorText("Draft changed elsewhere");
     input("a"); tui.renderNow();
     const displayed = h.widgetLines(100).join("\n");
     expect(displayed).toContain("Result paragraph 0");
-    expect(displayed).toContain("Accept this result into the editor?");
-    expect(displayed).toContain("Confirm");
+    expect(displayed).toContain("Replace editor?");
+    expect(stripTerminalSequences(displayed)).toContain("y Replace");
+    Object.assign(terminal, { columns: 14, rows: 6 });
+    input("y");
+    expect(h.editorWrites).toEqual([]);
+    Object.assign(terminal, { columns: 100, rows: 40 });
+    tui.renderNow();
+    input("a"); tui.renderNow();
     input("y"); await view;
     expect(h.editorWrites).toEqual([candidate]);
     expect(h.sent).toEqual([]);
   });
 
-  it("blocks a rendered confirmation if other host content pushes its excerpt off screen", async () => {
+  it("blocks Accept if other host content pushes the preview off screen", async () => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, input } = h.renderer!;
     const view = shortcut(h, "ctrl+\\")(h.context);
     await flushPromises(); tui.renderNow();
-    const screen = () => (tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines.slice(-40)).join("\n");
+    const screen = () => {
+      if (tui.mode === "fullscreen") return tui.getScreenLines().join("\n");
+      const { previousLines, previousViewportTop } = tui.captureRenderState();
+      return previousLines.slice(previousViewportTop, previousViewportTop + 40).join("\n");
+    };
     const extra = { render: () => Array<string>(37).fill("Host content"), invalidate() {} };
     tui.addChild(extra);
-    input("a"); tui.renderNow();
-    expect(h.widgetLines(100).join("\n")).toContain("Accept this result into the editor?");
+    tui.renderNow();
+    expect(h.widgetLines(100).join("\n")).toContain("a Accept");
     expect(screen()).not.toContain("Refined prompt");
-    input("y"); tui.renderNow();
+    input("a"); tui.renderNow();
     expect(h.editorWrites).toEqual([]);
     tui.removeChild(extra);
-    input("a"); tui.renderNow();
+    tui.requestRender(true);
+    tui.renderNow();
     expect(screen()).toContain("Refined prompt");
-    input("y"); await view;
+    input("a");
+    expect(h.editorWrites).toEqual(["Refined prompt"]);
+    await view;
     expect(h.editorWrites).toEqual(["Refined prompt"]);
   });
 

@@ -1,6 +1,6 @@
 import { mountQuick, type QuickSelection } from "./quick-session.js";
 import type { TuiOperations } from "../adapters/tui-operations.js";
-import { getKeybindings, matchesKey, parseKey, type KeyId, type Component } from "@earendil-works/pi-tui";
+import { getKeybindings, matchesKey, parseKey, type KeyId, type Component, type Focusable } from "@earendil-works/pi-tui";
 import { copyToClipboard } from "@earendil-works/pi-coding-agent";
 import type { ExtensionContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import type { ConfigReader } from "../config.js";
@@ -127,7 +127,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         let closed = false;
         let focused = false;
         let choosingModel = false;
-        let modelPicker: Component | undefined;
+        let modelPicker: (Component & Focusable) | undefined;
         const panelPlacement = () => quick?.inWorkspace ? "overlay" : placement;
         let finishModelPicker: ((selection: ModelSelection) => void) | undefined;
         const openModelPicker = (recordId?: number, origin?: "settings") => {
@@ -144,6 +144,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               resolve(selection);
             };
             modelPicker = factory(tui, theme, keybindings, finishModelPicker, panelPlacement());
+            modelPicker.focused = focused;
             workspace.focused = false;
             tui.requestRender();
           }), origin, (id) => { if (!closed) quick?.followRun(id, "model"); }).catch(() => {
@@ -173,6 +174,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         const finish = (value?: WorkspaceSelection) => {
           if (closed) return;
           closed = true;
+          quick?.dispose();
           quick = undefined;
           finishModelPicker?.(undefined);
           modelPicker = undefined;
@@ -186,7 +188,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         };
         if (quickSelection) quick = mountQuick({ controller, selection: quickSelection, ctx, workspace, theme, position, placement, tui,
           operations, shortcut, run: id => actions.tasks?.run(id),
-          model: openModelPicker, check: requests.checkOptimization, close: finish });
+          model: openModelPicker, check: requests.checkOptimization, undoKey: keybindings.getKeys("tui.editor.undo")[0], close: finish });
         if (initialPage) workspace.openUsage();
         else if (resultView) workspace.openResult();
         closePreview = (reason) => {
@@ -206,10 +208,14 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         acknowledge(sessionId, quick?.viewedId);
         ctx.ui.setStatus(STATUS_KEY, undefined);
         ctx.ui.setWidget(STATUS_KEY, undefined);
-        if (quickSelection) restoreEditorPresentation = muteInactiveEditor(tui, theme);
+        restoreEditorPresentation = muteInactiveEditor(tui, theme, () => focused && !choosingModel && !!quick?.returnsToEditor);
         return {
           get focused() { return focused; },
-          set focused(value: boolean) { focused = value; workspace.focused = value && !choosingModel && !quick?.reading; },
+          set focused(value: boolean) {
+            focused = value;
+            if (modelPicker) modelPicker.focused = value;
+            workspace.focused = value && !choosingModel && !quick?.reading;
+          },
           render: (width) => modelPicker ? modelPicker.render(width) : quick?.reading ? quick.render(width, focused) : workspace.render(width),
           handleMouse: (event) => !closed && !choosingModel && !quick?.reading ? workspace.handleMouse(event) : undefined,
           invalidate: () => { workspace.invalidate(); modelPicker?.invalidate(); },

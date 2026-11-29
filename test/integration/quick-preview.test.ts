@@ -1,10 +1,11 @@
+import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { extensionHarnessEnvironment, refinement, shortcut, type Harness } from "../support/extension-harness.js";
 import { flushPromises } from "../support/helpers.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
 const open = (h: Harness) => shortcut(h, "ctrl+\\")(h.context);
-const screen = (h: Harness) => h.panelLines(100).join("\n");
+const screen = (h: Harness) => stripVTControlCharacters(h.panelLines(100).join("\n"));
 
 describe("quick preview transactions", () => {
   it.each(["regular", "fullscreen"] as const)("blocks an unreadable confirmation in the native %s overlay", async mode => {
@@ -24,8 +25,9 @@ describe("quick preview transactions", () => {
     expect(h.editorWrites).toEqual([]);
     expect(h.sent).toEqual([]);
     Object.assign(terminal, { columns: 100, rows: 40 });
-    input("a"); tui.renderNow();
+    tui.renderNow(); input("a"); tui.renderNow();
     expect(screen(h)).toContain("Replace editor?");
+    expect(screen(h)).toContain("y Replace");
     input("y"); await view;
     expect(h.editorWrites).toEqual(["Refined prompt"]);
     expect(h.sent).toEqual([]);
@@ -41,6 +43,9 @@ describe("quick preview transactions", () => {
     expect(screen(h)).toContain("Replace editor?");
     h.panelInput("\r");
     expect(h.getEditor()).toBe("Uncaptured B");
+    expect(screen(h)).toContain("y Replace");
+    h.panelInput("\x1b");
+    expect(screen(h)).toContain("a Accept");
     h.panelInput("a");
     h.setEditorText("Newer C");
     h.panelInput("y");
@@ -65,7 +70,7 @@ describe("quick preview transactions", () => {
     await flushPromises();
     expect(screen(h)).toContain("Line 0");
     expect(screen(h)).not.toContain("Line 99");
-    h.panelInput("a"); screen(h); h.panelInput("y"); await view;
+    h.panelInput("a"); await view;
     expect(h.editorWrites).toEqual([candidate]);
     expect(h.sent).toEqual([]);
   });
@@ -125,23 +130,29 @@ describe("quick preview transactions", () => {
     const h = await makeHarness();
     h.complete.mockImplementation(() => new Promise(() => {}));
     h.holdPanel(); const a = open(h); await flushPromises();
-    h.panelInput("q"); await a;
+    h.panelInput("\x1c"); await a;
     h.setEditorText("B"); const b = open(h); await flushPromises();
     const [first, second] = h.complete.mock.calls;
-    h.panelInput("x"); expect(screen(h)).toContain("Cancelled");
+    expect(screen(h)).toContain("Esc Cancel");
+    h.panelInput("?"); expect(screen(h)).toContain("Hide · keep running");
+    h.panelInput("\x1b");
+    expect(second![2].signal.aborted).toBe(false);
+    h.panelInput("\x1b"); await b;
     expect(first![2].signal.aborted).toBe(false);
     expect(second![2].signal.aborted).toBe(true);
+    const retry = open(h);
+    expect(screen(h)).toContain("Cancelled");
     h.setEditorText("C"); h.panelInput("r"); h.panelInput("r"); await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(3);
     expect(h.complete.mock.calls[2]![1]).toEqual({ ...second![1],
       messages: [{ ...second![1].messages[0], timestamp: expect.any(Number) }] });
-    expect(screen(h)).toContain("Refine · Refining");
-    expect(screen(h)).toContain("Refining prompt…");
+    expect(screen(h)).toMatch(/Refine · [\u2801-\u28ff] Refining/);
+    expect(screen(h)).toContain("Optimizing your prompt…");
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
-    h.panelInput("q"); await b;
+    h.panelInput("\x1b"); await retry;
   });
 
-  it("carries a revision through Preferences and dismissal and follows exactly one new run", async () => {
+  it("keeps revision text through Preferences but discards unsubmitted edits on Esc", async () => {
     const h = await makeHarness(); h.holdPanel();
     let view = open(h);
     await flushPromises();
@@ -151,17 +162,18 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1bp"); await flushPromises(); expect(screen(h)).toContain("Preferences");
     h.panelInput("\x1b"); expect(screen(h)).toContain("afmvw");
     h.panelInput("\x1b"); expect(screen(h)).toContain("v Back");
-    h.panelInput("f"); h.panelInput("\x1c"); await view;
-    view = open(h); h.panelInput("f"); expect(screen(h)).toContain("second");
+    h.panelInput("f");
+    expect(screen(h)).not.toContain("second");
+    h.panelInput("A fresh revision");
     h.complete.mockResolvedValueOnce(refinement("Revised candidate"));
     h.panelInput("\x13"); h.panelInput("\x13"); await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(2);
     expect(screen(h)).toContain("Revised candidate");
     expect(screen(h)).toContain("2/2");
     h.panelInput("\x1b[D"); expect(screen(h)).toContain("Refined prompt");
-    h.panelInput("v"); h.panelInput("w"); expect(screen(h)).toContain("Usage");
+    h.panelInput("w"); expect(screen(h)).toContain("Usage");
     h.panelInput("\x1b"); expect(screen(h)).toContain("v Back");
-    h.panelInput("a"); screen(h); h.panelInput("y"); await view;
+    h.panelInput("a"); await view;
     expect(h.getEditor()).toBe("Refined prompt"); expect(h.sent).toEqual([]);
     view = open(h); expect(screen(h)).toContain("1/2"); h.panelInput("q"); await view;
   });
@@ -183,14 +195,14 @@ describe("quick preview transactions", () => {
     expect(h.complete).toHaveBeenCalledTimes(2);
     h.setEditorText("New editor text");
     const pending = screen(h);
-    expect(pending).toContain("Refine · Revising · 2/2");
+    expect(pending).toMatch(/Refine · [\u2801-\u28ff] Revising · 2\/2/);
     expect(pending).toContain("Editor changed");
     expect(pending).toContain("Previous third");
-    expect(pending).toContain("x Cancel");
+    expect(pending).toContain("Esc Cancel revision");
     expect(pending).not.toMatch(/a Accept|f Revise/);
     expect(h.panelLines(100)).toHaveLength(height);
     h.panelInput("a"); h.panelInput("y"); h.panelInput("f");
-    expect(screen(h)).toContain("Refine · Revising · 2/2");
+    expect(screen(h)).toMatch(/Refine · [\u2801-\u28ff] Revising · 2\/2/);
     expect(h.getEditor()).toBe("New editor text");
     expect(h.editorWrites).toEqual([]);
     expect(h.sent).toEqual([]);
@@ -198,7 +210,7 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1b[D");
     expect(screen(h)).toContain("Refine · Ready · 1/2");
     h.panelInput("\x1b[C");
-    expect(screen(h)).toContain("Refine · Revising · 2/2");
+    expect(screen(h)).toMatch(/Refine · [\u2801-\u28ff] Revising · 2\/2/);
     finish(refinement("Revised candidate"));
     await flushPromises();
     const ready = screen(h);
@@ -214,6 +226,31 @@ describe("quick preview transactions", () => {
     expect(h.sent).toEqual([]);
   });
 
+  it.each([false, true])("cancels only the revision and returns to its source (expanded=%s)", async expanded => {
+    const h = await makeHarness();
+    h.holdPanel();
+    const view = open(h);
+    await flushPromises();
+    if (expanded) h.panelInput("v");
+    let finish!: (result: ReturnType<typeof refinement>) => void;
+    h.complete.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    h.panelInput("f"); h.panelInput("Another pass"); h.panelInput("\x13");
+    await flushPromises();
+    const signal = h.complete.mock.calls[1]![2].signal;
+    expect(screen(h)).toContain("Esc Cancel revision");
+    h.panelInput("\x1b");
+    expect(signal.aborted).toBe(true);
+    expect(screen(h)).toContain("Refine · Ready");
+    expect(screen(h)).toContain(expanded ? "v Back" : "v Expand");
+    expect(screen(h)).toContain("Refined prompt");
+    finish(refinement("Late revision"));
+    await flushPromises();
+    expect(screen(h)).not.toContain("Late revision");
+    h.panelInput("a"); await view;
+    expect(h.editorWrites).toEqual(["Refined prompt"]);
+    expect(h.sent).toEqual([]);
+  });
+
   it("drops an open confirmation at the committed round boundary and recaptures the exact same draft", async () => {
     const h = await makeHarness(); h.holdPanel();
     let view = open(h); await flushPromises(); expect(screen(h)).toContain("Ready");
@@ -224,7 +261,7 @@ describe("quick preview transactions", () => {
     h.setEditorText("Draft A"); view = open(h); await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(2);
     expect(screen(h)).toContain("Ready");
-    h.panelInput("a"); screen(h); h.panelInput("y"); await view;
+    h.panelInput("a"); await view;
   });
 
   it("keeps unrelated results unread and never reopens for late output", async () => {
@@ -232,7 +269,7 @@ describe("quick preview transactions", () => {
     let finish!: (v: ReturnType<typeof refinement>) => void;
     h.complete.mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}));
     h.holdPanel(); const a = open(h);
-    await flushPromises(); h.panelInput("\x1b"); await a;
+    await flushPromises(); h.panelInput("\x1c"); await a;
     h.setEditorText("New B"); const b = open(h); await flushPromises();
     expect(screen(h)).toContain("Ready");
     finish(refinement("Late A")); await flushPromises();

@@ -30,7 +30,8 @@ describe.each(["regular", "fullscreen"])("background banner terminal rendering (
       tui.renderNow();
       const initialRedraws = tui.fullRedraws;
       const output = writes.join("");
-      expect(output).toContain(theme.fg("accent", "3 running"));
+      expect(output).toContain(theme.fg("text", "3 running"));
+      expect(output).toContain(theme.fg("muted", " 42s"));
       expect(output).toContain(theme.fg("muted", "2 queued"));
       expect(output).toContain(theme.fg("success", "1 new"));
       expect(output).toContain(theme.fg("error", "1 failed"));

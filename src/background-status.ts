@@ -61,7 +61,7 @@ export function renderBackgroundStatus(status: BackgroundSummary, width: number,
   const key = neutral ? binding.replace(/^ctrl\+/, "Ctrl+") : binding;
   const open = formatKeyHint([key, neutral ? "Refine · /refine Tasks" : "Open"], theme);
   const entries = ([
-    { count: status.running, label: "running", compact: "run", color: "accent", priority: 4 },
+    { count: status.running, label: "running", compact: "run", color: "text", priority: 4 },
     { count: status.queued, label: "queued", compact: "queue", color: "muted", priority: 1 },
     { count: status.newResults, label: neutral ? "ready" : "new", compact: neutral ? "ready" : "new", color: "success", priority: 2 },
     { count: status.failed, label: "failed", compact: "fail", color: "error", priority: 3 },
@@ -70,7 +70,7 @@ export function renderBackgroundStatus(status: BackgroundSummary, width: number,
     const text = theme.fg(entry.color, `${entry.count} ${compact ? entry.compact : entry.label}`);
     const timed = entry.label === "running" || (entry.color === "success" && !status.running && status.newResults === 1);
     return text + (elapsed && timed && status.elapsedSeconds !== undefined
-      ? theme.fg(entry.label === "running" ? "accent" : "muted", ` ${status.elapsedSeconds}s`) : "");
+      ? theme.fg("muted", ` ${status.elapsedSeconds}s`) : "");
   });
   const fit = (parts: string[], joiner = separator): string[] | undefined => {
     const line = parts.join(joiner);

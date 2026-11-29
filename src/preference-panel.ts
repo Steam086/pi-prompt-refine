@@ -1,7 +1,7 @@
 import { decodeKittyPrintable, getKeybindings, Input, parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { focusLabel, panelConfirmation, panelHeader, panelLayout, type PanelLayoutProvider } from "./panel-layout.js";
-import { confirmationKeyHints, discardKeyHints, fittingKeyHints, type KeyHint } from "./key-hints.js";
+import { confirmationKeyHints, fittingKeyHints, type KeyHint } from "./key-hints.js";
 import { PromptInput } from "./prompt-input.js";
 import { sanitizeTerminalText } from "./presentation.js";
 import { selectionWindow } from "./selection-window.js";
@@ -28,7 +28,6 @@ type Form = {
   metadata?: PreferenceMetadata;
   rawBody: string;
   initialEditorBody: string;
-  initial: string;
   focus: FormField;
   editing: boolean;
   top: number;
@@ -37,7 +36,7 @@ type Form = {
 type DocumentPart = { text: string; color: "text" | "muted" | "warning" | "error"; heading?: boolean };
 type PreferenceDocument = DocumentPart[];
 type Page = { kind: "list" } | { kind: "read"; title: string; document: PreferenceDocument; scroll: number }
-  | { kind: "form"; form: Form } | { kind: "discard"; form: Form }
+  | { kind: "form"; form: Form }
   | { kind: "delete"; entry: RevisionPreference; document: PreferenceDocument };
 type Action = "new" | "edit" | "delete";
 const ACTIONS = [
@@ -354,7 +353,6 @@ export class PreferencePanel {
     return { name, body: this.bodyText(form), ...(form.metadata ? { metadata: { ...form.metadata,
       description: description.trim() ? description : name } } : {}) };
   }
-  private stamp(form: Form): string { return JSON.stringify([this.formValue(form), form.scope]); }
   private openForm(kind: Form["kind"], entry?: RevisionPreference): void {
     const body = new PromptInput(this.tui, {
       borderColor: (text) => this.theme.fg("borderMuted", text),
@@ -372,9 +370,8 @@ export class PreferencePanel {
       body, rawBody, initialEditorBody: body.editor.getExpandedText(),
       description, rawDescription, initialEditorDescription: description.getValue(),
       metadata: entry ? entry.metadata && structuredClone(entry.metadata) : { kind: "task", description: "", activation: "manual" },
-      expected: kind === "library" ? structuredClone(entry) : undefined, initial: "",
+      expected: kind === "library" ? structuredClone(entry) : undefined,
       focus: kind === "library" ? "instruction" : "name", editing: false, top: 0 };
-    form.initial = this.stamp(form);
     this.page = { kind: "form", form }; this.setNotice("");
   }
   private activate(action: Action): void {
@@ -456,7 +453,7 @@ export class PreferencePanel {
       moveFormFocus(form, key === "tab" ? 1 : -1);
     } else if (cancel) {
       if (form.editing) form.editing = false;
-      else this.page = this.stamp(form) === form.initial ? { kind: "list" } : { kind: "discard", form };
+      else { this.page = { kind: "list" }; this.setNotice(""); }
     } else if (form.editing && isTextField(form.focus)) {
       if (enter && form.focus !== "instruction") moveFormFocus(form, 1);
       else this.editFormField(form, form.focus, data, enter);
@@ -513,9 +510,6 @@ export class PreferencePanel {
       else if (key === "down" || key === "pagedown") this.page.scroll += key === "down" ? 1 : this.viewport;
       else if (key === "home") this.page.scroll = 0;
       else if (key === "end") this.page.scroll = Number.MAX_SAFE_INTEGER;
-    } else if (this.page.kind === "discard") {
-      if (key === "y") { this.page = { kind: "list" }; this.setNotice("Form discarded."); }
-      else if (cancel || key === "n") this.page = { kind: "form", form: this.page.form };
     } else if (this.page.kind === "delete") {
       if (key === "y") void this.remove(this.page.entry);
       else if (cancel || key === "n") this.page = { kind: "list" };
@@ -681,11 +675,10 @@ export class PreferencePanel {
         return lines.slice(page.scroll, page.scroll + h);
       };
       hints = [back, [w >= 37 ? "↑↓ / PgUp / PgDn" : "↑↓", "Scroll"]];
-    } else if (page.kind === "discard" || page.kind === "delete") {
-      const discard = page.kind === "discard";
-      title = discard ? "Discard unsaved form?" : "Delete library entry?";
-      const actions = discard ? discardKeyHints(w, this.theme) : confirmationKeyHints(["Esc", "Cancel"], ["y", "Delete"], w, this.theme);
-      const detail = discard ? [] : this.document(page.document, Math.min(w, 56)).slice(0, 5);
+    } else if (page.kind === "delete") {
+      title = "Delete library entry?";
+      const actions = confirmationKeyHints(["Esc", "Back"], ["y", "Delete"], w, this.theme);
+      const detail = this.document(page.document, Math.min(w, 56)).slice(0, 5);
       return panelConfirmation(layout, this.theme.fg("warning", this.theme.bold(title)), actions, detail, border);
     } else if (page.kind === "form") {
       const form = page.form;

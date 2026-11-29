@@ -77,10 +77,10 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
   it("optimizes edited accepted text once and reuses the resulting run", async () => {
     const harness = await makeHarness({ useDefaultShortcuts: true });
     await trigger(harness);
-    harness.setCustomAction(["a", "y"]);
+    harness.setCustomAction("a");
     await shortcut(harness, "ctrl+\\")(harness.context);
     harness.setEditorText("my edited accepted prompt");
-    harness.setCustomAction("q");
+    harness.setCustomAction("\x1c");
     const panelsBefore = harness.customCalls();
     await shortcut(harness, "ctrl+\\")(harness.context);
     await flushPromises();
@@ -131,7 +131,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.holdPanel();
     const view = shortcut(harness, "ctrl+\\")(harness.context);
     expect(harness.complete).toHaveBeenCalledTimes(2);
-    expect(harness.panelLines().join("\n")).toContain("Refining prompt…");
+    expect(harness.panelLines().join("\n")).toContain("Optimizing your prompt…");
     expect(harness.getEditor()).toBe("Draft B");
     harness.panelInput("\r");
     expect(harness.editorWrites).toEqual([]);

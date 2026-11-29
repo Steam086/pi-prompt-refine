@@ -53,7 +53,7 @@ export class RevisePage {
   invalidate(): void { this.revisionInput.editor.invalidate(); }
   open(target: RevisionTarget, source: { render(width: number): string[] } | undefined, excerpt?: string): void {
     const draft = this.revisionDrafts.get(target.key);
-    if (target.key !== this.revisionTarget?.key) {
+    if (excerpt !== undefined || target.key !== this.revisionTarget?.key) {
       // Undo must not resurrect another candidate's feedback. Child pages keep this instance.
       this.revisionInput.editor.focused = false;
       this.revisionInput = this.makeInput();
@@ -83,8 +83,8 @@ export class RevisePage {
       },
     };
   }
-  private rememberRevision(): void {
-    if (!this.revisionTarget) return;
+  private rememberRevision(submitted = false): void {
+    if (!this.revisionTarget || (this.excerpt !== undefined && !submitted)) return;
     this.revisionDrafts.set(this.revisionTarget.key, { freeText: this.revisionInput.editor.getExpandedText(), selected: structuredClone(this.revisionSelected) });
     if (this.revisionDrafts.size > 100) this.revisionDrafts.delete(this.revisionDrafts.keys().next().value!);
   }
@@ -132,10 +132,13 @@ export class RevisePage {
           : requests.length ? this.revisionTarget?.submit(requirements, { requests, promptInstruction: promptInstructions(this.revisionSelected, text) })
           : this.revisionTarget?.submit(requirements);
         this.inputError = this.revisionTarget ? error ?? "" : "No current result to revise.";
-        if (!this.inputError) this.options.submitted();
+        if (!this.inputError) {
+          this.rememberRevision(true);
+          this.options.submitted();
+        }
       } else if (this.revisionFocus === "input" && this.keys.matches(data, "tui.input.submit")) this.revisionInput.editor.insertTextAtCursor("\n");
       else if (this.revisionFocus === "input") this.revisionInput.editor.handleInput(data);
-      if (this.revisionTarget) this.rememberRevision();
+      this.rememberRevision();
       this.tui.requestRender();
     }
     return true;
