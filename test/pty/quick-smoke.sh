@@ -10,7 +10,7 @@ box=$(mktemp -d)
 sock=$box/tmux
 t() { tmux -S "$sock" "$@"; }
 trap 't kill-server 2>/dev/null || true; rm -rf -- "$box"' EXIT
-t -f /dev/null new-session -d -x 120 -y 40 "REFINE_FIXTURE_LOG='$box/events' REFINE_FIXTURE_CUSTOM_EDITOR=1 bash test/pty/demo.sh '$theme' '$mode'"
+t -f /dev/null new-session -d -x 120 -y 40 "REFINE_FIXTURE_LOG='$box/events' REFINE_FIXTURE_CUSTOM_EDITOR='${REFINE_FIXTURE_CUSTOM_EDITOR:-1}' bash test/pty/demo.sh '$theme' '$mode'"
 t set-option status off
 t set-option -w window-size manual
 t resize-window -x 120 -y 40
@@ -28,6 +28,12 @@ capture() {
   screen > "$out/$1.txt"
   t display-message -p "$1 #{pane_width}x#{pane_height} hardware-cursor=#{cursor_flag}" >> "$out/geometry.txt"
   if [[ -n ${REFINE_CAPTURE_HOOK:-} ]]; then "$REFINE_CAPTURE_HOOK" "$sock" "$out/$1.png" "$theme"; fi
+}
+assert_cursor() {
+  rg -q "^$1 [0-9]+x[0-9]+ hardware-cursor=$2$" "$out/geometry.txt" || {
+    printf 'Unexpected hardware cursor in %s (see %s/geometry.txt)\n' "$1" "$out" >&2
+    return 1
+  }
 }
 assert_reader_above_editor() {
   local pane="$out/$1.txt" draft=$2 title=$3 header footer editor
@@ -62,6 +68,7 @@ wait_for '1 ready'
 key C-\\
 wait_for 'a Accept'
 capture short
+assert_cursor short 0
 assert_reader_above_editor short 'Review scheduling' 'Refine · Ready'
 if rg -q 'm Model|p Preferences|n New draft|w Workspace' "$out/short.txt"; then exit 1; fi
 key -l '?'
@@ -124,6 +131,7 @@ assert_reader_above_editor confirmation 'Review scheduling' 'Refine · Confirm'
 key y
 sleep .22
 capture accepted
+assert_cursor accepted 1
 key Enter
 wait_for 'Review the scheduling design'
 for ((i=0; i<60 && $(rg -c '^user message_start' "$box/events" || echo 0) == 0; i++)); do sleep .05; done
@@ -147,6 +155,7 @@ key f
 wait_for 'Additional requirements'
 key -l 'Preserve the tables.'
 capture revision
+assert_cursor revision 1
 assert_reader_above_editor revision 'Long fixture' 'Additional requirements'
 key Escape
 wait_for 'a Accept'

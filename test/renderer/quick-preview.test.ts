@@ -56,7 +56,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(render()).toEqual(compact);
   });
 
-  it("shows the note count by Help only when it fits without changing body or height", () => {
+  it("shows the note count by Expand only when it fits without dropping hints or changing height", () => {
     const theme = getThemeByName(name)!;
     const run = record(1);
     const reader = new QuickReader();
@@ -66,11 +66,13 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const compact = render();
     expect(compact.slice(0, -2)).toEqual(withoutNotes.slice(0, -2));
     expect(compact).toHaveLength(withoutNotes.length);
-    expect(compact.at(-2)).toContain(theme.fg("muted", "? Help") + theme.fg("muted", " · 1 note"));
+    expect(compact.at(-2)).toContain(theme.fg("muted", "v Expand (1 note)"));
+    expect(strip(compact.at(-2)!)).toContain("v Expand (1 note)  Esc Close  ? Help");
+    expect(strip(render(51).at(-2)!)).toBe("│ a Accept  f Revise  v Expand  Esc Close  ? Help │");
     expect(strip(render(27).at(-1)!)).toBe("a Accept  Esc Close  ? Help");
 
     run.candidate!.additional!.push({ name: "Summary", text: "Another note." });
-    expect(strip(render().at(-2)!)).toContain("? Help · 2 notes");
+    expect(strip(render().at(-2)!)).toContain("v Expand (2 notes)  Esc Close  ? Help");
 
     reader.expanded = true;
     const expanded = render().map(strip);
@@ -78,6 +80,26 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(expanded.join("\n")).toContain("In Your Own Words");
     expect(expanded.join("\n")).toContain("Only in expanded notes.");
     expect(expanded.join("\n")).toContain("Another note.");
+  });
+
+  it("uses the border or frameless title to show keyboard focus without moving text", () => {
+    const theme = getThemeByName(name)!;
+    const run = record(1);
+    const reader = new QuickReader();
+    const render = (width: number) => reader.render(width, 40, run, "", false, false, 0, theme);
+    const active = render(80);
+    const activeNarrow = render(40);
+    expect(active[0]).toContain(theme.getFgAnsi("borderAccent"));
+    expect(activeNarrow[0]).toContain(theme.fg("accent", theme.bold("Refine")));
+
+    reader.focused = false;
+    const inactive = render(80);
+    const inactiveNarrow = render(40);
+    expect(inactive[0]).toContain(theme.getFgAnsi("borderMuted"));
+    expect(inactive.at(-2)).toContain(theme.fg("muted", "a Accept"));
+    expect(inactiveNarrow[0]).toContain(theme.fg("text", theme.bold("Refine")));
+    expect(inactive.map(strip)).toEqual(active.map(strip));
+    expect(inactiveNarrow.map(strip)).toEqual(activeNarrow.map(strip));
   });
 
   it("right aligns safe muted run metadata and keeps status and navigation at narrow widths", () => {

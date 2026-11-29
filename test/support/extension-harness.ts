@@ -1,6 +1,6 @@
 import type { Api, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { buildSessionProjection, type SessionEntry, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Container, Input, matchesKey, TuiAltScreen, TuiMainScreen, type Component, type OverlayHandle, type OverlayOptions, type Terminal } from "@earendil-works/pi-tui";
+import { Container, Editor, matchesKey, TuiAltScreen, TuiMainScreen, type Component, type OverlayHandle, type OverlayOptions, type Terminal } from "@earendil-works/pi-tui";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { EventEmitter } from "node:events";
 import type { SessionBus } from "../../src/adapters/session-events.js";
@@ -174,16 +174,28 @@ export function extensionHarnessEnvironment() {
     const renderer = !options.renderer ? undefined : options.renderer.mode === "regular"
       ? new RecordingMainScreen(terminal) : new RecordingAltScreen(terminal);
     const widgetContainer = new Container();
-    const nativeEditor = new Input();
-    if (renderer) {
-      renderer.addChild({ render: () => ["Underlying Pi conversation"], invalidate() {} });
-      if (options.widgetHost) { renderer.addChild(widgetContainer); renderer.addChild(nativeEditor); renderer.setFocus(nativeEditor); }
-      renderer.start();
-    }
     const theme = options.renderer ? getThemeByName(options.renderer.theme)! : {
       fg: (_color: string, text: string) => text, bg: (_color: string, text: string) => text, bold: (text: string) => text,
       italic: (text: string) => text, underline: (text: string) => text, strikethrough: (text: string) => text,
     };
+    let nativeEditor: Editor | undefined;
+    if (renderer) {
+      renderer.addChild({ render: () => ["Underlying Pi conversation"], invalidate() {} });
+      if (options.widgetHost) {
+        const muted = (text: string) => theme.fg("muted", text);
+        nativeEditor = new Editor(renderer, {
+          borderColor: text => theme.fg("borderAccent", text),
+          selectList: { selectedPrefix: muted, selectedText: muted, description: muted, scrollInfo: muted, noMatch: muted },
+        });
+        nativeEditor.setText(editor);
+        nativeEditor.onChange = text => { editor = text; };
+        renderer.addChild(widgetContainer);
+        renderer.addChild(nativeEditor);
+        renderer.setFocus(nativeEditor);
+      }
+      renderer.start();
+    }
+    const setEditor = (text: string) => { editor = text; nativeEditor?.setText(text); };
     const mountedWidgets = new Map<string, Component>();
     const ui = {
       setWidget: vi.fn((key: string, factory: any) => {
@@ -204,7 +216,7 @@ export function extensionHarnessEnvironment() {
       input: vi.fn(async () => undefined as string | undefined),
       getEditorText: () => editor,
       setEditorText: (text: string) => {
-        editor = text;
+        setEditor(text);
         editorWrites.push(text);
       },
       editor: vi.fn(async () => "Edited candidate"),
@@ -357,7 +369,7 @@ export function extensionHarnessEnvironment() {
       },
       editorWrites,
       getEditor: () => editor,
-      setEditorText: (text) => { editor = text; },
+      setEditorText: setEditor,
       setCustomAction: (action) => { customAction = action; },
       setConfirm: (confirmed, mutateEditor) => {
         confirmResult = confirmed;

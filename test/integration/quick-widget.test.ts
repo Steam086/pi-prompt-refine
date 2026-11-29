@@ -1,12 +1,63 @@
 import { stripVTControlCharacters } from "node:util";
-import { Text } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, Editor, stripTerminalSequences, Text } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { extensionHarnessEnvironment, refinement, shortcut } from "../support/extension-harness.js";
 import { flushPromises } from "../support/helpers.js";
+import { getThemeByName } from "../support/pi-theme.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
 
 describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
+  it.each(["dark", "light"] as const)("mutes only the inactive editor and restores its cursor (%s)", async name => {
+    const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: name } });
+    const { tui, input } = h.renderer!;
+    const theme = getThemeByName(name)!;
+    const editor = tui.getFocusedComponent() as Editor;
+    const draft = "Draft 中文 👩‍💻é";
+    h.setEditorText(draft);
+    input("\x1b[D");
+    tui.renderNow();
+    const originalRender = editor.render;
+    const original = editor.render(100);
+    expect(original[0]).toContain(theme.getFgAnsi("borderAccent"));
+    expect(original[1]).toContain(CURSOR_MARKER);
+    const screen = () => tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines;
+    const draftLine = () => screen().find(line => line.includes("Draft 中文"));
+    expect(draftLine()).toContain("\x1b[7m");
+
+    const view = shortcut(h, "ctrl+\\")(h.context);
+    await flushPromises(); tui.renderNow();
+    const widget = tui.getFocusedComponent();
+    expect(widget).not.toBe(editor);
+    expect(h.widgetLines(100)[0]).toContain(theme.getFgAnsi("borderAccent"));
+    const muted = original.map(line => theme.fg("muted", stripTerminalSequences(line)));
+    expect(editor.render(100)).toEqual(muted);
+    expect(draftLine()).toContain(theme.getFgAnsi("muted") + draft);
+    expect(draftLine()).not.toContain("\x1b[7m");
+
+    const overlay = tui.showOverlay(new Text("Host overlay", 0, 0));
+    tui.renderNow();
+    expect(h.widgetLines(100)[0]).toContain(theme.getFgAnsi("borderMuted"));
+    expect(editor.render(100)).toEqual(muted);
+    overlay.hide(); tui.renderNow();
+    expect(tui.getFocusedComponent()).toBe(widget);
+    expect(h.widgetLines(100)[0]).toContain(theme.getFgAnsi("borderAccent"));
+
+    input("f"); tui.renderNow();
+    expect(h.widgetLines(100).join("\n")).toContain(CURSOR_MARKER);
+    expect(editor.render(100)).toEqual(muted);
+    input("\x1b"); tui.renderNow();
+    input("\x1b"); await view; tui.renderNow();
+    expect(tui.getFocusedComponent()).toBe(editor);
+    expect(editor.render).toBe(originalRender);
+    expect(editor.render(100)).toEqual(original);
+    expect(draftLine()).toContain("\x1b[7m");
+    input("x");
+    expect(h.getEditor()).toBe("Draft 中文 👩‍💻xé");
+    expect(h.editorWrites).toEqual([]);
+    expect(h.sent).toEqual([]);
+  });
+
   it("keeps quick actions above the editor, centers only the workspace, and restores focus", async () => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, terminal, input } = h.renderer!;
@@ -78,15 +129,18 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
   it.each(["a", "w"])("preserves another overlay through shutdown (quick action %s)", async key => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, input } = h.renderer!;
-    const editor = tui.getFocusedComponent();
+    const editor = tui.getFocusedComponent()!;
+    const renderEditor = editor.render;
     const view = shortcut(h, "ctrl+\\")(h.context);
     await flushPromises(); tui.renderNow();
+    expect(editor.render).not.toBe(renderEditor);
     input(key); tui.renderNow();
     const other = Object.assign(new Text("other", 0, 0), { focused: false, handleInput() {} });
     const overlay = tui.showOverlay(other);
     await h.handlers.get("session_shutdown")?.[0]?.({}, h.context);
     await view;
     expect(tui.getFocusedComponent()).toBe(other);
+    expect(editor.render).toBe(renderEditor);
     overlay.hide();
     expect(tui.getFocusedComponent()).toBe(editor);
     expect(h.sent).toEqual([]);

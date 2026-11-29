@@ -63,7 +63,7 @@ function quickHelp(hints: KeyHint[], width: number): string {
   return lines.join("\n");
 }
 
-function quickFooter(hints: KeyHint[], width: number, noteCount: number, theme: Theme): string {
+function quickFooter(hints: KeyHint[], width: number, noteCount: number, theme: Theme, focused: boolean): string {
   const essentials = hints.filter(([key]) => ["a", "Enter", "x", "r", "Esc", "?"].includes(key));
   const extras = hints.filter(([key]) => key === "f" || key === "v");
   const shown = new Set<KeyHint>();
@@ -74,10 +74,10 @@ function quickFooter(hints: KeyHint[], width: number, noteCount: number, theme: 
     shown.add(hint);
     room -= columns;
   }
-  const notes = noteCount ? ` · ${noteCount} ${noteCount === 1 ? "note" : "notes"}` : "";
+  const notes = noteCount ? ` (${noteCount} ${noteCount === 1 ? "note" : "notes"})` : "";
   return hints.filter(hint => shown.has(hint)).map(([key, label]) =>
-    theme.fg(key === "a" ? "accent" : "muted", `${key} ${label}`) +
-    (key === "?" && notes && visibleWidth(notes) <= room ? theme.fg("muted", notes) : "")).join("  ");
+    theme.fg(key === "a" && focused ? "accent" : "muted", `${key} ${label}` +
+      (key === "v" && visibleWidth(notes) <= room ? notes : ""))).join("  ");
 }
 
 function quickHeader(title: string, index: string, counts: string, changed: boolean, model: string, elapsed: number,
@@ -96,6 +96,7 @@ function quickHeader(title: string, index: string, counts: string, changed: bool
 }
 
 export class QuickReader {
+  focused = true;
   expanded = false;
   help = false;
   question?: string;
@@ -167,10 +168,10 @@ export class QuickReader {
     const status = this.question ? "Confirm" : this.help ? "Help" : theme.fg(
       record.status === "generated" ? "success" : record.status === "error" ? "error" : isQuickRunning(record) ? "accent" : "muted",
       previous !== undefined ? "Revising" : labels[record.status]);
-    const title = theme.fg("text", theme.bold("Refine")) + " · " + status;
+    const title = theme.fg(this.focused && !frame ? "accent" : "text", theme.bold("Refine")) + " · " + status;
     const counts = overflow ? `Lines ${this.offset + 1}–${this.offset + this.view}/${this.lines.length}` : "";
     const header = quickHeader(title, index, counts, changed, record.input.model.id, elapsed, inner, theme);
-    const border = (s: string) => theme.fg("borderAccent", s);
+    const border = (s: string) => theme.fg(this.focused ? "borderAccent" : "borderMuted", s);
     const line = (s: string) => {
       const fit = truncateToWidth(s, inner, "");
       return frame ? border("│") + " " + fit + " ".repeat(inner - visibleWidth(fit) + 1) + border("│") : fit;
@@ -178,7 +179,7 @@ export class QuickReader {
     const helpActions: KeyHint[] = overflow ? [["?", "Back"], ["↑↓", "Scroll"], ["Esc", "Back"]] : [["?", "Back"], ["Esc", "Back"]];
     const actionLine = this.question ? fittingKeyHints([["Esc", "Keep"], ["y", "Confirm"]], inner, theme, "  ") :
       this.help ? fittingKeyHints(helpActions, inner, theme, "  ", "secondary-compact") :
-      quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0, theme);
+      quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0, theme, this.focused);
     this.confirmationVisible = !!this.question && height >= chrome + questionLines.length + 1 &&
       (this.confirmationPreview ? this.lines.slice(this.offset, this.offset + this.view).some(line => line.text.trim().length > 0)
         : this.offset === 0 && this.lines.length <= this.view) && height <= confirmationLimit &&

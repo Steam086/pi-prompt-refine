@@ -6,6 +6,7 @@ import type { ExtensionContext, KeybindingsManager } from "@earendil-works/pi-co
 import type { ConfigReader } from "../config.js";
 import { RefineWorkspace } from "../workspace.js";
 import { REFINE_OVERLAY_OPTIONS, type PanelPlacement } from "../workspace-overlay.js";
+import { muteInactiveEditor } from "../ui/inactive-editor.js";
 import { PreviewPanel, type PreviewOptions } from "../preview.js";
 import type { RefineController } from "../controller.js";
 import type { CandidateToken, ControllerState } from "../request-types.js";
@@ -81,6 +82,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     if (closePreview) return; // One user-opened panel; never stack dialogs on repeated shortcuts.
     const sessionId = ctx.sessionManager.getSessionId();
     let selection: WorkspaceSelection | undefined;
+    let restoreEditorPresentation: (() => void) | undefined;
     try {
       const factory = (tui: Parameters<Parameters<typeof ctx.ui.custom>[0]>[0], theme: Parameters<Parameters<typeof ctx.ui.custom>[0]>[1], keybindings: KeybindingsManager, done: (value: WorkspaceSelection | undefined) => void, placement: PanelPlacement = "overlay"): Component & { focused: boolean } => {
         let displayedToken: CandidateToken | undefined;
@@ -178,6 +180,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           workspace.dispose();
           refreshPreview = undefined;
           closePreview = undefined;
+          restoreEditorPresentation?.();
+          restoreEditorPresentation = undefined;
           done(value);
         };
         if (quickSelection) quick = mountQuick({ controller, selection: quickSelection, ctx, workspace, theme, position, placement, tui,
@@ -202,10 +206,11 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         acknowledge(sessionId, quick?.viewedId);
         ctx.ui.setStatus(STATUS_KEY, undefined);
         ctx.ui.setWidget(STATUS_KEY, undefined);
+        if (quickSelection) restoreEditorPresentation = muteInactiveEditor(tui, theme);
         return {
           get focused() { return focused; },
           set focused(value: boolean) { focused = value; workspace.focused = value && !choosingModel && !quick?.reading; },
-          render: (width) => modelPicker ? modelPicker.render(width) : quick?.reading ? quick.render(width) : workspace.render(width),
+          render: (width) => modelPicker ? modelPicker.render(width) : quick?.reading ? quick.render(width, focused) : workspace.render(width),
           handleMouse: (event) => !closed && !choosingModel && !quick?.reading ? workspace.handleMouse(event) : undefined,
           invalidate: () => { workspace.invalidate(); modelPicker?.invalidate(); },
           handleInput(data) {
@@ -341,6 +346,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         selection = await ctx.ui.custom<WorkspaceSelection | undefined>(factory, { overlay: true, overlayOptions: REFINE_OVERLAY_OPTIONS });
       }
     } finally {
+      restoreEditorPresentation?.();
       refreshPreview = undefined;
       closePreview = undefined;
       updatePresentation();

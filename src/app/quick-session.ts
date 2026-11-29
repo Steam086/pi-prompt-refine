@@ -103,9 +103,10 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       select(next);
       if (source === "model") reader.expanded = false;
     },
-    render(width: number) {
+    render(width: number, focused: boolean) {
       const target = record();
       if (!target) return [];
+      reader.focused = focused;
       renderedVersion = controller.getRunVersion(id);
       const current = records();
       const group = runGroup(current, target);
