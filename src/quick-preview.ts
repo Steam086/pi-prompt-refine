@@ -86,7 +86,7 @@ function quickFooter(hints: KeyHint[], width: number, noteCount: number, theme: 
       (hint[0] === "v" && visibleWidth(notes) <= room ? notes : ""))).join("  ");
 }
 
-function quickHeader(title: string, index: string, counts: string, changed: boolean, model: string, elapsed: number,
+function quickHeader(title: string, index: string, counts: string, changed: boolean, record: TaskDisplayRecord, elapsed: number,
   width: number, theme: Theme): string {
   const muted = (text: string) => theme.fg("muted", text);
   const left = visibleWidth(title) <= width
@@ -95,9 +95,14 @@ function quickHeader(title: string, index: string, counts: string, changed: bool
     .find(text => visibleWidth(left + text) <= width) ?? "" : "";
   const heading = left + editor;
   const time = `${elapsed}s`;
-  const metadata = `${sanitizeTerminalText(model).replace(/\n/g, " ")} · ${time}`;
+  const model = sanitizeTerminalText(record.input.model.id).replace(/\n/g, " ");
+  const thinking = record.status === "unsent" ? undefined : record.input.thinkingLevel;
   const room = width - visibleWidth(heading);
-  const right = [metadata, time].find(text => visibleWidth(text) + 2 <= room);
+  const right = [
+    ...(thinking ? [`${model} · ${thinking} · ${time}`] : []),
+    `${model} · ${time}`,
+    time,
+  ].find(text => visibleWidth(text) + 2 <= room);
   return right ? heading + " ".repeat(room - visibleWidth(right)) + muted(right) : heading;
 }
 
@@ -180,7 +185,7 @@ export class QuickReader {
       spinner + statusLabel);
     const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(this.focused ? "● Refine" : "  Refine")) + " · " + status;
     const counts = overflow ? `Lines ${this.offset + 1}–${this.offset + this.view}/${this.lines.length}` : "";
-    const header = quickHeader(title, index, counts, changed && !replacing, record.input.model.id, elapsed, inner, theme);
+    const header = quickHeader(title, index, counts, changed && !replacing, record, elapsed, inner, theme);
     const border = (s: string) => theme.fg(this.focused ? "borderAccent" : "borderMuted", s);
     const line = (s: string) => {
       const fit = truncateToWidth(s, inner, "");

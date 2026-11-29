@@ -6,6 +6,8 @@ For installation and your first rewrite, start with the [README](../README.md). 
 
 Press `Ctrl+\` to open the quick preview above the Pi editor. Refine highlights its border and title while it owns the keyboard. The editor stays visible but muted, without its cursor. Scroll with the arrow keys, or press `v` to expand the reader and see any result notes.
 
+The top right shows the selected run’s model, recorded thinking level, and elapsed time when space allows. Use `←` and `→` to switch between runs of the same draft in the quick preview.
+
 Press `a` to put the full result in the editor without sending it. If the editor contains unrelated text, Refine asks before replacing it. To undo acceptance, use Pi's editor undo key shown in the notification or run `/refine restore` before sending.
 
 Press `Esc` to go back one level without applying changes. In **Refining**, it cancels the request and returns to the editor. In **Revising**, it cancels only the revision and returns to its source result. Press the Refine shortcut again to hide a running preview without stopping the request. **Revise** (`f`), **Preferences** (`p`), and model selection (`m`) stay above the editor. Press `w` for the workspace or `?` for shortcuts.

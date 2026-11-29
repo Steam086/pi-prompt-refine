@@ -152,6 +152,41 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1b"); await retry;
   });
 
+  it("shows the selected run's thinking level while the same model runs at two levels", async () => {
+    const h = await makeHarness({ reasoning: true, thinkingLevel: "low" });
+    const finishes: Array<(result: ReturnType<typeof refinement>) => void> = [];
+    h.complete.mockImplementation(() => new Promise(resolve => { finishes.push(resolve); }));
+    h.holdPanel();
+    const view = open(h);
+    await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(1));
+    h.panelInput("w");
+    h.panelInput("m");
+    await vi.waitFor(() => expect(screen(h)).toContain("Thinking level: low"));
+    h.panelInput("\x1b[Z");
+    h.panelInput("\x1b[Z");
+    expect(screen(h)).toContain("Thinking level: high");
+    h.panelInput("\r");
+    await vi.waitFor(() => expect(screen(h)).not.toContain("Run original with another model"));
+    expect(h.complete).toHaveBeenCalledTimes(2);
+
+    h.context.thinkingLevel = "medium";
+    h.panelInput("\x1b");
+    expect(screen(h)).toMatch(/Refining · 1\/2 +fake-chat · low · \d+s/);
+    h.panelInput("\x1b[C");
+    expect(screen(h)).toMatch(/Refining · 2\/2 +fake-chat · high · \d+s/);
+
+    finishes[0]!(refinement("Low result"));
+    finishes[1]!(refinement("High result"));
+    await vi.waitFor(() => expect(screen(h)).toMatch(/Ready · 2\/2 +fake-chat · high · \d+s/));
+    expect(screen(h)).toContain("High result");
+    h.panelInput("\x1b[D");
+    await vi.waitFor(() => expect(screen(h)).toMatch(/Ready · 1\/2 +fake-chat · low · \d+s/));
+    expect(screen(h)).toContain("Low result");
+    expect(h.customCalls()).toBe(1);
+    h.panelInput("q");
+    await view;
+  });
+
   it("does not retry a frozen revision that exceeds the current draft limit", async () => {
     const h = await makeHarness({ config: { maxDraftChars: 100 } });
     h.holdPanel();

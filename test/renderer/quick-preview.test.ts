@@ -112,14 +112,26 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     run.input.model.id = "优化器\n模型\x1b[2J";
     run.candidate!.text = document;
     const render = (width: number) => new QuickReader().render(width, 40, run, "2/2", true, true, 2, theme);
-    const wide = render(84);
-    expect(wide.every(line => !line.includes("\n") && !line.includes("\x1b[2J") && visibleWidth(line) <= 84)).toBe(true);
-    expect(strip(wide[1]!)).toMatch(/^│ ● Refine · Ready · 2\/2 · Lines 1–5\/\d+ · Editor changed +优化器 模型�\[2J · 2s │$/);
-    expect(wide[1]).toContain(theme.fg("muted", "优化器 模型�[2J · 2s"));
+    const wide = render(96);
+    expect(wide.every(line => !line.includes("\n") && !line.includes("\x1b[2J") && visibleWidth(line) <= 96)).toBe(true);
+    expect(strip(wide[1]!)).toMatch(/^│ ● Refine · Ready · 2\/2 · Lines 1–5\/\d+ · Editor changed +优化器 模型�\[2J · xhigh · 2s │$/);
+    expect(wide[1]).toContain(theme.fg("muted", "优化器 模型�[2J · xhigh · 2s"));
+    expect(strip(render(84)[1]!)).toMatch(/Editor changed +优化器 模型�\[2J · 2s │$/);
     const narrow = strip(render(47)[0]!);
     expect(narrow).toMatch(/^● Refine · Ready · 2\/2 · Lines 1–5\/\d+ +2s$/);
     expect(narrow).not.toContain("优化器");
     expect(strip(render(10)[0]!)).toContain("Refine");
+  });
+
+  it("shows a recorded off level and omits the level for unsent drafts or runs without one", () => {
+    const theme = getThemeByName(name)!;
+    const run = record(1);
+    const header = (target = run) => strip(new QuickReader().render(80, 40, target, "", false, false, 0, theme)[1]!);
+    run.input.thinkingLevel = "off";
+    expect(header()).toMatch(/model-1 · off · 0s │$/);
+    expect(header({ ...run, status: "unsent", candidate: undefined })).toMatch(/model-1 · 0s │$/);
+    delete run.input.thinkingLevel;
+    expect(header()).toMatch(/model-1 · 0s │$/);
   });
 
   it("does not lock the initial placeholder or Help height before the first Ready result", () => {
