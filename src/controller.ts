@@ -408,6 +408,8 @@ export class RefineController {
     if (!record || !model || record.input.contextUnavailable) return { kind: "stale-source" };
     if (this.pendingSend || !this.journal.canStart()) return this.busy();
     const input = { ...record.input, model, thinkingLevel };
+    const invalid = this.validate(input);
+    if (invalid) return invalid;
     const duplicate = this.findDuplicateRun(input);
     if (duplicate) return duplicate;
     const recordId = this.journal.start(record.taskId, input, record.parentId, record.kind === "edit" ? "refine" : record.kind);

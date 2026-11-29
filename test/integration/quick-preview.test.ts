@@ -152,6 +152,42 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1b"); await retry;
   });
 
+  it("does not retry a frozen revision that exceeds the current draft limit", async () => {
+    const h = await makeHarness({ config: { maxDraftChars: 100 } });
+    h.holdPanel();
+    const view = open(h);
+    await flushPromises();
+    h.complete.mockResolvedValueOnce(refinement(""));
+    h.panelInput("f");
+    h.panelInput("Revise this prompt to use the shorter version.");
+    h.panelInput("\x13");
+    await flushPromises();
+    expect(screen(h)).toContain("Failed");
+    expect(h.complete).toHaveBeenCalledTimes(2);
+
+    h.panelInput("w");
+    h.panelInput("\x1b[D");
+    h.panelInput("\x1b[A");
+    h.panelInput("\x1b[A");
+    h.panelInput("\r");
+    expect(screen(h)).toContain("Draft character limit");
+    h.panelInput("\x15");
+    h.panelInput("16");
+    h.panelInput("\x13");
+    await vi.waitFor(() => expect(screen(h)).toContain("Settings saved"));
+    h.panelInput("\x1b");
+
+    h.panelInput("r");
+    await flushPromises();
+    expect(h.complete).toHaveBeenCalledTimes(2);
+    expect(h.notifications.at(-1)).toContain("too-long");
+    expect(screen(h)).toContain("Failed");
+    expect(h.getEditor()).toBe("Draft A");
+    expect(h.sent).toEqual([]);
+    h.panelInput("\x1b");
+    await view;
+  });
+
   it("keeps revision text through Preferences but discards unsubmitted edits on Esc", async () => {
     const h = await makeHarness(); h.holdPanel();
     let view = open(h);
