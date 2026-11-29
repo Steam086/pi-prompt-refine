@@ -23,3 +23,13 @@ npm test
 Use synthetic fixtures. Give each harness its own temporary state and cleanup. Tests sharing a Pi agent directory must run serially. Restore environment variables and dispose of renderers, subscriptions and timers. Wait for observable completion when testing asynchronous behavior. [Test helpers](../test/support/)
 
 When refactoring a suite, preserve the scenarios and side effects each case checks. Route Pi test internals through the existing compatibility helpers. Review changed renderer snapshots against the intended behavior in both themes. Use a physical terminal for keyboard and IME acceptance. [UI conventions](ui-conventions.md) · [Release checks](release.md#manual-checks)
+
+## Record the README demos
+
+The [VHS tapes](../scripts/readme-demo/) drive the installed Pi TUI with a temporary session and a scripted offline model. Install the repository dependencies, VHS, ttyd, FFmpeg, fd, and JetBrains Mono. From the repository root, run the tapes to regenerate the GIF and screenshots in `docs/media/`.
+
+```sh
+for scene in workflow context revise structured; do
+  vhs "scripts/readme-demo/$scene.tape" || exit 1
+done
+```

@@ -2,15 +2,11 @@
 
 [English](README.md)
 
-Pi Prompt Refine 是 Pi Coding Agent 的提示词改写扩展。发给主 Agent 前，先用单独选择的模型结合当前对话整理草稿，再检查、修改或挑选合适的结果。
+Pi Prompt Refine 是 Pi Coding Agent 的提示词改写扩展。它用你选择的模型结合当前对话整理草稿。你可以在 Pi 中预览改写，接受后回到输入框继续编辑，准备好再发送。
 
-## 主要功能
+![Pi 将「fix it and test it」改写为修复浮层高度并添加测试的要求。用户接受后，在输入框继续补写「Run the test locally.」。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
 
-- **结合上下文改写。** 根据当前对话补清指代、理顺表达，保留原意和约束。
-- **单独选择改写模型。** 从 Pi 已配置的模型中挑选，主 Agent 继续使用自己的模型。
-- **对比多个模型。** 用同一份草稿和上下文并行试跑，比较改写结果和耗时。
-- **继续修订。** 给已有结果补充要求，例如「再短一点，命令原样保留」。
-- **复用 Preferences。** 把常用要求存为偏好，下次改写时直接选用。
+输入「fix it and test it」，按 `Ctrl+\` 预览，看看 Refine 从前文找到了哪个问题。按 `a` 接受后，还可以在输入框继续写。演示和截图使用离线模型的预设回复，画面中的耗时仅作示意。
 
 ## 安装
 
@@ -21,6 +17,32 @@ pi install npm:pi-prompt-refine
 ```
 
 安装后启动 Pi，或在已打开的 Pi 会话中执行 `/reload`。
+
+## 主要功能
+
+### 结合上下文改写
+
+![Pi 根据前文中已完成的本地合并，改写「push to GitHub」](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/context.png)
+
+前文交代了改动已合入本地 `main`，也指明了远端分支。改写将「push to GitHub」补全为把本地 `main` 推送到 `origin/main`。
+
+### 继续修订
+
+![Revise 表单的 Additional requirements 输入框中写着只关注性能，并保持文件原样](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/revise.png)
+
+在预览中按 `f`，给「review my code」补上只审查性能、保持文件原样的要求。按 `Ctrl+S` 提交后即可查看下一版草稿。
+
+### 结构化改写
+
+![Pi 将调度器性能问题整理为包含基线和 API 约束的调查计划](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/structured.png)
+
+展开预览后，可以看到调查调度器性能回退的完整要求，包括如何与基线比较、要保留的公共 API，以及需要提交的性能分析证据。
+
+### 模型与 Preferences
+
+- **单独选择改写模型。** 从 Pi 已配置的模型中挑选，主 Agent 继续使用自己的模型。
+- **对比多个模型。** 用同一份草稿和上下文并行试跑，比较改写结果和耗时。
+- **复用 Preferences。** 把常用要求存为偏好，下次改写时直接选用。
 
 ## 快速开始
 

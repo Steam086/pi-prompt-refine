@@ -2,15 +2,11 @@
 
 [简体中文](README.zh-CN.md)
 
-Pi Prompt Refine is an extension for Pi Coding Agent. It uses a separate model and the current conversation to clarify your draft, so you can review, edit, and choose what to send to your main agent.
+Refine your prompt without leaving Pi Coding Agent. The rewrite model uses your current conversation to clarify the draft. You can preview it above the editor, ask for changes, and decide what to send.
 
-## Features
+![In Pi, “fix it and test it” becomes a request to stabilize the overlay height. After accepting, the user adds “Run the test locally.” in the editor.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
 
-- **Context-aware rewriting.** Clarify references from the current conversation and organize your draft while keeping your intent and constraints.
-- **Independent rewrite model.** Pick any available model in Pi for rewrites and keep your main agent's model.
-- **Model comparison.** Try multiple models in parallel on the same draft and context, then compare their rewrites and response times.
-- **Iterative refinement.** Give follow-up directions such as “Make it shorter and keep the commands as written.”
-- **Reusable Preferences.** Save instructions you often use and apply them to future rewrites.
+Press `Ctrl+\` on “fix it and test it” to see which fix the conversation points to. Press `a` to accept, then keep typing in the editor. The recordings use scripted replies from an offline model. Timings are illustrative.
 
 ## Installation
 
@@ -21,6 +17,32 @@ pi install npm:pi-prompt-refine
 ```
 
 Start Pi, or run `/reload` in an existing Pi session.
+
+## Features
+
+### Context-aware rewriting
+
+![Pi preview expands “push to GitHub” using the earlier merge into local main](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/context.png)
+
+The conversation identifies the merged commits and their destination. Refine turns “push to GitHub” into a request to push local `main` to `origin/main`.
+
+### Iterative refinement
+
+![The Revise form with “Focus on performance. Don't modify any files.” entered under Additional requirements](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/revise.png)
+
+Press `f` in the preview to narrow “review my code” to a performance review. Submit the extra instructions with `Ctrl+S` to get another draft.
+
+### Structured rewrites
+
+![Pi preview organizes a scheduler performance investigation around a baseline and API constraints](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/structured.png)
+
+The expanded preview lays out the baseline comparison, the public API constraint, and the profiling evidence the agent should report.
+
+### Models and Preferences
+
+- **Independent rewrite model.** Pick any available model in Pi for rewrites and keep your main agent's model.
+- **Model comparison.** Try multiple models in parallel on the same draft and context, then compare their rewrites and response times.
+- **Reusable Preferences.** Save instructions you often use and apply them to future rewrites.
 
 ## Quick start
 
