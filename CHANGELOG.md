@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0]
+
+- The quick preview shows the selected run’s recorded thinking level alongside its model and elapsed time when space allows.
+- Result notes stand apart from the rewrite in the expanded reader and workspace. They stay out of the text you accept or send.
+- Retrying a saved draft now checks the current draft limits before starting a model request.
+
 ## [0.2.0]
 
 - **Preview above the editor.** Press `Ctrl+\` to view a rewrite without covering the Pi editor. Revise the draft, choose Preferences, or try another model in the same preview. Press `a` to put the full rewrite back in the editor without sending it.
