@@ -4,7 +4,7 @@ import type { TaskDisplayRecord } from "./history.js";
 import { fittingKeyHints, type KeyHint } from "./key-hints.js";
 import { fittingHints } from "./panel-layout.js";
 import { READING_WIDTH, sanitizeTerminalText } from "./presentation.js";
-import { workspaceHeight } from "./workspace-overlay.js";
+import { workspaceHeight, type PanelPlacement } from "./workspace-overlay.js";
 
 export function quickTarget(records: readonly TaskDisplayRecord[], round: number | undefined, text: string,
   last?: number, remembered?: ReadonlyMap<number, number>, originalTask?: number) {
@@ -23,8 +23,6 @@ export function quickTarget(records: readonly TaskDisplayRecord[], round: number
   return selected ?? runs.find(r => r.id === remembered?.get(r.taskId)) ?? runs.findLast(r => r.acceptedAt !== undefined)
     ?? runs.findLast(r => r.candidate) ?? runs.at(-1);
 }
-
-const PI_DOCK_AND_TRANSCRIPT_ROWS = 7; // Widget spacer, editor, footer, and one transcript row.
 
 const labels = { unsent: "Unsent", queued: "Queued", generating: "Refining", generated: "Ready",
   error: "Failed", cancelled: "Cancelled", interrupted: "Interrupted" };
@@ -123,8 +121,9 @@ export class QuickReader {
   }
 
   render(width: number, rows: number, record: TaskDisplayRecord, index: string, multiple: boolean,
-    changed: boolean, elapsed: number, theme: Theme) {
-    const budget = Math.max(3, this.expanded ? Math.min(Math.floor(rows * .6), rows - PI_DOCK_AND_TRANSCRIPT_ROWS) : Math.floor(rows * .3));
+    changed: boolean, elapsed: number, theme: Theme, placement?: PanelPlacement) {
+    const budget = Math.max(3, this.expanded ? workspaceHeight(rows, "dock") : Math.floor(rows * .3));
+    const confirmationLimit = workspaceHeight(rows, placement);
     const frame = width >= 48 && budget >= 6;
     const inner = Math.max(1, width - (frame ? 4 : 0));
     const hints = quickHints(record, this.expanded, multiple);
@@ -148,9 +147,10 @@ export class QuickReader {
       ? wrapTextWithAnsi(sanitizeTerminalText(this.question), wrapWidth) : [];
     const chrome = frame ? 5 : 2;
     let height = Math.min(budget, chrome + Math.max(1, Math.min(5, this.lines.length)));
-    if (this.question) height = this.expanded ? workspaceHeight(rows) :
-      Math.min(workspaceHeight(rows), chrome + questionLines.length + this.lines.length);
-    else if (this.expanded) height = budget;
+    if (this.question) {
+      const bodyHeight = placement === "dock" && this.confirmationPreview ? Math.min(5, this.lines.length) : this.lines.length;
+      height = this.expanded ? confirmationLimit : Math.min(confirmationLimit, chrome + questionLines.length + bodyHeight);
+    } else if (this.expanded) height = budget;
     else if (!this.help) {
       if (this.locked?.width === width && this.locked.rows === rows) height = this.locked.height;
       else if (record.candidate) this.locked = { width, rows, height };
@@ -181,10 +181,10 @@ export class QuickReader {
       quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0, theme);
     this.confirmationVisible = !!this.question && height >= chrome + questionLines.length + 1 &&
       (this.confirmationPreview ? this.lines.slice(this.offset, this.offset + this.view).some(line => line.text.trim().length > 0)
-        : this.offset === 0 && this.lines.length <= this.view) && height <= workspaceHeight(rows) &&
+        : this.offset === 0 && this.lines.length <= this.view) && height <= confirmationLimit &&
       visibleWidth(actionLine) >= visibleWidth("Esc Keep  y Confirm");
     if (this.question && !this.confirmationVisible) {
-      return ["Resize to confirm", "Esc Keep"].slice(0, workspaceHeight(rows))
+      return ["Resize to confirm", "Esc Keep"].slice(0, confirmationLimit)
         .map(text => theme.fg("muted", truncateToWidth(text, width, "")));
     }
     return [...(frame ? [border("╭" + "─".repeat(width - 2) + "╮")] : []), line(header),

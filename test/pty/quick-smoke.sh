@@ -3,13 +3,14 @@
 set -eu
 out=${1:?Pass an empty output directory for terminal captures}
 theme=${2:-dark}
+mode=${3:-fullscreen}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 box=$(mktemp -d)
 sock=$box/tmux
 t() { tmux -S "$sock" "$@"; }
 trap 't kill-server 2>/dev/null || true; rm -rf -- "$box"' EXIT
-t -f /dev/null new-session -d -x 120 -y 40 "REFINE_FIXTURE_LOG='$box/events' REFINE_FIXTURE_CUSTOM_EDITOR=1 bash test/pty/demo.sh '$theme'"
+t -f /dev/null new-session -d -x 120 -y 40 "REFINE_FIXTURE_LOG='$box/events' REFINE_FIXTURE_CUSTOM_EDITOR=1 bash test/pty/demo.sh '$theme' '$mode'"
 t set-option status off
 t set-option -w window-size manual
 t resize-window -x 120 -y 40
@@ -29,11 +30,15 @@ capture() {
   if [[ -n ${REFINE_CAPTURE_HOOK:-} ]]; then "$REFINE_CAPTURE_HOOK" "$sock" "$out/$1.png" "$theme"; fi
 }
 assert_reader_above_editor() {
-  local pane="$out/$1.txt" draft=$2 header footer editor
-  header=$(rg -n 'Refine · (Ready|Revising)' "$pane" | cut -d: -f1)
+  local pane="$out/$1.txt" draft=$2 title=$3 header footer editor
+  header=$(rg -Fn -- "$title" "$pane" | head -1 | cut -d: -f1)
   footer=$(rg -n '^╰─+╯$' "$pane" | tail -1 | cut -d: -f1)
   editor=$(rg -Fnx -- "$draft" "$pane" | tail -1 | cut -d: -f1)
-  [[ -n $header && -n $footer && -n $editor && $header -lt $footer && $footer -lt $editor ]]
+  if ! [[ -n $header && -n $footer && -n $editor && $header -lt $footer && $footer -lt $editor ]]; then
+    printf '%s is not in the widget above the editor (%s)\n' "$title" "$pane" >&2
+    return 1
+  fi
+  printf '%s is in the widget above the editor\n' "$title"
 }
 > "$out/geometry.txt"
 wait_for 'Use Ctrl'
@@ -57,7 +62,7 @@ wait_for '1 ready'
 key C-\\
 wait_for 'a Accept'
 capture short
-assert_reader_above_editor short 'Review scheduling'
+assert_reader_above_editor short 'Review scheduling' 'Refine · Ready'
 if rg -q 'm Model|p Preferences|n New draft|w Workspace' "$out/short.txt"; then exit 1; fi
 key -l '?'
 wait_for 'Refine · Help'
@@ -76,8 +81,26 @@ key -l 'Keep the original scope.'
 key C-s
 wait_for 'Refine · Revising'
 capture revising
-assert_reader_above_editor revising 'Review scheduling'
+assert_reader_above_editor revising 'Review scheduling' 'Refine · Revising'
 rg -Fq 'Review the scheduling design and explain the main trade-offs.' "$out/revising.txt"
+wait_for 'a Accept'
+key p
+wait_for 'Preferences'
+capture preferences
+assert_reader_above_editor preferences 'Review scheduling' 'Preferences'
+key Escape
+wait_for 'a Accept'
+key m
+wait_for 'Run original with another model'
+capture model
+assert_reader_above_editor model 'Review scheduling' 'Run original with another model'
+key Escape
+wait_for 'a Accept'
+key n
+wait_for 'Start a new draft?'
+capture new-draft
+assert_reader_above_editor new-draft 'Review scheduling' 'Start a new draft?'
+key Escape
 wait_for 'a Accept'
 key w
 wait_for 'Usage'
@@ -97,6 +120,7 @@ wait_for 'a Accept'
 key a
 wait_for 'y Confirm'
 capture confirmation
+assert_reader_above_editor confirmation 'Review scheduling' 'Refine · Confirm'
 key y
 sleep .22
 capture accepted
@@ -123,6 +147,7 @@ key f
 wait_for 'Additional requirements'
 key -l 'Preserve the tables.'
 capture revision
+assert_reader_above_editor revision 'Long fixture' 'Additional requirements'
 key Escape
 wait_for 'a Accept'
 t send-keys -H 1b 5b 34 7e  # legacy End: ESC [ 4 ~
@@ -135,7 +160,7 @@ capture scrolled
 key v
 wait_for 'v Back'
 capture expanded
-assert_reader_above_editor expanded 'Long fixture'
+assert_reader_above_editor expanded 'Long fixture' 'Refine · Ready'
 key Escape
 sleep .18
 for pair in 80x24 160x50 240x60 48x18 40x12; do

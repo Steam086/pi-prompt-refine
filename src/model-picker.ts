@@ -3,7 +3,7 @@ import { truncateToWidth, visibleWidth, wrapTextWithAnsi, type SelectItem } from
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { sanitizeTerminalText } from "./presentation.js";
 import { panelHeader, panelLayout, workspaceTabs, type PanelLayout } from "./panel-layout.js";
-import { workspaceFrame, workspaceLayout, workspaceViewport } from "./workspace-overlay.js";
+import { workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
 import { fittingKeyHints, type KeyHint } from "./key-hints.js";
 
 export type ModelChoice = SelectItem & { usedInTask?: boolean };
@@ -146,8 +146,9 @@ export function renderModelPicker(options: ModelPickerOptions, width: number, ro
 }
 
 /** Model selection shares the workspace shell, including when embedded as a child page. */
-export function renderOverlayModelPicker(options: ModelPickerOptions, width: number, rows: number, theme: Theme): string[] {
+export function renderFramedModelPicker(options: ModelPickerOptions, width: number, rows: number, theme: Theme,
+  placement?: PanelPlacement): string[] {
   if (width < 1) return [];
-  return workspaceFrame(width, rows, renderModelPicker(options, workspaceViewport(width, rows).width, rows, theme,
-    workspaceLayout(width, rows)), theme);
+  return workspaceFrame(width, rows, renderModelPicker(options, workspaceViewport(width, rows, placement).width, rows, theme,
+    workspaceLayout(width, rows, placement)), theme, placement);
 }

@@ -2,7 +2,7 @@ import { parseKey, type Component, type Focusable, type KeybindingsManager, type
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { PreviewPanel } from "./preview.js";
 import { panelHeader, WORKSPACE_PAGES, type WorkspacePage } from "./panel-layout.js";
-import { workspaceFrame, workspaceLayout, workspaceViewport } from "./workspace-overlay.js";
+import { workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
 import { fittingKeyHints } from "./key-hints.js";
 import { PromptInput } from "./prompt-input.js";
 import { sanitizeTerminalText } from "./presentation.js";
@@ -74,7 +74,7 @@ export class RefineWorkspace implements Component, Focusable {
   private preferencesKeyNotice = "";
   private lastWidth?: number;
   private outerWidth?: number;
-  private readonly layout = (width: number) => workspaceLayout(this.outerWidth ?? width + 2, this.tui.terminal.rows);
+  private readonly layout = (width: number) => workspaceLayout(this.outerWidth ?? width + 2, this.tui.terminal.rows, this.placement());
 
   private get activeInput(): PromptInput { return this.inputKind === "original" ? this.originalInput : this.input; }
 
@@ -85,6 +85,7 @@ export class RefineWorkspace implements Component, Focusable {
     private readonly keys: KeybindingsManager,
     private readonly actions: WorkspaceActions,
     private readonly copyReadingText?: (text: string) => void,
+    private readonly placement: () => PanelPlacement = () => "overlay",
   ) {
     this.usageContent = new TaskContent(theme);
     this.panel.setLayoutProvider(this.layout);
@@ -411,15 +412,17 @@ export class RefineWorkspace implements Component, Focusable {
     if (this.disposed || !this.hasFocus || this.preferencePanel || !this.copyReadingText) return;
     const panel = this.mode === "main" ? this.taskPanel : this.mode === "usage" ? this.historyPanel : undefined;
     if (!panel) return;
-    const edge = workspaceViewport(this.outerWidth ?? event.width, this.tui.terminal.rows).framed ? 1 : 0;
+    const edge = workspaceViewport(this.outerWidth ?? event.width, this.tui.terminal.rows, this.placement()).framed ? 1 : 0;
     return panel.handleReadingMouse({ ...event, x: event.x - edge, y: event.y - edge }, this.copyReadingText);
   }
 
   render(width: number): string[] {
     if (width < 1) return [];
     this.outerWidth = width;
-    const viewport = workspaceViewport(width, this.tui.terminal.rows);
-    return workspaceFrame(width, this.tui.terminal.rows, this.renderContent(viewport.width), this.theme);
+    const rows = this.tui.terminal.rows;
+    const placement = this.placement();
+    const viewport = workspaceViewport(width, rows, placement);
+    return workspaceFrame(width, rows, this.renderContent(viewport.width), this.theme, placement);
   }
 
   private renderContent(width: number): string[] {

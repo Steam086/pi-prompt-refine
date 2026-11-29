@@ -1,10 +1,12 @@
-import { isKeyRelease, matchesKey, parseKey, type KeyId } from "@earendil-works/pi-tui";
+import { stripVTControlCharacters } from "node:util";
+import { isKeyRelease, matchesKey, parseKey, type KeyId, type TUI, type TuiAltScreen, type TuiMainScreen } from "@earendil-works/pi-tui";
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
 import { isQuickRunning, QuickReader, quickRevisionPreview } from "../quick-preview.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import type { RefineWorkspace } from "../workspace.js";
+import type { PanelPlacement } from "../workspace-overlay.js";
 import type { TuiOperations } from "../adapters/tui-operations.js";
 import type { createRequestFlows } from "./request-flows.js";
 
@@ -14,8 +16,8 @@ interface QuickMount {
   controller: RefineController;
   ctx: ExtensionContext;
   theme: Theme;
-  rows(): number;
-  columns(): number;
+  placement: PanelPlacement;
+  tui: TUI;
   position: TaskPanelPosition;
   workspace: RefineWorkspace;
   run(id: number): void;
@@ -26,7 +28,19 @@ interface QuickMount {
   close(): void;
 }
 
-export function mountQuick({ selection, controller, ctx, theme, rows, columns, position, workspace, run, operations,
+function confirmationOnScreen(tui: TUI, lines: readonly string[]): boolean {
+  const host = tui as TUI & Partial<Pick<TuiAltScreen, "getScreenLines"> & Pick<TuiMainScreen, "captureRenderState">>;
+  const state = host.captureRenderState?.();
+  const screen = state ? state.previousLines.slice(state.previousViewportTop, state.previousViewportTop + tui.terminal.rows)
+    : host.getScreenLines?.();
+  if (!screen) return true;
+  const plain = (line: string) => stripVTControlCharacters(line).trimEnd().normalize("NFKD");
+  const expected = lines.map(plain);
+  const visible = screen.map(plain);
+  return visible.some((line, start) => line === expected[0] && expected.every((text, i) => visible[start + i] === text));
+}
+
+export function mountQuick({ selection, controller, ctx, theme, placement, tui, position, workspace, run, operations,
   check, model, shortcut, close }: QuickMount) {
   const session = controller.getSessionId();
   const round = controller.getRoundId();
@@ -35,7 +49,7 @@ export function mountQuick({ selection, controller, ctx, theme, rows, columns, p
   let id = selection.id;
   let confirm: { id: number; action: "accept" | "new"; text: string; version: number } | undefined;
   let renderedVersion: number | undefined;
-  let confirmationSize: { rows: number; columns: number } | undefined;
+  let confirmationFrame: { rows: number; columns: number; lines: readonly string[] } | undefined;
   const current = () => ctx.sessionManager.getSessionId() === session && controller.getSessionId() === session &&
     round !== undefined && controller.getRoundId() === round;
   const records = () => controller.getTaskDisplayRecords().filter(r => r.input.roundId === round && r.archivedAt === undefined);
@@ -59,7 +73,7 @@ export function mountQuick({ selection, controller, ctx, theme, rows, columns, p
     if (!confirmed) {
       confirm = { id, action, text, version: controller.getRunVersion(id) };
       reader.confirmationVisible = false;
-      confirmationSize = undefined;
+      confirmationFrame = undefined;
       reader.confirmationPreview = action === "accept";
       reader.question = action === "new" ? (safe ? "Start a new draft?" : "Start a new draft? The editor contains unsaved text.")
         : (safe ? "Accept this result into the editor?" : "Replace editor? The editor has changed since this prompt was captured.");
@@ -79,7 +93,7 @@ export function mountQuick({ selection, controller, ctx, theme, rows, columns, p
   };
   return {
     get reading() { return page === "reader"; },
-    get modal() { return page !== "reader" || !!confirm; },
+    get inWorkspace() { return page === "workspace"; },
     get viewedId() { return page === "workspace" ? undefined : id; },
     valid: () => !!record(),
     back() { page = "reader"; select(id); },
@@ -99,10 +113,11 @@ export function mountQuick({ selection, controller, ctx, theme, rows, columns, p
       const index = group.length > 1 ? `${group.findIndex(r => r.id === id) + 1}/${group.length}`
         : tasks.length > 1 ? `${tasks.indexOf(target.taskId) + 1}/${tasks.length}` : "";
       const text = ctx.ui.getEditorText();
-      const lines = reader.render(width, rows(), target, index, group.length > 1,
+      const { rows, columns } = tui.terminal;
+      const lines = reader.render(width, rows, target, index, group.length > 1,
         !!text && text !== target.input.draft && !current.some(r => r.taskId === target.taskId && r.acceptedAt && r.candidate?.text === text),
-        (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0, theme);
-      confirmationSize = reader.confirmationVisible ? { rows: rows(), columns: columns() } : undefined;
+        (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0, theme, placement);
+      confirmationFrame = reader.confirmationVisible ? { rows, columns, lines } : undefined;
       return lines;
     },
     input(data: string): boolean {
@@ -121,9 +136,13 @@ export function mountQuick({ selection, controller, ctx, theme, rows, columns, p
         const pending = confirm;
         confirm = undefined;
         reader.question = undefined;
-        if (key === "y" && confirmationSize?.rows === rows() && confirmationSize.columns === columns() &&
-          pending.id === id && ctx.ui.getEditorText() === pending.text && controller.getRunVersion(id) === pending.version)
-          guardedWrite(pending.action, true);
+        const { rows, columns } = tui.terminal;
+        if (key === "y" && confirmationFrame?.rows === rows && confirmationFrame.columns === columns &&
+          pending.id === id && ctx.ui.getEditorText() === pending.text && controller.getRunVersion(id) === pending.version) {
+          if (placement === "dock" && !confirmationOnScreen(tui, confirmationFrame.lines)) {
+            ctx.ui.notify("Confirmation wasn't fully visible. Resize the terminal and try again.", "warning");
+          } else guardedWrite(pending.action, true);
+        }
         return true;
       }
       if (key === "?") reader.help = !reader.help;

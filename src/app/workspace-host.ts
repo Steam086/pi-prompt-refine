@@ -5,7 +5,7 @@ import { copyToClipboard } from "@earendil-works/pi-coding-agent";
 import type { ExtensionContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import type { ConfigReader } from "../config.js";
 import { RefineWorkspace } from "../workspace.js";
-import { REFINE_OVERLAY_OPTIONS } from "../workspace-overlay.js";
+import { REFINE_OVERLAY_OPTIONS, type PanelPlacement } from "../workspace-overlay.js";
 import { PreviewPanel, type PreviewOptions } from "../preview.js";
 import type { RefineController } from "../controller.js";
 import type { CandidateToken, ControllerState } from "../request-types.js";
@@ -82,9 +82,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     const sessionId = ctx.sessionManager.getSessionId();
     let selection: WorkspaceSelection | undefined;
     try {
-      let needsModal = () => false;
-      let syncHost = () => {};
-      const factory = (tui: Parameters<Parameters<typeof ctx.ui.custom>[0]>[0], theme: Parameters<Parameters<typeof ctx.ui.custom>[0]>[1], keybindings: KeybindingsManager, done: (value: WorkspaceSelection | undefined) => void): Component & { focused: boolean } => {
+      const factory = (tui: Parameters<Parameters<typeof ctx.ui.custom>[0]>[0], theme: Parameters<Parameters<typeof ctx.ui.custom>[0]>[1], keybindings: KeybindingsManager, done: (value: WorkspaceSelection | undefined) => void, placement: PanelPlacement = "overlay"): Component & { focused: boolean } => {
         let displayedToken: CandidateToken | undefined;
         const snapshot = (): PreviewOptions => {
           const state = controller.getState();
@@ -128,12 +126,12 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         let focused = false;
         let choosingModel = false;
         let modelPicker: Component | undefined;
-        needsModal = () => choosingModel || !!quick?.modal;
+        const panelPlacement = () => quick?.inWorkspace ? "overlay" : placement;
         let finishModelPicker: ((selection: ModelSelection) => void) | undefined;
         const openModelPicker = (recordId?: number, origin?: "settings") => {
           if (closed || choosingModel) return;
           choosingModel = true;
-          // Replace only the modal's content. Calling the native done() here would
+          // Replace only the current panel's content. Calling the native done() here would
           // expose the conversation during Pi's immediate post-input redraw.
           void selectModel(ctx, recordId, workspace.isUsage(), (factory) => new Promise((resolve) => {
             let completed = false;
@@ -143,7 +141,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               finishModelPicker = undefined;
               resolve(selection);
             };
-            modelPicker = factory(tui, theme, keybindings, finishModelPicker);
+            modelPicker = factory(tui, theme, keybindings, finishModelPicker, panelPlacement());
             workspace.focused = false;
             tui.requestRender();
           }), origin, (id) => { if (!closed) quick?.followRun(id, "model"); }).catch(() => {
@@ -155,7 +153,6 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             if (closed) return;
             workspace.focused = focused && !quick?.reading;
             refreshPreview?.();
-            syncHost();
           });
         };
         const position = taskPositions.get(sessionId) ?? {};
@@ -170,7 +167,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           void copyToClipboard(text).catch(() => {
             if (!closed) notify(ctx, "Could not copy the selected text.", "warning");
           });
-        });
+        }, panelPlacement);
         const finish = (value?: WorkspaceSelection) => {
           if (closed) return;
           closed = true;
@@ -183,8 +180,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           closePreview = undefined;
           done(value);
         };
-        if (quickSelection) quick = mountQuick({ controller, selection: quickSelection, ctx, workspace, theme, position,
-          rows: () => tui.terminal.rows, columns: () => tui.terminal.columns, operations, shortcut, run: id => actions.tasks?.run(id),
+        if (quickSelection) quick = mountQuick({ controller, selection: quickSelection, ctx, workspace, theme, position, placement, tui,
+          operations, shortcut, run: id => actions.tasks?.run(id),
           model: openModelPicker, check: requests.checkOptimization, close: finish });
         if (initialPage) workspace.openUsage();
         else if (resultView) workspace.openResult();
@@ -303,14 +300,13 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             tui.requestRender();
             resolveWidget(value);
           };
-          const content = factory(tui, theme, getKeybindings() as KeybindingsManager, finishWidget);
+          const content = factory(tui, theme, getKeybindings() as KeybindingsManager, finishWidget, "dock");
           const sync = () => {
             if (closed) return;
-            if (needsModal() && !overlay && focusTui.getFocusedComponent?.() === focusAnchor) overlay = tui.showOverlay(modal, REFINE_OVERLAY_OPTIONS);
-            else if (!needsModal() && overlay) { overlay.hide(); overlay = undefined; }
+            if (quick?.inWorkspace && !overlay && focusTui.getFocusedComponent?.() === focusAnchor) overlay = tui.showOverlay(modal, REFINE_OVERLAY_OPTIONS);
+            else if (!quick?.inWorkspace && overlay) { overlay.hide(); overlay = undefined; }
             tui.requestRender();
           };
-          syncHost = sync;
           const modal: Component & { focused?: boolean } = {
             get focused() { return content.focused; },
             set focused(value: boolean | undefined) { content.focused = !!value; },
@@ -331,6 +327,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             get focused() { return content.focused; },
             set focused(value: boolean | undefined) { content.focused = !!value; },
             render: () => [], invalidate() {},
+            capturesViewportInput: true,
             handleInput: data => { content.handleInput?.(data); sync(); },
           };
           const anchor = tui.showOverlay(focusAnchor, { nonCapturing: true });

@@ -15,4 +15,4 @@ cd "$box/project"
 env -i LANG=C.UTF-8 TERM="${TERM:-xterm-256color}" PATH="$PATH" HOME="$box/home" PI_CODING_AGENT_DIR="$box/agent" PI_OFFLINE=1 \
   REFINE_FIXTURE_LOG="${REFINE_FIXTURE_LOG:-}" REFINE_FIXTURE_CUSTOM_EDITOR="${REFINE_FIXTURE_CUSTOM_EDITOR:-0}" \
   "$root/node_modules/.bin/pi" --no-session --no-extensions --no-skills --no-prompt-templates --no-themes --no-tools \
-  -e "$root/test/pty/fixture-provider.ts" -e "$root/src/extension.ts" --model fixture/writer
+  -e "$root/test/pty/fixture-provider.ts" -e "$root/src/extension.ts" --model fixture/writer --tui-mode "${2:-fullscreen}"

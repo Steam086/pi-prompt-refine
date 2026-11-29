@@ -2,7 +2,7 @@ import { parseKey, SelectList, type SelectItem } from "@earendil-works/pi-tui";
 import { getSupportedThinkingLevels, type Api, type Model, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { modelKey, type ModelRef, type ConfigReader } from "../config.js";
-import { renderOverlayModelPicker, type ModelChoice } from "../model-picker.js";
+import { renderFramedModelPicker, type ModelChoice } from "../model-picker.js";
 import { REFINE_OVERLAY_OPTIONS } from "../workspace-overlay.js";
 import type { RefineController } from "../controller.js";
 import type { TaskPanelPosition } from "../task-panel.js";
@@ -95,7 +95,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
     const startGeneration = controller.getGeneration();
     const startSessionId = ctx.sessionManager.getSessionId();
     const startBranch = ctx.sessionManager.getLeafId();
-    const selection = await present((tui, theme, keybindings, done) => {
+    const selection = await present((tui, theme, keybindings, done, placement) => {
       let query = "";
       let list: SelectList;
       let items: ModelChoice[] = [];
@@ -150,7 +150,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
           const retained = source ? controller.getHistory().filter((record) => record.taskId === source.taskId && record.status !== "unsent") : [];
           const model = highlightedModel();
           const canCycleThinking = !!model && getSupportedThinkingLevels(model).length > 1;
-          return renderOverlayModelPicker({
+          return renderFramedModelPicker({
             items: items.map((item) => {
               if (!source) return item;
               const runs = retained.filter((record) => displayModel(record.input.model) === item.value);
@@ -165,7 +165,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
             subtitle: source ? "Same original and conversation context · Default model unchanged" : "Optimizer only · Main session unchanged",
             query, fromSettings, thinkingStatus: statusFor(model),
             thinkingKeys: canCycleThinking ? cycleThinkingKeys : "", run: !!source,
-          }, width, tui.terminal.rows, theme);
+          }, width, tui.terminal.rows, theme, placement);
         },
         invalidate: () => list.invalidate(),
         handleInput(data) {

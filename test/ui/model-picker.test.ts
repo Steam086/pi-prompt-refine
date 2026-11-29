@@ -2,7 +2,7 @@ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { formatKeyHint } from "../../src/key-hints.js";
-import { renderModelChoices, renderModelPicker, renderOverlayModelPicker, type ModelPickerOptions } from "../../src/model-picker.js";
+import { renderModelChoices, renderModelPicker, renderFramedModelPicker, type ModelPickerOptions } from "../../src/model-picker.js";
 import { panelLayout } from "../../src/panel-layout.js";
 import { workspaceHeight } from "../../src/workspace-overlay.js";
 import { getThemeByName } from "../support/pi-theme.js";
@@ -19,7 +19,7 @@ describe("model picker layout", () => {
     const options: ModelPickerOptions = { items, selectedKey: items[12]!.value, query: "中文😀\x1b[31m", title: "Choose optimizer model",
       subtitle: "Optimizer only · Main session unchanged", thinkingKeys: "Shift+Tab", thinkingStatus: "Thinking level: high", run: false };
     for (const rows of [1, 5, 8, 24, 60]) for (const width of [1, 7, 12, 20, 40, 100, 240]) {
-      const lines = renderOverlayModelPicker(options, width, rows, theme);
+      const lines = renderFramedModelPicker(options, width, rows, theme);
       expect(lines).toHaveLength(workspaceHeight(rows));
       expect(lines.every((line) => visibleWidth(line) === width)).toBe(true);
       expect(lines.join("\n")).not.toContain("\x1b[31m");
@@ -39,7 +39,7 @@ describe("model picker layout", () => {
       thinkingKeys: "Shift+Tab", thinkingStatus: "Thinking level: high · Last used for this model" };
     try {
       for (const [width, rows] of [[160, 40], [60, 20], [40, 12], [32, 9], [160, 40]] as const) {
-        const lines = renderOverlayModelPicker(options, width, rows, theme);
+        const lines = renderFramedModelPicker(options, width, rows, theme);
         const output = lines.join("\n");
         expect(lines.map(visibleWidth)).toEqual(Array<number>(workspaceHeight(rows)).fill(width));
         expect(output).toContain(formatKeyHint(["Esc", "Cancel"], theme));
@@ -57,7 +57,7 @@ describe("model picker layout", () => {
         }
       }
       options.items = []; options.thinkingKeys = "";
-      const empty = renderOverlayModelPicker(options, 32, 9, theme).join("\n");
+      const empty = renderFramedModelPicker(options, 32, 9, theme).join("\n");
       expect(empty).toContain(theme.fg("warning", "No matching models"));
       expect(empty).toContain(formatKeyHint(["Esc", "Cancel"], theme));
       expect(empty).not.toContain(formatKeyHint(["Enter", "Save"], theme));
@@ -125,7 +125,7 @@ describe("model picker layout", () => {
     const options: ModelPickerOptions = { items, selectedKey: items[0]!.value, query: "",
       title: "Run original with another model", subtitle: "Default model unchanged", thinkingKeys: "Shift+Tab",
       thinkingStatus: "Thinking level: xhigh · Last used for this model", run: true };
-    const render = (width: number, rows = 40) => renderOverlayModelPicker(options, width, rows, theme).join("\n");
+    const render = (width: number, rows = 40) => renderFramedModelPicker(options, width, rows, theme).join("\n");
     try {
       const levelText = (value: string) => theme.fg("text", theme.bold(value));
       expect(render(100)).toContain(theme.fg("muted", "Thinking level: ") + levelText("xhigh")
