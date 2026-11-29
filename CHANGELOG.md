@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.0]
+
+- **Preview above the editor.** Press `Ctrl+\` to view a rewrite without covering the Pi editor. Revise the draft, choose Preferences, or try another model in the same preview. Press `a` to put the full rewrite back in the editor without sending it.
+- **Preferences for the session.** Override project defaults for new drafts in the current session. Add optional result notes to review alongside the rewrite. Refine leaves those notes out of the accepted and sent text.
+- **Keyboard navigation.** Use Left and Right to switch workspace tabs. Press `Esc` to return from a subpage or close the workspace from a top-level tab.
+- **Results in Pi RPC.** `/refine optimize` reports progress and can open a finished rewrite when Pi is idle. Use the `/refine result` command from the receipt to reopen it without another model call. [See host behavior in T3 Code.](https://github.com/Steam086/pi-prompt-refine/blob/main/docs/rpc-slash-verification.md)
+
+See the [TUI guide](docs/tui-guide.md) for shortcuts and the review workflow.
+
 ## [0.1.0]
 
 Initial native Pi TUI package. Capture a draft, compare independent rewrites against the same round of context, and revise the result with optional Preferences. Accepting puts text back in the editor; it does not send it to the main agent.
