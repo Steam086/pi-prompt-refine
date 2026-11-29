@@ -1,8 +1,8 @@
 import { mountQuick, type QuickSelection } from "./quick-session.js";
 import type { TuiOperations } from "../adapters/tui-operations.js";
-import { matchesKey, parseKey, type KeyId, type Component } from "@earendil-works/pi-tui";
+import { getKeybindings, matchesKey, parseKey, type KeyId, type Component } from "@earendil-works/pi-tui";
 import { copyToClipboard } from "@earendil-works/pi-coding-agent";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import type { ConfigReader } from "../config.js";
 import { RefineWorkspace } from "../workspace.js";
 import { REFINE_OVERLAY_OPTIONS } from "../workspace-overlay.js";
@@ -82,7 +82,9 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     const sessionId = ctx.sessionManager.getSessionId();
     let selection: WorkspaceSelection | undefined;
     try {
-      selection = await ctx.ui.custom<WorkspaceSelection | undefined>((tui, theme, keybindings, done) => {
+      let needsModal = () => false;
+      let syncHost = () => {};
+      const factory = (tui: Parameters<Parameters<typeof ctx.ui.custom>[0]>[0], theme: Parameters<Parameters<typeof ctx.ui.custom>[0]>[1], keybindings: KeybindingsManager, done: (value: WorkspaceSelection | undefined) => void): Component & { focused: boolean } => {
         let displayedToken: CandidateToken | undefined;
         const snapshot = (): PreviewOptions => {
           const state = controller.getState();
@@ -126,6 +128,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         let focused = false;
         let choosingModel = false;
         let modelPicker: Component | undefined;
+        needsModal = () => choosingModel || !!quick?.modal;
         let finishModelPicker: ((selection: ModelSelection) => void) | undefined;
         const openModelPicker = (recordId?: number, origin?: "settings") => {
           if (closed || choosingModel) return;
@@ -152,6 +155,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             if (closed) return;
             workspace.focused = focused && !quick?.reading;
             refreshPreview?.();
+            syncHost();
           });
         };
         const position = taskPositions.get(sessionId) ?? {};
@@ -180,7 +184,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           done(value);
         };
         if (quickSelection) quick = mountQuick({ controller, selection: quickSelection, ctx, workspace, theme, position,
-          rows: () => tui.terminal.rows, operations, shortcut, run: id => actions.tasks?.run(id),
+          rows: () => tui.terminal.rows, columns: () => tui.terminal.columns, operations, shortcut, run: id => actions.tasks?.run(id),
           model: openModelPicker, check: requests.checkOptimization, close: finish });
         if (initialPage) workspace.openUsage();
         else if (resultView) workspace.openResult();
@@ -272,7 +276,73 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             tui.requestRender();
           },
         };
-      }, { overlay: true, overlayOptions: REFINE_OVERLAY_OPTIONS });
+      };
+      const widgetKey = `pi-prompt-refine-quick-${Math.random().toString(36).slice(2)}`;
+      let widgetSupported = false;
+      let resolveWidget: (value: WorkspaceSelection | undefined) => void = () => {};
+      const widgetResult = new Promise<WorkspaceSelection | undefined>(resolve => { resolveWidget = resolve; });
+      if (quickSelection) {
+        ctx.ui.setWidget(widgetKey, (tui, theme) => {
+          const focusTui = tui as typeof tui & { getFocusedComponent?: () => Component | undefined };
+          if (typeof focusTui.getFocusedComponent !== "function" || typeof tui.setFocus !== "function" ||
+              typeof tui.showOverlay !== "function" || !focusTui.getFocusedComponent()) {
+            return { render: () => [], invalidate() {} };
+          }
+          widgetSupported = true;
+          const previousFocus = focusTui.getFocusedComponent()!;
+          let overlay: ReturnType<typeof tui.showOverlay> | undefined;
+          let closed = false;
+          const finishWidget = (value: WorkspaceSelection | undefined) => {
+            if (closed) return;
+            closed = true;
+            overlay?.hide();
+            overlay = undefined;
+            anchor.hide();
+            if (focusTui.getFocusedComponent?.() === focusAnchor) tui.setFocus(previousFocus);
+            ctx.ui.setWidget(widgetKey, undefined);
+            tui.requestRender();
+            resolveWidget(value);
+          };
+          const content = factory(tui, theme, getKeybindings() as KeybindingsManager, finishWidget);
+          const sync = () => {
+            if (closed) return;
+            if (needsModal() && !overlay && focusTui.getFocusedComponent?.() === focusAnchor) overlay = tui.showOverlay(modal, REFINE_OVERLAY_OPTIONS);
+            else if (!needsModal() && overlay) { overlay.hide(); overlay = undefined; }
+            tui.requestRender();
+          };
+          syncHost = sync;
+          const modal: Component & { focused?: boolean } = {
+            get focused() { return content.focused; },
+            set focused(value: boolean | undefined) { content.focused = !!value; },
+            render: width => content.render(width),
+            invalidate: () => content.invalidate(),
+            handleInput: data => { content.handleInput?.(data); sync(); },
+            handleMouse: event => content.handleMouse?.(event),
+          };
+          const widget: Component & { focused?: boolean } = {
+            get focused() { return content.focused; },
+            set focused(value: boolean | undefined) { content.focused = !!value; },
+            render: width => overlay ? [] : content.render(width).slice(0, 12),
+            invalidate: () => content.invalidate(),
+            handleInput: data => { content.handleInput?.(data); sync(); },
+          };
+          // Pi retargets overlay focus ancestry when this empty anchor is removed.
+          const focusAnchor: Component & { focused?: boolean } = {
+            get focused() { return content.focused; },
+            set focused(value: boolean | undefined) { content.focused = !!value; },
+            render: () => [], invalidate() {},
+            handleInput: data => { content.handleInput?.(data); sync(); },
+          };
+          const anchor = tui.showOverlay(focusAnchor, { nonCapturing: true });
+          tui.setFocus(focusAnchor);
+          return widget;
+        }, { placement: "aboveEditor" });
+      }
+      if (widgetSupported) selection = await widgetResult;
+      else {
+        if (quickSelection) ctx.ui.setWidget(widgetKey, undefined);
+        selection = await ctx.ui.custom<WorkspaceSelection | undefined>(factory, { overlay: true, overlayOptions: REFINE_OVERLAY_OPTIONS });
+      }
     } finally {
       refreshPreview = undefined;
       closePreview = undefined;

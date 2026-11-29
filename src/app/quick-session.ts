@@ -14,6 +14,7 @@ interface QuickMount {
   ctx: ExtensionContext;
   theme: Theme;
   rows(): number;
+  columns(): number;
   position: TaskPanelPosition;
   workspace: RefineWorkspace;
   run(id: number): void;
@@ -24,7 +25,7 @@ interface QuickMount {
   close(): void;
 }
 
-export function mountQuick({ selection, controller, ctx, theme, rows, position, workspace, run, operations,
+export function mountQuick({ selection, controller, ctx, theme, rows, columns, position, workspace, run, operations,
   check, model, shortcut, close }: QuickMount) {
   const session = controller.getSessionId();
   const round = controller.getRoundId();
@@ -33,6 +34,7 @@ export function mountQuick({ selection, controller, ctx, theme, rows, position, 
   let id = selection.id;
   let confirm: { id: number; action: "accept" | "new"; text: string; version: number } | undefined;
   let renderedVersion: number | undefined;
+  let confirmationSize: { rows: number; columns: number } | undefined;
   const current = () => ctx.sessionManager.getSessionId() === session && controller.getSessionId() === session &&
     round !== undefined && controller.getRoundId() === round;
   const records = () => controller.getTaskDisplayRecords().filter(r => r.input.roundId === round && r.archivedAt === undefined);
@@ -51,10 +53,13 @@ export function mountQuick({ selection, controller, ctx, theme, rows, position, 
     const text = ctx.ui.getEditorText();
     const safe = !text.length || text === target.input.draft || records().some(r => r.taskId === target.taskId &&
       r.acceptedAt !== undefined && r.candidate?.text === text);
-    if (!safe && !confirmed) {
+    if (!confirmed) {
       confirm = { id, action, text, version: controller.getRunVersion(id) };
-      reader.question = action === "new" ? "Start a new draft? The editor contains unsaved text."
-        : "Replace editor? The editor has changed since this prompt was captured.";
+      reader.confirmationVisible = false;
+      confirmationSize = undefined;
+      reader.confirmationPreview = action === "accept";
+      reader.question = action === "new" ? (safe ? "Start a new draft?" : "Start a new draft? The editor contains unsaved text.")
+        : (safe ? "Accept this result into the editor?" : "Replace editor? The editor has changed since this prompt was captured.");
       return;
     }
     if (action === "new") {
@@ -71,6 +76,7 @@ export function mountQuick({ selection, controller, ctx, theme, rows, position, 
   };
   return {
     get reading() { return page === "reader"; },
+    get modal() { return page !== "reader" || reader.expanded || !!confirm; },
     get viewedId() { return page === "workspace" ? undefined : id; },
     valid: () => !!record(),
     back() { page = "reader"; select(id); },
@@ -90,9 +96,11 @@ export function mountQuick({ selection, controller, ctx, theme, rows, position, 
       const index = group.length > 1 ? ` · ${group.findIndex(r => r.id === id) + 1}/${group.length}`
         : tasks.length > 1 ? ` · ${tasks.indexOf(target.taskId) + 1}/${tasks.length}` : "";
       const text = ctx.ui.getEditorText();
-      return reader.render(width, rows(), target, index, group.length > 1,
+      const lines = reader.render(width, rows(), target, index, group.length > 1,
         !!text && text !== target.input.draft && !current.some(r => r.taskId === target.taskId && r.acceptedAt && r.candidate?.text === text),
         (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0, theme);
+      confirmationSize = reader.confirmationVisible ? { rows: rows(), columns: columns() } : undefined;
+      return lines;
     },
     input(data: string): boolean {
       const target = record();
@@ -110,7 +118,8 @@ export function mountQuick({ selection, controller, ctx, theme, rows, position, 
         const pending = confirm;
         confirm = undefined;
         reader.question = undefined;
-        if (key === "y" && pending.id === id && ctx.ui.getEditorText() === pending.text && controller.getRunVersion(id) === pending.version)
+        if (key === "y" && confirmationSize?.rows === rows() && confirmationSize.columns === columns() &&
+          pending.id === id && ctx.ui.getEditorText() === pending.text && controller.getRunVersion(id) === pending.version)
           guardedWrite(pending.action, true);
         return true;
       }

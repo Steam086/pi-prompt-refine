@@ -46,6 +46,8 @@ export class QuickReader {
   expanded = false;
   help = false;
   question?: string;
+  confirmationPreview = false;
+  confirmationVisible = false;
   private anchors = new Map<string, { paragraph: number; line: number }>();
   private lines: { text: string; paragraph: number; line: number }[] = [];
   private view = 1;
@@ -79,28 +81,32 @@ export class QuickReader {
     if (this.expanded && record.candidate?.additional?.length) body += "\n\nResult notes · preview only\n" +
       record.candidate.additional.map(note => note.name + "\n" + (note.text ?? "Note unavailable for this run.")).join("\n\n");
     if (this.help) body = hints.map(([k,v]) => k + " " + v).concat("↑↓ Scroll · PgUp/PgDn Page · Home/End").join("\n");
-    if (this.question) body = this.question;
+    if (this.question && !this.confirmationPreview) body = this.question;
     const wrapWidth = Math.min(READING_WIDTH, inner);
     if (body !== this.wrapped?.body || wrapWidth !== this.wrapped.width) {
       this.lines = sanitizeTerminalText(body).split("\n").flatMap((p, paragraph) =>
         wrapTextWithAnsi(p, wrapWidth).map((text, line) => ({ text, paragraph, line })));
       this.wrapped = { body, width: wrapWidth };
     }
+    const questionLines = this.question && this.confirmationPreview
+      ? wrapTextWithAnsi(sanitizeTerminalText(this.question), wrapWidth) : [];
     const divider = frame && !!record.candidate;
     const chrome = (frame ? 4 : 2) + Number(divider);
     let height = Math.max(3, Math.min(budget, chrome + Math.max(1, this.lines.length)));
     if (this.expanded) height = workspaceHeight(rows);
-    else if (this.question) height = Math.min(workspaceHeight(rows), chrome + this.lines.length);
+    else if (this.question) height = Math.min(workspaceHeight(rows), chrome + questionLines.length + this.lines.length);
     else if (record.candidate && !this.help && !this.question) {
       if (this.locked?.width !== width || this.locked.rows !== rows) this.locked = { width, rows, height };
       height = this.locked.height;
     }
-    this.view = Math.max(1, height - chrome);
+    this.view = Math.max(1, height - chrome - questionLines.length);
     const anchor = this.anchors.get(this.key);
     const start = anchor ? this.lines.findIndex(line => line.paragraph === anchor.paragraph) : 0;
     const end = anchor ? this.lines.findLastIndex(line => line.paragraph === anchor.paragraph) : 0;
     const anchoredLine = start < 0 ? this.lines.length : Math.min(end, start + (anchor?.line ?? 0));
-    this.offset = Math.max(0, Math.min(this.lines.length - this.view, anchoredLine));
+    this.offset = this.question && this.confirmationPreview
+      ? Math.max(0, this.lines.findIndex(line => line.text.trim().length > 0))
+      : Math.max(0, Math.min(this.lines.length - this.view, anchoredLine));
     const overflow = this.lines.length > this.view;
     const title = theme.fg("text", theme.bold("Refine")) + " · " + (this.question ? "Confirm" : this.help ? "Help" : this.expanded ? "Full preview" :
       theme.fg(record.status === "generated" ? "success" : record.status === "error" ? "error" : record.status === "generating" ? "accent" : "muted", labels[record.status]));
@@ -115,10 +121,20 @@ export class QuickReader {
     };
     if (overflow && !this.help) hints.splice(3, 0, ["↑↓", "Scroll"]);
     const actions: KeyHint[] = this.question ? [["Esc", "Keep"], ["y", "Confirm"]] : this.help ? [["?", "Back"], ["↑↓", "Scroll"]] : hints;
+    const actionLine = fittingKeyHints(actions, inner, theme, "  ", this.question ? "primary" : "secondary-compact");
+    this.confirmationVisible = !!this.question && height >= chrome + questionLines.length + 1 &&
+      (this.confirmationPreview ? this.lines.slice(this.offset, this.offset + this.view).some(line => line.text.trim().length > 0)
+        : this.offset === 0 && this.lines.length <= this.view) && height <= workspaceHeight(rows) &&
+      visibleWidth(actionLine) >= visibleWidth("Esc Keep  y Confirm");
+    if (this.question && !this.confirmationVisible) {
+      return ["Resize to confirm", "Esc Keep"].slice(0, workspaceHeight(rows))
+        .map(text => theme.fg("muted", truncateToWidth(text, width, "")));
+    }
     return [...(frame ? [border("╭" + "─".repeat(width - 2) + "╮")] : []), line(title + theme.fg("muted", meta)),
       ...(divider ? [line(theme.fg("borderMuted", "─".repeat(inner)))] : []),
       ...Array.from({length: this.view}, (_, i) => line(theme.fg("text", this.lines[this.offset + i]?.text ?? ""))),
-      line(fittingKeyHints(actions, inner, theme, "  ", this.question ? "primary" : "secondary-compact")),
+      ...questionLines.map(text => line(theme.fg("text", text))),
+      line(actionLine),
       ...(frame ? [border("╰" + "─".repeat(width - 2) + "╯")] : [])];
   }
 }

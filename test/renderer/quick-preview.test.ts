@@ -9,6 +9,19 @@ const sizes = [[80,24], [120,40], [160,50], [48,18], [240,60], [40,12]] as const
 const document = Array.from({length: 40}, (_, i) => `第${i}段 🧑‍💻 é\t\x1b[2J ` + "https://example.test/long-path/".repeat(4)).join("\n");
 
 describe.each(["light", "dark"])("%s quick reader", name => {
+  it("replaces a question that cannot fit with a non-confirmable resize prompt", () => {
+    const reader = new QuickReader();
+    reader.question = "Replace editor? The editor has changed since this prompt was captured.";
+    const small = reader.render(14, 6, record(1), "", false, true, 0, getThemeByName(name)!).map(strip).join("\n");
+    expect(small).toContain("Resize");
+    expect(small).not.toContain("y Confirm");
+    expect(reader.confirmationVisible).toBe(false);
+    const large = reader.render(80, 40, record(1), "", false, true, 0, getThemeByName(name)!).map(strip).join("\n");
+    expect(large).toContain(reader.question);
+    expect(large).toContain("y Confirm");
+    expect(reader.confirmationVisible).toBe(true);
+  });
+
   it("shows the note count in the compact header without changing the body, footer, or height", () => {
     const theme = getThemeByName(name)!;
     const run = record(1);

@@ -1,6 +1,6 @@
 import type { Api, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { buildSessionProjection, type SessionEntry, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { matchesKey, TuiAltScreen, TuiMainScreen, type OverlayHandle, type OverlayOptions, type Terminal } from "@earendil-works/pi-tui";
+import { Container, Input, matchesKey, TuiAltScreen, TuiMainScreen, type Component, type OverlayHandle, type OverlayOptions, type Terminal } from "@earendil-works/pi-tui";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { EventEmitter } from "node:events";
 import type { SessionBus } from "../../src/adapters/session-events.js";
@@ -86,7 +86,7 @@ export function extensionHarnessEnvironment() {
   };
   afterEach(dispose);
 
-  async function makeHarness(options: { renderer?: { mode: "regular" | "fullscreen"; theme: "dark" | "light" }; persistHistory?: boolean; freshInstall?: boolean; sessionName?: string; mode?: "tui" | "rpc" | "print"; busy?: boolean; configureModel?: boolean; noAvailableModels?: boolean; reasoning?: boolean; thinkingLevel?: ModelThinkingLevel; config?: Partial<RefineConfig>; useDefaultShortcuts?: boolean } = {}): Promise<Harness> {
+  async function makeHarness(options: { widgetHost?: boolean; renderer?: { mode: "regular" | "fullscreen"; theme: "dark" | "light" }; persistHistory?: boolean; freshInstall?: boolean; sessionName?: string; mode?: "tui" | "rpc" | "print"; busy?: boolean; configureModel?: boolean; noAvailableModels?: boolean; reasoning?: boolean; thinkingLevel?: ModelThinkingLevel; config?: Partial<RefineConfig>; useDefaultShortcuts?: boolean } = {}): Promise<Harness> {
     const agentDir = await mkdtemp(join(tmpdir(), "pi-prompt-refine-agent-"));
     agentDirs.push(agentDir);
     process.env.PI_CODING_AGENT_DIR = agentDir;
@@ -173,17 +173,30 @@ export function extensionHarnessEnvironment() {
     const { terminal, writes, input: nativeInput } = createRecordingTerminal({ rows: 40, columns: 100 });
     const renderer = !options.renderer ? undefined : options.renderer.mode === "regular"
       ? new RecordingMainScreen(terminal) : new RecordingAltScreen(terminal);
+    const widgetContainer = new Container();
+    const nativeEditor = new Input();
     if (renderer) {
       renderer.addChild({ render: () => ["Underlying Pi conversation"], invalidate() {} });
+      if (options.widgetHost) { renderer.addChild(widgetContainer); renderer.addChild(nativeEditor); renderer.setFocus(nativeEditor); }
       renderer.start();
     }
     const theme = options.renderer ? getThemeByName(options.renderer.theme)! : {
       fg: (_color: string, text: string) => text, bg: (_color: string, text: string) => text, bold: (text: string) => text,
       italic: (text: string) => text, underline: (text: string) => text, strikethrough: (text: string) => text,
     };
+    const mountedWidgets = new Map<string, Component>();
     const ui = {
-      setWidget: vi.fn((_key: string, factory: any) => {
-        widget = typeof factory === "function" ? factory({ requestRender: vi.fn() }, theme) : undefined;
+      setWidget: vi.fn((key: string, factory: any) => {
+        if (renderer && options.widgetHost) {
+          const previous = mountedWidgets.get(key);
+          if (previous) widgetContainer.removeChild(previous);
+          mountedWidgets.delete(key);
+          if (typeof factory === "function") {
+            const next = factory(renderer, theme);
+            mountedWidgets.set(key, next); widgetContainer.addChild(next);
+          }
+          renderer.requestRender();
+        } else widget = typeof factory === "function" ? factory({ requestRender: vi.fn() }, theme) : undefined;
       }),
       notify: vi.fn((message: string) => notifications.push(message)),
       setStatus: vi.fn((_key: string, text: string | undefined) => statuses.push(text)),
@@ -250,7 +263,7 @@ export function extensionHarnessEnvironment() {
           }
           if (!holdPanel) {
             if (Array.isArray(customAction)) {
-              for (const key of customAction) component.handleInput?.(key);
+              for (const key of customAction) { component.handleInput?.(key); component.render?.(80); }
             } else {
               if (customAction) component.handleInput?.(customAction);
               component.handleInput?.("q"); // Close when an action is disabled (e.g. no candidate).
@@ -359,7 +372,7 @@ export function extensionHarnessEnvironment() {
       renderedWidths,
       customOptions,
       renderer: renderer ? { tui: renderer, writes, terminal, input: (key) => nativeInput(key) } : undefined,
-      widgetLines: (width = 80) => widget?.render(width) ?? [],
+      widgetLines: (width = 80) => renderer && options.widgetHost ? [...widgetContainer.render(width)] : widget?.render(width) ?? [],
       holdPanel: () => { holdPanel = true; },
       panelInput: (key) => panel?.handleInput?.(key),
       panelLines: (width = 80) => panel?.render(width) ?? [],

@@ -50,12 +50,33 @@ wait_for '1 ready'
 key C-\\
 wait_for 'a Accept'
 capture short
+preview_line=$(grep -n "Refine · Ready" "$out/short.txt" | cut -d: -f1)
+editor_line=$(grep -n "Review scheduling" "$out/short.txt" | tail -1 | cut -d: -f1)
+[[ $preview_line -lt $editor_line ]]
 key Enter Enter
 sleep .15
 wait_for 'a Accept'
 [[ $(rg -c '^fixture stream$' "$box/events") == 1 ]]
 ! rg -q '^user message_start' "$box/events" || exit 1
+key w
+wait_for 'Usage'
+key Escape
+wait_for 'a Accept'
+# A clipped confirmation must not clear the draft.
+t resize-window -x 14 -y 6
+sleep .2
+key n
+sleep .15
+key y
+sleep .15
+t resize-window -x 120 -y 40
+sleep .2
+wait_for 'Review scheduling'
+wait_for 'a Accept'
 key a
+wait_for 'y Confirm'
+capture confirmation
+key y
 sleep .22
 capture accepted
 key Enter

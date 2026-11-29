@@ -50,6 +50,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.getEditor()).toBe("Draft A");
     expect(harness.customCalls()).toBe(2);
     harness.panelInput("a");
+    harness.panelLines(); harness.panelInput("y");
     await view;
     expect(harness.getEditor()).toBe("Fresh completed result");
     expect(harness.widgetLines()).toEqual([]);

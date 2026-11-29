@@ -36,7 +36,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
   it.each(["Refined prompt", "Draft A", ""])("reuses the accepted task for matching nonempty input and leaves a cleared editor empty (%j)", async (draft) => {
     const harness = await makeHarness({ useDefaultShortcuts: true });
     await trigger(harness);
-    harness.setCustomAction("a");
+    harness.setCustomAction(["a", "y"]);
     await shortcut(harness, "ctrl+\\")(harness.context);
     harness.setEditorText(draft);
     const calls = harness.customCalls();
@@ -77,7 +77,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
   it("optimizes edited accepted text once and reuses the resulting run", async () => {
     const harness = await makeHarness({ useDefaultShortcuts: true });
     await trigger(harness);
-    harness.setCustomAction("a");
+    harness.setCustomAction(["a", "y"]);
     await shortcut(harness, "ctrl+\\")(harness.context);
     harness.setEditorText("my edited accepted prompt");
     harness.setCustomAction("q");
@@ -209,7 +209,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
   it("does not rerun accepted text but auto-starts new shortcut input after Pi submission", async () => {
     const harness = await makeHarness({ useDefaultShortcuts: true });
     await trigger(harness);
-    harness.setCustomAction("a");
+    harness.setCustomAction(["a", "y"]);
     await shortcut(harness, "ctrl+\\")(harness.context);
     await harness.command("cancel", harness.context);
     harness.setCustomAction("q");
