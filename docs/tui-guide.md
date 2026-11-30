@@ -6,7 +6,7 @@ For installation and your first rewrite, start with the [README](../README.md). 
 
 Press `Ctrl+\` to open the quick preview above the Pi editor. Refine highlights its border and title while it owns the keyboard. The editor stays visible but muted, without its cursor. Compact shows up to five lines of the rewritten prompt. When the prompt fits and leaves room, Compact shows up to two lines of the built-in **In Your Own Words** note, if the run produced one. Press `v` to read the full prompt and all result notes. Use `↑` and `↓` to scroll.
 
-The top right shows the selected run’s model, recorded thinking level, and elapsed time when space allows. Use `←` and `→` to switch between runs of the same draft. Switching does not resize the Compact frame, so a note may be hidden if the current frame has no room.
+The top right shows the selected run’s model, recorded thinking level, and elapsed time when space allows. When you can switch between runs of the same draft, the title shows your position, such as **Run 3/3**. Use `←` and `→` to switch. With only one run to show, use `w` to browse other drafts in the workspace. Switching does not resize the Compact frame, so a note may be hidden if the current frame has no room.
 
 Press `a` to put the full result in the editor without sending it. If the editor contains unrelated text, Refine asks before replacing it. To undo acceptance, use Pi's editor undo key shown in the notification or run `/refine restore` before sending.
 

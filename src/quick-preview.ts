@@ -70,7 +70,8 @@ function quickHelp(hints: KeyHint[], width: number): string {
 
 function quickFooter(hints: KeyHint[], width: number, noteCount: number, theme: Theme, focused: boolean): string {
   const essentials = hints.filter(([key]) => ["a", "Enter", "r", "Esc", "?"].includes(key));
-  const extras = ["v", "←→", "f"].flatMap(key => hints.filter(hint => hint[0] === key));
+  const navigation = hints.some(([key]) => key === "←→") ? "←→" : "w";
+  const extras = ["v", navigation, "f"].flatMap(key => hints.filter(hint => hint[0] === key));
   const shown = new Map<KeyHint, string>();
   let room = width + 2;
   for (const hint of [...essentials, ...extras]) {
@@ -147,7 +148,7 @@ export class QuickReader {
     if (line) this.anchors.set(this.key, { paragraph: line.paragraph, line: line.line });
   }
 
-  render(width: number, rows: number, record: TaskDisplayRecord, index: string, multiple: boolean,
+  render(width: number, rows: number, record: TaskDisplayRecord, runPosition: { current: number; total: number } | undefined,
     changed: boolean, elapsed: number, theme: Theme, placement?: PanelPlacement,
     { question, hideKey }: { question?: QuickQuestion; hideKey?: string } = {}) {
     if (this.locked && (this.locked.width !== width || this.locked.rows !== rows)) this.locked = undefined;
@@ -155,7 +156,7 @@ export class QuickReader {
     const confirmationLimit = workspaceHeight(rows, placement);
     const frame = width >= 48 && budget >= 6;
     const inner = Math.max(1, width - (frame ? 4 : 0));
-    const hints = quickHints(record, this.expanded, multiple, hideKey);
+    const hints = quickHints(record, this.expanded, !!runPosition, hideKey);
     this.key = record.id + (this.help ? "-help" : "");
     const previous = quickRevisionPreview(record);
     const running = isQuickRunning(record);
@@ -211,6 +212,7 @@ export class QuickReader {
       spinner + statusLabel);
     const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(this.focused ? "● Refine" : "  Refine")) + " · " + status;
     const counts = overflow ? `Lines ${this.offset + 1}–${this.offset + this.view}/${this.lines.length}` : "";
+    const index = runPosition && !this.help && !question ? `Run ${runPosition.current}/${runPosition.total}` : "";
     const header = quickHeader(title, index, counts, changed && !replacing, record, elapsed, inner, theme);
     const border = (s: string) => theme.fg(this.focused ? "borderAccent" : "borderMuted", s);
     const line = (s: string) => {

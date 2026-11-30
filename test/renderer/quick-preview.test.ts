@@ -13,13 +13,14 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const reader = new QuickReader();
     const question = { action: "replace", text: "Replace editor? The current text differs from the original prompt." } as const;
     const render = (width: number, rows: number) =>
-      reader.render(width, rows, record(1), "", false, true, 0, getThemeByName(name)!, undefined, { question }).map(strip).join("\n");
+      reader.render(width, rows, record(1), { current: 2, total: 3 }, true, 0, getThemeByName(name)!, undefined, { question }).map(strip).join("\n");
     const small = render(14, 6);
     expect(small).toContain("Resize");
     expect(small).not.toContain("y Replace");
     expect(reader.confirmationVisible).toBe(false);
     const large = render(80, 40);
     expect(large).toContain(question.text);
+    expect(large).not.toContain("Run 2/3");
     expect(large).toContain("y Replace");
     expect(reader.confirmationVisible).toBe(true);
   });
@@ -29,7 +30,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const run = record(1);
     run.candidate!.text = "One-line result";
     const reader = new QuickReader();
-    const render = (width = 80) => reader.render(width, 40, run, "1/2", true, false, 2, theme);
+    const render = (width = 80) => reader.render(width, 40, run, { current: 1, total: 2 }, false, 2, theme);
     const compact = render();
     const footer = compact.at(-2)!;
     expect(strip(footer)).toContain("a Accept  f Revise  v Expand  Esc Close  ? Help");
@@ -46,6 +47,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(expanded.at(-2)).toContain("a Accept  f Revise  v Back  Esc Back  ? Help");
     reader.help = true;
     const expandedHelp = render().map(strip).join("\n");
+    expect(expandedHelp).not.toContain("Run 1/2");
     for (const hint of ["a Accept", "v Back", secondary[0]!, secondary[4]!, secondary[5]!]) expect(expandedHelp).toContain(hint);
     for (const hint of secondary.slice(1, 4)) expect(expandedHelp).not.toContain(hint);
     reader.expanded = false;
@@ -63,7 +65,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const theme = getThemeByName(name)!;
     const run = record(1);
     const reader = new QuickReader();
-    const render = (width = 80) => reader.render(width, 40, run, "1/2", true, false, 2, theme);
+    const render = (width = 80) => reader.render(width, 40, run, { current: 1, total: 2 }, false, 2, theme);
     const withoutNotes = render();
     run.candidate!.additional = [{ name: "In Your Own Words", text: "Only in expanded notes." }];
     const compact = render();
@@ -98,7 +100,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     ];
     const reader = new QuickReader();
     const render = (question?: { action: "replace"; text: string }) =>
-      reader.render(80, 40, run, "", false, false, 0, theme, undefined, { question });
+      reader.render(80, 40, run, undefined, false, 0, theme, undefined, { question });
     const result = render();
     expect(result).toHaveLength(8);
     expect(result[3]).toContain(theme.fg("text", "Rewrite **literally**"));
@@ -134,7 +136,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       run.candidate!.additional = [{ name: "In Your Own Words", preview: "intent",
         text: "中文 🧑‍💻\t\x1b[2J " + "界".repeat(150) + " Tail" }];
       const reader = new QuickReader();
-      const frame = reader.render(width, rows, run, "", false, false, 0, theme);
+      const frame = reader.render(width, rows, run, undefined, false, 0, theme);
       expect(frame).toHaveLength((width >= 48 ? 6 : 3) + (expectedLines ? 1 + expectedLines : 0));
       expect(frame.every(line => !line.includes("\x1b[2J") && visibleWidth(line) <= width)).toBe(true);
       const content = frame.map(line => strip(line).replace(/^│ | │$/g, "").trimEnd());
@@ -160,7 +162,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     long.candidate!.text = Array.from({ length: 8 }, (_, i) => `Prompt line ${i + 1}`).join("\n");
     for (const run of [short, other, long]) run.candidate!.additional = [intent];
     const reader = new QuickReader();
-    const render = (run = short, width = 80, rows = 40) => reader.render(width, rows, run, "", true, false, 0, theme).map(strip);
+    const render = (run = short, width = 80, rows = 40) => reader.render(width, rows, run, { current: run.id, total: 3 }, false, 0, theme).map(strip);
     const first = render();
     expect(first).toHaveLength(9);
     expect(first.join("\n")).toContain("In Your Own Words");
@@ -194,7 +196,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     second.candidate!.text = first.candidate!.text + "\nFifth\nSixth";
     for (const run of [first, second]) run.candidate!.additional = [{ name: "In Your Own Words", preview: "intent", text: "Long note. ".repeat(50) }];
     const reader = new QuickReader();
-    const render = (run: typeof first) => reader.render(80, 40, run, "", true, false, 0, theme).map(strip);
+    const render = (run: typeof first) => reader.render(80, 40, run, { current: run.id, total: 2 }, false, 0, theme).map(strip);
     expect(render(first)).toHaveLength(12);
     const switched = render(second);
     expect(switched).toHaveLength(12);
@@ -215,7 +217,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     ];
     const reader = new QuickReader();
     reader.expanded = true;
-    const render = () => reader.render(52, 40, run, "", false, false, 0, theme);
+    const render = () => reader.render(52, 40, run, undefined, false, 0, theme);
     try {
       const active = render();
       expect(active.join("\n")).not.toContain("\x1b[2J");
@@ -252,7 +254,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const theme = getThemeByName(name)!;
     const run = record(1);
     const reader = new QuickReader();
-    const render = (width: number) => reader.render(width, 40, run, "", false, false, 0, theme);
+    const render = (width: number) => reader.render(width, 40, run, undefined, false, 0, theme);
     const active = render(80);
     const activeNarrow = render(40);
     expect(active[0]).toContain(theme.getFgAnsi("borderAccent"));
@@ -275,14 +277,14 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const run = record(1);
     run.input.model.id = "优化器\n模型\x1b[2J";
     run.candidate!.text = document;
-    const render = (width: number) => new QuickReader().render(width, 40, run, "2/2", true, true, 2, theme);
+    const render = (width: number) => new QuickReader().render(width, 40, run, { current: 2, total: 2 }, true, 2, theme);
     const wide = render(96);
     expect(wide.every(line => !line.includes("\n") && !line.includes("\x1b[2J") && visibleWidth(line) <= 96)).toBe(true);
-    expect(strip(wide[1]!)).toMatch(/^│ ● Refine · Ready · 2\/2 · Lines 1–5\/\d+ · Editor changed +优化器 模型�\[2J · xhigh · 2s │$/);
+    expect(strip(wide[1]!)).toMatch(/^│ ● Refine · Ready · Run 2\/2 · Lines 1–5\/\d+ · Editor changed +优化器 模型�\[2J · xhigh · 2s │$/);
     expect(wide[1]).toContain(theme.fg("muted", "优化器 模型�[2J · xhigh · 2s"));
-    expect(strip(render(84)[1]!)).toMatch(/Editor changed +优化器 模型�\[2J · 2s │$/);
+    expect(strip(render(88)[1]!)).toMatch(/Editor changed +优化器 模型�\[2J · 2s │$/);
     const narrow = strip(render(47)[0]!);
-    expect(narrow).toMatch(/^● Refine · Ready · 2\/2 · Lines 1–5\/\d+ +2s$/);
+    expect(narrow).toMatch(/^● Refine · Ready · Run 2\/2 · Lines 1–5\/\d+ +2s$/);
     expect(narrow).not.toContain("优化器");
     expect(strip(render(10)[0]!)).toContain("Refine");
   });
@@ -290,7 +292,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
   it("shows a recorded off level and omits the level for unsent drafts or runs without one", () => {
     const theme = getThemeByName(name)!;
     const run = record(1);
-    const header = (target = run) => strip(new QuickReader().render(80, 40, target, "", false, false, 0, theme)[1]!);
+    const header = (target = run) => strip(new QuickReader().render(80, 40, target, undefined, false, 0, theme)[1]!);
     run.input.thinkingLevel = "off";
     expect(header()).toMatch(/model-1 · off · 0s │$/);
     expect(header({ ...run, status: "unsent", candidate: undefined })).toMatch(/model-1 · 0s │$/);
@@ -304,7 +306,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const ready = record(1);
     ready.candidate!.text = "First line\nSecond line\nThird line\nFourth line";
     const pending = { ...ready, status: "generating" as const, candidate: undefined };
-    const render = (run = ready) => reader.render(80, 40, run, "", false, false, 0, theme).map(strip);
+    const render = (run = ready) => reader.render(80, 40, run, undefined, false, 0, theme).map(strip);
     expect(render({ ...pending, status: "queued" }).join("\n")).toContain("Refine · Queued");
     const refining = render(pending);
     expect(refining).toHaveLength(6);
@@ -341,9 +343,9 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const reader = new QuickReader();
     const clock = vi.spyOn(Date, "now").mockReturnValue(0);
     try {
-      const first = reader.render(80, 40, run, "", false, false, 2, theme);
+      const first = reader.render(80, 40, run, undefined, false, 2, theme);
       clock.mockReturnValue(100);
-      const next = reader.render(80, 40, run, "", false, false, 2, theme);
+      const next = reader.render(80, 40, run, undefined, false, 2, theme);
       expect(first[1]).toContain(theme.fg("text", "⠋ Refining"));
       expect(next[1]).toBe(first[1]!.replace("⠋", "⠙"));
       expect(next.slice(2)).toEqual(first.slice(2));
@@ -357,7 +359,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     b.candidate!.text = document + "\nEND";
     b.candidate!.additional = [{name:"Explanation", text: "Only in expanded notes."}];
     const render = (r = b) => {
-      const lines = reader.render(cols, rows, r, "", true, false, 2, getThemeByName(name)!);
+      const lines = reader.render(cols, rows, r, { current: r.id, total: 2 }, false, 2, getThemeByName(name)!);
       expect(lines.every(line => visibleWidth(line) <= cols)).toBe(true);
       expect(lines.join("")).not.toContain("\x1b[2J");
       return lines.map(strip);

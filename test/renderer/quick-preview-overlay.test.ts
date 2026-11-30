@@ -18,7 +18,7 @@ describe.each(["regular", "fullscreen"] as const)("centered quick reader fallbac
     const keys: string[] = [];
     const component = {
       focused: false,
-      render: (width: number) => reader.render(width, terminal.rows, record(1), "", false, false, 0, getThemeByName("dark")!),
+      render: (width: number) => reader.render(width, terminal.rows, record(1), undefined, false, 0, getThemeByName("dark")!),
       handleInput: (key: string) => { keys.push(key); },
       invalidate() {},
     };

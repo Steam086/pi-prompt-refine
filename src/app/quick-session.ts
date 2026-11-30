@@ -120,14 +120,11 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         animation ??= setTimeout(() => { animation = undefined; tui.requestRender(); }, QUICK_SPINNER_INTERVAL_MS);
         animation.unref?.();
       } else stopAnimation();
-      const current = records();
-      const group = runGroup(current, target);
-      const tasks = [...new Set(current.map(r => r.taskId))];
-      const index = group.length > 1 ? `${group.findIndex(r => r.id === id) + 1}/${group.length}`
-        : tasks.length > 1 ? `${tasks.indexOf(target.taskId) + 1}/${tasks.length}` : "";
+      const group = runGroup(records(), target);
+      const runPosition = group.length > 1 ? { current: group.findIndex(r => r.id === id) + 1, total: group.length } : undefined;
       const text = ctx.ui.getEditorText();
       const { rows, columns } = tui.terminal;
-      const lines = reader.render(width, rows, target, index, group.length > 1, editorChanged(target, text),
+      const lines = reader.render(width, rows, target, runPosition, editorChanged(target, text),
         (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0,
         theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question });
       frame = reader.acceptVisible || reader.confirmationVisible ? { rows, columns, lines, version: controller.getRunVersion(id) } : undefined;

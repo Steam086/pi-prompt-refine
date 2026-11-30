@@ -336,16 +336,16 @@ describe("quick preview transactions", () => {
 
     h.context.thinkingLevel = "medium";
     h.panelInput("\x1b");
-    expect(screen(h)).toMatch(/Refining · 1\/2 +fake-chat · low · \d+s/);
+    expect(screen(h)).toMatch(/Refining · Run 1\/2 +fake-chat · low · \d+s/);
     h.panelInput("\x1b[C");
-    expect(screen(h)).toMatch(/Refining · 2\/2 +fake-chat · high · \d+s/);
+    expect(screen(h)).toMatch(/Refining · Run 2\/2 +fake-chat · high · \d+s/);
 
     finishes[0]!(refinement("Low result"));
     finishes[1]!(refinement("High result"));
-    await vi.waitFor(() => expect(screen(h)).toMatch(/Ready · 2\/2 +fake-chat · high · \d+s/));
+    await vi.waitFor(() => expect(screen(h)).toMatch(/Ready · Run 2\/2 +fake-chat · high · \d+s/));
     expect(screen(h)).toContain("High result");
     h.panelInput("\x1b[D");
-    await vi.waitFor(() => expect(screen(h)).toMatch(/Ready · 1\/2 +fake-chat · low · \d+s/));
+    await vi.waitFor(() => expect(screen(h)).toMatch(/Ready · Run 1\/2 +fake-chat · low · \d+s/));
     expect(screen(h)).toContain("Low result");
     expect(h.customCalls()).toBe(1);
     h.panelInput("q");
@@ -404,13 +404,13 @@ describe("quick preview transactions", () => {
     h.panelInput("\x13"); h.panelInput("\x13"); await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(2);
     expect(screen(h)).toContain("Revised candidate");
-    expect(screen(h)).toContain("2/2");
+    expect(screen(h)).toContain("Run 2/2");
     h.panelInput("\x1b[D"); expect(screen(h)).toContain("Refined prompt");
     h.panelInput("w"); expect(screen(h)).toContain("Usage");
     h.panelInput("\x1b"); expect(screen(h)).toContain("v Back");
     h.panelInput("a"); await view;
     expect(h.getEditor()).toBe("Refined prompt"); expect(h.sent).toEqual([]);
-    view = open(h); expect(screen(h)).toContain("1/2"); h.panelInput("q"); await view;
+    view = open(h); expect(screen(h)).toContain("Run 1/2"); h.panelInput("q"); await view;
   });
 
   it.each([false, true])("keeps a pending revision read-only in the same reader (expanded=%s)", async expanded => {
@@ -430,26 +430,26 @@ describe("quick preview transactions", () => {
     expect(h.complete).toHaveBeenCalledTimes(2);
     h.setEditorText("New editor text");
     const pending = screen(h);
-    expect(pending).toMatch(/Refine · [\u2801-\u28ff] Revising · 2\/2/);
+    expect(pending).toMatch(/Refine · [\u2801-\u28ff] Revising · Run 2\/2/);
     expect(pending).toContain("Editor changed");
     expect(pending).toContain("Previous third");
     expect(pending).toContain("Esc Cancel revision");
     expect(pending).not.toMatch(/a Accept|f Revise/);
     expect(h.panelLines(100)).toHaveLength(height);
     h.panelInput("a"); h.panelInput("y"); h.panelInput("f");
-    expect(screen(h)).toMatch(/Refine · [\u2801-\u28ff] Revising · 2\/2/);
+    expect(screen(h)).toMatch(/Refine · [\u2801-\u28ff] Revising · Run 2\/2/);
     expect(h.getEditor()).toBe("New editor text");
     expect(h.editorWrites).toEqual([]);
     expect(h.sent).toEqual([]);
 
     h.panelInput("\x1b[D");
-    expect(screen(h)).toContain("Refine · Ready · 1/2");
+    expect(screen(h)).toContain("Refine · Ready · Run 1/2");
     h.panelInput("\x1b[C");
-    expect(screen(h)).toMatch(/Refine · [\u2801-\u28ff] Revising · 2\/2/);
+    expect(screen(h)).toMatch(/Refine · [\u2801-\u28ff] Revising · Run 2\/2/);
     finish(refinement("Revised candidate"));
     await flushPromises();
     const ready = screen(h);
-    expect(ready).toContain("Refine · Ready · 2/2");
+    expect(ready).toContain("Refine · Ready · Run 2/2");
     expect(ready).toContain("Revised candidate");
     expect(ready).not.toContain("Previous third");
     expect(ready).toContain(expanded ? "v Back" : "v Expand");
