@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { RefineController, type RefineCompletion, type RefineRequest } from "../../src/controller.js";
-import { composeRevision, selectPreference, type RevisionPreference } from "../../src/revision-preferences.js";
+import { BUILTIN_PREFERENCES } from "../../src/preference-store.js";
+import { composeRevision, resultNoteRequests, selectPreference, type RevisionPreference } from "../../src/revision-preferences.js";
 import { input, model, setup } from "../support/controller.js";
 import { deferred, FakeScheduler, flushPromises, success } from "../support/helpers.js";
 
@@ -172,6 +173,31 @@ describe("Unsent preference requirements", () => {
     expect(controller.trigger(input("Same", { editingInstruction: "Steps" })).kind).toBe("started");
     expect(controller.trigger(input("Same", { editingInstruction: "x".repeat(101) })).kind).toBe("too-long");
     expect(complete).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["refine", "revise"])("ignores Compact note eligibility when deduplicating %s requests", async operation => {
+    const pending = deferred<RefineCompletion>();
+    const complete = vi.fn(() => pending.promise);
+    const { controller } = setup(complete);
+    if (operation === "revise") {
+      complete.mockResolvedValueOnce(success("Refined"));
+      controller.trigger(input("Draft"));
+      await flushPromises();
+    }
+    const source = controller.getCandidate();
+    const builtin = BUILTIN_PREFERENCES.find(entry => entry.id === "in-your-own-words")!;
+    const request = (entry: RevisionPreference) => {
+      const preferences = [selectPreference(entry)];
+      return operation === "refine" ? input("Draft", { preferences }) : input("Draft", { revision: {
+        previousCandidate: "Refined", instruction: "Review the intent", resultNotes: {
+          requests: resultNoteRequests(preferences), promptInstruction: "",
+        },
+      } });
+    };
+    expect(controller.trigger(request(builtin), { revisionToken: controller.getCandidateToken() }).kind).toBe("started");
+    if (source) expect(controller.applyResult(source.recordId!)).toBe(true);
+    expect(controller.trigger(request({ ...builtin, scope: "project" }), { revisionToken: controller.getCandidateToken() }).kind).toBe("duplicate");
+    expect(complete).toHaveBeenCalledTimes(operation === "refine" ? 1 : 2);
   });
 
   it("freezes queued requests and retains the same requirements for another-model comparisons", async () => {

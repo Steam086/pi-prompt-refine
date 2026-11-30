@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add three optional task requirements: Minimal Changes, Verify Results, and Plan Only. Review Points adds a preview-only note about decisions that could change the outcome. Upgrading leaves existing selections unchanged.
+- The quick preview shows up to two lines of **In Your Own Words** when a run produced it and the full prompt leaves room. Switch between runs without resizing the Compact frame. Use **Quick preview notes** to hide the preview or open results expanded.
 
 ## [0.3.0]
 

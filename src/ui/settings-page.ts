@@ -5,7 +5,7 @@ import { focusLabel, panelConfirmation, panelHeader, workspaceTabs, type PanelLa
 import { discardKeyHints, passiveHeaderHints, type KeyHint } from "../key-hints.js";
 import type { PromptInput } from "../prompt-input.js";
 import { sanitizeTerminalText } from "../presentation.js";
-import { DEFAULT_CONFIG } from "../config.js";
+import { DEFAULT_CONFIG, QUICK_PREVIEW_NOTES, type QuickPreviewNotes } from "../config.js";
 import { NUMBER_SETTINGS, numberSettingValue, settingsDirty, type ContextSettings, type NumberSettingSpec, type SettingsResult } from "../settings.js";
 import { OptimizationPromptPage, type OptimizationPromptTarget } from "./optimization-prompt-page.js";
 
@@ -15,6 +15,11 @@ const instructionDescriptions = {
   first: "Pi rules (e.g. AGENTS.md): optimizer's first request per task, not Revise.",
   always: "Pi-loaded rules (e.g. AGENTS.md) may go to the optimizer, even in Revise.",
   off: "No Pi-loaded rules (e.g. AGENTS.md) are sent to the optimizer.",
+};
+
+const quickPreviewNotesRow = 13;
+const quickPreviewNotesLabels: Record<QuickPreviewNotes, string> = {
+  hidden: "Hidden", "intent-preview": "Intent preview", expanded: "Expanded",
 };
 
 export interface SettingsOptimizer { model: string; thinking: string; thinkingEnabled: boolean; thinkingDetail?: string }
@@ -97,7 +102,7 @@ export class SettingsPage {
     const optimizer = !!this.actions.optimizer;
     return [
       { label: "Context", rows: [6, 0, 1, 2, 7, 8, 9, ...(optimizer ? [] : [12])], memory: 0 },
-      ...(optimizer ? [{ label: "Optimizer", rows: [3, 4, ...(this.actions.editSystemPrompt ? [5] : []), 10, 11, 12], memory: 1 }] : []),
+      ...(optimizer ? [{ label: "Optimizer", rows: [3, 4, ...(this.actions.editSystemPrompt ? [5] : []), 10, 11, 12, quickPreviewNotesRow], memory: 1 }] : []),
     ];
   }
 
@@ -341,8 +346,11 @@ export class SettingsPage {
       this.cycleThinking();
     } else if (this.keys.matches(data, "tui.input.submit") || key === "space") {
       if (NUMBER_SETTINGS[this.cursor]) this.editNumber(NUMBER_SETTINGS[this.cursor]!);
-      else if ([0, 1, 2, 6, 7].includes(this.cursor)) {
-        if (this.cursor === 0) {
+      else if (this.cursor === quickPreviewNotesRow || [0, 1, 2, 6, 7].includes(this.cursor)) {
+        if (this.cursor === quickPreviewNotesRow) {
+          const current = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;
+          this.selected.quickPreviewNotes = QUICK_PREVIEW_NOTES[(QUICK_PREVIEW_NOTES.indexOf(current) + 1) % QUICK_PREVIEW_NOTES.length]!;
+        } else if (this.cursor === 0) {
           this.selected.instructions = instructionModes[(instructionModes.indexOf(this.selected.instructions) + 1) % instructionModes.length]!;
         } else {
           const field = this.cursor === 1 ? "tree" : this.cursor === 2 ? "skills" : this.cursor === 6 ? "enabled" : "referencedDirectories";
@@ -398,7 +406,7 @@ export class SettingsPage {
     const group = groups[this.settingsGroup]!.label;
     const action = this.cursor === 4 ? (optimizer?.thinkingEnabled ? "Cycle" : undefined)
       : this.cursor === 3 ? "Choose" : this.cursor === 5 || NUMBER_SETTINGS[this.cursor] ? "Edit"
-      : this.cursor === 0 ? "Change" : "Toggle";
+      : this.cursor === 0 || this.cursor === quickPreviewNotesRow ? "Change" : "Toggle";
     const enterHint = (key: string, keyOnly = false): KeyHint[] => action ? [[key, keyOnly ? "" : action]] : [];
     // Saving has a fixed key and an explicit scope, independent of row focus.
     const close: KeyHint = ["Esc", dirty ? "Discard…" : "Close"];
@@ -520,6 +528,12 @@ export class SettingsPage {
       if (section.label === "Context") addContext();
       else addOptimizer();
       for (const index of section.rows) {
+        if (index === quickPreviewNotesRow) {
+          const mode = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;
+          add(index, "Quick preview notes", quickPreviewNotesLabels[mode], "Next quick preview opening", "›", false,
+            { shortLabel: "Quick notes", detail: "Applies on the next opening. Expanded opens when a result is ready; Hidden only hides notes in Compact." });
+          continue;
+        }
         const spec = NUMBER_SETTINGS[index];
         if (!spec) continue;
         const value = numberSettingValue(this.selected, spec.field) / spec.scale;

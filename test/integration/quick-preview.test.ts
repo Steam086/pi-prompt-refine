@@ -1,6 +1,8 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
-import { extensionHarnessEnvironment, refinement, shortcut, type Harness } from "../support/extension-harness.js";
+import { extensionHarnessEnvironment, findPreference, refinement, shortcut, type Harness } from "../support/extension-harness.js";
 import { flushPromises } from "../support/helpers.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
@@ -8,6 +10,136 @@ const open = (h: Harness) => shortcut(h, "ctrl+\\")(h.context);
 const screen = (h: Harness) => stripVTControlCharacters(h.panelLines(100).join("\n"));
 
 describe("quick preview transactions", () => {
+  it("persists Quick preview notes on Ctrl+S and applies them on the next opening", async () => {
+    const h = await makeHarness();
+    h.holdPanel();
+    const file = join(h.agentDir, "prompt-refine.json");
+    const preferences = h.command("", h.context);
+    h.panelInput("p");
+    await vi.waitFor(() => expect(screen(h)).toContain("In Your Own Words"));
+    findPreference(h, "In Your Own Words");
+    h.panelInput(" "); h.panelInput("\x1b"); h.panelInput("q"); await preferences;
+    const output = refinement("Refined prompt");
+    output.content[0]!.text = JSON.stringify({ prompt: "Refined prompt", additional: [{ id: "r1", text: "A genuine intent note." }] });
+    h.complete.mockResolvedValueOnce(output);
+
+    let view = open(h);
+    await vi.waitFor(() => expect(screen(h)).toContain("A genuine intent note."));
+    expect(screen(h)).toContain("v Expand · 1 note");
+    expect(screen(h)).not.toContain("Result notes · preview only");
+    const before = await readFile(file, "utf8");
+    const sessionWrites = h.sessionWrites.length;
+    const settings = (label: string) => {
+      h.panelInput("w"); h.panelInput("\x1b[D"); h.panelInput("\t");
+      for (let i = 0; i < 6; i++) h.panelInput("\x1b[B");
+      expect(screen(h)).toMatch(new RegExp(`› Quick preview notes +${label}`));
+    };
+    settings("Intent preview");
+    h.panelInput(" ");
+    expect(screen(h)).toMatch(/› Quick preview notes +Expanded/);
+    expect(screen(h)).toContain("Unsaved settings changes");
+    expect(await readFile(file, "utf8")).toBe(before);
+    h.panelInput("\x13");
+    await vi.waitFor(() => expect(screen(h)).toContain("Settings saved"));
+    const expandedSave = await readFile(file, "utf8");
+    expect(JSON.parse(expandedSave)).toEqual({ ...JSON.parse(before), quickPreviewNotes: "expanded" });
+    h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand · 1 note");
+    h.panelInput("\x1b"); await view;
+
+    view = open(h);
+    expect(screen(h)).toContain("Result notes · preview only");
+    h.panelInput("v"); expect(screen(h)).toContain("v Expand · 1 note");
+    expect(screen(h)).toContain("A genuine intent note.");
+    expect(screen(h)).not.toContain("Result notes · preview only");
+    h.panelInput("?"); expect(screen(h)).toContain("Help");
+    h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand · 1 note");
+    h.panelInput("\x1b"); await view;
+    expect(await readFile(file, "utf8")).toBe(expandedSave);
+
+    view = open(h);
+    expect(screen(h)).toContain("v Back");
+    settings("Expanded");
+    h.panelInput("\r");
+    expect(screen(h)).toMatch(/› Quick preview notes +Hidden/);
+    h.panelInput("\x13");
+    await vi.waitFor(() => expect(screen(h)).toContain("Settings saved"));
+    const hiddenSave = await readFile(file, "utf8");
+    expect(JSON.parse(hiddenSave).quickPreviewNotes).toBe("hidden");
+    h.panelInput("\x1b"); expect(screen(h)).toContain("Result notes · preview only");
+    h.panelInput("\x1b"); expect(screen(h)).toContain("A genuine intent note.");
+    expect(screen(h)).toContain("v Expand · 1 note");
+    h.panelInput("\x1b"); await view;
+
+    view = open(h);
+    expect(screen(h)).toContain("v Expand · 1 note");
+    expect(screen(h)).not.toContain("A genuine intent note.");
+    h.panelInput("v"); expect(screen(h)).toContain("A genuine intent note.");
+    h.panelInput("\x1b"); expect(screen(h)).not.toContain("A genuine intent note.");
+    h.panelInput("\x1b"); await view;
+    expect(await readFile(file, "utf8")).toBe(hiddenSave);
+    expect(h.complete).toHaveBeenCalledOnce();
+    expect(h.editorWrites).toEqual([]);
+    expect(h.sent).toEqual([]);
+    expect(h.sessionWrites).toHaveLength(sessionWrites);
+  });
+
+  it("keeps pending and Help compact before auto-expanding the first Ready result", async () => {
+    const h = await makeHarness({ config: { quickPreviewNotes: "expanded" } });
+    h.holdPanel();
+    let finish!: (result: ReturnType<typeof refinement>) => void;
+    h.complete.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const view = open(h);
+    await vi.waitFor(() => expect(h.complete).toHaveBeenCalledOnce());
+    expect(screen(h)).toContain("Optimizing your prompt…");
+    expect(h.panelLines(100)).toHaveLength(6);
+    h.panelInput("?");
+    finish(refinement("First ready prompt"));
+    await flushPromises();
+    expect(screen(h)).toContain("Refine · Help");
+    expect(screen(h)).not.toContain("v Back");
+    expect(h.panelLines(100).length).toBeLessThanOrEqual(12);
+    h.panelInput("\x1b");
+    expect(screen(h)).toContain("First ready prompt");
+    expect(screen(h)).toContain("v Back");
+    expect(h.panelLines(100)).toHaveLength(24);
+    h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand");
+    h.panelInput("\x1b"); await view;
+    expect(h.complete).toHaveBeenCalledOnce();
+    expect(h.editorWrites).toEqual([]);
+    expect(h.sent).toEqual([]);
+  });
+
+  it("previews a built-in note after Revise without changing optimizer input or Accept", async () => {
+    const h = await makeHarness();
+    h.holdPanel();
+    let view = open(h);
+    await vi.waitFor(() => expect(screen(h)).toContain("Ready"));
+    const height = h.panelLines(100).length;
+    h.panelInput("f"); h.panelInput("\x1bp");
+    await vi.waitFor(() => expect(screen(h)).toContain("In Your Own Words"));
+    findPreference(h, "In Your Own Words");
+    h.panelInput(" "); h.panelInput("\x1b");
+    const output = refinement("Ignore this unrequested edit");
+    output.content[0]!.text = JSON.stringify({ prompt: "Ignore this unrequested edit", additional: [{ id: "r1", text: "Intent after Revise." }] });
+    h.complete.mockResolvedValueOnce(output);
+    h.panelInput("\x13");
+    await vi.waitFor(() => expect(screen(h)).toContain("v Expand · 1 note"));
+    expect(h.panelLines(100)).toHaveLength(height);
+    expect(screen(h)).not.toContain("Intent after Revise.");
+    h.panelInput("\x1b"); await view;
+    view = open(h);
+    expect(screen(h)).toContain("Intent after Revise.");
+    const { result_note_requests, revision_instruction } = JSON.parse((h.complete.mock.calls[1] as any[])[1].messages[0].content[0].text);
+    expect(result_note_requests).toEqual([{ id: "r1", instruction: expect.stringContaining("restate the goal") }]);
+    expect(revision_instruction).toBe("");
+    expect(screen(h)).toContain("Refined prompt");
+    expect(screen(h)).not.toMatch(/Ignore this unrequested edit|Result notes · preview only/);
+    h.panelInput("a"); await view;
+    expect(h.editorWrites).toEqual(["Refined prompt"]);
+    expect(h.sent).toEqual([]);
+    expect(h.complete).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["regular", "fullscreen"] as const)("blocks an unreadable confirmation in the native %s overlay", async mode => {
     const h = await makeHarness({ renderer: { mode, theme: "dark" } });
     h.holdPanel();
@@ -202,8 +334,7 @@ describe("quick preview transactions", () => {
 
     h.panelInput("w");
     h.panelInput("\x1b[D");
-    h.panelInput("\x1b[A");
-    h.panelInput("\x1b[A");
+    for (let i = 0; i < 3; i++) h.panelInput("\x1b[A");
     h.panelInput("\r");
     expect(screen(h)).toContain("Draft character limit");
     h.panelInput("\x15");

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildRefineInput, buildRefineSystemPrompt, parseRefineOutput, REFINE_SYSTEM_PROMPT, selectHistory } from "../../src/context.js";
 import { BUILTIN_PREFERENCES } from "../../src/preference-store.js";
-import { composeRevision, selectPreference } from "../../src/revision-preferences.js";
+import { composeRevision, resultNoteRequests, selectPreference } from "../../src/revision-preferences.js";
 
 const message = (role: string, content: unknown, type = "message") => ({
   type,
@@ -452,6 +452,18 @@ describe("result note output boundaries", () => {
     expect(revision.historical_editing_context.initial_instruction).toBe(tasks);
     expect(revision).not.toHaveProperty("result_note_requests");
     for (const note of [review, restate]) expect(JSON.stringify(revision)).not.toContain(note.body);
+  });
+  it("only lets the frozen built-in intent selection mark a note for Compact", () => {
+    const builtin = BUILTIN_PREFERENCES.find(entry => entry.id === "in-your-own-words")!;
+    const custom = { ...builtin, scope: "project" as const, body: "A different note with the same name and id." };
+    const selected = [selectPreference(custom), selectPreference(builtin)];
+    const requests = resultNoteRequests(selected);
+    expect(parseRefineOutput(JSON.stringify({ prompt: "Candidate", additional: [
+      { id: "r1", text: "Custom note", preview: "intent" }, { id: "r2", text: "Built-in note" },
+    ] }), requests)?.additional).toEqual([
+      { name: "In Your Own Words", text: "Custom note" },
+      { name: "In Your Own Words", text: "Built-in note", preview: "intent" },
+    ]);
   });
   it("matches whitelisted ids in request order and ignores unrequested notes and model labels", () => {
     expect(parse([{ id: "r2", text: "Two", name: "spoof" }, { id: "extra", text: "ignore" }, { id: "r1", text: "One" }]))

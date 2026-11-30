@@ -2,12 +2,12 @@ import { constants } from "node:fs";
 import { link, mkdir, open, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
-import { metadataValidation, preferenceValidation, preferenceKey, resolvePreferenceSelection, type SelectedPreference, type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference } from "./revision-preferences.js";
+import { BUILTIN_INTENT_PREFERENCE_ID, metadataValidation, preferenceValidation, preferenceKey, resolvePreferenceSelection, type SelectedPreference, type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference } from "./revision-preferences.js";
 import { ProjectPreferenceDefaults } from "./project-preference-defaults.js";
 
 export const BUILTIN_PREFERENCES: readonly RevisionPreference[] = [
   {
-    scope: "builtin", id: "in-your-own-words", version: 1, name: "In Your Own Words",
+    scope: "builtin", id: BUILTIN_INTENT_PREFERENCE_ID, version: 1, name: "In Your Own Words",
     body: "In the user's conversational language, briefly restate the goal and the problem they want to solve in your own words. Use the draft, relevant conversation and current corrections. Mention a material ambiguity only if it changes the intended outcome. When revising, describe the intended task after the correction. Use one or two sentences.",
     metadata: { kind: "result", activation: "manual", description: "Review the rewrite model's one- or two-sentence restatement of your intent before sending." },
   },

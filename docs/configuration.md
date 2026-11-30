@@ -8,6 +8,8 @@
 
 上下文和编辑策略从下一 round 生效。输出和超时设置用于之后实际启动的请求，包括届时启动的排队项。原稿长度限制用于新的输入及编辑校验，已有记录仍可阅读。保存失败时检查 `Not persisted`，已应用的设置可能只在当前进程有效。
 
+在 **Optimizer → Quick preview notes** 选择 **Hidden**（Compact 不显示附注）、**Intent preview**（默认，有空间时显示意图预览）或 **Expanded**（结果就绪时直接进入完整阅读模式，按 `v` 返回带意图预览的 Compact）。按 Ctrl+S 保存，下次打开快速预览时生效。配置文件中的 `quickPreviewNotes` 分别使用 `hidden`、`intent-preview` 或 `expanded`。此项只控制显示，不会增加附注或请求。
+
 ## 模型、策略与快捷键
 
 - 用 `/refine model` 选择默认优化模型。Pi 管理 Provider 认证，主模型保持独立。模型、thinking 和策略各有保存确认。

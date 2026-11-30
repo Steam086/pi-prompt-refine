@@ -4,6 +4,7 @@ import type { TaskDisplayRecord } from "./history.js";
 import { fittingKeyHints, type KeyHint } from "./key-hints.js";
 import { fittingHints } from "./panel-layout.js";
 import { READING_WIDTH, resultNoteLines, sanitizeTerminalText } from "./presentation.js";
+import type { ResultNote } from "./revision-preferences.js";
 import { workspaceHeight, type PanelPlacement } from "./workspace-overlay.js";
 
 export function quickTarget(records: readonly TaskDisplayRecord[], round: number | undefined, text: string,
@@ -69,7 +70,7 @@ function quickHelp(hints: KeyHint[], width: number): string {
 
 function quickFooter(hints: KeyHint[], width: number, noteCount: number, theme: Theme, focused: boolean): string {
   const essentials = hints.filter(([key]) => ["a", "Enter", "r", "Esc", "?"].includes(key));
-  const extras = hints.filter(([key]) => key === "f" || key === "v");
+  const extras = ["v", "←→", "f"].flatMap(key => hints.filter(hint => hint[0] === key));
   const shown = new Map<KeyHint, string>();
   let room = width + 2;
   for (const hint of [...essentials, ...extras]) {
@@ -80,7 +81,7 @@ function quickFooter(hints: KeyHint[], width: number, noteCount: number, theme: 
     shown.set(hint, text);
     room -= columns;
   }
-  const notes = noteCount ? ` (${noteCount} ${noteCount === 1 ? "note" : "notes"})` : "";
+  const notes = noteCount ? ` · ${noteCount} ${noteCount === 1 ? "note" : "notes"}` : "";
   return hints.filter(hint => shown.has(hint)).map(hint =>
     theme.fg(hint[0] === "a" && focused ? "accent" : "muted", shown.get(hint)! +
       (hint[0] === "v" && visibleWidth(notes) <= room ? notes : ""))).join("  ");
@@ -106,6 +107,19 @@ function quickHeader(title: string, index: string, counts: string, changed: bool
   return right ? heading + " ".repeat(room - visibleWidth(right)) + muted(right) : heading;
 }
 
+function intentPreviewLines(notes: readonly ResultNote[] | undefined, room: number, width: number): string[] {
+  const intent = room >= 2 ? notes?.find(note => note.preview === "intent" && note.text) : undefined;
+  if (!intent?.text) return [];
+  const label = sanitizeTerminalText(intent.name).replaceAll("\n", " ");
+  if (visibleWidth(label) > width) return [];
+  const text = sanitizeTerminalText(intent.text).trim().replace(/\s*\n\s*/g, " ");
+  if (!text) return [];
+  const lines = wrapTextWithAnsi(text, width);
+  const count = Math.min(2, room - 1, lines.length);
+  if (count < lines.length) lines[count - 1] = stripTerminalSequences(truncateToWidth(lines[count - 1]!, width - 1, "")).trimEnd() + "…";
+  return [label, ...lines.slice(0, count)];
+}
+
 export class QuickReader {
   focused = true;
   expanded = false;
@@ -119,6 +133,8 @@ export class QuickReader {
   private key = "";
   private wrapped?: { body: string; notes: readonly string[]; width: number };
   private locked?: { width: number; rows: number; height: number };
+
+  constructor(private readonly previewIntent = true) {}
 
   scroll(key: string) {
     const last = Math.max(0, this.lines.length - this.view);
@@ -134,6 +150,7 @@ export class QuickReader {
   render(width: number, rows: number, record: TaskDisplayRecord, index: string, multiple: boolean,
     changed: boolean, elapsed: number, theme: Theme, placement?: PanelPlacement,
     { question, hideKey }: { question?: QuickQuestion; hideKey?: string } = {}) {
+    if (this.locked && (this.locked.width !== width || this.locked.rows !== rows)) this.locked = undefined;
     const budget = Math.max(3, this.expanded ? workspaceHeight(rows, "dock") : Math.floor(rows * .3));
     const confirmationLimit = workspaceHeight(rows, placement);
     const frame = width >= 48 && budget >= 6;
@@ -162,16 +179,22 @@ export class QuickReader {
     }
     const questionLines = replacing ? wrapTextWithAnsi(question.text, wrapWidth) : [];
     const chrome = frame ? 5 : 2;
-    let height = Math.min(budget, chrome + Math.max(1, Math.min(5, this.lines.length)));
+    const compact = !question && !this.expanded && !this.help;
+    const compactReady = compact && record.status === "generated" && !!record.candidate;
+    const compactRoom = (this.locked?.height ?? budget) - chrome;
+    const preview = compactReady && this.previewIntent && this.lines.length <= Math.min(5, compactRoom)
+      ? intentPreviewLines(record.candidate?.additional, compactRoom - this.lines.length, wrapWidth) : [];
+    let height = Math.min(budget, chrome + Math.max(1, Math.min(5, this.lines.length)) + preview.length);
     if (question) {
       const bodyHeight = replacing ? Math.min(5, this.lines.length) : this.lines.length;
       height = this.expanded ? confirmationLimit : Math.min(confirmationLimit, chrome + questionLines.length + bodyHeight);
     } else if (this.expanded) height = budget;
-    else if (!this.help) {
-      if (this.locked?.width === width && this.locked.rows === rows) height = this.locked.height;
-      else if (record.candidate) this.locked = { width, rows, height };
+    else if (compact) {
+      if (this.locked) height = this.locked.height;
+      else if (compactReady) this.locked = { width, rows, height };
     }
-    this.view = Math.max(1, height - chrome - questionLines.length);
+    const bodyRoom = height - chrome - questionLines.length - preview.length;
+    this.view = Math.max(1, compact ? Math.min(5, bodyRoom) : bodyRoom);
     const anchor = this.anchors.get(this.key);
     const start = anchor ? this.lines.findIndex(line => line.paragraph === anchor.paragraph) : 0;
     const end = anchor ? this.lines.findLastIndex(line => line.paragraph === anchor.paragraph) : 0;
@@ -214,6 +237,8 @@ export class QuickReader {
         const wrappedLine = this.lines[this.offset + i];
         return line(wrappedLine?.styled ? wrappedLine.text + "\x1b[0m" : theme.fg(this.focused ? "text" : "muted", wrappedLine?.text ?? ""));
       }),
+      ...preview.map(text => line(theme.fg("muted", text))),
+      ...Array.from({ length: bodyRoom - this.view }, () => line("")),
       ...questionLines.map(text => line(theme.fg("text", text))),
       line(actionLine),
       ...(frame ? [border("╰" + "─".repeat(width - 2) + "╯")] : [])];

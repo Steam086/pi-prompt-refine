@@ -2,7 +2,7 @@ import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ModelRef } from "./config.js";
 import type { BudgetReport } from "./budget.js";
 import { RefineHistory, type RefineRecord, type TaskDisplayRecord } from "./history.js";
-import { composeRevision, resultNoteRequests, preferenceKey, preferenceValidation, uniquePreferences, PREFERENCE_SELECTION_LIMIT, type SelectedPreference } from "./revision-preferences.js";
+import { composeRevision, resultNoteRequests, preferenceKey, preferenceValidation, uniquePreferences, PREFERENCE_SELECTION_LIMIT, type ResultNoteRequest, type SelectedPreference } from "./revision-preferences.js";
 
 import type {
   RefineRequestInput, RefineRequest, Candidate, CandidateToken, RestoreSnapshot, RestoreToken,
@@ -33,8 +33,12 @@ const stopErrors: Partial<Record<RefineStopReason, ControllerState["error"]>> = 
 };
 function sameModel(a: ModelRef | undefined, b: ModelRef | undefined): boolean { return a?.provider === b?.provider && a?.id === b?.id; }
 function fingerprint(input: RefineRequestInput): string {
+  const noteRequirement = ({ name, body }: ResultNoteRequest) => ({ name, body });
+  const revision = input.revision;
+  const resultNotes = revision?.resultNotes;
   return JSON.stringify([input.draft, input.model.provider, input.model.id, input.thinkingLevel, input.sessionId, input.roundId,
-    input.revision, input.editingInstruction, resultNoteRequests(input.preferences)]);
+    resultNotes ? { ...revision, resultNotes: { ...resultNotes, requests: resultNotes.requests.map(noteRequirement) } } : revision,
+    input.editingInstruction, resultNoteRequests(input.preferences).map(noteRequirement)]);
 }
 type Duplicate = Extract<TriggerResult, { kind: "duplicate" }>;
 function recordMatch(record: Pick<RefineRecord, "id" | "taskId" | "status">): NonNullable<Duplicate["match"]> {

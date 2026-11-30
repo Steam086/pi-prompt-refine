@@ -225,7 +225,7 @@ describe("shared refine workspace", () => {
     const { workspace } = create(40, "dark", true);
     workspace.openSettings(undefined, 6);
     workspace.handleInput("\x1b[A");
-    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Draft character limit");
+    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Quick preview notes");
     workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Project context");
     workspace.handleInput("\x1b[B");
@@ -237,6 +237,8 @@ describe("shared refine workspace", () => {
     workspace.openSettings(undefined, 11);
     workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Draft character limit");
+    workspace.handleInput("\x1b[B");
+    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Quick preview notes");
     workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Project context");
     workspace.openSettings(undefined, 9);
@@ -251,9 +253,10 @@ describe("shared refine workspace", () => {
     const optimizer = vi.spyOn(actions, "optimizer");
     const paint = vi.spyOn(theme, "fg");
     workspace.openSettings();
-    for (let i = 0; i < 13; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }
+    const rows = 14;
+    for (let i = 0; i < rows; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }
     paint.mockClear();
-    for (let i = 0; i < 26; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }
+    for (let i = 0; i < rows * 2; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }
     expect(paint.mock.calls.filter(([color]) => color !== "borderMuted" && color !== "borderAccent")).toEqual([]);
     expect(optimizer).toHaveBeenCalledOnce();
     paint.mockRestore();

@@ -46,12 +46,12 @@ export function createConfigService(initial: RefineConfig, deps: {
   return {
     read: (): ReturnType<ConfigReader> => config,
     contextSettings(): ContextSettings {
-      const { context, projectContext, maxOutputTokens, timeoutMs, maxDraftChars } = config;
+      const { context, projectContext, maxOutputTokens, timeoutMs, maxDraftChars, quickPreviewNotes } = config;
       return {
         instructions: !projectContext.instructionsEnabled ? "off" : projectContext.instructionsOnFollowUp ? "always" : "first",
         tree: projectContext.tree.enabled, skills: projectContext.skillsEnabled, enabled: projectContext.enabled,
         referencedDirectories: projectContext.referencedDirectories.enabled,
-        maxMessages: context.maxMessages, historyMaxChars: context.maxChars, maxOutputTokens, timeoutMs, maxDraftChars,
+        maxMessages: context.maxMessages, historyMaxChars: context.maxChars, maxOutputTokens, timeoutMs, maxDraftChars, quickPreviewNotes,
       };
     },
     optimizerState: () => ({ version, persistence: optimizerSave.persistence }),
@@ -91,6 +91,7 @@ export function createConfigService(initial: RefineConfig, deps: {
         maxOutputTokens: selected.maxOutputTokens ?? config.maxOutputTokens,
         timeoutMs: selected.timeoutMs ?? config.timeoutMs,
         maxDraftChars: selected.maxDraftChars ?? config.maxDraftChars,
+        quickPreviewNotes: selected.quickPreviewNotes ?? config.quickPreviewNotes,
       });
     },
     flush: () => queue,

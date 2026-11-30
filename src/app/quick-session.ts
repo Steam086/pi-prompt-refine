@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { isKeyRelease, matchesKey, parseKey, type KeyId, type TUI, type TuiAltScreen, type TuiMainScreen } from "@earendil-works/pi-tui";
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
 import { isQuickRunning, QUICK_SPINNER_INTERVAL_MS, QuickReader, quickRevisionPreview, type QuickQuestion } from "../quick-preview.js";
@@ -25,6 +26,7 @@ interface QuickMount {
   check: ReturnType<typeof createRequestFlows>["checkOptimization"];
   model(id: number): void;
   shortcut: KeyId | null;
+  notesMode: QuickPreviewNotes;
   undoKey?: KeyId;
   close(): void;
 }
@@ -42,10 +44,11 @@ function frameOnScreen(tui: TUI, lines: readonly string[]): boolean {
 }
 
 export function mountQuick({ selection, controller, ctx, theme, placement, tui, position, workspace, run, operations,
-  check, model, shortcut, undoKey, close }: QuickMount) {
+  check, model, shortcut, notesMode, undoKey, close }: QuickMount) {
   const session = controller.getSessionId();
   const round = controller.getRoundId();
-  const reader = new QuickReader();
+  const reader = new QuickReader(notesMode !== "hidden");
+  let expandOnReady = notesMode === "expanded";
   let page: "reader" | "workspace" | "revision" | "preferences" = "reader";
   let id = selection.id;
   let pendingWrite: { question: QuickQuestion; editor: string; version: number } | undefined;
@@ -108,6 +111,10 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     render(width: number, focused: boolean) {
       const target = record();
       if (!target) return [];
+      if (expandOnReady && target.status === "generated" && target.candidate && !reader.help && !pendingWrite) {
+        expandOnReady = false;
+        reader.expanded = true;
+      }
       reader.focused = focused;
       if (focused && target.status === "generating" && !reader.help) {
         animation ??= setTimeout(() => { animation = undefined; tui.requestRender(); }, QUICK_SPINNER_INTERVAL_MS);
@@ -173,8 +180,10 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         const offset = group.findIndex(r => r.id === id) + (key === "right" ? 1 : -1);
         select(group[(offset + group.length) % group.length]!.id);
       } else if (key === "w") { select(id); workspace.openTasks(); page = "workspace"; }
-      else if (key === "v" && !isQuickRunning(target) && (reader.expanded || target.candidate)) reader.expanded = !reader.expanded;
-      else if (key === "a" && target.candidate && visibleFrame()) {
+      else if (key === "v" && !isQuickRunning(target) && (reader.expanded || target.candidate)) {
+        expandOnReady = false;
+        reader.expanded = !reader.expanded;
+      } else if (key === "a" && target.candidate && visibleFrame()) {
         const text = ctx.ui.getEditorText();
         if (editorChanged(target, text)) ask({ action: "replace", text: "Replace editor? The current text differs from the original prompt." }, text);
         else accept(text);

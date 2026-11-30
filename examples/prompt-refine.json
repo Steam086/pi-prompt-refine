@@ -20,6 +20,7 @@
   },
   "timeoutMs": 60000,
   "historyPersistence": true,
+  "quickPreviewNotes": "intent-preview",
   "context": {
     "maxMessages": 12,
     "maxChars": 16000

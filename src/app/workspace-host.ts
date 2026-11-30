@@ -36,7 +36,7 @@ interface WorkspaceHostDependencies {
   controller: RefineController;
   operations: TuiOperations;
   shortcut: KeyId | null;
-  readConfig: ConfigReader<"thinkingLevel">;
+  readConfig: ConfigReader<"thinkingLevel" | "quickPreviewNotes">;
   openHint: string;
   taskPositions: Map<string, TaskPanelPosition>;
   usagePositions: Map<string, TaskPanelPosition>;
@@ -187,7 +187,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           done(value);
         };
         if (quickSelection) quick = mountQuick({ controller, selection: quickSelection, ctx, workspace, theme, position, placement, tui,
-          operations, shortcut, run: id => actions.tasks?.run(id),
+          operations, shortcut, notesMode: readConfig().quickPreviewNotes, run: id => actions.tasks?.run(id),
           model: openModelPicker, check: requests.checkOptimization, undoKey: keybindings.getKeys("tui.editor.undo")[0], close: finish });
         if (initialPage) workspace.openUsage();
         else if (resultView) workspace.openResult();

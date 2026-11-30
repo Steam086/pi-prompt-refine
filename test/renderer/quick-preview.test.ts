@@ -24,7 +24,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(reader.confirmationVisible).toBe(true);
   });
 
-  it("keeps core hints in the footer and moves the other keys into Help", () => {
+  it("keeps core hints and Switch in the footer and moves the other keys into Help", () => {
     const theme = getThemeByName(name)!;
     const run = record(1);
     run.candidate!.text = "One-line result";
@@ -35,8 +35,9 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(strip(footer)).toContain("a Accept  f Revise  v Expand  Esc Close  ? Help");
     expect(footer).toContain(theme.fg("accent", "a Accept"));
     for (const hint of ["f Revise", "v Expand", "Esc Close", "? Help"]) expect(footer).toContain(theme.fg("muted", hint));
+    expect(footer).toContain(theme.fg("muted", "←→ Switch"));
     const secondary = ["←→ Switch", "m Model", "p Preferences", "n New draft", "w Workspace", "↑↓ Scroll · PgUp/PgDn Page · Home/End"];
-    for (const hint of secondary) expect(strip(footer)).not.toContain(hint);
+    for (const hint of secondary.slice(1)) expect(strip(footer)).not.toContain(hint);
     expect(strip(render(27).at(-1)!)).toBe("a Accept  Esc Close  ? Help");
 
     reader.expanded = true;
@@ -68,13 +69,15 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const compact = render();
     expect(compact.slice(0, -2)).toEqual(withoutNotes.slice(0, -2));
     expect(compact).toHaveLength(withoutNotes.length);
-    expect(compact.at(-2)).toContain(theme.fg("muted", "v Expand (1 note)"));
-    expect(strip(compact.at(-2)!)).toContain("v Expand (1 note)  Esc Close  ? Help");
+    expect(compact.at(-2)).toContain(theme.fg("muted", "v Expand · 1 note"));
+    expect(strip(compact.at(-2)!)).toContain("v Expand · 1 note  Esc Close  ? Help  ←→ Switch");
+    expect(strip(render(62).at(-2)!)).toBe("│ a Accept  f Revise  v Expand  Esc Close  ? Help  ←→ Switch │");
+    expect(strip(render(55).at(-2)!)).toContain("a Accept  v Expand  Esc Close  ? Help  ←→ Switch");
     expect(strip(render(51).at(-2)!)).toBe("│ a Accept  f Revise  v Expand  Esc Close  ? Help │");
     expect(strip(render(27).at(-1)!)).toBe("a Accept  Esc Close  ? Help");
 
     run.candidate!.additional!.push({ name: "Summary", text: "Another note." });
-    expect(strip(render().at(-2)!)).toContain("v Expand (2 notes)  Esc Close  ? Help");
+    expect(strip(render().at(-2)!)).toContain("v Expand · 2 notes  Esc Close  ? Help  ←→ Switch");
 
     reader.expanded = true;
     const expanded = render().map(strip);
@@ -82,6 +85,121 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(expanded.join("\n")).toContain("In Your Own Words");
     expect(expanded.join("\n")).toContain("Only in expanded notes.");
     expect(expanded.join("\n")).toContain("Another note.");
+  });
+
+  it("shows an available intent note after the prompt and excludes it from scrolling, Help and confirmations", () => {
+    const theme = getThemeByName(name)!;
+    const run = record(1);
+    run.candidate!.text = "Rewrite **literally**";
+    run.candidate!.additional = [
+      { name: "In Your Own Words", text: "Custom note with the same name" },
+      { name: "Review Points", text: "Other notes below" },
+      { name: "In Your Own Words", text: "Keep the exact task.", preview: "intent" },
+    ];
+    const reader = new QuickReader();
+    const render = (question?: { action: "replace"; text: string }) =>
+      reader.render(80, 40, run, "", false, false, 0, theme, undefined, { question });
+    const result = render();
+    expect(result).toHaveLength(8);
+    expect(result[3]).toContain(theme.fg("text", "Rewrite **literally**"));
+    expect(result[4]).toContain(theme.fg("muted", "In Your Own Words"));
+    expect(result[5]).toContain(theme.fg("muted", "Keep the exact task."));
+    expect(result.map(strip).join("\n")).not.toMatch(/Custom note|Other notes|Lines \d|←→ Switch/);
+    expect(reader.acceptVisible).toBe(true);
+    reader.scroll("end");
+    expect(render()).toEqual(result);
+    const confirm = render({ action: "replace", text: "Replace editor?" }).map(strip).join("\n");
+    expect(confirm).toContain("Rewrite **literally**");
+    expect(confirm).toContain("y Replace");
+    expect(confirm).not.toContain("In Your Own Words");
+    reader.help = true;
+    expect(render().map(strip).join("\n")).not.toContain("In Your Own Words");
+    reader.help = false;
+    expect(render()).toEqual(result);
+
+    delete run.candidate!.additional[2]!.text;
+    expect(render().map(strip).join("\n")).not.toMatch(/In Your Own Words|Note unavailable/);
+    reader.expanded = true;
+    const expanded = render().map(strip).join("\n");
+    expect(expanded).toContain("Note unavailable for this run.");
+    expect(expanded).toContain("Custom note with the same name");
+    expect(expanded).toContain("Other notes below");
+  });
+
+  it.each([[160, 40, 2, 100], [38, 40, 2, 38], [80, 27, 1, 76], [80, 24, 0, 76], [16, 40, 0, 16]])(
+    "fits sanitized intent in %i×%i with %i preview lines", (width, rows, expectedLines, proseWidth) => {
+      const theme = getThemeByName(name)!;
+      const run = record(1);
+      run.candidate!.text = "Prompt";
+      run.candidate!.additional = [{ name: "In Your Own Words", preview: "intent",
+        text: "中文 🧑‍💻\t\x1b[2J " + "界".repeat(150) + " Tail" }];
+      const reader = new QuickReader();
+      const frame = reader.render(width, rows, run, "", false, false, 0, theme);
+      expect(frame).toHaveLength((width >= 48 ? 6 : 3) + (expectedLines ? 1 + expectedLines : 0));
+      expect(frame.every(line => !line.includes("\x1b[2J") && visibleWidth(line) <= width)).toBe(true);
+      const content = frame.map(line => strip(line).replace(/^│ | │$/g, "").trimEnd());
+      expect(content.join("\n")).not.toContain("Tail");
+      if (!expectedLines) expect(content).not.toContain("In Your Own Words");
+      else {
+        const start = content.indexOf("In Your Own Words") + 1;
+        expect(start).toBeGreaterThan(0);
+        const preview = content.slice(start, start + expectedLines);
+        expect(preview[0]).toContain("中文 🧑‍💻    �[2J");
+        expect(preview.at(-1)).toMatch(/…$/);
+        expect(preview.every(line => visibleWidth(line) <= proseWidth)).toBe(true);
+        expect(frame[start + expectedLines - 1]).toContain(theme.fg("muted", preview.at(-1)!));
+      }
+    });
+
+  it.each(["Help", "Expanded"])("locks Compact across candidate switches and relearns it after resize in %s", mode => {
+    const theme = getThemeByName(name)!;
+    const intent = { name: "In Your Own Words", text: `First sentence ${"word ".repeat(60)}End.`, preview: "intent" } as const;
+    const short = record(1), other = record(2), long = record(3);
+    short.candidate!.text = "Short prompt";
+    other.candidate!.text = "Prompt first\nPrompt second";
+    long.candidate!.text = Array.from({ length: 8 }, (_, i) => `Prompt line ${i + 1}`).join("\n");
+    for (const run of [short, other, long]) run.candidate!.additional = [intent];
+    const reader = new QuickReader();
+    const render = (run = short, width = 80, rows = 40) => reader.render(width, rows, run, "", true, false, 0, theme).map(strip);
+    const first = render();
+    expect(first).toHaveLength(9);
+    expect(first.join("\n")).toContain("In Your Own Words");
+    const switched = render(other);
+    expect(switched).toHaveLength(first.length);
+    expect(switched.join("\n")).toMatch(/Prompt second[\s\S]*In Your Own Words[\s\S]*First sentence.+…/);
+    const overflow = render(long);
+    expect(overflow).toHaveLength(first.length);
+    expect(overflow.join("\n")).toContain("Lines 1–4/8");
+    expect(overflow.join("\n")).not.toContain("In Your Own Words");
+    reader.scroll("end");
+    expect(render(long).join("\n")).toContain("Lines 5–8/8");
+    expect(render()).toEqual(first);
+
+    reader.help = mode === "Help";
+    reader.expanded = mode === "Expanded";
+    render(other, 52, 20);
+    render(other);
+    reader.help = reader.expanded = false;
+    const relocked = render(long);
+    expect(relocked).toHaveLength(10);
+    expect(relocked.join("\n")).toContain("Lines 4–8/8");
+    expect(render().join("\n")).toContain("In Your Own Words");
+    expect(render()).toHaveLength(relocked.length);
+  });
+
+  it("keeps a five-line prompt cap when an earlier Compact preview locked extra rows", () => {
+    const theme = getThemeByName(name)!;
+    const first = record(1), second = record(2);
+    first.candidate!.text = "First\nSecond\nThird\nFourth";
+    second.candidate!.text = first.candidate!.text + "\nFifth\nSixth";
+    for (const run of [first, second]) run.candidate!.additional = [{ name: "In Your Own Words", preview: "intent", text: "Long note. ".repeat(50) }];
+    const reader = new QuickReader();
+    const render = (run: typeof first) => reader.render(80, 40, run, "", true, false, 0, theme).map(strip);
+    expect(render(first)).toHaveLength(12);
+    const switched = render(second);
+    expect(switched).toHaveLength(12);
+    expect(switched.join("\n")).toContain("Lines 1–5/6");
+    expect(switched.join("\n")).not.toMatch(/Sixth|In Your Own Words/);
   });
 
   it("separates expanded notes from the prompt and preserves their styles when focus changes", () => {
@@ -122,6 +240,11 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       expect(inactive[start]).toContain(theme.fg("muted", prompt));
       expect(inactive.slice(start + 1, start + 12).map(line => line.replaceAll(theme.fg("borderMuted", "│"), "│")))
         .toEqual(active.slice(start + 1, start + 12).map(line => line.replaceAll(theme.fg("borderAccent", "│"), "│")));
+      run.candidate!.additional.push({ name: "Long note", text: "Note line\n".repeat(24) });
+      render();
+      reader.scroll("end");
+      expect(render().map(strip).join("\n")).toContain("Note line");
+      expect(reader.acceptVisible).toBe(true);
     } finally { bold.mockRestore(); }
   });
 

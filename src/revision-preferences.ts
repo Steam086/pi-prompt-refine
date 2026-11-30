@@ -41,6 +41,7 @@ export const PREFERENCE_NAME_LIMIT = 120;
 export const PREFERENCE_BODY_LIMIT = 16_000;
 export const PREFERENCE_SELECTION_LIMIT = 50;
 
+export const BUILTIN_INTENT_PREFERENCE_ID = "in-your-own-words";
 export const RESULT_NOTE_TEXT_LIMIT = 2000;
 export const RESULT_NOTE_HINT = "Shown in Result only. Accept and Send use the prompt.";
 export function preferenceGroup(entry: Pick<RevisionPreference, "metadata">): string {
@@ -54,10 +55,12 @@ export function preferenceGroup(entry: Pick<RevisionPreference, "metadata">): st
 export function preferenceGroupOrder(entry: RevisionPreference): number {
   return ["rewrite", "task", undefined, "result"].indexOf(entry.metadata?.kind);
 }
-export interface ResultNoteRequest { name: string; body: string }
-export interface ResultNote { name: string; text?: string }
+export interface ResultNote { name: string; text?: string; preview?: "intent" }
+export interface ResultNoteRequest extends Pick<ResultNote, "name" | "preview"> { body: string }
 export function resultNoteRequests(selected: readonly SelectedPreference[] = []): ResultNoteRequest[] {
-  return uniquePreferences(selected).filter(entry => entry.metadata?.kind === "result").map(({ name, body }) => ({ name, body }));
+  return uniquePreferences(selected).filter(entry => entry.metadata?.kind === "result").map(({ name, body, scope, id }) => ({
+    name, body, ...(scope === "builtin" && id === BUILTIN_INTENT_PREFERENCE_ID ? { preview: "intent" } : {}),
+  }));
 }
 export function promptInstructions(selected: readonly SelectedPreference[], freeText: string): string {
   return composeRevision(selected.filter(entry => entry.metadata?.kind !== "result"), freeText);

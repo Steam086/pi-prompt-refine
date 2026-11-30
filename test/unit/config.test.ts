@@ -40,6 +40,20 @@ describe("Prompt Refine configuration", () => {
     expect(result.config.context).toEqual({ maxMessages: 12, maxChars: 16_000 });
   });
 
+  it("defaults version-1 quick previews to Intent preview and validates explicit modes", () => {
+    expect(parseConfig({ version: 1 }).config.quickPreviewNotes).toBe("intent-preview");
+    for (const quickPreviewNotes of ["hidden", "intent-preview", "expanded"]) {
+      const { config, warnings } = parseConfig({ version: 1, quickPreviewNotes });
+      expect(warnings).toEqual([]);
+      expect(config.quickPreviewNotes).toBe(quickPreviewNotes);
+    }
+    for (const quickPreviewNotes of ["Expanded", "compact", null, false]) {
+      const { config, warnings } = parseConfig({ version: 1, quickPreviewNotes });
+      expect(warnings.join(" ")).toContain("quickPreviewNotes");
+      expect(config.quickPreviewNotes).toBe("intent-preview");
+    }
+  });
+
   it("reports validation warnings in English", () => {
     const result = parseConfig({
       version: 1,
