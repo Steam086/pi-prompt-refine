@@ -258,6 +258,39 @@ describe("quick preview transactions", () => {
     h.panelInput("q"); await view;
   });
 
+  it("shows Workspace for a lone cancelled run and numbers only switchable runs of that draft", async () => {
+    const h = await makeHarness();
+    h.holdPanel();
+    for (const draft of ["First", "Second", "Third"]) {
+      h.setEditorText(draft);
+      h.complete.mockImplementationOnce(() => new Promise(() => {}));
+      const view = open(h);
+      await flushPromises();
+      h.panelInput("\x1b"); await view;
+    }
+    h.setEditorText("");
+    const view = open(h);
+    const cancelled = screen(h);
+    expect(cancelled).toContain("Refine · Cancelled");
+    expect(cancelled).not.toMatch(/\d+\/\d+|←→ Switch/);
+    expect(cancelled).toContain("w Workspace");
+    h.panelInput("\x1b[D"); expect(screen(h)).toBe(cancelled);
+    h.panelInput("w"); expect(screen(h)).toContain("3 prompts · 3 runs");
+    h.panelInput("\x1b");
+
+    h.panelInput("r"); await flushPromises();
+    expect(screen(h)).toContain("Ready · Run 2/2");
+    expect(screen(h)).toContain("←→ Switch");
+    h.panelInput("\x1b[D"); expect(screen(h)).toContain("Cancelled · Run 1/2");
+    h.panelInput("\x1b[C"); expect(screen(h)).toContain("Ready · Run 2/2");
+    h.panelInput("v");
+    expect(screen(h)).not.toMatch(/Run \d+\/\d+|←→ Switch/);
+    expect(screen(h)).toContain("w Workspace");
+    h.panelInput("\x1c"); await view;
+    expect(h.complete).toHaveBeenCalledTimes(4);
+    expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
+  });
+
   it("stops only the selected request and retries its frozen input after the editor changes", async () => {
     const h = await makeHarness();
     h.complete.mockImplementation(() => new Promise(() => {}));
