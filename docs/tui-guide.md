@@ -22,7 +22,7 @@ With Pi's mouse support enabled, wheel over a document to scroll its pane. Drag 
 | --- | --- |
 | Refine from the Pi editor | With an optimizer selected, type a new draft and press `Ctrl+\`. Each new draft starts with the captured session choices, including inherited project defaults. An exact match opens the existing task. |
 | Rewrite an Unsent draft | Press `Enter` in the quick preview to start. To choose Preferences first, press `p`, toggle items with `Space`, then return with `Esc`. In the workspace, `Tab` opens the inline checklist. Press `Enter` to start the rewrite. |
-| Try a different model | Select the draft or a run and press `m`. Choose a model and press `Enter` to run it without changing your default. |
+| Try a different model | Select the draft or a run and press `m`. In the quick preview, `m` also works while a request is queued or running. Choose a model and press `Enter` to run the same original without stopping the current request or changing your default model. |
 | Revise a result | Select the result and press `f`. Enter your revision instructions, then press `Ctrl+S` to request a new rewrite. |
 | Use a result | Press `a` to put it in the Pi editor **without sending**. Review and submit it yourself, or press `s` in result details to send directly. The first direct send after loading asks for confirmation. |
 | Stop a rewrite | Select its queued or running entry and press `x`. Closing the workspace does not stop it. |

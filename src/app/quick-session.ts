@@ -4,7 +4,7 @@ import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
-import { isQuickRunning, QUICK_SPINNER_INTERVAL_MS, QuickReader, quickRevisionPreview, type QuickQuestion } from "../quick-preview.js";
+import { canChooseQuickModel, isQuickRunning, QUICK_SPINNER_INTERVAL_MS, QuickReader, quickRevisionPreview, type QuickQuestion } from "../quick-preview.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import type { RefineWorkspace } from "../workspace.js";
 import type { PanelPlacement } from "../workspace-overlay.js";
@@ -195,14 +195,15 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
           if (result.kind === "started") select(result.recordId);
           else ctx.ui.notify(`Retry unavailable (${result.kind}). Existing work kept.`, "warning");
         }
-      } else if (reader.expanded || isQuickRunning(target)) return true;
+      } else if (key === "m" && canChooseQuickModel(target, reader.expanded)) model(id);
+      else if (reader.expanded || isQuickRunning(target)) return true;
       else if (key === "n") {
         const text = ctx.ui.getEditorText();
         ask({ action: "new", text: editorChanged(target, text) ? "Start a new draft? The editor contains unsaved text." : "Start a new draft?" }, text);
       } else if (key === "p" && (target.candidate || target.status === "unsent")) {
         workspace.openDraftPreferences(id, target.status === "unsent");
         if (workspace.inQuickChild()) page = "preferences";
-      } else if (key === "m") model(id);
+      }
       return true;
     },
   };
