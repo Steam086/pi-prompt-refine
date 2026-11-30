@@ -41,7 +41,13 @@ On **Type** or **Scope**, press `Enter` or `Space` to cycle through the options 
 
 For an existing result, press `f` to open **Revise**, then `Alt+P` (or `Tab`, then `Enter`) to choose preferences for the revision draft. `Ctrl+S` in Revise or `Enter` on an Unsent original starts a rewrite; `Space` in a chooser never does.
 
-Select **In Your Own Words** in Preferences to see how the rewrite model understood your draft. The note appears below the rewritten prompt and is not included when you accept or send it. You can also add your own **Result notes** in Preferences.
+The built-ins appear when the library loads. An upgrade does not change your selections or project defaults.
+
+- Combine **Minimal Changes** and **Verify Results** to ask the main agent for a focused change and evidence that it works. A requested refactor stays in scope. For analysis-only tasks, verification stays read-only.
+- Use **Plan Only** to turn a broad goal into a request for an implementation plan. It does not change Pi's tool permissions. If the draft explicitly asks for implementation now, that request wins. To change it, write “Plan this round only. Do not implement.” in **Additional requirements**.
+- Choose **In Your Own Words** for a short restatement or **Review Points** for up to three choices, assumptions, or conflicts that could change the outcome. You can choose both. If nothing needs a decision, Review Points asks for one short sentence.
+
+Result notes appear below the prompt and share the same model call and output budget. Accept and Send use only the prompt, even if a note is unavailable. To request new notes without changing the prompt, select only Result notes in Revise and leave **Additional requirements** empty.
 
 ## Settings
 

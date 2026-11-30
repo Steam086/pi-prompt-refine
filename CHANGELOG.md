@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add three optional task requirements: Minimal Changes, Verify Results, and Plan Only. Review Points adds a preview-only note about decisions that could change the outcome. Upgrading leaves existing selections unchanged.
+
 ## [0.3.0]
 
 - The quick preview shows the selected run’s recorded thinking level alongside its model and elapsed time when space allows.

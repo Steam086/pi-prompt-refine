@@ -42,7 +42,7 @@ pi install npm:pi-prompt-refine
 
 - **单独选择改写模型。** 从 Pi 已配置的模型中挑选，主 Agent 继续使用自己的模型。
 - **对比多个模型。** 用同一份草稿和上下文并行试跑，比较改写结果和耗时。
-- **复用 Preferences。** 把常用要求存为偏好，下次改写时直接选用。
+- **复用 Preferences。** 内置项可与自己保存的要求组合使用。修复 bug 时可组合 **Minimal Changes** 和 **Verify Results**，要求主 Agent 聚焦修复并做相关检查。再选 **Review Points**，可在发送前查看待定事项。
 
 ## 快速开始
 

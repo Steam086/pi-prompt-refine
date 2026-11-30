@@ -42,7 +42,7 @@ The expanded preview lays out the baseline comparison, the public API constraint
 
 - **Independent rewrite model.** Pick any available model in Pi for rewrites and keep your main agent's model.
 - **Model comparison.** Try multiple models in parallel on the same draft and context, then compare their rewrites and response times.
-- **Reusable Preferences.** Save instructions you often use and apply them to future rewrites.
+- **Reusable Preferences.** Combine built-ins with your own saved instructions. For a bug fix, choose **Minimal Changes** and **Verify Results** to request a focused fix and relevant checks. Add **Review Points** to see open decisions before sending.
 
 ## Quick start
 
