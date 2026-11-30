@@ -152,6 +152,33 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1b"); await retry;
   });
 
+  it("opens model selection during a run and starts a separate comparison", async () => {
+    const h = await makeHarness();
+    const registry = h.context.modelRegistry;
+    const firstModel = registry.getAvailable()[0]!;
+    const alternate = { ...firstModel, id: "alternate", name: "Alternate model" };
+    vi.mocked(registry.getAvailable).mockReturnValue([firstModel, alternate]);
+    vi.mocked(registry.find).mockImplementation((provider, id) =>
+      [firstModel, alternate].find(model => model.provider === provider && model.id === id));
+    h.complete.mockImplementation(() => new Promise(() => {}));
+    h.holdPanel();
+    const view = open(h);
+    await vi.waitFor(() => expect(h.complete).toHaveBeenCalledOnce());
+
+    h.panelInput("m");
+    expect(screen(h)).toContain("Run original with another model");
+    expect(h.complete).toHaveBeenCalledOnce();
+    for (const key of "alternate") h.panelInput(key);
+    h.panelInput("\r");
+    await vi.waitFor(() => expect(screen(h)).toMatch(/Refining.*alternate ·/));
+    expect(h.complete).toHaveBeenCalledTimes(2);
+    const [first, comparison] = h.complete.mock.calls;
+    expect(comparison![0]).toBe(alternate);
+    expect(comparison![1].messages[0].content).toEqual(first![1].messages[0].content);
+    expect(first![2].signal.aborted).toBe(false);
+    h.panelInput("\x1c"); await view;
+  });
+
   it("shows the selected run's thinking level while the same model runs at two levels", async () => {
     const h = await makeHarness({ reasoning: true, thinkingLevel: "low" });
     const finishes: Array<(result: ReturnType<typeof refinement>) => void> = [];
@@ -272,6 +299,12 @@ describe("quick preview transactions", () => {
     expect(pending).toContain("Esc Cancel revision");
     expect(pending).not.toMatch(/a Accept|f Revise/);
     expect(h.panelLines(100)).toHaveLength(height);
+    h.panelInput("?"); expect(screen(h)).toContain("m Model");
+    h.panelInput("\x1b");
+    h.panelInput("m"); expect(screen(h)).toContain("Run original with another model");
+    h.panelInput("\x1b");
+    await vi.waitFor(() => expect(screen(h)).toContain("Esc Cancel revision"));
+    expect(h.complete.mock.calls[1]![2].signal.aborted).toBe(false);
     h.panelInput("a"); h.panelInput("y"); h.panelInput("f");
     expect(screen(h)).toMatch(/Refine · [\u2801-\u28ff] Revising · 2\/2/);
     expect(h.getEditor()).toBe("New editor text");

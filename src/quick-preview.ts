@@ -34,6 +34,10 @@ export function isQuickRunning(record: TaskDisplayRecord): boolean {
   return record.status === "queued" || record.status === "generating";
 }
 
+export function canChooseQuickModel(record: TaskDisplayRecord, expanded: boolean): boolean {
+  return !expanded || isQuickRunning(record);
+}
+
 export function quickRevisionPreview(record: TaskDisplayRecord): string | undefined {
   return isQuickRunning(record) ? record.input.revision?.previousCandidate : undefined;
 }
@@ -48,7 +52,7 @@ function quickHints(record: TaskDisplayRecord, expanded: boolean, multiple: bool
   hints.push(["Esc", running ? (record.input.revision ? "Cancel revision" : "Cancel") : expanded ? "Back" : "Close"], ["?", "Help"]);
   if (running && hideKey) hints.push([hideKey, "Hide · keep running"]);
   if (multiple) hints.push(["←→", "Switch"]);
-  if (!expanded && !running) hints.push(["m", "Model"]);
+  if (canChooseQuickModel(record, expanded)) hints.push(["m", "Model"]);
   if (!expanded && (record.candidate || record.status === "unsent")) hints.push(["p", "Preferences"]);
   if (!expanded && !running) hints.push(["n", "New draft"]);
   hints.push(["w", "Workspace"], ["↑↓", "Scroll · PgUp/PgDn Page · Home/End"]);
