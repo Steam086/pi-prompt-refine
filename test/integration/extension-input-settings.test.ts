@@ -263,6 +263,8 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.panelInput("\t");
     expect(harness.panelLines().join("\n")).toContain("Default model");
     harness.panelInput("\t");
+    expect(harness.panelLines().join("\n")).toContain("› Keyboard shortcuts");
+    harness.panelInput("\t");
     expect(harness.panelLines()).toEqual(edited);
     harness.panelInput(close);
     expect(harness.panelLines().join("\n")).toContain("Discard unsaved settings?");

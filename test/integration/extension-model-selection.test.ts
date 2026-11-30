@@ -22,7 +22,8 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     await shortcut(harness, "ctrl+\\")(harness.context);
     expect(harness.customCalls()).toBe(0);
     expect(harness.notifications.at(-1)).toContain("/refine model");
-    await harness.command("", harness.context);
+    harness.setEditorText("");
+    await shortcut(harness, "ctrl+\\")(harness.context);
     const frame = harness.panelLines().join("\n");
     expect(frame).toContain("No current prompts.");
     expect(frame).not.toContain("Refine model:");
@@ -271,6 +272,8 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     input("\x1b[C");
     expect(frame()).toContain("› Optimization prompt");
     input("\t");
+    expect(frame()).toContain("› Keyboard shortcuts");
+    input("\t");
     expect(frame()).toMatch(/› Project instructions +First only · inactive/);
     input("\t");
     expect(frame()).toContain("› Optimization prompt");
@@ -397,7 +400,9 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.panelInput("\x1b");
     await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Unsaved settings changes"));
     harness.panelInput("\t");
-    expect(harness.panelLines().join("\n")).toMatch(/Project instructions +Always/);
+    expect(picker()).toContain("› Keyboard shortcuts");
+    harness.panelInput("\t");
+    expect(harness.panelLines().join("\n")).toMatch(/› Project instructions +Always/);
     harness.panelInput("\t");
     harness.panelInput("\x1b[B");
     expect(harness.panelLines().join("\n")).toMatch(/Thinking +medium/);

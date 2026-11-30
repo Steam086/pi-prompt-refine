@@ -47,7 +47,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
   check, model, shortcut, notesMode, undoKey, close }: QuickMount) {
   const session = controller.getSessionId();
   const round = controller.getRoundId();
-  const reader = new QuickReader(notesMode !== "hidden");
+  const reader = new QuickReader(notesMode !== "hidden", workspace.shortcutHelp);
   let expandOnReady = notesMode === "expanded";
   let page: "reader" | "workspace" | "revision" | "preferences" = "reader";
   let id = selection.id;

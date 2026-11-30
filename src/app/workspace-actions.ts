@@ -22,8 +22,8 @@ interface WorkspaceActionsDependencies {
     "applyResult" | "deleteRecords" | "getAppliedRecordId" | "getCandidate" |
     "getCandidateToken" | "getGeneration" | "getTaskDisplayRecords" | "getModel" | "getOriginalRecord" | "getRecord" |
     "getRunElapsed" | "getSessionId" | "getState" | "hasWorkspaceContent" | "isCandidateCurrent" | "updateDraftPreferences">;
-  readConfig: ConfigReader<"preferencesKey" | "maxDraftChars" | "projectContext" | "thinkingLevel" | "systemPrompt">;
-  settings: Pick<ReturnType<typeof createConfigService>, "contextSettings" | "saveContext" | "saveSystemPrompt">;
+  readConfig: ConfigReader<"maxDraftChars" | "projectContext" | "thinkingLevel" | "systemPrompt">;
+  settings: Pick<ReturnType<typeof createConfigService>, "shortcutSettings" | "contextSettings" | "saveContext" | "saveSystemPrompt">;
   setCompletionContext(ctx: ExtensionContext): void;
   saveOptimizer(model: RefineRequestInput["model"], thinking: NonNullable<RefineRequestInput["thinkingLevel"]> | "inherit"): Promise<boolean>;
   historyStorage(ctx: ExtensionContext, sessionId: string): HistoryStorageStatus;
@@ -71,7 +71,8 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
     };
     const currentSession = () => !isClosed() && ctx.sessionManager.getSessionId() === sessionId && controller.getSessionId() === sessionId;
     return {
-      preferences: { repository: preferenceRepository(ctx), key: readConfig().preferencesKey, get maxChars() { return readConfig().maxDraftChars; } },
+      shortcutSettings: { ...settings.shortcutSettings, save: async next => currentSession() && settings.shortcutSettings.save(next) },
+      preferences: { repository: preferenceRepository(ctx), key: settings.shortcutSettings.active.preferencesKey, get maxChars() { return readConfig().maxDraftChars; } },
       sessionPreferences: sessionPreferences.target(sessionId, currentSession, () => readConfig().maxDraftChars),
       draftPreferences: (id, original) => {
         if (!currentSession()) return undefined;

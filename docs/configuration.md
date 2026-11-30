@@ -14,7 +14,7 @@
 
 - 用 `/refine model` 选择默认优化模型。Pi 管理 Provider 认证，主模型保持独立。模型、thinking 和策略各有保存确认。
 - **Optimizer → Optimization prompt** 按 Enter 编辑，Ctrl+S 后按 `y` 确认保存。草稿有改动时，Esc 会先询问是否放弃。删除文件中的 `systemPrompt` 字段可恢复内置策略。自定义策略保留，固定角色、字面保护和输出协议由程序提供。
-- 默认优化快捷键是 `Ctrl+\`，Preferences 的 `preferencesKey` 默认是 Alt+P。可在配置中用 `null` 关闭对应绑定。即使禁用 Alt+P，仍可在 Preview／Usage 按 `p`，或在 Revise 用 Tab 聚焦 Preferences 后按 Enter。完整流程见[使用说明](usage.md)及[偏好指南](preference-selection.md)。原生快捷键避免功能键，旧绑定的兼容行为见[配置测试](../test/unit/config.test.ts)。
+- 默认优化快捷键是 `Ctrl+\`，Preferences 的 `preferencesKey` 默认是 Alt+P。在 **Settings → Keyboard shortcuts** 中选择动作，按 Enter 后录入组合键，再按 Enter 暂存。`d` 禁用，`r` 恢复该项默认值。Ctrl+S 保存后，在 Pi 运行 `/reload` 生效。重载前，Active 与 `?` 帮助仍显示本次加载的键位。录入时会检查 Refine 动作之间的重复键和 Pi 已知的键位。其他扩展或终端也可能占用同一组合键，可在 Pi 用 `/hotkeys` 核对。也可在配置中用 `null` 禁用。即使禁用 Alt+P，仍可在 Preview／Usage 按 `p`，或在 Revise 用 Tab 聚焦 Preferences 后按 Enter。完整流程见[使用说明](usage.md)及[偏好指南](preference-selection.md)。原生快捷键避免功能键，旧绑定的兼容行为见[配置测试](../test/unit/config.test.ts)。
 
 ## 历史保存与隐私
 

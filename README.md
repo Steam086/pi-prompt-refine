@@ -57,7 +57,7 @@ The expanded preview lays out the baseline comparison, the public API constraint
 | --- | --- |
 | `/refine` | Open the Refine workspace without a model call. |
 | `/refine optimize <text>` | Request a rewrite if the editor shortcut is unavailable. |
-| `?` in Refine | See the shortcuts for your current selection. |
+| `?` in Refine | See the shortcuts for your current selection. Edit bindings in **Settings → Keyboard shortcuts**. |
 
 ## Important notes
 

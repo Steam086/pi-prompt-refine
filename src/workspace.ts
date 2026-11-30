@@ -1,4 +1,4 @@
-import { parseKey, type Component, type Focusable, type KeybindingsManager, type KeyId, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { matchesKey, parseKey, type Component, type Focusable, type KeybindingsManager, type KeyId, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { PreviewPanel } from "./preview.js";
 import { panelHeader, WORKSPACE_PAGES, type WorkspacePage } from "./panel-layout.js";
@@ -13,7 +13,8 @@ import type { HistoryStorageStatus } from "./history-store.js";
 import { PreferencePanel, type PreferenceAudit } from "./preference-panel.js";
 import { InlinePreferences } from "./inline-preferences.js";
 import type { PreferenceRepository, RevisionDraft, SelectedPreference } from "./revision-preferences.js";
-import { canonicalShortcut } from "./config.js";
+import { DEFAULT_SHORTCUTS } from "./config.js";
+import { bindingHelp, piBindingOwner } from "./shortcut-bindings.js";
 import type { ContextSettings, SettingsResult } from "./settings.js";
 import { SettingsPage, type SettingsOptimizer, type SettingsPageActions } from "./ui/settings-page.js";
 import { RevisePage, type RevisionTarget } from "./ui/revise-page.js";
@@ -42,6 +43,7 @@ interface WorkspaceActions {
   contextEnabled(): boolean;
   optimizer?(): SettingsOptimizer;
   chooseModel?(context: ContextSettings): void;
+  shortcutSettings?: SettingsPageActions["shortcutSettings"];
   editSystemPrompt?: SettingsPageActions["editSystemPrompt"];
   cycleThinking?(): Promise<SettingsResult>;
   saveContext(selected: ContextSettings): Promise<SettingsResult>;
@@ -75,6 +77,7 @@ export class RefineWorkspace implements Component, Focusable {
   private preferencePanel?: PreferencePanel;
   private inlinePreferences?: InlinePreferences;
   private preferencesKey?: KeyId | null;
+  readonly shortcutHelp: readonly string[];
   private preferencesKeyNotice = "";
   private lastWidth?: number;
   private outerWidth?: number;
@@ -94,11 +97,12 @@ export class RefineWorkspace implements Component, Focusable {
     this.usageContent = new TaskContent(theme);
     this.panel.setLayoutProvider(this.layout);
     this.preferencesKey = actions.preferences?.key;
-    if (this.preferencesKey && Object.values(keys.getResolvedBindings()).some((binding) =>
-      (Array.isArray(binding) ? binding : [binding]).some((key) => key && canonicalShortcut(key) === canonicalShortcut(this.preferencesKey!)))) {
+    if (this.preferencesKey && piBindingOwner(keys, this.preferencesKey)) {
       this.preferencesKey = null;
       this.preferencesKeyNotice = "Preferences key conflicts with Pi bindings; use p in Tasks or Tab then Enter in Revise. ";
     }
+    this.shortcutHelp = actions.shortcutSettings ? bindingHelp({ ...actions.shortcutSettings.active, preferencesKey: this.preferencesKey ?? null }) : [];
+    panel.setShortcutHelp(this.shortcutHelp);
     if (actions.tasks && actions.preferences && actions.draftPreferences) {
       this.inlinePreferences = new InlinePreferences(actions.preferences.repository,
         (id) => actions.draftPreferences!(id, true), theme, keys, () => { if (!this.disposed) this.tui.requestRender(); });
@@ -108,7 +112,7 @@ export class RefineWorkspace implements Component, Focusable {
         inlinePreferences: this.inlinePreferences,
         sessionPreferences: !!actions.sessionPreferences,
         preferences: actions.preferences ? (id, original) => this.openDraftPreferences(id, original) : undefined,
-        preferencesKey: this.preferencesKey,
+        preferencesKey: this.preferencesKey, shortcutHelp: this.shortcutHelp,
         revise: (id) => this.openRevision(id),
         editOriginal: (id) => this.openOriginal(id), activate: (id) => {
         const applied = actions.tasks!.activate(id);
@@ -123,6 +127,7 @@ export class RefineWorkspace implements Component, Focusable {
       context: () => actions.context(), contextEnabled: () => actions.contextEnabled(),
       get optimizer() { return actions.optimizer; },
       get chooseModel() { return actions.chooseModel; },
+      shortcutSettings: actions.shortcutSettings,
       get editSystemPrompt() { return actions.editSystemPrompt; },
       get cycleThinking() { return actions.cycleThinking; },
       saveContext: (selected) => actions.saveContext(selected),
@@ -297,7 +302,7 @@ export class RefineWorkspace implements Component, Focusable {
       editOriginal: (id) => this.openOriginal(id),
       revise: (id) => this.openRevision(id),
       preferences: this.actions.preferences ? (id, original) => this.openDraftPreferences(id, original) : undefined,
-      preferencesKey: this.preferencesKey,
+      preferencesKey: this.preferencesKey, shortcutHelp: this.shortcutHelp,
     }, this.theme, () => this.tui.terminal.rows, this.keys, true, position, this.layout, undefined, this.usageContent);
     this.switchMode("usage");
   }
@@ -316,7 +321,7 @@ export class RefineWorkspace implements Component, Focusable {
   choosingPreferences(): boolean { return !!this.preferencePanel; }
   inQuickChild(): boolean { return !!this.preferencePanel || this.mode === "input"; }
   isUsage(): boolean { return this.mode === "usage"; }
-  isEditingOptimizationPrompt(): boolean { return this.mode === "context" && this.settings.editingOptimizationPrompt; }
+  isEditingSettingsChild(): boolean { return this.mode === "context" && this.settings.editingChild; }
   openTasks(): void { this.taskPanel?.openList(); this.switchMode("main"); }
 
   openResult(fromTasks = false): void { this.returnToTasks = fromTasks; this.switchMode("result"); }
@@ -342,12 +347,14 @@ export class RefineWorkspace implements Component, Focusable {
     if (this.disposed) return true;
     this.taskPanel?.clearReadingSelection();
     this.historyPanel?.clearReadingSelection();
-    if (this.preferencePanel) { this.preferencePanel.handleInput(data); return true; }
-    if (this.settings.editingNumber) { this.settings.handleInput(data); return true; }
+    const shortcut = (this.actions.shortcutSettings?.active ?? DEFAULT_SHORTCUTS).optimize;
+    const refineKey = !!shortcut && matchesKey(data, shortcut);
+    if (this.preferencePanel) { this.preferencePanel.handleInput(data, refineKey); return true; }
+    if (this.settings.editingNumber) { this.settings.handleInput(data, refineKey); return true; }
     const key = parseKey(data);
     if (this.mode === "input") {
-      if (this.inputKind === "revision") return this.revise.handleInput(data, this.lastWidth);
-      if (this.keys.matches(data, "tui.select.cancel") || key === "ctrl+\\") {
+      if (this.inputKind === "revision") return this.revise.handleInput(data, this.lastWidth, refineKey);
+      if (this.keys.matches(data, "tui.select.cancel") || refineKey) {
         this.originalTarget?.cancel();
         this.originalTarget = undefined;
         this.switchMode(this.inputReturnMode); // Back never discards the independent input draft.
@@ -366,15 +373,20 @@ export class RefineWorkspace implements Component, Focusable {
     }
     const activeTasks = this.mode === "main" ? this.taskPanel : this.mode === "usage" ? this.historyPanel : undefined;
     if (activeTasks?.ownsInput()) {
-      activeTasks.handleInput(data);
+      activeTasks.handleInput(data, refineKey);
       this.tui.requestRender();
       return true;
     }
     if (this.settings.busy) return true;
     if (this.mode === "context") {
-      const handled = this.settings.handleInput(data);
+      const handled = this.settings.handleInput(data, refineKey);
       if (handled) return handled;
       if (key !== "left" && key !== "right") return false;
+    }
+    if (refineKey) {
+      if (!activeTasks?.handleInput(data, true)) return false;
+      this.tui.requestRender();
+      return true;
     }
     if (key === "left" || key === "right") {
       this.navigatePage(key === "left" ? -1 : 1);
@@ -399,7 +411,7 @@ export class RefineWorkspace implements Component, Focusable {
         this.openDraftPreferences();
         return true;
       }
-      this.panel.setNotice("Press f to revise, then open Preferences with Alt+P or Tab.");
+      this.panel.setNotice(`Press f to revise, then open Preferences with ${this.preferencesKey ? this.preferencesKey.toUpperCase() + " or " : ""}Tab.`);
       this.tui.requestRender();
       return true;
     }

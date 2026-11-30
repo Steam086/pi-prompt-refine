@@ -43,7 +43,7 @@ export function createCommands({ controller, taskPositions, useContext, host, re
       for (const task of remembered.keys()) if (!tasks.has(task)) remembered.delete(task);
       let id = quickTarget(records, controller.getRoundId(), draft, position?.selectedId, remembered, position?.selectedTaskId)?.id;
       if (id === undefined) {
-        if (!draft.trim()) { notify(ctx, "Refine: Type a prompt first. /refine for workspace."); return; }
+        if (!draft.trim()) return showPreview(ctx);
         const warnQuota = showOptimizerQuota();
         const result = triggerOptimize(ctx, false, draft, true, "shortcut");
         if (result?.kind !== "captured" && result?.kind !== "started") return;

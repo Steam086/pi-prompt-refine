@@ -43,10 +43,10 @@ export class OptimizationPromptPage {
   invalidate(): void { this.input.editor.invalidate(); }
   dispose(): void { this.disposed = true; this.focused = false; }
 
-  handleInput(data: string): void {
+  handleInput(data: string, refineKey = false): void {
     if (this.disposed || this.saving) return;
     const key = parseKey(data);
-    const cancel = key === "escape" || key === "ctrl+\\" || this.keys.matches(data, "tui.select.cancel");
+    const cancel = key === "escape" || refineKey || this.keys.matches(data, "tui.select.cancel");
     if (this.confirmation) {
       if (key === "y") {
         if (this.confirmation.kind === "save") void this.save(this.confirmation.text);

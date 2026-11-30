@@ -194,7 +194,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         closePreview = (reason) => {
           // Keep explicit settings interactions open across idle refreshes;
           // session transitions and shutdown still close the overlay.
-          if (reason === "idle" && (choosingModel || workspace.isEditingOptimizationPrompt())) refreshPreview?.();
+          if (reason === "idle" && (choosingModel || workspace.isEditingSettingsChild())) refreshPreview?.();
           else finish();
         };
         refreshPreview = () => {
@@ -239,8 +239,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             const handled = workspace.handleInput(data);
             if (handled === "close") { leaveWorkspace(); return; }
             if (handled) return;
-            const navigationKey = parseKey(data);
-            if (keybindings.matches(data, "tui.select.cancel") || navigationKey === "ctrl+\\" || (shortcut && matchesKey(data, shortcut))) { leaveWorkspace(); return; }
+            if (keybindings.matches(data, "tui.select.cancel") || (shortcut && matchesKey(data, shortcut))) { leaveWorkspace(); return; }
             if (keybindings.matches(data, "tui.input.submit")) return;
             if (keybindings.matches(data, "tui.editor.cursorUp")) panel.scrollBy(-1);
             else if (keybindings.matches(data, "tui.editor.cursorDown")) panel.scrollBy(1);

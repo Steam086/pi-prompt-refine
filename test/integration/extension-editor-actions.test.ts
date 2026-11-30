@@ -43,13 +43,11 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.holdPanel();
     for (let i = 0; i < 2; i++) {
       const view = shortcut(harness, "ctrl+\\")(harness.context);
-      if (draft) {
-        expect(harness.panelLines().join("\n")).toContain("Refined prompt");
-        harness.panelInput("q");
-      }
+      expect(harness.panelLines().join("\n")).toContain(draft ? "Refined prompt" : "Preview");
+      harness.panelInput("q");
       await view;
     }
-    expect(harness.customCalls()).toBe(calls + (draft ? 2 : 0));
+    expect(harness.customCalls()).toBe(calls + 2);
     expect(harness.complete).toHaveBeenCalledTimes(1);
     expect(harness.getEditor()).toBe(draft);
     expect(harness.editorWrites).toEqual(["Refined prompt"]);

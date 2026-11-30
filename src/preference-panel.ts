@@ -494,11 +494,11 @@ export class PreferencePanel {
     }
   }
 
-  handleInput(data: string): void {
+  handleInput(data: string, refineKey = false): void {
     if (this.disposed) return;
     const key = parseKey(data)?.toLowerCase();
     if (key && /(^|\+)f\d+$/.test(key)) return;
-    const cancel = this.keys.matches(data, "tui.select.cancel") || key === "ctrl+\\";
+    const cancel = this.keys.matches(data, "tui.select.cancel") || refineKey;
     if (this.actions.audit?.unavailable) {
       if (cancel) this.actions.back();
       return;
@@ -530,7 +530,7 @@ export class PreferencePanel {
       const step = this.keys.matches(data, "tui.select.up") ? -1 : this.keys.matches(data, "tui.select.down") ? 1 : 0;
       this.handleForm(this.page.form, data, key, cancel, enter, step);
     } else if (cancel) {
-      if (this.focus === "search" && key !== "ctrl+\\") this.focus = "list";
+      if (this.focus === "search" && !refineKey) this.focus = "list";
       else this.actions.back();
     } else if (key === "alt+enter") return;
     else if (key === "tab" || key === "shift+tab") {

@@ -70,6 +70,8 @@ export class PreviewPanel implements Component {
   setLayoutProvider(layout: PanelLayoutProvider, expansionHint?: () => KeyHint | undefined): void {
     this.layout = layout; this.expansionHint = expansionHint;
   }
+  private shortcutHelp: readonly string[] = [];
+  setShortcutHelp(lines: readonly string[]) { this.shortcutHelp = lines; this.cachedBody = undefined; }
   canExpand(): boolean { return !this.referenceOnly && !this.helpVisible; }
   preferredBodyHeight(width: number): number { return this.renderBody(width).length; }
 
@@ -130,6 +132,7 @@ export class PreviewPanel implements Component {
   snapshot(referenceOnly = false): PreviewPanel {
     const panel = new PreviewPanel(structuredClone(this.options), this.theme, this.rows, () => {});
     panel.layout = this.layout;
+    panel.shortcutHelp = this.shortcutHelp;
     panel.referenceOnly = referenceOnly;
     panel.originalVisible = this.originalVisible;
     panel.helpVisible = !referenceOnly && this.helpVisible;
@@ -212,7 +215,7 @@ export class PreviewPanel implements Component {
       if (this.hasActionableCandidate()) {
         helpLine(["a", "Accept into editor (no send)"], ["e", "Edit candidate (no model call)"]);
         if (!options.contextUnavailable) helpLine(["f", "Revise current result with new instructions (model call)"]);
-        if (!options.contextUnavailable) paragraph("Inside Revise: Alt+P Preferences · Tab controls and full requirements", "muted");
+        if (!options.contextUnavailable) paragraph("Inside Revise: Tab to Preferences or full requirements", "muted");
         helpLine(["s", "Send (follow-up if busy; draft kept)"]);
       }
       helpLine(["x/d", "Stop request / discard result (not just close)"]);
@@ -229,6 +232,7 @@ export class PreviewPanel implements Component {
       helpLine(["i", "Input"], ["↑↓", "Settings rows"], ["Tab", "Settings groups"]);
       helpLine(["Esc", "Back"], ["?", "Hide help"]);
       paragraph("Enter won't send", "muted");
+      for (const line of this.shortcutHelp) paragraph(line, "muted");
       if (!options.canRestore) paragraph("Nothing to restore.", "muted");
       const model = options.state.model;
       paragraph(model ? `Model: ${model.provider}/${model.id}` : "No model", "muted");

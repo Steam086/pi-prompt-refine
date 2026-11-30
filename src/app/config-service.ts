@@ -1,5 +1,6 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { modelKey, type ConfigReader, type ContextSettings, type ModelRef, type RefineConfig } from "../config.js";
+import { bindingConfig, bindingsFrom, type ShortcutBindings } from "../shortcut-bindings.js";
 import { immutable } from "../immutable.js";
 import type { OptimizerDto } from "./api.js";
 
@@ -15,12 +16,14 @@ export function createConfigService(initial: RefineConfig, deps: {
   let optimizerSave: { pending: number; persistence: OptimizerDto["persistence"] } = { pending: 0, persistence: initialPersistence };
   let queue = Promise.resolve(true);
 
-  function apply(next: ReturnType<ConfigReader>): Promise<boolean> {
-    const snapshot = config = immutable(next);
+  const active = immutable(bindingsFrom(config));
+  let savedBindings = active;
+
+  function persist(snapshot: ReturnType<ConfigReader>, replacement?: ShortcutBindings): Promise<boolean> {
     const write = deps.write;
     if (!write) {
       deps.changed();
-      deps.unsaved("blocked");
+      if (!replacement) deps.unsaved("blocked");
       return Promise.resolve(false);
     }
 
@@ -29,21 +32,32 @@ export function createConfigService(initial: RefineConfig, deps: {
     if (optimizer.persistence !== "persisted") optimizer.persistence = "pending";
     // Enqueue the accepted snapshot before notifying readers. A later write can
     // also persist the current optimizer, since each write saves the whole config.
-    const saved = queue.then(() => write(snapshot)).then(() => true, () => false);
+    const saved = queue.then(async () => {
+      // Later full-config writes carry the last successful shortcut edit, never a failed one.
+      await write(immutable({ ...snapshot, ...bindingConfig(replacement ?? savedBindings) }));
+      if (replacement) savedBindings = replacement;
+      return true;
+    }).catch(() => false);
     queue = saved;
     const settled = saved.then((persisted) => {
       optimizer.pending--;
       if (persisted) optimizer.persistence = "persisted";
       else if (!optimizer.pending && optimizer.persistence !== "persisted") optimizer.persistence = "failed";
       deps.changed();
-      if (!persisted) deps.unsaved("failed");
+      if (!persisted && !replacement) deps.unsaved("failed");
       return persisted;
     });
     deps.changed();
     return settled;
   }
 
+  function apply(next: ReturnType<ConfigReader>) {
+    config = immutable(next);
+    return persist(config);
+  }
+
   return {
+    shortcutSettings: { active, saved: () => savedBindings, save: (next: ShortcutBindings) => persist(config, immutable({ ...next })) },
     read: (): ReturnType<ConfigReader> => config,
     contextSettings(): ContextSettings {
       const { context, projectContext, maxOutputTokens, timeoutMs, maxDraftChars, quickPreviewNotes } = config;

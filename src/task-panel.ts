@@ -27,6 +27,7 @@ export interface TaskPanelActions {
   accept?(id: number): void;
   revise?(id: number): void;
   preferences?(id?: number, original?: boolean): void;
+  shortcutHelp?: readonly string[];
   preferencesKey?: KeyId | null;
   inlinePreferences?: InlinePreferences;
   sessionPreferences?: boolean;
@@ -244,10 +245,10 @@ export class TaskPanel {
       this.select(started);
     }
   }
-  handleInput(data: string): boolean {
+  handleInput(data: string, refineKey = false): boolean {
     const key = parseKey(data)?.toLowerCase();
     if (this.document) {
-      if (key === "q" || key === "ctrl+\\" || this.keys.matches(data, "tui.select.cancel")) this.document = undefined;
+      if (key === "q" || refineKey || this.keys.matches(data, "tui.select.cancel")) this.document = undefined;
       else if (key === "up" || key === "pageup") this.document.scroll = Math.max(0, this.document.scroll - (key === "up" ? 1 : this.viewport));
       else if (key === "down" || key === "pagedown") this.document.scroll += key === "down" ? 1 : this.viewport;
       else if (key === "home") this.document.scroll = 0;
@@ -262,17 +263,22 @@ export class TaskPanel {
         this.openList();
         this.content.invalidate();
         this.setNotice(removed ? "Deleted" : "Request changed or send pending; deletion cancelled", removed ? "muted" : "warning");
-      } else if (key === "n" || key === "q" || key === "ctrl+\\" || this.keys.matches(data, "tui.select.cancel")) {
+      } else if (key === "n" || key === "q" || refineKey || this.keys.matches(data, "tui.select.cancel")) {
         this.deletion = undefined;
       }
       return true;
     }
     const entries = this.entries();
     const inlineRow = this.selected(entries);
-    if (this.retainedEarlier && (key === "q" || key === "ctrl+\\" || this.keys.matches(data, "tui.select.cancel"))) {
+    if (this.retainedEarlier && (key === "q" || refineKey || this.keys.matches(data, "tui.select.cancel"))) {
       this.openList(); this.selected(entries);
       return true;
     }
+    if (this.inspecting && (key === "q" || refineKey || this.keys.matches(data, "tui.select.cancel"))) {
+      this.openList();
+      return true;
+    }
+    if (refineKey && !this.preferenceFocus) return false;
     const inline = this.inline(inlineRow);
     this.actions.inlinePreferences?.setTarget(inline ? inlineRow!.record.id : undefined, this.preferenceFocus);
     if (this.preferenceFocus && !inline) {
@@ -289,7 +295,7 @@ export class TaskPanel {
       if (this.actions.preferencesKey && matchesKey(data, this.actions.preferencesKey) && inline.hints === "select") {
         this.actions.preferences?.(inlineRow!.record.id, true);
       } else {
-        const action = inline.handleInput(data);
+        const action = inline.handleInput(data, refineKey);
         if (action === "back") { this.preferenceFocus = false; this.reading = false; inline.setTarget(inlineRow!.record.id, false); }
         else if (action === "manage") this.actions.preferences?.(inlineRow!.record.id, true);
         else if (action === "submit") this.runOriginal(inlineRow!);
@@ -317,10 +323,6 @@ export class TaskPanel {
     }
     if (row?.record.input.contextUnavailable && ["m", "g", "f"].includes(key ?? "")) {
       this.notice = "Background not saved · Press i to copy into current round";
-      return true;
-    }
-    if (this.inspecting && (key === "q" || key === "ctrl+\\" || this.keys.matches(data, "tui.select.cancel"))) {
-      this.openList();
       return true;
     }
     if (key === "tab") {
@@ -478,6 +480,7 @@ export class TaskPanel {
   private renderDocument(width: number): string[] {
     const row = this.document!.kind === "help" ? this.selected() : undefined;
     const result = renderTaskDocument(this.layout(width), this.document!, {
+      shortcutHelp: this.actions.shortcutHelp,
       row, storage: this.actions.historyStorage, notice: this.notice, noticeColor: this.noticeColor,
       inspecting: this.inspecting, reading: this.reading, retainedEarlier: this.retainedEarlier, usage: this.usage,
       compareId: this.compareId, inline: !!this.inline(row), preferences: this.canOpenPreferences(),
@@ -622,7 +625,7 @@ export class TaskPanel {
     const actionWidth = layout.innerWidth;
     let footer: string;
     if (passiveHints) {
-      const primary: KeyHint[] = !selected ? [["n", "New"]] : [["Enter", action]];
+      const primary: KeyHint[] = !selected ? [["n", actionWidth >= 44 ? "New draft" : "New"]] : [["Enter", action]];
       if (stop) primary.unshift(["x", "Stop"]);
       if (run?.candidate && !this.usage) primary.push(["a", editorHint]);
       // Reserve both focus labels so a focus change never moves or hides other hints.
@@ -773,7 +776,13 @@ export class TaskPanel {
       const empty = this.usage ? "No records yet." : "No current prompts.";
       const reading = this.inspecting || this.reading || this.preferenceFocus;
       const right = selected ? this.pane(selected, rightWidth, height, true, false, true,
-        split ? origin(leftWidth + 3) : reading ? bodyOrigin : undefined) : this.content.wrapped(this.content.muted(empty), rightWidth);
+        split ? origin(leftWidth + 3) : reading ? bodyOrigin : undefined) : this.content.wrapped([
+          this.content.muted(empty),
+          ...(!this.usage ? [
+            this.content.muted(this.actions.sessionPreferences ? "Create a draft or choose preferences for this session." : "Press n to create a draft."),
+            this.content.muted(`Optimizer: ${this.actions.launchModel?.() ?? "Not configured"} · Choose in Settings → Default model`),
+          ] : []),
+        ].join("\n"), rightWidth);
       body = Array.from({ length: height }, (_, i) => {
         if (!split) return this.inspecting || this.reading || this.preferenceFocus || !rows.length ? right[i] ?? "" : list[i] ?? "";
         const line = list[i] ?? "";

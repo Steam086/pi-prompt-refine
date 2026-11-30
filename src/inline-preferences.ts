@@ -130,13 +130,13 @@ export class InlinePreferences {
     return undefined;
   }
   /** Submission is an explicit intent for the host; search/read never return it. */
-  handleInput(data: string): "back" | "manage" | "submit" | undefined {
+  handleInput(data: string, refineKey = false): "back" | "manage" | "submit" | undefined {
     if (this.disposed) return "back";
     const position = this.id === undefined ? undefined : this.positions.get(this.id);
     const target = this.id === undefined ? undefined : this.target(this.id);
     if (!position || !target?.save) { this.notice = "Original changed or already started; no selection applied."; return "back"; }
     const key = parseKey(data)?.toLowerCase();
-    const cancel = this.keys.matches(data, "tui.select.cancel") || key === "ctrl+\\";
+    const cancel = this.keys.matches(data, "tui.select.cancel") || refineKey;
     if (this.document) {
       if (cancel || key === "q") this.document = undefined;
       else if (key === "up" || key === "pageup") this.document.scroll = Math.max(0, (this.document.renderedScroll ?? this.document.scroll) - (key === "up" ? 1 : this.viewport));

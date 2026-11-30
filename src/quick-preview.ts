@@ -134,7 +134,7 @@ export class QuickReader {
   private wrapped?: { body: string; notes: readonly string[]; width: number };
   private locked?: { width: number; rows: number; height: number };
 
-  constructor(private readonly previewIntent = true) {}
+  constructor(private readonly previewIntent = true, private readonly shortcutHelp: readonly string[] = []) {}
 
   scroll(key: string) {
     const last = Math.max(0, this.lines.length - this.view);
@@ -166,7 +166,7 @@ export class QuickReader {
         (record.error === "timeout" ? "Model request timed out." : `Request failed: ${record.error ?? "failed"}`) :
       `Optimizer: ${record.input.model.id} · ${preferences} preference${preferences === 1 ? "" : "s"}`);
     const wrapWidth = Math.min(READING_WIDTH, inner);
-    if (this.help) body = quickHelp(hints, wrapWidth);
+    if (this.help) body = [quickHelp(hints, wrapWidth), ...this.shortcutHelp].join("\n");
     if (question && !replacing) body = question.text;
     const notes = this.expanded && !this.help && (!question || replacing) ? resultNoteLines(record.candidate?.additional, theme) : [];
     const wrapped = this.wrapped;

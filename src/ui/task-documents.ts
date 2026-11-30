@@ -8,6 +8,7 @@ import { pending, type TaskContent, type TaskRow } from "./task-content.js";
 
 interface TaskDocumentOptions {
   row?: TaskRow;
+  shortcutHelp?: readonly string[];
   storage?: () => HistoryStorageStatus;
   notice: string;
   noticeColor: "muted" | "warning" | "error";
@@ -93,6 +94,7 @@ export function renderTaskDocument(
     if (!options.inspecting && !options.retainedEarlier) hints.push(["← / →", "Switch Preview, Usage and Settings"]);
     if (options.usage && options.storage) hints.push(["b", "History storage status and file location"]);
     body.push(...hints.map((hint) => formatKeyHint(hint, theme)), "", content.muted("Read-only help. Return with Esc before using these actions."));
+    if (options.shortcutHelp?.length) body.push("", ...options.shortcutHelp.map(line => content.muted(line)));
   }
   const lines = content.wrapped(body.join("\n"), layout.innerWidth);
   const footer = fittingKeyHints([["Esc", "Back"], ["↑↓", "Scroll"]], layout.innerWidth, theme);

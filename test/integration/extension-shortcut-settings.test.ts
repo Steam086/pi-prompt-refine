@@ -1,0 +1,85 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { expect, it, vi } from "vitest";
+import { extensionHarnessEnvironment, shortcut } from "../support/extension-harness.js";
+
+const { makeHarness } = extensionHarnessEnvironment();
+const left = "\x1b[D", down = "\x1b[B", esc = "\x1b", enter = "\r", main = "\x1c", save = "\x13";
+
+it("opens an empty round without creating a draft, even before model setup", async () => {
+  const h = await makeHarness({ configureModel: false, useDefaultShortcuts: true });
+  h.setEditorText("  "); h.holdPanel();
+  const view = shortcut(h, "ctrl+\\")(h.context);
+  const frame = () => h.panelLines(100).join("\n");
+  expect(frame()).toContain("Optimizer: No model");
+  h.panelInput("\x1b[C");
+  expect(frame()).toContain("No records yet.");
+  h.panelInput(left);
+  h.panelInput("n");
+  expect(frame()).toContain("Edit original prompt");
+  h.panelInput("First draft"); h.panelInput(enter);
+  expect(frame()).toContain("First draft");
+  h.panelInput(enter);
+  expect(h.notifications.at(-1)).toContain("/refine model");
+  h.panelInput(esc);
+  await view;
+  expect(h.complete).not.toHaveBeenCalled();
+  expect(h.getEditor()).toBe("  ");
+});
+
+it("records without executing, stages independently, and activates only the saved bindings on reload", async () => {
+  const h = await makeHarness({ useDefaultShortcuts: true, configureModel: false });
+  h.setEditorText(""); h.holdPanel();
+  const view = shortcut(h, "ctrl+\\")(h.context);
+  const press = (...keys: string[]) => keys.forEach(h.panelInput);
+  const frame = () => h.panelLines(110).join("\n");
+  const file = join(h.agentDir, "prompt-refine.json");
+  const before = await readFile(file, "utf8");
+  const height = h.panelLines().length;
+  press(left, "\t", "\t", enter);
+  expect(frame()).toContain("Cancel refinement: Unbound");
+  expect(h.panelLines()).toHaveLength(height);
+  press(enter, main);
+  expect(frame()).toContain("Received ctrl+\\");
+  press(esc, down, enter, main);
+  expect(frame()).toContain("bound to Refine / Open");
+  press("\x1b[Z");
+  expect(frame()).toContain("bound to Pi: app.thinking.cycle");
+  press("\x1bv", enter, down, enter, save);
+  expect(frame()).toContain("not supported for Preferences");
+  press("\x1bj", enter);
+  expect(frame()).toContain("Preferences (in Refine): alt+j *");
+  expect(await readFile(file, "utf8")).toBe(before);
+  press("d", "r");
+  expect(frame()).toContain("Preferences (in Refine): alt+p");
+  press("d", "\x1b[A", "\x1b[A", enter, "\x1br", enter, esc);
+  expect(frame()).toContain("Discard unsaved shortcuts?");
+  press("n", save);
+  await vi.waitFor(() => expect(frame()).toContain("Saved. Run /reload to apply."));
+  expect(frame()).toContain("Active: ctrl+\\ · Saved: alt+r");
+  expect(h.shortcuts.has("alt+r")).toBe(false);
+  expect(h.shortcuts.has("ctrl+\\")).toBe(true);
+  press(esc, esc);
+  await view;
+
+  const reopened = shortcut(h, "ctrl+\\")(h.context);
+  press("?", "\x1b[6~");
+  expect(frame()).toContain("ctrl+\\ · Refine / Open");
+  expect(frame()).not.toContain("alt+r");
+  press(esc, left, "\t", "\t", enter);
+  expect(frame()).toContain("Saved · /reload pending");
+  press(esc, esc);
+  await reopened;
+
+  await h.reload();
+  expect([...h.shortcuts.keys()].sort()).toEqual(["alt+r", "alt+v"]);
+  h.holdPanel();
+  const reloaded = shortcut(h, "alt+r")(h.context);
+  press(main, "?", "\x1b[6~");
+  expect(frame()).toContain("alt+r · Refine / Open");
+  expect(frame()).not.toContain("alt+p");
+  press(esc, "\x1br");
+  await reloaded;
+  expect(h.complete).not.toHaveBeenCalled();
+  expect(h.editorWrites).toEqual([]);
+});

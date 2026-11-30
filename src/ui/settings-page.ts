@@ -8,7 +8,9 @@ import { sanitizeTerminalText } from "../presentation.js";
 import { DEFAULT_CONFIG, QUICK_PREVIEW_NOTES, type QuickPreviewNotes } from "../config.js";
 import { NUMBER_SETTINGS, numberSettingValue, settingsDirty, type ContextSettings, type NumberSettingSpec, type SettingsResult } from "../settings.js";
 import { OptimizationPromptPage, type OptimizationPromptTarget } from "./optimization-prompt-page.js";
+import { ShortcutPage, type ShortcutSettings } from "./shortcut-page.js";
 
+const shortcutsRow = 14;
 const instructionModes = ["first", "always", "off"] as const;
 const instructionLabels = { first: "First request only", always: "Always", off: "Off" };
 const instructionDescriptions = {
@@ -25,6 +27,7 @@ const quickPreviewNotesLabels: Record<QuickPreviewNotes, string> = {
 export interface SettingsOptimizer { model: string; thinking: string; thinkingEnabled: boolean; thinkingDetail?: string }
 
 export interface SettingsPageActions {
+  shortcutSettings?: ShortcutSettings;
   context(): ContextSettings;
   contextEnabled(): boolean;
   optimizer?(): SettingsOptimizer;
@@ -40,7 +43,8 @@ export class SettingsPage {
   private original: ContextSettings = { ...this.selected };
   private cursor = 0;
   private settingsScrollTop = 0;
-  private groupCursors = [0, 3];
+  private groupCursors = [0, 3, shortcutsRow];
+  private shortcutPage?: ShortcutPage;
   private detailPage = 0;
   private detailPages = 1;
   private numberInput?: { spec: NumberSettingSpec; input: PromptInput; error: string; preset?: number };
@@ -65,7 +69,7 @@ export class SettingsPage {
   ) {}
   get busy(): boolean { return this.saving; }
   get editingNumber(): boolean { return !!this.numberInput; }
-  get editingOptimizationPrompt(): boolean { return !!this.optimizationPrompt; }
+  get editingChild(): boolean { return !!this.optimizationPrompt || !!this.shortcutPage; }
   set focused(value: boolean) {
     this.hasFocus = value;
     if (this.numberInput) this.numberInput.input.editor.focused = value && this.numberInput.preset === undefined;
@@ -73,6 +77,7 @@ export class SettingsPage {
   }
   dispose(): void {
     this.disposed = true;
+    this.shortcutPage?.dispose();
     this.focused = false;
     this.optimizationPrompt?.dispose();
   }
@@ -85,6 +90,8 @@ export class SettingsPage {
   open(selected = this.actions.context(), cursor = this.cursor): void {
     this.original = this.actions.context();
     this.selected = { ...selected };
+    this.shortcutPage?.dispose();
+    this.shortcutPage = undefined;
     this.closeNumber();
     this.optimizationPrompt?.dispose();
     this.optimizationPrompt = undefined;
@@ -103,6 +110,7 @@ export class SettingsPage {
     return [
       { label: "Context", rows: [6, 0, 1, 2, 7, 8, 9, ...(optimizer ? [] : [12])], memory: 0 },
       ...(optimizer ? [{ label: "Optimizer", rows: [3, 4, ...(this.actions.editSystemPrompt ? [5] : []), 10, 11, 12, quickPreviewNotesRow], memory: 1 }] : []),
+      ...(this.actions.shortcutSettings ? [{ label: "Keyboard", rows: [shortcutsRow], memory: 2 }] : []),
     ];
   }
 
@@ -161,14 +169,14 @@ export class SettingsPage {
     }
   }
 
-  private handleNumberInput(data: string): void {
+  private handleNumberInput(data: string, refineKey: boolean): void {
     const editor = this.numberInput!;
     const { spec, input } = editor;
     const key = parseKey(data);
     const enter = this.keys.matches(data, "tui.input.submit");
     const up = this.keys.matches(data, "tui.select.up");
     const down = this.keys.matches(data, "tui.select.down");
-    if (key === "escape" || key === "ctrl+\\" || this.keys.matches(data, "tui.select.cancel")) {
+    if (key === "escape" || refineKey || this.keys.matches(data, "tui.select.cancel")) {
       if (editor.preset === undefined) this.closeNumber();
       else {
         editor.preset = undefined;
@@ -312,12 +320,13 @@ export class SettingsPage {
   }
 
   /** Delegate tab switches and top-level dismissal; Settings subpages consume their own input. */
-  handleInput(data: string): boolean | "close" {
-    if (this.optimizationPrompt) { this.optimizationPrompt.handleInput(data); return true; }
+  handleInput(data: string, refineKey = false): boolean | "close" {
+    if (this.shortcutPage) { this.shortcutPage.input(data, refineKey); return true; }
+    if (this.optimizationPrompt) { this.optimizationPrompt.handleInput(data, refineKey); return true; }
     if (this.saving) return true;
-    if (this.numberInput) { this.handleNumberInput(data); return true; }
+    if (this.numberInput) { this.handleNumberInput(data, refineKey); return true; }
     const key = parseKey(data);
-    const cancel = key === "q" || key === "ctrl+\\" || this.keys.matches(data, "tui.select.cancel");
+    const cancel = key === "q" || refineKey || this.keys.matches(data, "tui.select.cancel");
     if (this.confirmingDiscard) {
       if (key === "y") {
         this.confirmingDiscard = false;
@@ -345,7 +354,12 @@ export class SettingsPage {
     } else if (this.actions.optimizer && this.keys.matches(data, "app.thinking.cycle")) {
       this.cycleThinking();
     } else if (this.keys.matches(data, "tui.input.submit") || key === "space") {
-      if (NUMBER_SETTINGS[this.cursor]) this.editNumber(NUMBER_SETTINGS[this.cursor]!);
+      if (this.cursor === shortcutsRow && this.actions.shortcutSettings) {
+        this.shortcutPage = new ShortcutPage(this.actions.shortcutSettings, this.keys, () => {
+          this.shortcutPage?.dispose(); this.shortcutPage = undefined; this.tui.requestRender();
+        }, () => this.tui.requestRender());
+        this.tui.requestRender();
+      } else if (NUMBER_SETTINGS[this.cursor]) this.editNumber(NUMBER_SETTINGS[this.cursor]!);
       else if (this.cursor === quickPreviewNotesRow || [0, 1, 2, 6, 7].includes(this.cursor)) {
         if (this.cursor === quickPreviewNotesRow) {
           const current = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;
@@ -378,6 +392,7 @@ export class SettingsPage {
     return true;
   }
   render(width: number): string[] {
+    if (this.shortcutPage) return this.shortcutPage.render(this.layout(width), this.theme);
     if (this.optimizationPrompt) return this.optimizationPrompt.render(this.layout(width));
     if (this.numberInput) return this.renderNumberInput(width);
     if (this.confirmingDiscard) return this.renderDiscard(width);
@@ -405,7 +420,7 @@ export class SettingsPage {
     const groups = this.settingsGroups;
     const group = groups[this.settingsGroup]!.label;
     const action = this.cursor === 4 ? (optimizer?.thinkingEnabled ? "Cycle" : undefined)
-      : this.cursor === 3 ? "Choose" : this.cursor === 5 || NUMBER_SETTINGS[this.cursor] ? "Edit"
+      : this.cursor === shortcutsRow ? "Edit" : this.cursor === 3 ? "Choose" : this.cursor === 5 || NUMBER_SETTINGS[this.cursor] ? "Edit"
       : this.cursor === 0 || this.cursor === quickPreviewNotesRow ? "Change" : "Toggle";
     const enterHint = (key: string, keyOnly = false): KeyHint[] => action ? [[key, keyOnly ? "" : action]] : [];
     // Saving has a fixed key and an explicit scope, independent of row focus.
@@ -526,7 +541,8 @@ export class SettingsPage {
     for (const section of groups) {
       if (groups.length > 1) rows.push(theme.fg("text", theme.bold(section.label)));
       if (section.label === "Context") addContext();
-      else addOptimizer();
+      else if (section.label === "Optimizer") addOptimizer();
+      else add(shortcutsRow, "Keyboard shortcuts", "", "Configure bindings · /reload to apply", "›");
       for (const index of section.rows) {
         if (index === quickPreviewNotesRow) {
           const mode = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;

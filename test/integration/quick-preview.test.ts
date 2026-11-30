@@ -334,7 +334,7 @@ describe("quick preview transactions", () => {
 
     h.panelInput("w");
     h.panelInput("\x1b[D");
-    for (let i = 0; i < 3; i++) h.panelInput("\x1b[A");
+    for (let i = 0; i < 16 && !screen(h).includes("› Draft character limit"); i++) h.panelInput("\x1b[A");
     h.panelInput("\r");
     expect(screen(h)).toContain("Draft character limit");
     h.panelInput("\x15");

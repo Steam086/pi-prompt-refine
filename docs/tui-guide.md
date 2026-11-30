@@ -27,7 +27,9 @@ With Pi's mouse support enabled, wheel over a document to scroll its pane. Drag 
 | Use a result | Press `a` to put it in the Pi editor **without sending**. Review and submit it yourself, or press `s` in result details to send directly. The first direct send after loading asks for confirmation. |
 | Stop a rewrite | Select its queued or running entry and press `x`. Closing the workspace does not stop it. |
 
-With an empty editor the shortcut resumes an actionable task in the current round. An accepted result still in the editor reopens for reading. Use `n` in the quick preview to start a fresh editor draft. Refine asks before clearing unrelated text and keeps a confirmed copy as an in-memory Unsent draft. A user message starting in Pi ends the round.
+To rebind the six Pi editor shortcuts or the Preferences key, open **Settings → Keyboard shortcuts**. Press Enter, type the combination, and confirm with Enter. Use `d` to disable or `r` to restore the selected default. Save with `Ctrl+S`, then run `/reload` in Pi. Until reload, help shows the current bindings.
+
+With an empty editor the shortcut resumes an actionable task in the current round. If none exists, it opens the workspace without starting a request. Press `n` to write a draft or `p` to choose session preferences, even before choosing a model. An accepted result still in the editor reopens for reading. Use `n` in the quick preview to start a fresh editor draft. Refine asks before clearing unrelated text and keeps a confirmed copy as an in-memory Unsent draft. A user message starting in Pi ends the round.
 
 ### Preferences
 

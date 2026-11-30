@@ -89,10 +89,10 @@ export class RevisePage {
     if (this.revisionDrafts.size > 100) this.revisionDrafts.delete(this.revisionDrafts.keys().next().value!);
   }
 
-  handleInput(data: string, width = this.tui.terminal.columns): boolean {
+  handleInput(data: string, width = this.tui.terminal.columns, refineKey = false): boolean {
     const key = parseKey(data);
     if (this.reviewingRequirements) {
-      if (this.keys.matches(data, "tui.select.cancel") || key === "ctrl+\\") {
+      if (this.keys.matches(data, "tui.select.cancel") || refineKey) {
         this.reviewingRequirements = false; this.focused = this.hasFocus;
       } else if (key === "up" || key === "down" || key === "pageUp" || key === "pageDown") {
         const delta = key === "up" ? -1 : key === "down" ? 1 : (key === "pageUp" ? -1 : 1) * this.requirementsViewport;
@@ -119,7 +119,7 @@ export class RevisePage {
       this.tui.requestRender();
       return true;
     }
-    if (this.keys.matches(data, "tui.select.cancel") || key === "ctrl+\\") {
+    if (this.keys.matches(data, "tui.select.cancel") || refineKey) {
       this.rememberRevision();
       this.options.back();
     } else {

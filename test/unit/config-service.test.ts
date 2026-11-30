@@ -55,6 +55,31 @@ describe("configuration ownership", () => {
     expect(write).toHaveBeenCalledTimes(4);
   });
 
+  it("carries only successfully saved shortcuts into later writes and keeps runtime bindings unchanged", async () => {
+    const { config, writes, write } = fixture();
+    const shortcuts = config.shortcutSettings;
+    const original = shortcuts.active;
+    const edited = { ...original, optimize: "alt+r", preferencesKey: null } as const;
+    const first = shortcuts.save(edited);
+    const second = config.setOptimizer(optimizer, "high", "high");
+    const failed = shortcuts.save(original);
+    const fourth = config.saveSystemPrompt(undefined, "New policy");
+    expect(shortcuts.saved()).toBe(original);
+    writes[0]!.resolve(undefined);
+    expect(await first).toBe(true);
+    expect(shortcuts.saved()).toEqual(edited);
+    writes[1]!.resolve(undefined);
+    await second;
+    writes[2]!.reject(new Error("disk full"));
+    expect(await failed).toBe(false);
+    writes[3]!.resolve(undefined);
+    await fourth;
+    expect(write.mock.calls.map(([snapshot]) => snapshot.shortcuts.optimize)).toEqual(["alt+r", "alt+r", original.optimize, "alt+r"]);
+    expect(shortcuts.saved()).toEqual(edited);
+    expect(config.read().shortcuts.optimize).toBe(original.optimize);
+    expect(config.read().preferencesKey).toBe(original.preferencesKey);
+  });
+
   it("keeps a newer optimizer pending until its write settles and reports failure without rolling back", async () => {
     const { config, writes } = fixture();
     const older = config.setOptimizer(optimizer, "high", "high");

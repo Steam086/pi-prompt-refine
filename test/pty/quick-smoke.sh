@@ -50,7 +50,17 @@ assert_reader_above_editor() {
 wait_for 'Use Ctrl'
 capture hidden
 key C-\\
-wait_for 'Type a prompt first.'
+wait_for 'No current prompts.'
+key Left Tab Tab Enter
+wait_for 'Cancel refinement'
+key Enter C-\\
+wait_for 'Received ctrl+'
+key Escape
+wait_for 'Enter Record'
+key Escape
+wait_for '› Keyboard shortcuts'
+key Escape
+sleep .25
 key -l '/fixture-modal'
 key Enter
 wait_for 'Fixture selector'
