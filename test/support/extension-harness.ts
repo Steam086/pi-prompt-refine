@@ -50,6 +50,10 @@ export interface Harness {
   customOptions: Array<{ overlay?: boolean; overlayOptions?: unknown }>;
   renderer?: { tui: RecordingMainScreen | RecordingAltScreen; writes: string[]; terminal: Terminal; input(key: string): void };
 }
+export function findPreference(h: Harness, name: string): void {
+  for (const key of ["/", "\x15", name, "\r"]) h.panelInput(key);
+}
+
 class RecordingMainScreen extends TuiMainScreen {
   readonly overlayFrames: boolean[] = [];
   protected override doRender(): void { this.overlayFrames.push(this.hasOverlay()); super.doRender(); }

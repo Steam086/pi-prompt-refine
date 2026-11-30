@@ -12,7 +12,7 @@ describe("session-local application transport", () => {
     const h = await makeHarness({ mode, configureModel: false });
     if (mode === "rpc") {
       const store = new PreferenceStore(h.agentDir, h.context.cwd, BUILTIN_PREFERENCES);
-      await store.setProjectDefault(BUILTIN_PREFERENCES[0]!, true);
+      await store.setProjectDefault(BUILTIN_PREFERENCES.find(entry => entry.id === "in-your-own-words")!, true);
       await h.reload();
       h.complete.mockResolvedValueOnce({ stopReason: "stop", content: [
         { type: "text", text: '{"prompt":"Not the rewrite"}', textSignature: JSON.stringify({ v: 1, id: "msg_commentary", phase: "commentary" }) },

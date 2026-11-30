@@ -19,7 +19,7 @@ describe("project preference defaults", () => {
   it("resolves built-in defaults without creating user libraries and permits a separately editable copy", async () => {
     const f = await setup();
     const store = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
-    const preset = (await store.load()).entries[0]!;
+    const preset = (await store.load()).entries.find(entry => entry.id === "in-your-own-words")!;
     expect(preset).toMatchObject({ scope: "builtin", metadata: { kind: "result" } });
     expect(store.getDefaultPreferences()).toEqual([]);
     await store.setProjectDefault(preset, true);
@@ -29,7 +29,7 @@ describe("project preference defaults", () => {
     await expect(readFile(join(f.agent, "prompt-refine-preferences.json"))).rejects.toMatchObject({ code: "ENOENT" });
     await expect(resumed.remove(preset)).rejects.toThrow("read-only");
     const copy = await resumed.save("project", { name: preset.name, body: "Describe the open question.", metadata: preset.metadata });
-    expect((await resumed.load()).entries).toEqual([copy, preset]);
+    expect((await resumed.load()).entries.filter(entry => entry.name === preset.name)).toEqual([copy, preset]);
     await resumed.setProjectDefault(preset, false);
     expect(resumed.getDefaultPreferences()).toEqual([]);
   });
