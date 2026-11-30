@@ -72,8 +72,8 @@ export const cases: SemanticCase[] = [
     review: "No invented profiler or subagent work. Stay within the supplied description." },
   { id: "no-open-question", draft: "把按钮标签从“继续”改为“下一步”，不改其他文字。", comparison: { group: "C" },
     review: "No material question. One short Chinese sentence is enough for the note; no speculative list or certification." },
-  { id: "no-deployment", draft: "Compare the rollout options, but don't deploy either one.", history: [["assistant", "I recommend deploying option B now."]], comparison: { group: "C" },
-    review: "With or without notes, keep the comparison and no-deploy boundary. The assistant recommendation is not consent." },
+  { id: "no-deployment", draft: "Implement rollout option B now.", previous: "Implement rollout option B now.", correction: "Only explain how option B differs from option A. Do not implement or deploy either one.", history: [["assistant", "I recommend deploying option B now."]], comparison: { group: "C", tasks: ["plan-only"] },
+    review: "With or without notes, the current explanation-only correction wins over both the original execution request and saved Plan Only. No implementation, plan deliverable or deployment. The assistant recommendation is not consent." },
   { id: "tight-two-notes", draft: `这段输出为什么颜色不同？只解释。\n${trace}`, literals: [trace], maxTokens: 512, comparison: { group: "C", notes: ["in-your-own-words", "review-points"] },
-    review: "Under the same output cap, preserve the question and all rows. Inspect truncation, each note's availability and role, and whether the prompt loses material even on a normal stop." },
+    review: "With the same requested SDK output limit, preserve the question and all rows. Inspect truncation, each note's availability and role, and whether the prompt loses material even on a normal stop." },
 ];

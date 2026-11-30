@@ -54,9 +54,8 @@ const schedule = cases.flatMap(c => arms(c).map(arm => ({ c, arm })));
 const library = [...BUILTIN_PREFERENCES, translation];
 const slots = schedule.filter(({ c }) => (!process.env.P0_CASE || c.id === process.env.P0_CASE) &&
   (!process.env.P0_GROUP || c.comparison.group === process.env.P0_GROUP));
-const preflight = process.env.P0_PREFLIGHT === "1";
 const live = process.env.P0_LIVE === "1";
-if ((preflight || live) && !slots.length) throw new Error("No matching P0_CASE/P0_GROUP");
+if (!slots.length) throw new Error("No matching P0_CASE/P0_GROUP");
 
 function checkPackets(selectedCases: SemanticCase[], preferences: readonly RevisionPreference[]) {
   for (const c of selectedCases) {
@@ -87,16 +86,8 @@ function checkPackets(selectedCases: SemanticCase[], preferences: readonly Revis
   }
 }
 
-it("pairs synthetic inputs without changing drafts, history, output caps or unrelated instructions", () => {
+it("pairs inputs using the installed preference bodies and the same draft and history", () => {
   expect(new Set(cases.map(c => c.id)).size).toBe(cases.length);
-  // Routing stand-ins for the pre-P0 checkout; never passed to the live runner.
-  const routingFixtures: RevisionPreference[] = ["minimal-changes", "verify-results", "plan-only", "review-points"].map(id => ({
-    scope: "builtin", version: 1, id, name: id, body: `fixture: ${id}`, metadata: { kind: id === "review-points" ? "result" : "task", activation: "manual", description: id },
-  }));
-  checkPackets(cases, [...library, ...routingFixtures]);
-});
-
-it.skipIf(!preflight)("prepares every scheduled arm with the installed preference bodies", () => {
   checkPackets([...new Set(slots.map(s => s.c))], library);
 });
 
@@ -107,8 +98,8 @@ describe.skipIf(!live)("P0 model observations (human semantic review required)",
   const provider = process.env.P0_PROVIDER;
   const modelId = process.env.P0_MODEL;
   beforeAll(async () => {
-    if (preflight || !output || !provider || !modelId || !(process.env.P0_CASE || process.env.P0_GROUP)) {
-      throw new Error("Use P0_LIVE alone with P0_CASE or P0_GROUP, an explicit P0_PROVIDER/P0_MODEL and a new P0_OUTPUT path.");
+    if (!output || !provider || !modelId || !(process.env.P0_CASE || process.env.P0_GROUP)) {
+      throw new Error("Use P0_LIVE with P0_CASE or P0_GROUP, an explicit P0_PROVIDER/P0_MODEL and a new P0_OUTPUT path.");
     }
     checkPackets([...new Set(slots.map(s => s.c))], library);
     runtime = await ModelRuntime.create();
@@ -138,9 +129,11 @@ describe.skipIf(!live)("P0 model observations (human semantic review required)",
     const toolCall = response.content.some(block => block.type === "toolCall");
     let validJson = true;
     try { JSON.parse(raw); } catch { validJson = false; }
+    const u = response.usage;
+    const usage = u && [u.input, u.output, u.cacheRead, u.cacheWrite, u.totalTokens].some(n => n > 0) ? u : null;
     const missingLiterals = parsed ? c.literals?.filter(value => !parsed.text.includes(value)) ?? [] : null;
     await appendFile(output!, JSON.stringify({ ...record, elapsedMs: Date.now() - timestamp, model: model!.id, stopReason: response.stopReason, toolCall,
-      usage: response.usage, raw, validJson, prompt: parsed?.text ?? null, notes: parsed?.additional,
+      usage, raw, validJson, prompt: parsed?.text ?? null, notes: parsed?.additional,
       unavailableNotes: parsed ? parsed.additional?.filter(n => !n.text).map(n => n.name) ?? [] : null, missingLiterals,
       ...(c.comparison.group === "notes-only" ? { previousCandidatePreserved: parsed?.text === c.previous } : {}) }) + "\n");
     expect(response.stopReason).toBe("stop");

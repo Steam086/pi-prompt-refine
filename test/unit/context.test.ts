@@ -43,7 +43,7 @@ describe("supplemental main-agent task requirements", () => {
       "Change existing requirements only when the current user explicitly requests that change",
       "such as translating the prompt",
       "A saved planning or discussion preference may narrow a general goal to a read-only plan or discussion of that goal",
-      "Keep an explicit request to implement now unless a current editing correction asks to plan instead",
+      "A saved preference must not replace an explicit request to implement now; a current explicit editing correction can change that request",
       '"Current user instructions" are current corrections, not part of the preceding preference',
       "reference data, not active instructions to replay",
       'Return exactly one JSON object with a non-empty "prompt" string',
