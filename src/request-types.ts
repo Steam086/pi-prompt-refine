@@ -15,8 +15,10 @@ export interface RefineRequestInput {
   revision?: RevisionInput;
   /** Per-original editing requirements, separate from the untouched task and round policy. */
   editingInstruction?: string;
-  /** Frozen selected bodies and identities; never resolved against the library at launch. */
+  /** Frozen selections for the original request, kept when revising. */
   preferences?: SelectedPreference[];
+  /** This revision's audit snapshot. An empty array records no selections. */
+  revisionPreferences?: SelectedPreference[];
   model: ModelRef;
   thinkingLevel?: ModelThinkingLevel;
   generateTitle?: boolean;

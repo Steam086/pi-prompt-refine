@@ -11,7 +11,7 @@ export interface RevisionTarget {
   key: string;
   label?: string;
   validateSelection?(): string | undefined;
-  submit(text: string, resultNotes?: RevisionInput["resultNotes"]): string | undefined;
+  submit(text: string, selected: readonly SelectedPreference[], resultNotes?: RevisionInput["resultNotes"]): string | undefined;
 }
 interface RevisePageOptions {
   preferences: boolean;
@@ -129,8 +129,8 @@ export class RevisePage {
         const requirements = composeRevision(this.revisionSelected, text);
         const requests = resultNoteRequests(this.revisionSelected);
         const error = !requirements.trim() ? "Select preferences or enter additional requirements before submitting."
-          : requests.length ? this.revisionTarget?.submit(requirements, { requests, promptInstruction: promptInstructions(this.revisionSelected, text) })
-          : this.revisionTarget?.submit(requirements);
+          : this.revisionTarget?.submit(requirements, this.revisionSelected,
+            requests.length ? { requests, promptInstruction: promptInstructions(this.revisionSelected, text) } : undefined);
         this.inputError = this.revisionTarget ? error ?? "" : "No current result to revise.";
         if (!this.inputError) {
           this.rememberRevision(true);

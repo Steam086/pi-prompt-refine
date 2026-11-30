@@ -361,7 +361,7 @@ export class RefineController {
     if (!source || source.input.contextUnavailable) return { kind: "stale-source" };
     if (source.status === "unsent") return this.startRecord(source.id, model, thinkingLevel);
     // A source can outlive its earliest record when bounded history evicts completed calls.
-    const input = { ...source.input, model, thinkingLevel, revision: undefined };
+    const input = { ...source.input, model, thinkingLevel, revision: undefined, revisionPreferences: undefined };
     if (source.input.revision) { delete input.preparedInput; delete input.projectDiagnostics; }
     const invalid = this.validate(input);
     if (invalid) return invalid;

@@ -47,7 +47,7 @@ describe("RevisePage focus seam", () => {
     expect(editor.editor.focused).toBe(true);
     expect(page.render(100).join("\n")).toContain(CURSOR_MARKER);
     page.handleInput("\x13");
-    expect(submit).toHaveBeenCalledExactlyOnceWith("Keep 中文😀 **literal**");
+    expect(submit).toHaveBeenCalledExactlyOnceWith("Keep 中文😀 **literal**", [], undefined);
     expect(drafts.get("run-1")?.freeText).toBe("Keep 中文😀 **literal**");
     page.open({ key: "run-2", submit }, undefined);
     page.focused = true;

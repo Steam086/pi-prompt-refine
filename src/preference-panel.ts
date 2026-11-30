@@ -70,7 +70,16 @@ function cycleChoice<T>(values: readonly T[], current?: T): T {
   return values[(index + 1) % values.length]!;
 }
 
-type PreferencePanelActions = { back(): void; updateSelection?(selected: SelectedPreference[]): string | undefined; session?: SessionPreferenceTarget };
+export interface PreferenceAudit {
+  scope?: "Original" | "Revision";
+  unavailable?: string;
+}
+type PreferencePanelActions = {
+  back(): void;
+  updateSelection?(selected: SelectedPreference[]): string | undefined;
+  session?: SessionPreferenceTarget;
+  audit?: PreferenceAudit;
+};
 
 export class PreferencePanel {
   private page: Page = { kind: "list" };
@@ -113,7 +122,7 @@ export class PreferencePanel {
     this.selected = structuredClone([...selected]);
     this.selectedOnly = purpose === "audit";
     this.requirementsChars = composeRevision(this.selected, freeText).length;
-    void this.refresh();
+    if (!actions.audit?.unavailable) void this.refresh();
   }
 
   set focused(value: boolean) { this.hasFocus = value; this.updateFocus(); }
@@ -490,6 +499,10 @@ export class PreferencePanel {
     const key = parseKey(data)?.toLowerCase();
     if (key && /(^|\+)f\d+$/.test(key)) return;
     const cancel = this.keys.matches(data, "tui.select.cancel") || key === "ctrl+\\";
+    if (this.actions.audit?.unavailable) {
+      if (cancel) this.actions.back();
+      return;
+    }
     if (this.busy) {
       if (cancel && this.page.kind === "list") { this.actions.back(); this.redraw(); }
       return;
@@ -657,12 +670,22 @@ export class PreferencePanel {
     const target = this.purpose === "refine" ? "Unsent original" : session ? "This session" : "This revision";
     const selectionLabel = `${this.selected.length} selected`;
     const selectionScope = !selectable ? " (read-only)" : session ? " · Future prompts" : "";
-    let title = managing ? "Preferences library" : audit ? "Adopted preferences" : `Preferences · ${target}`;
+    const auditScope = this.actions.audit?.scope;
+    const auditTitle = auditScope ? `Adopted preferences · ${auditScope}` : "Adopted preferences";
+    const shortAuditTitle = auditScope ? `${auditScope} audit` : "Adopted";
+    let title = managing ? "Preferences library" : audit ? auditTitle : `Preferences · ${target}`;
+    const unavailable = this.actions.audit?.unavailable;
+    const border = (line: string) => this.theme.fg("borderMuted", line);
+    const heading = (text: string) => this.theme.fg("text", this.theme.bold(text));
+    if (unavailable) {
+      const hints = fittingKeyHints([["Esc", "Back"]], w, this.theme);
+      const chrome = panelHeader(layout, [heading(visibleWidth(auditTitle) <= w ? auditTitle : shortAuditTitle)], [], hints);
+      return chrome.render(wrap(unavailable).map((line) => this.theme.fg("muted", line)), border);
+    }
     let subtitle = "";
     let subtitleColor: DocumentPart["color"] = "muted";
     let renderBody: (height: number) => string[];
     const viewHint: KeyHint = ["s", this.selectedOnly ? "All" : "Selected only"];
-    const border = (line: string) => this.theme.fg("borderMuted", line);
     const back: KeyHint = ["Esc", "Back"];
     let hints: KeyHint[] = [back, ["Tab", "Focus"], ["?", "Keys"]];
     const page = this.page;
@@ -779,11 +802,10 @@ export class PreferencePanel {
     }
     const severe = subtitleColor !== "muted";
     const feedback = this.theme.fg(subtitleColor, clean(`${severe ? "⚠ " : ""}${subtitle}`));
-    const heading = (text: string) => this.theme.fg("text", this.theme.bold(text));
     let headline = heading(clean(title));
     let actions = fittingKeyHints(hints, w, this.theme, w < 30 && page.kind === "form" ? " " : " · ");
     if (page.kind === "list" && layout.headerHeight > 0) {
-      const shortTitle = managing ? "Library" : audit ? "Adopted" : this.purpose === "refine" ? "Unsent" : session ? "Session" : "Revision";
+      const shortTitle = managing ? "Library" : audit ? shortAuditTitle : this.purpose === "refine" ? "Unsent" : session ? "Session" : "Revision";
       const shownTitle = visibleWidth(title) + 3 + visibleWidth("Esc Tab ?") <= w ? title : shortTitle;
       const hintWidth = w - visibleWidth(shownTitle) - 3;
       const compact: KeyHint[] = [back, ["Tab", ""], ["?", "Keys"]];

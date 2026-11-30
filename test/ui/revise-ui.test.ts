@@ -91,7 +91,7 @@ describe("Revise visual hierarchy and feedback", () => {
     }
     f.terminal.rows = 40; f.terminal.columns = 100;
     expect(output(w)).toContain("Keep 中文😀 **literal**");
-    expect(f.submit).toHaveBeenCalledExactlyOnceWith("Keep 中文😀 **literal**");
+    expect(f.submit).toHaveBeenCalledExactlyOnceWith("Keep 中文😀 **literal**", [], undefined);
     w.handleInput(tab); w.handleInput(tab); w.handleInput("\r");
     const read = output(w);
     expect(read).toContain(f.theme.fg("text", "Keep 中文😀 **literal**"));

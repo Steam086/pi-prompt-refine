@@ -398,11 +398,12 @@ describe("workspace preference integration", () => {
     w.handleInput(" "); w.handleInput(ctrlS); w.handleInput(enter); w.handleInput(ctrlS); w.handleInput(esc);
     expect(f.submit).not.toHaveBeenCalled();
     w.handleInput(esc); w.handleInput("X");
-    w.handleInput(ctrlS); expect(f.submit).toHaveBeenLastCalledWith(composeRevision([selectPreference(a)], "AXB"));
+    const selected = [selectPreference(a)];
+    w.handleInput(ctrlS); expect(f.submit).toHaveBeenLastCalledWith(composeRevision(selected, "AXB"), selected, undefined);
     w.handleInput(esc); f.identity("two"); w.handleInput("f"); w.handleInput("Other"); w.handleInput(ctrlS);
-    expect(f.submit).toHaveBeenLastCalledWith("Other");
+    expect(f.submit).toHaveBeenLastCalledWith("Other", [], undefined);
     w.handleInput(esc); f.identity("one"); w.handleInput("f"); w.handleInput(ctrlS);
-    expect(f.submit).toHaveBeenLastCalledWith(composeRevision([selectPreference(a)], "AXB"));
+    expect(f.submit).toHaveBeenLastCalledWith(composeRevision(selected, "AXB"), selected, undefined);
   });
   it("saves expanded paste to the library without changing the current revision selection", async () => {
     const f = workspaceSetup(); const w = f.workspace;
@@ -412,7 +413,7 @@ describe("workspace preference integration", () => {
     w.handleInput("n"); w.handleInput("Paste"); save(w); await loaded(w);
     expect(f.repo.save.mock.calls[0]![1].body).toBe(pasted);
     w.handleInput(esc); w.handleInput(ctrlS);
-    expect(f.submit).toHaveBeenLastCalledWith(pasted);
+    expect(f.submit).toHaveBeenLastCalledWith(pasted, [], undefined);
   });
   it("offers a focusable Preferences control without a binding and removes result p", async () => {
     const f = workspaceSetup(null); const w = f.workspace;

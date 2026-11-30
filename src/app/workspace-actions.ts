@@ -1,10 +1,10 @@
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ConfigReader } from "../config.js";
-import { REFINE_SYSTEM_PROMPT, type RevisionInput } from "../context.js";
+import { REFINE_SYSTEM_PROMPT } from "../context.js";
 import type { PreferenceStore } from "../preference-store.js";
 import type { RefineController } from "../controller.js";
-import type { CandidateToken, RefineRequestInput, TriggerResult } from "../request-types.js";
+import type { RefineRequestInput, TriggerResult } from "../request-types.js";
 import type { HistoryStorageStatus } from "../history-store.js";
 import type { TuiOperations } from "../adapters/tui-operations.js";
 import type { RefineWorkspace } from "../workspace.js";
@@ -30,7 +30,7 @@ interface WorkspaceActionsDependencies {
   checkOptimization: ReturnType<typeof createRequestFlows>["checkOptimization"];
   operations: TuiOperations;
   triggerOptimize: ReturnType<typeof createRequestFlows>["triggerOptimize"];
-  reviseCandidate(ctx: ExtensionContext, token: CandidateToken, instruction: string, resultNotes?: RevisionInput["resultNotes"]): string | number;
+  reviseCandidate: ReturnType<typeof createRequestFlows>["reviseCandidate"];
   registeredModels(ctx: ExtensionContext): ReturnType<ExtensionContext["modelRegistry"]["getAvailable"]>;
   showOptimizerQuota(): boolean;
   notify: Notify;
@@ -77,10 +77,19 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         if (!currentSession()) return undefined;
         const source = id === undefined ? undefined : original ? controller.getOriginalRecord(id) : controller.getRecord(id);
         if (id !== undefined && !source) return undefined;
-        const selected = source?.input.preferences ?? [];
-        // A request (including its original row) only exposes adopted snapshots.
-        if (!source || !original || source.status !== "unsent" || source.input.contextUnavailable || controller.getState().pendingSend ||
-          (!isUsage() && source.archivedAt !== undefined)) return { selected };
+        if (!source) return { selected: [] };
+        const edit = !original && source.kind === "edit";
+        const revision = !original && !edit && (source.kind === "revise" || !!source.input.revision);
+        const selected = (revision ? source.input.revisionPreferences : source.input.preferences) ?? [];
+        if (!original || source.status !== "unsent" || source.input.contextUnavailable || controller.getState().pendingSend ||
+          (!isUsage() && source.archivedAt !== undefined)) {
+          return { selected, audit: {
+            scope: revision ? "Revision" : original ? "Original" : undefined,
+            unavailable: edit ? "No model request for this edit"
+              : source.input.contextUnavailable || (revision && source.input.revisionPreferences === undefined)
+                ? "Preference snapshot not recorded" : undefined,
+          } };
+        }
         let expected = source;
         return {
           selected,
@@ -229,9 +238,9 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
             if (!controller.isCandidateCurrent(token) || controller.getState().pendingSend) return "The result changed or is being sent. Reopen Revise for the current result.";
             return undefined;
           },
-          submit: (text: string, resultNotes?: RevisionInput["resultNotes"]) => {
+          submit: (text, selected, resultNotes) => {
             if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return "Session changed; no request sent.";
-            const result = reviseCandidate(ctx, token, text, resultNotes);
+            const result = reviseCandidate(ctx, token, text, selected, resultNotes);
             if (typeof result === "string") return result;
             onRevisionRun?.(result);
             return undefined;

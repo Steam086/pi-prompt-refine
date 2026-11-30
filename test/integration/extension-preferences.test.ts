@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { PreferenceStore } from "../../src/preference-store.js";
+import { BUILTIN_PREFERENCES, PreferenceStore } from "../../src/preference-store.js";
 import * as preferences from "../../src/revision-preferences.js";
 import { extensionHarnessEnvironment, findPreference, refinement, shortcut, trigger } from "../support/extension-harness.js";
 import { flushPromises } from "../support/helpers.js";
@@ -182,21 +182,110 @@ describe("explicit candidate revision", () => {
     h.panelInput("q"); await view;
   });
 
+  it.each([false, true])("audits only the frozen revision selections (initial preference: %s)", async (withInitial) => {
+    const h = await makeHarness();
+    const store = new PreferenceStore(h.agentDir, h.context.cwd);
+    const first = withInitial ? await store.save("project", { name: "Keep caveats", body: "Keep the original caveats." }) : undefined;
+    const second = withInitial ? await store.save("project", { name: "Keep commands", body: "Keep literal commands unchanged." }) : undefined;
+    if (first) {
+      await store.setProjectDefault(first, true);
+      await h.reload();
+    }
+    await trigger(h);
+    const output = () => h.panelLines(116).join("\n");
+    const packet = (index: number) => JSON.parse((h.complete.mock.calls[index] as any[])[1].messages[0].content[0].text);
+    const selections = second ? [second.name] : ["Plan Only", "Review Points"];
+
+    h.holdPanel(); let view = h.command("view", h.context);
+    h.panelInput("f"); h.panelInput("\x1bp");
+    await vi.waitFor(() => expect(output()).not.toContain("Working…"));
+    for (const name of selections) {
+      findPreference(h, name);
+      expect(output()).toContain(`[ ] ${name}`);
+      h.panelInput(" ");
+    }
+    h.panelInput("\x1b");
+    h.complete.mockResolvedValueOnce(refinement("Revised candidate"));
+    h.panelInput("\x13"); await flushPromises();
+    expect(h.complete).toHaveBeenCalledTimes(2);
+    if (first && second) {
+      expect(packet(1).historical_editing_context.initial_instruction).toBe(packet(0).editing_instruction);
+      expect(packet(1).revision_instruction).toBe(`Saved editing requirements (manually selected):\n${second.body}`);
+      expect(packet(1)).not.toHaveProperty("result_note_requests");
+    } else {
+      expect(packet(1)).not.toHaveProperty("historical_editing_context");
+      const body = (id: string) => BUILTIN_PREFERENCES.find(entry => entry.id === id)!.body;
+      expect(packet(1).revision_instruction).toBe(`Main-agent task requirements (manually selected):\n${body("plan-only")}`);
+      expect(packet(1).result_note_requests).toEqual([{ id: "r1", instruction: body("review-points") }]);
+    }
+    h.panelInput("q"); await view;
+    if (second) await store.save("project", { name: "Changed commands", body: "Changed library body" }, second);
+
+    h.holdPanel(); view = h.command("usage", h.context);
+    h.panelInput("\x1b[A"); h.panelInput("\x1b[A"); h.panelInput("p");
+    await vi.waitFor(() => expect(output()).toContain("Adopted preferences · Original"));
+    expect(output()).toContain(first ? first.name : "No adopted preferences");
+    h.panelInput("\x1b"); h.panelInput("\x1b[B"); h.panelInput("p");
+    await vi.waitFor(() => {
+      expect(output()).toContain(`${selections.length} selected (read-only)`);
+      expect(output()).not.toContain("Working…");
+    });
+    expect(output()).toContain("Adopted preferences · Revision");
+    for (const name of selections) expect(output()).toContain(name);
+    if (first && second) {
+      expect(output()).not.toContain(first.name);
+      h.panelInput("\r");
+      expect(output()).toContain("Library changed; snapshot kept");
+      expect(output()).toMatch(/Selected snapshot[\s\S]*Keep literal commands unchanged\.[\s\S]*Current library entry[\s\S]*Changed library body/);
+      h.panelInput("\x1b");
+    }
+    h.panelInput("\x1b"); h.panelInput("q"); h.panelInput("q"); await view;
+
+    h.holdPanel(); view = h.command("view", h.context);
+    h.panelInput("f"); h.panelInput("Keep it concise."); h.panelInput("\x13"); await flushPromises();
+    expect(h.complete).toHaveBeenCalledTimes(3);
+    expect(packet(2).previous_candidate).toBe("Revised candidate");
+    expect(packet(2).revision_instruction).toBe("Keep it concise.");
+    expect(packet(2).historical_editing_context.initial_instruction).toBe(packet(0).editing_instruction);
+    expect(packet(2).historical_editing_context.previous_revision_instruction).toBe(packet(1).revision_instruction);
+    expect(packet(2)).not.toHaveProperty("result_note_requests");
+    h.panelInput("q"); await view;
+
+    h.holdPanel(); view = h.command("usage", h.context);
+    h.panelInput("\x1b[A"); h.panelInput("\x1b[A"); h.panelInput("\x1b[A");
+    h.panelInput("\x1b[B"); h.panelInput("p");
+    expect(output()).toContain("Adopted preferences · Revision");
+    expect(output()).toContain("No adopted preferences");
+    expect(output()).not.toContain("Preference snapshot not recorded");
+    h.panelInput("\x1b"); h.panelInput("q"); h.panelInput("q"); await view;
+    expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
+  });
+
   it("browses legacy/restored records without fabricating adopted snapshots or enabling selection", async () => {
     const h = await makeHarness({ persistHistory: true });
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     await store.save("project", { name: "Library only", body: "Current library body." });
-    await trigger(h); await h.reload();
-    h.holdPanel(); const view = h.command("usage", h.context);
-    h.panelInput("p");
-    await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("0 selected (read-only)"));
-    expect(h.panelLines().join("\n")).toContain("Adopted preferences");
-    expect(h.panelLines().join("\n")).not.toContain("Library only");
-    h.panelInput(" "); h.panelInput("\x1b[13;3u"); h.panelInput("s");
-    expect(h.panelLines().join("\n")).toContain("No adopted preferences");
-    expect(h.panelLines().join("\n")).not.toContain("Bring back");
-    h.panelInput("\x1b"); h.panelInput("q"); h.panelInput("q"); await view;
-    expect(h.complete).toHaveBeenCalledTimes(1); expect(h.sent).toEqual([]); expect(h.editorWrites).toEqual([]);
+    await trigger(h);
+    h.holdPanel(); let view = h.command("view", h.context);
+    h.panelInput("f"); h.panelInput("Shorten this."); h.panelInput("\x13"); await flushPromises();
+    h.panelInput("q"); await view;
+    await h.reload();
+
+    h.holdPanel(); view = h.command("usage", h.context);
+    h.panelInput("\x1b[H");
+    for (const scope of ["Original", "Revision"]) {
+      h.panelInput("p");
+      const output = () => h.panelLines(116).join("\n");
+      expect(output()).toContain(`Adopted preferences · ${scope}`);
+      expect(output()).toContain("Preference snapshot not recorded");
+      expect(output()).not.toMatch(/Library only|0 selected|No adopted preferences/);
+      h.panelInput(" "); h.panelInput("\x1b[13;3u"); h.panelInput("s");
+      expect(output()).toContain("Preference snapshot not recorded");
+      h.panelInput("\x1b");
+      h.panelInput("\x1b[B");
+    }
+    h.panelInput("q"); h.panelInput("q"); await view;
+    expect(h.complete).toHaveBeenCalledTimes(2); expect(h.sent).toEqual([]); expect(h.editorWrites).toEqual([]);
   });
 
   it("still permits management while send is pending, and closes Preferences on session invalidation", async () => {

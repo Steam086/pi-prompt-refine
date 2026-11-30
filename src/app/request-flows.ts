@@ -7,7 +7,7 @@ import type { RefineController } from "../controller.js";
 import type { CandidateToken, RefineRequest, RefineRequestInput, RunModel, TriggerResult } from "../request-types.js";
 import { displayModel, effectiveThinkingLevel, modelRef, resolveAvailableModel } from "./model-utils.js";
 import { RESTORED_CONTEXT_HINT, type Notify, type NotifyCurrent } from "./contracts.js";
-import { composeRevision, PREFERENCE_SELECTION_LIMIT, type SelectedPreference } from "../revision-preferences.js";
+import { composeRevision, PREFERENCE_SELECTION_LIMIT, uniquePreferences, type SelectedPreference } from "../revision-preferences.js";
 
 interface RequestFlowDependencies {
   controller: Pick<RefineController,
@@ -161,7 +161,8 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     if (result.kind !== "started") notify(ctx, "Same-input generation was not started; current results kept.", "warning");
   }
 
-  function reviseCandidate(ctx: ExtensionContext, token: CandidateToken, instruction: string, resultNotes?: RevisionInput["resultNotes"]): string | number {
+  function reviseCandidate(ctx: ExtensionContext, token: CandidateToken, instruction: string,
+    selected: readonly SelectedPreference[], resultNotes?: RevisionInput["resultNotes"]): string | number {
     const { maxDraftChars, projectContext, thinkingLevel } = readConfig();
     if (!controller.isCandidateCurrent(token) || controller.getState().pendingSend) return "The result changed or is being sent. Reopen Revise for the current result.";
     if (!instruction.trim()) return "Enter revision instructions; the current result is unchanged.";
@@ -183,6 +184,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
         previousInstruction: source.revision?.resultNotes?.promptInstruction ?? source.revision?.instruction },
       editingInstruction: source.editingInstruction,
       preferences: source.preferences,
+      revisionPreferences: uniquePreferences(selected),
       model: source.model,
       thinkingLevel: effectiveThinkingLevel(check.model, thinkingLevel, ctx.thinkingLevel),
       generateTitle,

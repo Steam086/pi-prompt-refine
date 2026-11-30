@@ -10,7 +10,7 @@ import { TaskContent } from "./ui/task-content.js";
 import { TaskPanel, type TaskPanelActions, type TaskPanelPosition } from "./task-panel.js";
 import type { TaskDisplayRecord } from "./history.js";
 import type { HistoryStorageStatus } from "./history-store.js";
-import { PreferencePanel } from "./preference-panel.js";
+import { PreferencePanel, type PreferenceAudit } from "./preference-panel.js";
 import { InlinePreferences } from "./inline-preferences.js";
 import type { PreferenceRepository, RevisionDraft, SelectedPreference } from "./revision-preferences.js";
 import { canonicalShortcut } from "./config.js";
@@ -24,7 +24,11 @@ interface WorkspaceActions {
   preferences?: { repository: PreferenceRepository; key: KeyId | null; maxChars: number };
   sessionPreferences?: SessionPreferenceTarget;
   /** No save capability means this record is an adopted snapshot, never a selection target. */
-  draftPreferences?(id?: number, original?: boolean): { selected: SelectedPreference[]; save?(selected: SelectedPreference[]): string | undefined } | undefined;
+  draftPreferences?(id?: number, original?: boolean): {
+    selected: SelectedPreference[];
+    save?(selected: SelectedPreference[]): string | undefined;
+    audit?: PreferenceAudit;
+  } | undefined;
   original?(id?: number): { text: string; save(text: string): string | undefined; cancel(): void } | undefined;
   /** Session-owned text, independent of request snapshots and revision feedback. */
   inputDraft?: { text: string; save(text: string): void };
@@ -214,6 +218,7 @@ export class RefineWorkspace implements Component, Focusable {
     this.preferencePanel = new PreferencePanel(this.tui, this.theme, this.keys, options.repository,
       session ? [] : target.selected, "", options.maxChars, {
         session,
+        audit: usage ? target.audit : undefined,
         updateSelection: save && ((selected) => {
           const error = save(selected);
           if (!error) parent?.setNotice("", "muted");

@@ -151,7 +151,7 @@ describe("shared refine workspace", () => {
     }
     expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Ctrl+S", "Revise"], theme));
     workspace.handleInput("\x13");
-    expect(revise).toHaveBeenCalledWith("Shorter, keep 中文 😀 commands");
+    expect(revise).toHaveBeenCalledWith("Shorter, keep 中文 😀 commands", [], undefined);
     expect(actions.submit).not.toHaveBeenCalled();
     expect(textOf(workspace.render(100))).toContain("Revision failed validation");
     workspace.handleInput("\x1b");
