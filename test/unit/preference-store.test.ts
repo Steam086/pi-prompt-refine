@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BUILTIN_PREFERENCES, PREFERENCE_MAX_BYTES, PreferenceStore } from "../../src/preference-store.js";
-import { composeRevision, searchPreferences, selectPreference, type PreferenceMetadata, type RevisionPreference } from "../../src/revision-preferences.js";
+import { composeRevision, preferenceValidation, searchPreferences, selectPreference, type PreferenceMetadata, type RevisionPreference } from "../../src/revision-preferences.js";
 
 const dirs: string[] = [];
 afterEach(async () => { await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }))); });
@@ -115,16 +115,23 @@ describe("preference persistence", () => {
 });
 
 describe("shipped preferences", () => {
-  it("ships built-in and starter preferences without Chinese text", async () => {
+  it("ships the manual builtins and English starter without selecting any by default", async () => {
     const f = await setup();
     const store = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
     const { entries, errors } = await store.load({ initializeStarters: true });
     expect(errors).toEqual({});
-    expect(entries.map(({ scope }) => scope)).toEqual(expect.arrayContaining(["builtin", "global"]));
-    for (const { name, body, metadata } of entries) {
-      expect(metadata?.description, name).toBeTruthy();
-      expect([name, body, metadata?.description].join("\n"), name).not.toMatch(/\p{Script=Han}/u);
+    expect(entries.filter(entry => entry.scope === "global").map(entry => entry.name)).toEqual(["Translate Prompt to English"]);
+    const builtins = entries.filter(entry => entry.scope === "builtin");
+    expect(builtins).toHaveLength(5);
+    expect(Object.fromEntries(builtins.map(entry => [entry.id, entry.metadata?.kind]))).toEqual({
+      "in-your-own-words": "result", "minimal-changes": "task", "review-points": "result", "verify-results": "task", "plan-only": "task",
+    });
+    for (const entry of entries) {
+      expect(entry).toMatchObject({ version: 1, metadata: { activation: "manual" } });
+      expect(preferenceValidation(entry), entry.name).toBeUndefined();
+      expect([entry.name, entry.body, entry.metadata?.description].join("\n"), entry.name).not.toMatch(/\p{Script=Han}/u);
     }
+    expect(store.getDefaultPreferences()).toEqual([]);
   });
 
   it("initializes only the missing global library and respects edits and an intentionally empty library", async () => {
@@ -156,15 +163,17 @@ describe("shipped preferences", () => {
 
   it("preserves existing bytes, even if the global library is empty or unreadable", async () => {
     const f = await setup();
+    const store = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
     for (const content of ['{ "version": 1, "entries": [] }', 'not a valid library']) {
       await writeFile(f.global, content);
-      const { entries, errors } = await f.store.load({ initializeStarters: true });
-      expect(entries).toEqual([]);
+      const { entries, errors } = await store.load({ initializeStarters: true });
+      expect(entries).toEqual(BUILTIN_PREFERENCES);
+      expect(store.getDefaultPreferences()).toEqual([]);
       expect(Boolean(errors.global)).toBe(content.startsWith("not"));
       expect(await readFile(f.global, "utf8")).toBe(content);
     }
     await rm(f.global); await symlink(join(f.dir, "missing.json"), f.global);
-    expect((await f.store.load({ initializeStarters: true })).errors.global).toBeTruthy();
+    expect((await store.load({ initializeStarters: true })).errors.global).toBeTruthy();
     await expect(readFile(f.global, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
@@ -190,15 +199,18 @@ describe("typed preferences", () => {
   const metadata: PreferenceMetadata = { kind: "rewrite", description: "并列问题条目化", activation: "manual" };
   const entry: RevisionPreference = { id: "structured", version: 1, scope: "global", name: "Structure", body: "Keep literal 中文\tcommands.", metadata };
 
-  it("retains an existing task preference and resolves its project default on startup", async () => {
+  it("adds builtins on load without rewriting existing libraries or selecting new defaults", async () => {
     const f = await setup();
     const task = await f.store.save("global", { name: "Answer in Bullet Points", body: "Use bullets for parallel points.",
       metadata: { kind: "task", description: "Answer format", activation: "manual" } });
     await f.store.setProjectDefault(task, true);
-    const before = await readFile(f.global, "utf8");
-    const restarted = new PreferenceStore(f.agent, f.cwd);
-    expect((await restarted.load({ initializeStarters: true })).entries).toEqual([task]);
-    expect(await readFile(f.global, "utf8")).toBe(before);
+    const project = await f.store.save("project", { name: "Keep paths", body: "Keep file paths unchanged." });
+    const paths = [f.global, f.project, join(f.cwd, ".pi", "prompt-refine-preference-defaults.json")];
+    const readFiles = () => Promise.all(paths.map(path => readFile(path, "utf8")));
+    const before = await readFiles();
+    const restarted = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
+    expect((await restarted.load({ initializeStarters: true })).entries).toEqual([project, task, ...BUILTIN_PREFERENCES]);
+    expect(await readFiles()).toEqual(before);
     expect(composeRevision(restarted.getDefaultPreferences(), "")).toBe(`Main-agent task requirements (project default):\n${task.body}`);
   });
 

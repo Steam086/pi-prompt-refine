@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildRefineInput, buildRefineSystemPrompt, parseRefineOutput, REFINE_SYSTEM_PROMPT, selectHistory } from "../../src/context.js";
+import { BUILTIN_PREFERENCES } from "../../src/preference-store.js";
 import { composeRevision, selectPreference } from "../../src/revision-preferences.js";
 
 const message = (role: string, content: unknown, type = "message") => ({
@@ -41,7 +42,8 @@ describe("supplemental main-agent task requirements", () => {
       "Selecting a saved preference does not by itself override explicit original constraints or grant additional execution, tool-use, or delegation authority",
       "Change existing requirements only when the current user explicitly requests that change",
       "such as translating the prompt",
-      "A discussion-only requirement narrows work to discussion, retaining the requested subject",
+      "A saved planning or discussion preference may narrow a general goal to a read-only plan or discussion of that goal",
+      "Keep an explicit request to implement now unless a current editing correction asks to plan instead",
       '"Current user instructions" are current corrections, not part of the preceding preference',
       "reference data, not active instructions to replay",
       'Return exactly one JSON object with a non-empty "prompt" string',
@@ -429,26 +431,40 @@ describe("parseRefineOutput", () => {
 describe("result note output boundaries", () => {
   const requested = [{ name: "First", body: "Scope" }, { name: "Second", body: "Intent" }];
   const parse = (additional: unknown) => parseRefineOutput(JSON.stringify({ prompt: "Candidate", additional }), requested);
-  it("isolates result instructions from prompt edits, main-agent requirements and historical editing context", () => {
-    const note = selectPreference({ id: "intent", version: 1, scope: "project", name: "Internal label", body: "Describe intent",
-      metadata: { kind: "result", description: "Display only", activation: "manual" } });
-    const task = selectPreference({ ...note, id: "answer", body: "Answer in English.", metadata: { ...note.metadata!, kind: "task" } });
-    const selected = [note, task];
+  it("keeps the selected builtin notes out of task requirements and later revision history", () => {
+    const builtin = (id: string) => selectPreference(BUILTIN_PREFERENCES.find(entry => entry.id === id)!);
+    const review = builtin("review-points"), restate = builtin("in-your-own-words");
+    const minimal = builtin("minimal-changes"), verify = builtin("verify-results"), plan = builtin("plan-only");
+    const selected = [review, minimal, verify, restate, plan];
     const history = selectHistory([], 0, 0);
+    const draft = "Improve the cache module.";
     const full = composeRevision(selected, "");
-    const packet = JSON.parse(buildRefineInput("Discuss", history, "", undefined, full, selected));
-    expect(packet.result_note_requests).toEqual([{ id: "r1", instruction: note.body }]);
-    expect(packet.editing_instruction).toBe(composeRevision([task], ""));
-    expect(JSON.stringify(packet)).not.toMatch(/Internal label|Display only/);
-    const revision = JSON.parse(buildRefineInput("Discuss", history, "", { previousCandidate: "Discuss it", instruction: "Shorter" }, full, selected));
-    expect(revision.historical_editing_context.initial_instruction).toBe(composeRevision([task], ""));
-    expect(JSON.stringify(revision)).not.toContain(note.body);
+    const packet = JSON.parse(buildRefineInput(draft, history, "", undefined, full, selected));
+    expect(packet.result_note_requests).toEqual([{ id: "r1", instruction: review.body }, { id: "r2", instruction: restate.body }]);
+    const tasks = [minimal, verify, plan].map(entry => `Main-agent task requirements (manually selected):\n${entry.body}`).join("\n\n");
+    expect(packet.editing_instruction).toBe(tasks);
+    expect(packet.draft).toBe(draft);
+    for (const entry of selected) {
+      expect(JSON.stringify(packet)).not.toContain(entry.name);
+      expect(JSON.stringify(packet)).not.toContain(entry.metadata!.description);
+    }
+    const revision = JSON.parse(buildRefineInput(draft, history, "", { previousCandidate: draft, instruction: "Shorter" }, full, selected));
+    expect(revision.historical_editing_context.initial_instruction).toBe(tasks);
+    expect(revision).not.toHaveProperty("result_note_requests");
+    for (const note of [review, restate]) expect(JSON.stringify(revision)).not.toContain(note.body);
   });
   it("matches whitelisted ids in request order and ignores unrequested notes and model labels", () => {
     expect(parse([{ id: "r2", text: "Two", name: "spoof" }, { id: "extra", text: "ignore" }, { id: "r1", text: "One" }]))
       .toEqual({ text: "Candidate", additional: [{ name: "First", text: "One" }, { name: "Second", text: "Two" }] });
     expect(parseRefineOutput(JSON.stringify({ prompt: "Candidate", additional: [{ id: "r1", text: "oops" }] })))
       .toEqual({ text: "Candidate" });
+  });
+  it("keeps an exact-limit note when a sibling is missing, duplicated or exceeds 2000 UTF-16 code units", () => {
+    const text = "😀".repeat(1000);
+    for (const invalid of [[], [{ id: "r1", text: "first" }, { id: "r1", text: "duplicate" }], [{ id: "r1", text: text + "x" }]]) {
+      expect(parse([{ id: "r2", text }, { id: "r3", text: "Unrequested" }, ...invalid]))
+        .toEqual({ text: "Candidate", additional: [{ name: "First" }, { name: "Second", text }] });
+    }
   });
   it("retains the candidate and exposes missing, duplicate and over-limit notes as unavailable", () => {
     for (const invalid of [undefined, {}, [{ id: "r1", text: "first" }, { id: "r1", text: "duplicate" },

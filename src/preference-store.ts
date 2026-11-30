@@ -5,11 +5,33 @@ import { dirname, join, resolve } from "node:path";
 import { metadataValidation, preferenceValidation, preferenceKey, resolvePreferenceSelection, type SelectedPreference, type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference } from "./revision-preferences.js";
 import { ProjectPreferenceDefaults } from "./project-preference-defaults.js";
 
-export const BUILTIN_PREFERENCES: readonly RevisionPreference[] = [{
-  scope: "builtin", id: "in-your-own-words", version: 1, name: "In Your Own Words",
-  body: "In the user's conversational language, briefly restate the goal and the problem they want to solve in your own words. Use the draft, relevant conversation and current corrections. Mention a material ambiguity only if it changes the intended outcome. When revising, describe the intended task after the correction. Use one or two sentences.",
-  metadata: { kind: "result", activation: "manual", description: "Review the rewrite model's one- or two-sentence restatement of your intent before sending." },
-}];
+export const BUILTIN_PREFERENCES: readonly RevisionPreference[] = [
+  {
+    scope: "builtin", id: "in-your-own-words", version: 1, name: "In Your Own Words",
+    body: "In the user's conversational language, briefly restate the goal and the problem they want to solve in your own words. Use the draft, relevant conversation and current corrections. Mention a material ambiguity only if it changes the intended outcome. When revising, describe the intended task after the correction. Use one or two sentences.",
+    metadata: { kind: "result", activation: "manual", description: "Review the rewrite model's one- or two-sentence restatement of your intent before sending." },
+  },
+  {
+    scope: "builtin", id: "minimal-changes", version: 1, name: "Minimal Changes",
+    body: "Make the smallest coherent changes that fully satisfy the requested outcome. Follow relevant existing patterns and preserve unrelated behavior. Add refactors, abstractions, dependencies, or files only when needed for this task. Keep explicitly requested restructuring in scope, and do not sacrifice correctness or necessary validation merely to minimize the diff.",
+    metadata: { kind: "task", activation: "manual", description: "Keep changes focused on the requested outcome. Avoid unrelated refactors, abstractions, and dependencies." },
+  },
+  {
+    scope: "builtin", id: "review-points", version: 1, name: "Review Points",
+    body: "In the user's conversational language, identify up to three unresolved choices, material assumptions, or conflicting instructions that could change the task, scope, authorization, or deliverable. Use only the supplied input. Distinguish supported context from unresolved choices and briefly state the consequence. Do not invent issues, repeat resolved questions, or request details the main agent can obtain by ordinary inspection. Do not label compatible, explicitly selected requirements as unauthorized assumptions. Use one short sentence per bullet; if nothing material needs attention, say so in one short sentence. Keep this feedback out of the prompt.",
+    metadata: { kind: "result", activation: "manual", description: "Before sending, review up to three unresolved choices, assumptions, or conflicts that could change the outcome." },
+  },
+  {
+    scope: "builtin", id: "verify-results", version: 1, name: "Verify Results",
+    body: "For implementation or other authorized execution tasks, verify the requested outcome with relevant checks proportionate to the change and its risks. Prefer existing tests or direct evidence; add tests only for changed behavior or a concrete uncovered risk. Report what was actually checked, the result, and any specific blocker. Once the necessary checks are sufficient, finish. For analysis-only tasks, perform relevant read-only evidence checks and describe validation that would require changes or experiments; preserve the task's authorization boundaries.",
+    metadata: { kind: "task", activation: "manual", description: "Check the outcome in proportion to the task and distinguish completed checks from those still needed." },
+  },
+  {
+    scope: "builtin", id: "plan-only", version: 1, name: "Plan Only",
+    body: "Analyze the requested work and provide a concrete implementation plan. Use available read-only inspection where useful. Cover the affected areas, meaningful trade-offs, and suitable validation. Keep this round to analysis and planning without modifying files or applying changes, subject to the current draft and explicit editing corrections.",
+    metadata: { kind: "task", activation: "manual", description: "Request read-only analysis and a plan when compatible with your current instructions. Pi tool permissions stay the same." },
+  },
+];
 
 export const PREFERENCE_MAX_BYTES = 1024 * 1024;
 export const PREFERENCE_MAX_ENTRIES = 500;
