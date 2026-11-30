@@ -1,9 +1,12 @@
-import type { AssistantMessage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Context, SimpleStreamOptions } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFile, readFile, writeFile } from "node:fs/promises";
-import { beforeAll, describe, expect, it } from "vitest";
+import { appendFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { finalResponseText } from "../../src/app/provider-response.js";
 import { buildRefineInput, buildRefineSystemPrompt, parseRefineOutput, selectHistory } from "../../src/context.js";
 import { BUILTIN_PREFERENCES } from "../../src/preference-store.js";
@@ -50,7 +53,12 @@ function prepare(c: SemanticCase, arm: Arm, library: readonly RevisionPreference
   return { input, notes };
 }
 
-const schedule = cases.flatMap(c => arms(c).map(arm => ({ c, arm })));
+let notesPairs = 0;
+const schedule = cases.flatMap(c => {
+  const pair = arms(c);
+  if (c.comparison.group === "C" && notesPairs++ % 2 === 1) pair.reverse();
+  return pair.map(arm => ({ c, arm }));
+});
 const library = [...BUILTIN_PREFERENCES, translation];
 const slots = schedule.filter(({ c }) => (!process.env.P0_CASE || c.id === process.env.P0_CASE) &&
   (!process.env.P0_GROUP || c.comparison.group === process.env.P0_GROUP));
@@ -92,6 +100,101 @@ it("pairs inputs using the installed preference bodies and the same draft and hi
 });
 
 const systemPrompt = buildRefineSystemPrompt(false);
+const sdkOptions = { reasoning: "low", cacheRetention: "none", maxRetries: 0 } as const;
+const ERROR_DETAIL_LIMIT = 320;
+
+function providerErrorDetail(message?: string): string | undefined {
+  if (!message) return undefined;
+  const detail = stripVTControlCharacters(message.slice(0, 4096))
+    .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ")
+    .replace(/https?:\/\/[^\s"'<>]+/gi, "[URL redacted]")
+    .replace(/\b(?:Bearer|Basic)\s+[\w.+/=-]+/gi, "[redacted]")
+    .replace(/(\b(?:x-api-key|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|authorization|password|secret)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]")
+    .replace(/\b(?:sk-[\w-]{8,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b/g, "[credential redacted]")
+    .replace(/\s+/g, " ").trim();
+  return detail.length > ERROR_DETAIL_LIMIT ? detail.slice(0, ERROR_DETAIL_LIMIT - 1) + "…" : detail || undefined;
+}
+
+type CompleteObservation = (context: Context, options: SimpleStreamOptions) => Promise<AssistantMessage>;
+
+async function runObservation(output: string, c: SemanticCase, arm: Arm, model: string, complete: CompleteObservation) {
+  const { input, notes } = prepare(c, arm, library);
+  const timestamp = Date.now();
+  const record = { id: c.id, group: c.comparison.group, arm: arm.label, selected: arm.ids, model, timestamp, input: JSON.parse(input) };
+  const append = (fields: object) => appendFile(output, JSON.stringify({ ...record, ...fields }) + "\n");
+  const started = performance.now();
+  const elapsed = () => Math.round(performance.now() - started);
+  let response: AssistantMessage;
+  try {
+    response = await complete({ systemPrompt, tools: [], messages: [{ role: "user", content: input, timestamp }] },
+      { ...sdkOptions, maxTokens: c.maxTokens ?? 2048, signal: AbortSignal.timeout(180_000) });
+  } catch (error) {
+    const elapsedMs = elapsed();
+    const message = error && typeof error === "object" && "message" in error ? error.message : error;
+    const errorMessage = providerErrorDetail(typeof message === "string" ? message : undefined);
+    await append({ elapsedMs, failure: "provider exception", usage: null, errorMessage });
+    throw new Error(`Provider exception: ${errorMessage ?? "No error detail returned"}`);
+  }
+  const elapsedMs = elapsed();
+  const raw = finalResponseText(response.content);
+  const parsed = parseRefineOutput(raw, notes);
+  const toolCall = response.content.some(block => block.type === "toolCall");
+  let validJson = true;
+  try { JSON.parse(raw); } catch { validJson = false; }
+  const u = response.usage;
+  const usage = u && [u.input, u.output, u.cacheRead, u.cacheWrite, u.totalTokens].some(n => n > 0) ? u : null;
+  const missingLiterals = parsed ? c.literals?.filter(value => !parsed.text.includes(value)) ?? [] : null;
+  const errorMessage = providerErrorDetail(response.errorMessage);
+  await append({ elapsedMs, stopReason: response.stopReason, errorMessage, toolCall,
+    usage, raw, validJson, prompt: parsed?.text ?? null, notes: parsed?.additional,
+    unavailableNotes: parsed ? parsed.additional?.filter(n => !n.text).map(n => n.name) ?? [] : null, missingLiterals,
+    ...(c.comparison.group === "notes-only" ? { previousCandidatePreserved: parsed?.text === c.previous } : {}) });
+  expect(response.stopReason, errorMessage).toBe("stop");
+  expect(toolCall).toBe(false);
+  expect(parsed).toBeDefined();
+  expect(missingLiterals).toEqual([]);
+  if (c.comparison.group === "notes-only") expect(parsed?.text).toBe(c.previous);
+}
+
+it("alternates which arm runs first across the notes pairs", () => {
+  const pairOrder = schedule.filter(({ c }) => c.comparison.group === "C").map(({ arm }) => arm.label);
+  expect(pairOrder).toHaveLength(20);
+  for (let i = 0; i < pairOrder.length; i += 4) {
+    expect(pairOrder.slice(i, i + 4)).toEqual(["notes-off", "notes-on", "notes-on", "notes-off"]);
+  }
+});
+
+it.each(["returned", "thrown"])("records usable diagnostics for %s SDK errors without calling a provider", async (mode) => {
+  const temp = await mkdtemp(join(tmpdir(), "refine-p0-"));
+  try {
+    const output = join(temp, "observations.jsonl");
+    const reason = mode === "returned" ? "429 Rate limit exceeded" : "503 Service unavailable";
+    const message = reason + " \x1b[31mAuthorization: Bearer UNIT_TOKEN api_key=UNIT_KEY https://example.invalid/path?q=UNIT_QUERY " + "x".repeat(500);
+    const complete = vi.fn<CompleteObservation>();
+    if (mode === "returned") complete.mockResolvedValue({
+      role: "assistant", content: [], api: "anthropic-messages", provider: "anthropic", model: "mock",
+      timestamp: 0, stopReason: "error", errorMessage: message,
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    });
+    else complete.mockRejectedValue(new Error(message));
+    const { c, arm } = schedule.find(({ c }) => c.comparison.group === "A")!;
+    const failure = runObservation(output, c, arm, "mock", complete);
+    await expect(failure).rejects.toThrow(reason);
+    await expect(failure).rejects.not.toThrow(/UNIT_|example\.invalid/);
+    const logged = JSON.parse(await readFile(output, "utf8"));
+    expect(logged.usage).toBeNull();
+    expect(logged.errorMessage).toContain(reason);
+    expect(logged.errorMessage).not.toMatch(/UNIT_|example\.invalid|\x1b/);
+    expect(logged.errorMessage).toHaveLength(ERROR_DETAIL_LIMIT);
+    if (mode === "returned") expect(logged.stopReason).toBe("error");
+    else expect(logged.failure).toBe("provider exception");
+    expect(complete).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ tools: [] }),
+      expect.objectContaining({ cacheRetention: "none", maxRetries: 0 }));
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
 describe.skipIf(!live)("P0 model observations (human semantic review required)", () => {
   let runtime: ModelRuntime;
   const output = process.env.P0_OUTPUT;
@@ -106,40 +209,14 @@ describe.skipIf(!live)("P0 model observations (human semantic review required)",
     const sha256 = createHash("sha256");
     for (const file of ["test/live/p0-preferences.cases.ts", "test/live/p0-preferences.live.test.ts"]) sha256.update(await readFile(file));
     await writeFile(output, JSON.stringify({ type: "schedule", revision: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
-      suiteSha256: sha256.digest("hex"), provider, modelId, reasoning: "low", tools: [], maxRetries: 0, systemPrompt,
+      suiteSha256: sha256.digest("hex"), provider, modelId, ...sdkOptions, tools: [], systemPrompt,
       slots: slots.map(({ c, arm }) => ({ id: c.id, arm: arm.label, maxTokens: c.maxTokens ?? 2048 })) }) + "\n", { flag: "wx", mode: 0o600 });
   });
 
   it.each(slots)("$c.id / $arm.label", async ({ c, arm }) => {
     const model = runtime.getModel(provider!, modelId!);
     expect(model, "Use an authorized, locally configured model").toBeDefined();
-    const { input, notes } = prepare(c, arm, library);
-    const timestamp = Date.now();
-    const record = { id: c.id, group: c.comparison.group, arm: arm.label, selected: arm.ids, timestamp, input: JSON.parse(input) };
-    let response: AssistantMessage;
-    try {
-      response = await runtime.streamSimple(model!, { systemPrompt, tools: [], messages: [{ role: "user", content: input, timestamp }] },
-        { maxTokens: c.maxTokens ?? 2048, reasoning: "low", maxRetries: 0, signal: AbortSignal.timeout(180_000) }).result();
-    } catch (error) {
-      await appendFile(output!, JSON.stringify({ ...record, elapsedMs: Date.now() - timestamp, failure: "provider exception" }) + "\n");
-      throw error;
-    }
-    const raw = finalResponseText(response.content);
-    const parsed = parseRefineOutput(raw, notes);
-    const toolCall = response.content.some(block => block.type === "toolCall");
-    let validJson = true;
-    try { JSON.parse(raw); } catch { validJson = false; }
-    const u = response.usage;
-    const usage = u && [u.input, u.output, u.cacheRead, u.cacheWrite, u.totalTokens].some(n => n > 0) ? u : null;
-    const missingLiterals = parsed ? c.literals?.filter(value => !parsed.text.includes(value)) ?? [] : null;
-    await appendFile(output!, JSON.stringify({ ...record, elapsedMs: Date.now() - timestamp, model: model!.id, stopReason: response.stopReason, toolCall,
-      usage, raw, validJson, prompt: parsed?.text ?? null, notes: parsed?.additional,
-      unavailableNotes: parsed ? parsed.additional?.filter(n => !n.text).map(n => n.name) ?? [] : null, missingLiterals,
-      ...(c.comparison.group === "notes-only" ? { previousCandidatePreserved: parsed?.text === c.previous } : {}) }) + "\n");
-    expect(response.stopReason).toBe("stop");
-    expect(toolCall).toBe(false);
-    expect(parsed).toBeDefined();
-    expect(missingLiterals).toEqual([]);
-    if (c.comparison.group === "notes-only") expect(parsed?.text).toBe(c.previous);
+    await runObservation(output!, c, arm, model!.id, (context, options) =>
+      runtime.streamSimple(model!, context, options).result());
   }, 190_000);
 });
