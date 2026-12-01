@@ -3,7 +3,8 @@ import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { panelLayout } from "../../src/panel-layout.js";
 import { PreferencePanel } from "../../src/preference-panel.js";
-import { selectPreference, type PreferenceRepository, type RevisionPreference } from "../../src/revision-preferences.js";
+import { selectPreference, type PreferenceLibrary, type PreferenceRepository, type RevisionPreference } from "../../src/revision-preferences.js";
+import { deferred, flushPromises } from "../support/helpers.js";
 import { getThemeByName } from "../support/pi-theme.js";
 import { createRecordingTerminal } from "../support/recording-terminal.js";
 
@@ -54,6 +55,57 @@ describe.each(["regular", "fullscreen"] as const)("preference selection terminal
       input("\x1b"); expect(close).toHaveBeenCalledExactlyOnceWith(); expect(enabled).toBe(true);
       expect(setProjectDefault).toHaveBeenCalledTimes(1);
       expect(writes.join("")).not.toContain("\x1b]52;c;unsafe");
+    } finally { panel.dispose(); tui.stop(); vi.useRealTimers(); }
+  });
+
+  it("keeps the prior feedback and list positions while changing defaults", async () => {
+    vi.useFakeTimers();
+    const { terminal, writes, input } = createRecordingTerminal({ rows: 40, columns: 100 });
+    const tui = mode === "regular" ? new TuiMainScreen(terminal) : new TuiAltScreen(terminal);
+    const entry: RevisionPreference = { id: "default", scope: "global", version: 1, name: "Default", body: "Keep requirements." };
+    const initial = { entries: [entry], errors: {}, globalDefaults: ["global:default"] };
+    const project = deferred<PreferenceLibrary>();
+    const retry = deferred<PreferenceLibrary>();
+    const setGlobalDefault = vi.fn<NonNullable<PreferenceRepository["setGlobalDefault"]>>()
+      .mockResolvedValueOnce({ entries: [entry], errors: {} }).mockReturnValueOnce(retry.promise);
+    const panel = new PreferencePanel(tui, getThemeByName("dark")!, getKeybindings(), {
+      load: async () => initial, setProjectDefault: () => project.promise, setGlobalDefault, save: vi.fn(), remove: vi.fn(),
+    }, [], "", 16000, {
+      back() {}, session: { read: () => [], override: () => undefined, change: () => undefined },
+    }, "session");
+    const frame = () => { tui.renderNow(); return panel.render(100).map(stripVTControlCharacters); };
+    const row = (lines: string[]) => lines.findIndex((line) => line.includes("Search:"));
+    try {
+      tui.addChild(panel); tui.setFocus(panel); tui.start(); await flushPromises();
+      const listRow = row(frame());
+      expect(listRow).toBeGreaterThan(0);
+      input("G"); await flushPromises();
+      const prior = frame();
+      expect(prior.join("\n")).toContain("Global default disabled; session overrides kept.");
+      writes.length = 0;
+      input("g");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(frame().join("\n")).toContain("Global default disabled; session overrides kept.");
+      expect(row(prior)).toBe(listRow);
+      project.resolve({ entries: [entry], errors: {}, projectOverrides: [{ key: "global:default", enabled: true }] });
+      await flushPromises();
+      const saved = frame();
+      expect(saved.join("\n")).toContain("Project default enabled; session overrides kept.");
+      expect(row(saved)).toBe(listRow);
+      expect(writes.join("")).not.toContain("Working…");
+
+      input("G"); input("G");
+      await vi.advanceTimersByTimeAsync(200);
+      const pending = frame();
+      expect(pending.join("\n")).toContain("Working…");
+      expect(row(pending)).toBe(listRow);
+      expect(setGlobalDefault).toHaveBeenCalledTimes(2);
+      retry.reject(new Error("Permission denied"));
+      await flushPromises();
+      const failed = frame();
+      expect(failed.join("\n")).toContain("Global default not saved: Permission denied");
+      expect(failed.join("\n")).not.toContain("Working…");
+      expect(row(failed)).toBe(listRow);
     } finally { panel.dispose(); tui.stop(); vi.useRealTimers(); }
   });
 

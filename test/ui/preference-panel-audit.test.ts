@@ -108,13 +108,13 @@ describe("selected-only preference audit", () => {
     f.panel.handleInput("e"); f.panel.handleInput("\x05");
     expect(text(f.panel)).toContain("Name: Current source");
     expect(text(f.panel)).toContain(current.body);
-    save(f.panel); await loaded(f.panel);
+    save(f.panel); await loaded(f.panel, "Saved to library");
     expect(f.repo.save).toHaveBeenCalledWith(current.scope, { name: current.name, body: current.body }, current);
     f.panel.handleInput("d");
     const confirmation = text(f.panel);
     expect(confirmation.indexOf(current.body)).toBeLessThan(confirmation.indexOf("Selected snapshot"));
     expect(confirmation).toContain("Delete library entry?");
-    f.panel.handleInput("y"); await loaded(f.panel);
+    f.panel.handleInput("y"); await loaded(f.panel, "Deleted from library");
     expect(f.repo.remove).toHaveBeenCalledWith({ ...current, version: 3 });
     f.panel.handleInput("s");
     expect(text(f.panel)).toContain("1 selected");
@@ -212,7 +212,7 @@ describe("new preference save identity and reveal", () => {
     const f = setup([selectPreference(b)]); await loaded(f.panel);
     if (filtered) search(f.panel, "No match");
     f.panel.handleInput("n"); f.panel.handleInput(a.name);
-    save(f.panel); await loaded(f.panel);
+    save(f.panel); await loaded(f.panel, "Saved; not selected.");
     expect(text(f.panel)).toContain("Library 1/3");
     expect(text(f.panel)).not.toContain("Search: No match");
     expect(text(f.panel)).toContain("Saved; not selected.");
@@ -230,13 +230,13 @@ describe("new preference save identity and reveal", () => {
     const original = [selectPreference(a)]; const f = setup(original); await loaded(f.panel);
     search(f.panel, "Literal");
     f.repo.save.mockRejectedValueOnce(new Error("Disk full"));
-    f.panel.handleInput("n"); f.panel.handleInput("Retry me"); save(f.panel); await loaded(f.panel);
+    f.panel.handleInput("n"); f.panel.handleInput("Retry me"); save(f.panel); await loaded(f.panel, "Disk full");
     expect(text(f.panel)).toContain("Save new preference");
     expect(text(f.panel)).toContain("Name: Retry me");
     expect(text(f.panel)).toContain("Disk full");
     f.panel.handleInput(esc); f.panel.handleInput("n"); // Keep the failed form.
     expect(text(f.panel)).toContain("Name: Retry me");
-    save(f.panel); await loaded(f.panel);
+    save(f.panel); await loaded(f.panel, "Saved; not selected.");
     expect(text(f.panel)).toContain("Filters reset to All.");
     expect(highlightedRow(f.panel)).toContain("Retry me");
     expect(text(f.panel)).toContain(`[x] ${a.name}`);
@@ -248,7 +248,7 @@ describe("new preference save identity and reveal", () => {
     search(f.panel, "Hidden");
     if (failure === "throw") f.repo.load.mockRejectedValueOnce(new Error("Offline"));
     else f.repo.load.mockResolvedValueOnce({ entries: [a], errors: { project: "Offline" } });
-    f.panel.handleInput("n"); f.panel.handleInput("Saved offline"); save(f.panel); await loaded(f.panel);
+    f.panel.handleInput("n"); f.panel.handleInput("Saved offline"); save(f.panel); await loaded(f.panel, "Refresh failed after save");
     expect(text(f.panel)).toContain("Refresh failed after save; not selected.");
     expect(text(f.panel)).toContain("Filters reset to All.");
     expect(highlightedRow(f.panel)).toContain("Saved offline");
@@ -263,7 +263,7 @@ describe("new preference save identity and reveal", () => {
   it("reports a concurrently removed saved identity rather than highlighting another same-name entry as it", async () => {
     const f = setup(); await loaded(f.panel);
     f.repo.load.mockResolvedValueOnce({ entries: [a, b], errors: {} });
-    f.panel.handleInput("n"); f.panel.handleInput(a.name); save(f.panel); await loaded(f.panel);
+    f.panel.handleInput("n"); f.panel.handleInput(a.name); save(f.panel); await loaded(f.panel, "Saved entry no longer in library");
     expect(text(f.panel)).toContain("Saved entry no longer in library; could not reveal it.");
     expect(text(f.panel)).toContain("0 selected");
   });
@@ -272,7 +272,7 @@ describe("new preference save identity and reveal", () => {
     const selected = [selectPreference(b), selectPreference(a)]; const f = setup(selected); await loaded(f.panel);
     search(f.panel, "Concise");
     f.panel.handleInput("s"); search(f.panel, "中文"); f.panel.handleInput("s");
-    f.panel.handleInput("e"); f.panel.handleInput(backTab); f.panel.handleInput(" renamed"); save(f.panel); await loaded(f.panel);
+    f.panel.handleInput("e"); f.panel.handleInput(backTab); f.panel.handleInput(" renamed"); save(f.panel); await loaded(f.panel, "Saved to library");
     expect(text(f.panel)).toContain("Search: Concise");
     expect(highlightedRow(f.panel)).toContain("renamed");
     expect(listRows(f.panel)).toHaveLength(1);

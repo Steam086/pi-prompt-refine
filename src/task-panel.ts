@@ -49,6 +49,7 @@ interface TaskEntries {
   positions: Map<string, number>;
   prompts: number;
   earlierCount: number;
+  earlierRecordCount: number;
   earlierPending: number;
 }
 
@@ -157,7 +158,7 @@ export class TaskPanel {
     const entries = { source: history, rows, prompts: groups.length,
       positions: new Map(rows.map((row, index) => [this.rowKey(row), index])),
       earlierCount: new Set(earlier.map((record) => record.taskId)).size,
-      earlierPending: earlier.filter(pending).length };
+      earlierRecordCount: earlier.length, earlierPending: earlier.filter(pending).length };
     // Published journal snapshots are immutable. Other readers may update rows in place.
     if (Object.isFrozen(history)) this.projections.set(all, entries);
     return entries;
@@ -601,7 +602,7 @@ export class TaskPanel {
     }
     const tabs = workspaceTabs(layout, this.usage ? "Usage" : "Preview", this.theme);
     const entries = this.entries();
-    const { rows, prompts, earlierCount, earlierPending } = entries;
+    const { rows, prompts, earlierCount, earlierRecordCount, earlierPending } = entries;
     const selected = this.selected(entries);
     const inline = this.inline(selected);
     this.actions.inlinePreferences?.setTarget(inline ? selected!.record.id : undefined, this.preferenceFocus);
@@ -682,6 +683,21 @@ export class TaskPanel {
     const runs = rows.length - prompts;
     const separator = this.content.muted(" · ");
     const model = passiveHints && !this.notice && action === "Optimize" ? this.refineModelLabel(layout.innerWidth) : "";
+    const showHistoryHint = earlierCount > 0 && !this.retainedEarlier && !this.notice && !this.inspecting && !this.referenceOnly;
+    const historyPrefix = "History → Usage · ";
+    const earlierLabel = `${earlierCount} earlier prompt${earlierCount === 1 ? "" : "s"}`;
+    const earlierShort = `${earlierCount} earlier`;
+    const fullHistoryBudget = visibleWidth(`${historyPrefix}${earlierRecordCount} running / queued · ${earlierLabel}`);
+    const compactHistoryBudget = visibleWidth(historyPrefix) + Math.max(visibleWidth(`${earlierRecordCount} active`), visibleWidth(earlierShort));
+    const besideModel = layout.innerWidth - visibleWidth(model + separator);
+    const historyBesideModel = showHistoryHint && !!model && layout.headerHeight > 0 && besideModel >= compactHistoryBudget;
+    const historyWidth = historyBesideModel ? besideModel : layout.innerWidth;
+    const fullHistory = historyWidth >= fullHistoryBudget;
+    const historyHint = fullHistory ? `${historyPrefix}${earlierPending ? `${earlierPending} running / queued · ` : ""}${earlierLabel}`
+      : historyWidth >= compactHistoryBudget ? `${historyPrefix}${earlierPending ? `${earlierPending} active` : earlierShort}`
+      : truncateToWidth(`Usage · ${earlierPending ? `${earlierPending} active` : earlierShort}`, historyWidth, "…");
+    const history = showHistoryHint ? this.content.muted(historyHint) : "";
+    const browseWidth = layout.innerWidth - (historyBesideModel ? visibleWidth(separator) + (fullHistory ? fullHistoryBudget : compactHistoryBudget) : 0);
     const preference = model && !inline && this.canChoosePreferences(selected)
       ? this.content.muted(this.content.preferenceSummary(selected!.record).replace(/\n/g, " ")) : "";
     const hasPreferences = !!selected?.record.input.preferences?.length;
@@ -691,34 +707,28 @@ export class TaskPanel {
       selected ? this.content.muted(`${prompts} prompt${prompts === 1 ? "" : "s"} · ${runs} run${runs === 1 ? "" : "s"}`) : "",
       hasPreferences ? "" : preference,
       this.reading && selected ? this.content.muted("↑↓ scroll") : "",
-    ].filter(Boolean), layout.innerWidth, separator);
+    ].filter(Boolean), browseWidth, separator);
     const subtitle = this.referenceOnly ? this.content.muted("Read-only reference") : this.notice ? feedback : this.retainedEarlier
       ? this.content.muted(layout.innerWidth < 32 ? "Earlier → Usage" : layout.innerWidth < 72
         ? "Earlier · Usage → · Esc current" : "Earlier · kept open · Esc returns to current · History in Usage →") : this.inspecting
       ? inspectionSubtitle : browseStatus;
-    const earlierLabel = `${earlierCount} earlier prompt${earlierCount === 1 ? "" : "s"}`;
-    const historyHint = layout.innerWidth < 32 ? "History → Usage"
-      : layout.innerWidth < 72 ? `History → Usage · ${earlierPending ? `${earlierPending} active` : earlierLabel}`
-      : `History → Usage · ${earlierPending ? `${earlierPending} running / queued · ` : ""}${earlierLabel}`;
-    const showHistoryHint = earlierCount > 0 && !this.retainedEarlier && !this.notice && !this.inspecting && !this.referenceOnly;
     const identity = this.retainedEarlier && run
       ? this.theme.fg("text", `#${run.id} ${sanitizeTerminalText(run.input.model.id)}`) : "";
-    const history = showHistoryHint ? this.content.muted(historyHint) : "";
     const earlier = layout.innerWidth < 72 ? this.content.muted("Earlier · Esc current") : subtitle;
     const status = this.retainedEarlier ? fittingHints([earlier, identity].filter(Boolean), layout.innerWidth, separator)
-      : fittingHints([model && subtitle ? subtitle : history, model && subtitle ? history : subtitle].filter(Boolean), layout.innerWidth, separator);
+      : historyBesideModel ? subtitle + separator + history
+      : fittingHints([model ? "" : history, subtitle].filter(Boolean), layout.innerWidth, separator);
     const header = [this.content.heading(title), status || subtitle];
     const banners: string[] = [];
     const historyStatus = this.retainedEarlier || showHistoryHint;
-    if (showHistoryHint && model && status === subtitle && layout.headerHeight > 1) banners.push(history);
     if (historyStatus && layout.headerHeight < 2 && !this.notice) {
-      const status = showHistoryHint ? this.content.muted(historyHint) : subtitle;
-      if (layout.headerHeight === 1) header[0] = status;
-      else banners.push(status);
+      if (layout.headerHeight === 1) header[0] = history || subtitle;
+      else banners.push(history || subtitle);
     }
     if (layout.headerHeight === 1 && model) {
       const combined = header[0] + separator + model;
-      header[0] = visibleWidth(combined) <= layout.innerWidth ? combined : model;
+      header[0] = historyBesideModel ? model + separator + history
+        : !history && visibleWidth(combined) <= layout.innerWidth ? combined : model;
     }
     if (this.notice && !this.referenceOnly && layout.headerHeight < 2) {
       if (layout.headerHeight === 1) header[0] = truncateToWidth(feedback, layout.innerWidth, "…");
@@ -730,6 +740,9 @@ export class TaskPanel {
     const visibleTabs = layout.headerHeight < 2 && (this.notice || historyStatus || model) ? []
       : layout.innerWidth < 32 && (this.inspecting || this.retainedEarlier) ? [] : tabs;
     const chrome = panelHeader(layout, header, visibleTabs, this.referenceOnly ? "" : footer);
+    if (history && model && !historyBesideModel && layout.headerHeight > 0 && chrome.layout.bodyHeight > banners.length + 1) {
+      banners.unshift(history);
+    }
     const height = Math.max(1, chrome.layout.bodyHeight - banners.length);
     const split = !!selected && !this.inspecting && !this.retainedEarlier && layout.innerWidth >= 72;
     const leftWidth = split ? Math.min(layout.innerWidth >= 120 ? 48 : 36, Math.floor(layout.innerWidth / 3)) : layout.innerWidth;

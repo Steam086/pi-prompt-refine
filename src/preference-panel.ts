@@ -7,6 +7,7 @@ import { sanitizeTerminalText } from "./presentation.js";
 import { selectionWindow } from "./selection-window.js";
 import { renderPreferenceRow } from "./preference-row.js";
 import type { SessionPreferenceChange, SessionPreferenceTarget } from "./app/session-preferences.js";
+import { DelayedProgress } from "./ui/delayed-progress.js";
 import { preferenceGroup, preferenceGroupOrder, RESULT_NOTE_HINT, composeRevision, preferenceContentKey, preferenceKey, preferenceSelectionLabel, preferenceValidationIssue, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
   type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference, type SelectedPreference } from "./revision-preferences.js";
 
@@ -105,7 +106,8 @@ export class PreferencePanel {
   private documents: { document: PreferenceDocument; width: number; lines: string[] }[] = [];
   private notice = "";
   private noticeColor: "muted" | "warning" | "error" = "muted";
-  private busy = false;
+  private loading = false;
+  private readonly progress = new DelayedProgress(() => this.redraw());
   private disposed = false;
   private hasFocus = false;
   private viewport = 1;
@@ -122,7 +124,10 @@ export class PreferencePanel {
     this.selected = structuredClone([...selected]);
     this.selectedOnly = purpose === "audit";
     this.requirementsChars = composeRevision(this.selected, freeText).length;
-    if (!actions.audit?.unavailable) void this.refresh();
+    if (!actions.audit?.unavailable) {
+      this.loading = true;
+      void this.reload();
+    }
   }
 
   set focused(value: boolean) { this.hasFocus = value; this.updateFocus(); }
@@ -138,7 +143,7 @@ export class PreferencePanel {
       form.description.focused = editing && form.focus === "description";
     }
   }
-  dispose(): void { this.focused = false; this.disposed = true; }
+  dispose(): void { this.focused = false; this.disposed = true; this.progress.stop(); }
   invalidate(): void {
     this.allSearch.invalidate();
     this.selectedSearch.invalidate();
@@ -205,9 +210,8 @@ export class PreferencePanel {
     this.notice = text;
     this.noticeColor = color;
   }
-  private async refresh(): Promise<void> {
+  private async reload(): Promise<void> {
     const identity = this.highlighted();
-    this.busy = true; this.redraw();
     try {
       const library = await this.repository.load();
       if (this.disposed) return;
@@ -216,7 +220,9 @@ export class PreferencePanel {
       this.index = Math.max(0, index);
     } catch (error) {
       if (!this.disposed) this.setLibrary({ ...this.library, errors: { project: this.error(error), global: this.error(error) } });
-    } finally { this.busy = false; this.redraw(); }
+    } finally {
+      if (this.loading) { this.loading = false; this.redraw(); }
+    }
   }
   private error(error: unknown): string { return error instanceof Error ? error.message : "Could not access preference library."; }
   private setLibrary(library: PreferenceLibrary): void {
@@ -265,7 +271,7 @@ export class PreferencePanel {
   }
   private async toggleDefault(scope: PreferenceScope): Promise<void> {
     const entry = this.highlighted();
-    if (!entry) return;
+    if (!entry) { this.setNotice(""); return; }
     if (scope === "global" && entry.scope === "project") {
       this.setNotice("Global defaults apply only to built-in and global entries.", "warning");
       return;
@@ -277,7 +283,7 @@ export class PreferencePanel {
       return;
     }
     const enabled = available && !(scope === "global" ? global : project ?? global);
-    this.busy = true; this.redraw();
+    this.progress.start();
     try {
       const library = scope === "global" ? await this.repository.setGlobalDefault!(entry, enabled)
         : await this.repository.setProjectDefault!(entry, available ? enabled : undefined);
@@ -287,7 +293,7 @@ export class PreferencePanel {
       this.setNotice(`${scopeLabel(scope)} default ${status}; ${this.actions.session ? "session overrides kept." : "current selection unchanged."}`);
     } catch (error) {
       if (!this.disposed) this.setNotice(`${scopeLabel(scope)} default not saved: ${this.error(error)}`, "error");
-    } finally { this.busy = false; this.redraw(); }
+    } finally { this.progress.stop(); this.redraw(); }
   }
   private source(entry: RevisionPreference): RevisionPreference | undefined {
     return this.library.entries.find((item) => preferenceKey(item) === preferenceKey(entry));
@@ -438,11 +444,10 @@ export class PreferencePanel {
       this.redraw();
       return;
     }
-    this.busy = true; this.redraw();
+    this.progress.start();
     try {
       const saved = await this.repository.save(form.scope, value, form.expected);
       if (this.disposed) return;
-      this.page = { kind: "list" }; this.setNotice("Saved to library; current selection unchanged.");
       if (form.kind === "new") {
         const reset = !!this.allSearch.getValue().trim();
         this.allSearch = new Input({ prompt: "" });
@@ -451,7 +456,7 @@ export class PreferencePanel {
         // The write result is authoritative even if the subsequent read fails.
         this.library.entries = this.library.entries.filter((entry) => preferenceKey(entry) !== preferenceKey(saved)).concat(saved);
         this.contentVersion++;
-        await this.refresh();
+        await this.reload();
         if (this.disposed) return;
         const errors = Object.values(this.library.errors);
         if (this.library.errors[saved.scope] && !this.source(saved)) {
@@ -465,19 +470,28 @@ export class PreferencePanel {
         this.setNotice(errors.length ? `Refresh failed after save; not selected.${reset ? " Filters reset to All." : ""} ${errors.join(" · ")}${missing}`
           : feedback + missing,
           errors.length ? "error" : index < 0 ? "warning" : "muted");
-      } else await this.refresh();
+      } else {
+        await this.reload();
+        if (this.disposed) return;
+        this.setNotice("Saved to library; current selection unchanged.");
+      }
+      this.page = { kind: "list" };
     } catch (error) { if (!this.disposed) this.setNotice(this.error(error), "error"); }
-    finally { this.busy = false; this.redraw(); }
+    finally { this.progress.stop(); this.redraw(); }
   }
   private async remove(entry: RevisionPreference): Promise<void> {
-    this.busy = true; this.redraw();
+    this.progress.start();
     try {
       await this.repository.remove(entry);
       if (this.disposed) return;
-      this.page = { kind: "list" }; this.setNotice(this.actions.session ? "Deleted from library; existing prompts unchanged." : "Deleted from library; selected snapshots kept.");
-      await this.refresh();
-    } catch (error) { if (!this.disposed) { this.page = { kind: "list" }; this.setNotice(this.error(error), "error"); } }
-    finally { this.busy = false; this.redraw(); }
+      await this.reload();
+      if (this.disposed) return;
+      this.setNotice(this.actions.session ? "Deleted from library; existing prompts unchanged." : "Deleted from library; selected snapshots kept.");
+    } catch (error) { if (!this.disposed) this.setNotice(this.error(error), "error"); }
+    finally {
+      if (!this.disposed) this.page = { kind: "list" };
+      this.progress.stop(); this.redraw();
+    }
   }
 
   private handleForm(form: Form, data: string, key: string | undefined, cancel: boolean, enter: boolean, step: number): void {
@@ -527,7 +541,7 @@ export class PreferencePanel {
       if (cancel) this.actions.back();
       return;
     }
-    if (this.busy) {
+    if (this.loading || this.progress.active) {
       if (cancel && this.page.kind === "list") { this.actions.back(); this.redraw(); }
       return;
     }
@@ -540,7 +554,14 @@ export class PreferencePanel {
       this.redraw(); return;
     }
     const enter = this.keys.matches(data, "tui.input.submit");
-    if (this.page.kind === "list" && key) this.setNotice("");
+    const globalDefaultKey = parsed === "G" || key === "shift+g" || (!parsed && decodeKittyPrintable(data) === "G");
+    let defaultScope: PreferenceScope | undefined;
+    if (this.page.kind === "list" && this.focus === "list" && !cancel) {
+      if (globalDefaultKey) {
+        if (this.canManageEntries && this.repository.setGlobalDefault) defaultScope = "global";
+      } else if (key === "g" && this.projectDefaultsEditable) defaultScope = "project";
+    }
+    if (this.page.kind === "list" && key && !defaultScope) this.setNotice("");
     if (this.page.kind === "read") {
       if (cancel) this.page = { kind: "list" };
       else if (key === "up" || key === "pageup") this.page.scroll = Math.max(0, this.page.scroll - (key === "up" ? 1 : this.viewport));
@@ -567,9 +588,7 @@ export class PreferencePanel {
     else if (key === "c" && this.selectable) {
       const cleared = this.actions.session ? this.changeSessionSelection({ kind: "clear" }) : this.selected.length && this.updateSelection([]);
       if (cleared) this.setNotice("Selection cleared; defaults unchanged.");
-    } else if (parsed === "G" || key === "shift+g" || (!parsed && decodeKittyPrintable(data) === "G")) {
-      if (this.canManageEntries && this.repository.setGlobalDefault) void this.toggleDefault("global");
-    } else if (key === "g" && this.projectDefaultsEditable) void this.toggleDefault("project");
+    } else if (defaultScope) void this.toggleDefault(defaultScope);
     else if (key === "r" && this.selectable && this.actions.session) {
       const entry = this.highlighted();
       if (entry && this.changeSessionSelection({ kind: "inherit", key: preferenceKey(entry) })) this.setNotice("Session now follows the effective default for this item.");
@@ -725,8 +744,8 @@ export class PreferencePanel {
       };
       hints = [back, [w >= 37 ? "↑↓ / PgUp / PgDn" : "↑↓", "Scroll"]];
     } else if (page.kind === "delete") {
-      title = "Delete library entry?";
-      const actions = confirmationKeyHints(["Esc", "Back"], ["y", "Delete"], w, this.theme);
+      title = this.progress.visible ? "Deleting…" : "Delete library entry?";
+      const actions = this.progress.visible ? "" : confirmationKeyHints(["Esc", "Back"], ["y", "Delete"], w, this.theme);
       const detail = this.document(page.document, Math.min(w, 56)).slice(0, 5);
       return panelConfirmation(layout, this.theme.fg("warning", this.theme.bold(title)), actions, detail, border);
     } else if (page.kind === "form") {
@@ -762,9 +781,12 @@ export class PreferencePanel {
         const shortSelection = !!toggle && !!project && h < 6;
         const contextHints = shortSelection ? fittingKeyHints([["Space", ""], ["g", ""], ...(global ? [["G", ""] as const] : [])], w, this.theme)
           : fittingKeyHints(context, w, this.theme);
-        const statusRows = subtitle ? [feedback] : [];
+        const pinFeedback = !audit && h >= 7;
+        const statusRows = subtitle || pinFeedback ? [feedback] : [];
         const footer = contextHints && (h >= statusRows.length + 5 || shortSelection) ? [contextHints] : [];
         const height = h - statusRows.length - footer.length;
+        const before = pinFeedback ? [] : statusRows;
+        const after = pinFeedback ? [...statusRows, ...footer] : footer;
         const room = height >= 3;
         const split = height >= 5 && w >= 76;
         const leftWidth = split ? Math.floor(w * 0.43) : w;
@@ -798,7 +820,7 @@ export class PreferencePanel {
         });
         if (!entries.length && !errors.length) list.push(...wrap(status, leftWidth).map((line) => this.theme.fg("muted", line)));
         if (!room) {
-          return [...statusRows, ...(searching ? search : list).slice(0, Math.max(1, height)), ...footer];
+          return [...before, ...(searching ? search : list).slice(0, Math.max(1, height)), ...after];
         }
         const rightWidth = split ? w - leftWidth - 3 : w;
         const detail = split && entries[this.index] ? this.document(this.description(entries[this.index]!, true), rightWidth) : [];
@@ -811,12 +833,12 @@ export class PreferencePanel {
         const heading = truncateToWidth(suffix ? headingText + suffix
           : selectable ? this.theme.fg("muted", selectionLabel) : headingText, leftWidth, "");
         const left = [...search, heading, ...(managementRow ? [managementHints] : []), ...list];
-        if (!split) return [...statusRows, ...Array.from({ length: height }, (_, i) => left[i] ?? ""), ...footer];
+        if (!split) return [...before, ...Array.from({ length: height }, (_, i) => left[i] ?? ""), ...after];
         const divider = this.theme.fg("borderMuted", " │ ");
-        return [...statusRows, ...Array.from({ length: height }, (_, i) => {
+        return [...before, ...Array.from({ length: height }, (_, i) => {
           const line = left[i] ?? "";
           return line + " ".repeat(Math.max(0, leftWidth - visibleWidth(line))) + divider + (detail[i] ?? "");
-        }), ...footer];
+        }), ...after];
       };
       if (errors.length) { subtitle = `Load failed · ${errors.join(" · ")}`; subtitleColor = "error"; }
       else if (selectable && this.selected.length > PREFERENCE_SELECTION_LIMIT) {
@@ -825,7 +847,7 @@ export class PreferencePanel {
         subtitle = `Too long · ${this.requirementsChars}/${this.maxChars} chars`; subtitleColor = "warning";
       }
     }
-    if (this.busy) { subtitle = "Working…"; subtitleColor = "muted"; }
+    if (this.loading || this.progress.visible) { subtitle = "Working…"; subtitleColor = "muted"; }
     else if (this.notice && (this.noticeColor !== "muted" || subtitleColor === "muted")) {
       subtitleColor = this.noticeColor;
       subtitle = this.notice;

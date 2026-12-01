@@ -63,7 +63,7 @@ describe("Library purpose groups", () => {
     expect(text(f.panel)).toContain("● Result notes");
     expect(text(f.panel)).toContain("Shown in Result only.");
     f.panel.handleInput(ctrlS);
-    await loaded(f.panel);
+    await loaded(f.panel, "Saved; not selected.");
     expect(f.repo.save).toHaveBeenCalledWith("project", { name: "Open question", body: "Name the unresolved question.",
       metadata: { kind: "result", description: "Open question", activation: "manual" } }, undefined);
     expect(f.close).not.toHaveBeenCalled();
@@ -160,9 +160,9 @@ describe("Preferences management without selection", () => {
     f.panel.handleInput(esc); f.panel.handleInput("s"); f.panel.handleInput("e");
     expect(text(f.panel)).toContain("Current library body");
     f.panel.handleInput(backTab);
-    f.panel.handleInput("\x05"); f.panel.handleInput("\x15"); f.panel.handleInput("Changed name"); save(f.panel); await loaded(f.panel);
+    f.panel.handleInput("\x05"); f.panel.handleInput("\x15"); f.panel.handleInput("Changed name"); save(f.panel); await loaded(f.panel, "Saved to library");
     expect(f.repo.save.mock.calls[0]![2]).toMatchObject({ version: 2, body: "Current library body 中文😀" });
-    f.panel.handleInput("d"); f.panel.handleInput("y"); await loaded(f.panel);
+    f.panel.handleInput("d"); f.panel.handleInput("y"); await loaded(f.panel, "Deleted from library");
     expect(f.repo.remove).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ version: 3, name: "Changed name" }));
     f.panel.handleInput(enter);
     expect(text(f.panel)).toContain("Source deleted"); expect(text(f.panel)).toContain(a.body);
@@ -174,7 +174,7 @@ describe("Preferences management without selection", () => {
     const f = setup([], "", "dark", [], "manage"); await loaded(f.panel);
     expect(text(f.panel)).toContain("Library is empty");
     f.panel.handleInput("n"); f.panel.handleInput("First 中文😀"); f.panel.handleInput(tab); f.panel.handleInput("Keep literal commands.");
-    f.panel.handleInput(ctrlS); await loaded(f.panel);
+    f.panel.handleInput(ctrlS); await loaded(f.panel, "Saved; not selected.");
     expect(f.repo.save).toHaveBeenCalledOnce();
     f.panel.handleInput(" ");
     expect(text(f.panel)).not.toContain("0 selected");
@@ -207,10 +207,10 @@ describe("three-action preference library", () => {
     expect(f.repo.save).not.toHaveBeenCalled();
     f.panel.handleInput("e");
     f.repo.save.mockRejectedValueOnce(new Error("Write conflict 中文😀"));
-    save(f.panel); await loaded(f.panel); assertSafe();
+    save(f.panel); await loaded(f.panel, "Write conflict"); assertSafe();
     expect(f.panel.render(100).join("\n")).toContain(f.theme.fg("error", "⚠ Write conflict 中文😀"));
     expect(f.repo.save).toHaveBeenLastCalledWith(entry.scope, { name: entry.name, body: entry.body }, entry);
-    f.panel.handleInput(ctrlS); await loaded(f.panel); // Explicit retry with the original name and conflict snapshot.
+    f.panel.handleInput(ctrlS); await loaded(f.panel, "Saved to library"); // Explicit retry with the original name and conflict snapshot.
     expect(f.repo.save).toHaveBeenCalledTimes(2);
     expect(f.repo.save).toHaveBeenLastCalledWith(entry.scope, { name: entry.name, body: entry.body }, entry);
     expect(f.library.entries[0]!.name).toBe(entry.name);
@@ -224,7 +224,7 @@ describe("three-action preference library", () => {
     f.panel.handleInput("\x05"); f.panel.handleInput("\x15"); f.panel.handleInput("Renamed 中文😀");
     f.panel.handleInput(esc); expect(text(f.panel)).toContain("Name: Renamed 中文😀");
     expect(f.repo.save).not.toHaveBeenCalled();
-    save(f.panel); await loaded(f.panel);
+    save(f.panel); await loaded(f.panel, "Saved to library");
     expect(f.repo.save).toHaveBeenCalledExactlyOnceWith(entry.scope, { name: "Renamed 中文😀", body: entry.body }, entry);
     f.panel.handleInput("s");
     expect(text(f.panel)).toContain("[x] ! Original");
@@ -239,7 +239,7 @@ describe("three-action preference library", () => {
     const output = f.panel.render(100).join("\n");
     expect(output).not.toContain("\u001b[31m");
     expect(output).toContain("�[31m红色 第二行    😀");
-    save(f.panel); await loaded(f.panel);
+    save(f.panel); await loaded(f.panel, "Saved to library");
     expect(f.repo.save).toHaveBeenCalledWith("global", { name: entry.name, body: entry.body, metadata: entry.metadata }, entry);
   });
 
@@ -274,7 +274,7 @@ describe("three-action preference library", () => {
       f.panel.handleInput(tab);
     }
     f.terminal.rows = 40;
-    f.panel.handleInput(enter); await loaded(f.panel);
+    f.panel.handleInput(enter); await loaded(f.panel, "Saved; not selected.");
     expect(f.repo.save).toHaveBeenCalledWith("global", { name: "Structure", body: "Preserve existing structure.",
       metadata: { kind: "rewrite", description: "并列问题 😀", activation: "manual" } }, undefined);
     expect(f.close).not.toHaveBeenCalled();
@@ -326,7 +326,7 @@ describe("three-action preference library", () => {
     const f = setup([], "Reusable full text"); await loaded(f.panel);
     f.panel.handleInput("n"); expect(text(f.panel)).toContain("Save new preference");
     f.panel.handleInput("Saved"); f.panel.handleInput(ctrlS); f.panel.handleInput(ctrlS);
-    await loaded(f.panel);
+    await loaded(f.panel, "Saved; not selected.");
     expect(f.repo.save).toHaveBeenCalledWith("project", { name: "Saved", body: "Reusable full text",
       metadata: { kind: "task", description: "Saved", activation: "manual" } }, undefined);
     expect(text(f.panel)).toContain("0 selected");
@@ -365,7 +365,7 @@ describe("three-action preference library", () => {
   it("edits a library entry without silently changing its selected snapshot", async () => {
     const f = setup([selectPreference(a)]); await loaded(f.panel);
     f.panel.handleInput("e"); f.panel.handleInput(" Changed");
-    save(f.panel); await loaded(f.panel);
+    save(f.panel); await loaded(f.panel, "Saved to library");
     expect(f.repo.save).toHaveBeenCalledWith("global", { name: a.name, body: `${a.body} Changed` }, a);
     f.panel.handleInput(enter);
     let all = text(f.panel); f.panel.handleInput("\x1b[6~"); all += text(f.panel);
@@ -379,7 +379,7 @@ describe("three-action preference library", () => {
     const f = setup([selectPreference(a)]); await loaded(f.panel);
     f.panel.handleInput("d"); f.panel.handleInput(enter);
     expect(f.repo.remove).not.toHaveBeenCalled();
-    f.panel.handleInput("y"); await loaded(f.panel);
+    f.panel.handleInput("y"); await loaded(f.panel, "Deleted from library");
     expect(f.repo.remove).toHaveBeenCalledWith(a);
     expect(text(f.panel)).toContain("deleted");
     f.panel.handleInput(enter); expect(text(f.panel)).toContain("Source deleted"); f.panel.handleInput(esc);
@@ -391,7 +391,7 @@ describe("three-action preference library", () => {
   it("keeps form text on write conflict until Esc leaves the form", async () => {
     const f = setup(); await loaded(f.panel);
     f.repo.save.mockRejectedValueOnce(new Error("Conflict: changed elsewhere"));
-    f.panel.handleInput("n"); f.panel.handleInput("New title"); save(f.panel); await loaded(f.panel);
+    f.panel.handleInput("n"); f.panel.handleInput("New title"); save(f.panel); await loaded(f.panel, "Conflict");
     expect(text(f.panel)).toContain("Conflict"); expect(text(f.panel)).toContain("New title");
     f.panel.handleInput(esc); expect(text(f.panel)).toContain("› Name: New title");
     f.panel.handleInput(esc); expect(text(f.panel)).not.toContain("Save new preference");
@@ -452,10 +452,16 @@ describe("three-action preference library", () => {
     const f = setup(); await loaded(f.panel);
     let finish!: (value: RevisionPreference) => void;
     f.repo.save.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-    f.panel.handleInput("n"); f.panel.handleInput("Name"); save(f.panel);
-    expect(text(f.panel)).toContain("Working…"); f.panel.dispose();
-    const renders = vi.mocked(f.tui.requestRender).mock.calls.length;
-    finish(a); await Promise.resolve(); await Promise.resolve();
-    expect(f.close).not.toHaveBeenCalled(); expect(f.tui.requestRender).toHaveBeenCalledTimes(renders);
+    vi.useFakeTimers();
+    try {
+      f.panel.handleInput("n"); f.panel.handleInput("Name"); save(f.panel);
+      expect(text(f.panel)).toContain("Save new preference");
+      expect(text(f.panel)).not.toContain("Working…");
+      f.panel.dispose();
+      const renders = vi.mocked(f.tui.requestRender).mock.calls.length;
+      await vi.advanceTimersByTimeAsync(200);
+      finish(a); await Promise.resolve(); await Promise.resolve();
+      expect(f.close).not.toHaveBeenCalled(); expect(f.tui.requestRender).toHaveBeenCalledTimes(renders);
+    } finally { vi.useRealTimers(); }
   });
 });

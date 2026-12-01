@@ -130,6 +130,32 @@ describe("short and narrow feedback", () => {
 });
 
 describe("history storage details", () => {
+  it("keeps storage sections and the scroll anchor fixed when saving finishes", () => {
+    const { panel, actions } = create("dark", true);
+    const status = { state: "saving" as "saving" | "saved", path: "/session.prompt-refine.json",
+      savedIds: [11], memoryOnlyIds: [22, 33], omittedIds: [33] };
+    Object.assign(actions, { historyStorage: () => status });
+    panel.handleInput("b");
+    const render = () => panel.render(40).map((line) => stripVTControlCharacters(line).trim());
+    const saving = render();
+    panel.handleInput("\x1b[B"); panel.handleInput("\x1b[B");
+    const scrolledSaving = render();
+    status.state = "saved";
+    const scrolledSaved = render();
+    panel.handleInput("\x1b[H");
+    const saved = render();
+    expect(saving.join("\n")).toContain("Saving…");
+    expect(saved.find((line) => /^Saved(?:$| ·)/.test(line))).toBeDefined();
+    for (const label of ["File", "Confirmed saved runs", "Memory-only / pending runs", "Capacity omissions"]) {
+      expect(saving.indexOf(label)).toBeGreaterThan(0);
+      expect(saved.indexOf(label)).toBe(saving.indexOf(label));
+    }
+    expect(scrolledSaved).toEqual(scrolledSaving);
+    expect(saved).toContain("#11");
+    expect(saved).toContain("#22, #33");
+    expect(saved).toContain("#33");
+  });
+
   it.each(["dark", "light"])("shows live status, saved IDs, omissions and a sanitized path in %s", (name) => {
     const { panel, actions, size, position, text, theme } = create(name, true);
     const status = { state: "saved" as "saved" | "save-error", path: "/项目/中文😀\x1b[2J/session.jsonl.prompt-refine.json", savedIds: [1], memoryOnlyIds: [2], omittedIds: [2] };

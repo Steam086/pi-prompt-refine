@@ -5,6 +5,7 @@ import { sanitizeTerminalText } from "./presentation.js";
 import { selectionWindow } from "./selection-window.js";
 import { renderPreferenceRow } from "./preference-row.js";
 import { formatKeyHint } from "./key-hints.js";
+import { DelayedProgress } from "./ui/delayed-progress.js";
 import { preferenceGroup, preferenceGroupOrder, RESULT_NOTE_HINT, preferenceContentKey, preferenceKey, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
   type PreferenceLibrary, type PreferenceRepository, type RevisionPreference, type SelectedPreference } from "./revision-preferences.js";
 
@@ -19,7 +20,7 @@ interface Position { search: Input; searching: boolean; key?: string; index: num
 export class InlinePreferences {
   private library: PreferenceLibrary = { entries: [], errors: {} };
   private loaded = false;
-  private loading = false;
+  private readonly progress = new DelayedProgress(() => this.redraw());
   private disposed = false;
   private epoch = 0;
   private id?: number;
@@ -46,7 +47,7 @@ export class InlinePreferences {
   available(id: number): boolean { return !this.disposed && !!this.target(id)?.save; }
   /** Unfiltered preview demand; no I/O, target/focus changes or selection movement. */
   preferredHeight(id: number): number {
-    if (!this.loaded || this.loading) return 7;
+    if (!this.loaded) return 7;
     const selected = this.target(id)?.selected ?? [];
     const entries = [...this.library.entries, ...selected.filter((entry) =>
       !this.library.entries.some((source) => preferenceKey(source) === preferenceKey(entry)))];
@@ -66,9 +67,9 @@ export class InlinePreferences {
       this.positions.set(id, { search: new Input({ prompt: "Search: " }), searching: false, index: 0, top: 0 });
     }
     this.updateFocus();
-    if (id !== undefined && !this.loaded && !this.loading) void this.refresh();
+    if (id !== undefined && !this.loaded && !this.progress.active) void this.refresh();
   }
-  dispose(): void { this.disposed = true; this.focused = false; this.epoch++; }
+  dispose(): void { this.disposed = true; this.focused = false; this.epoch++; this.progress.stop(); }
   invalidate(): void {
     this.previewCache = undefined;
     for (const position of this.positions.values()) {
@@ -79,10 +80,11 @@ export class InlinePreferences {
   async refresh(): Promise<void> {
     if (this.disposed) return;
     const epoch = ++this.epoch;
-    this.loading = true; this.cache = undefined;
+    this.progress.start();
     // A cached comparison must not keep advertising old source text as the current library.
+    const wasReading = !!this.document;
     for (const position of this.positions.values()) position.reading = false;
-    this.updateFocus(); this.redraw();
+    if (wasReading) { this.updateFocus(); this.redraw(); }
     try {
       const library = await this.repository.load();
       if (this.disposed || epoch !== this.epoch) return;
@@ -94,7 +96,7 @@ export class InlinePreferences {
       this.library = { entries: [], errors: { project: message, global: message } };
     } finally {
       if (!this.disposed && epoch === this.epoch) {
-        this.loaded = true; this.loading = false; this.cache = undefined; this.redraw();
+        this.loaded = true; this.progress.stop(); this.cache = undefined; this.redraw();
       }
     }
   }
@@ -102,7 +104,7 @@ export class InlinePreferences {
     const query = position.search.getValue();
     // One bounded value snapshot: controller reads are detached, not stable references.
     if (this.cache && this.cache.query === query && this.cache.library === this.library && isDeepStrictEqual(this.cache.selected, selected)) return this.cache.entries;
-    const libraryEntries = this.loading ? [] : this.library.entries;
+    const libraryEntries = this.library.entries;
     const keys = new Set(libraryEntries.map(preferenceKey));
     const snapshots = new Map(selected.map((entry) => [preferenceKey(entry), entry]));
     const candidates = [...libraryEntries.map((entry) => snapshots.get(preferenceKey(entry)) ?? entry),
@@ -120,7 +122,7 @@ export class InlinePreferences {
     return entry;
   }
   private snapshotWarning(entry: SelectedPreference): string | undefined {
-    if (this.loading) return undefined;
+    if (!this.loaded) return undefined;
     if (this.library.errors[entry.scope]) return "Library unavailable; selected snapshot retained.";
     const source = this.library.entries.find((item) => preferenceKey(item) === preferenceKey(entry));
     if (!source) return "Source deleted; selected snapshot retained.";
@@ -161,9 +163,10 @@ export class InlinePreferences {
         position.index = key === "home" ? 0 : key === "end" ? Math.max(0, entries.length - 1) : Math.max(0, Math.min(entries.length - 1, position.index + delta));
         position.key = entries[position.index] && preferenceKey(entries[position.index]!);
       } else if (entry && key === "space") {
-        this.notice = "";
         const selected = target.selected;
         const existing = selected.find((item) => preferenceKey(item) === preferenceKey(entry));
+        if (!existing && this.progress.active) return;
+        this.notice = "";
         if (!existing && selected.some((item) => preferenceContentKey(item) === preferenceContentKey(entry))) this.notice = "Same requirements already selected.";
         else if (!existing && selected.length >= PREFERENCE_SELECTION_LIMIT) this.notice = `Select at most ${PREFERENCE_SELECTION_LIMIT} preferences.`;
         else {
@@ -172,7 +175,8 @@ export class InlinePreferences {
         }
       } else if (entry && key === "o") {
         const local = target.selected.find((item) => preferenceKey(item) === preferenceKey(entry));
-        const warning = local && this.snapshotWarning(local);
+        if (this.progress.active && !local) return;
+        const warning = !this.progress.active && local ? this.snapshotWarning(local) : undefined;
         const parts = [entry.name, ...(warning ? [warning] : []), local ? "Selected snapshot" : "Library entry",
           ...(entry.metadata?.kind === "result" ? [RESULT_NOTE_HINT] : []), (local ?? entry).body];
         const source = this.library.entries.find((item) => preferenceKey(item) === preferenceKey(entry));
@@ -246,7 +250,9 @@ export class InlinePreferences {
     const clean = sanitizeTerminalText;
     const muted = (text: string) => this.theme.fg("muted", clean(text));
     const heading = this.theme.fg("text", this.theme.bold(`${this.active ? "› " : ""}Preferences`));
-    const result = [truncateToWidth(heading + muted(` · ${target.selected.length} selected${this.loading && target.selected.length ? " · Loading…" : ""}`), width, "…")];
+    const initialLoad = !this.loaded && this.progress.active;
+    const showLoading = this.loaded ? this.progress.visible : initialLoad && target.selected.length > 0;
+    const result = [truncateToWidth(heading + muted(` · ${target.selected.length} selected${showLoading ? " · Loading…" : ""}`), width, "…")];
     const errors = [...new Set(Object.values(this.library.errors))];
     const warning = showWarning ? this.warning : "";
     if (warning && result.length < height) result.push(truncateToWidth(this.theme.fg("warning", `⚠ ${clean(warning)}`), width, "…"));
@@ -267,7 +273,7 @@ export class InlinePreferences {
     const entry = this.highlighted(target.selected, position);
     const entries = this.entries(target.selected, position);
     if (!entry) {
-      if (result.length < height) result.push(muted(this.loading ? "Loading preferences…" : position.search.getValue() ? "No matches · / Search" : errors.length ? "Selected snapshots remain available." : "No preferences · p More"));
+      if (result.length < height) result.push(muted(initialLoad ? "Loading preferences…" : position.search.getValue() ? "No matches · / Search" : errors.length ? "Selected snapshots remain available." : "No preferences · p More"));
       return result;
     }
     const available = height - result.length;

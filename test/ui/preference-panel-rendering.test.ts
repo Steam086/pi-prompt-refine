@@ -284,7 +284,7 @@ describe("preference rendering and responsiveness", () => {
     expect(f.panel.render(100).join("\n")).toContain(f.theme.fg("warning", "⚠ Name must contain 1–120 characters."));
     expect(text(f.panel)).toContain("› Name:");
     f.panel.handleInput("Name");
-    f.repo.save.mockRejectedValueOnce(new Error("Write conflict 中文😀")); save(f.panel); await loaded(f.panel);
+    f.repo.save.mockRejectedValueOnce(new Error("Write conflict 中文😀")); save(f.panel); await loaded(f.panel, "Write conflict");
     for (const rows of [40, 12, 8, 5]) for (const width of [20, 40, 100]) {
       f.terminal.rows = rows; f.terminal.columns = width;
       const lines = f.panel.render(width);
@@ -296,7 +296,7 @@ describe("preference rendering and responsiveness", () => {
     }
     const failure = setup([], "Extra", name); await loaded(failure.panel);
     failure.library.errors.project = "Permission denied";
-    failure.panel.handleInput("n"); failure.panel.handleInput("Saved"); save(failure.panel); await loaded(failure.panel);
+    failure.panel.handleInput("n"); failure.panel.handleInput("Saved"); save(failure.panel); await loaded(failure.panel, "Refresh failed after save");
     expect(failure.panel.render(100).join("\n")).toContain(failure.theme.fg("error", "⚠ Refresh failed after save; not selected. Permission denied"));
   });
 
@@ -365,7 +365,7 @@ describe("preference rendering and responsiveness", () => {
     }
     const message = "Write failed 中文😀 " + "conflict ".repeat(6) + unsafe;
     f.repo.save.mockRejectedValueOnce(new Error(message));
-    f.panel.handleInput("n"); f.panel.handleInput("Name"); save(f.panel); await loaded(f.panel);
+    f.panel.handleInput("n"); f.panel.handleInput("Name"); save(f.panel); await loaded(f.panel, "Write failed");
     const output = f.panel.render(40).join("\n");
     expect(output).toContain("Write failed"); expect(output).not.toContain("\x1b[2J"); expect(output).not.toContain("\x1b]52");
     const firstLine = truncateToWidth(`⚠ ${presentation.sanitizeTerminalText(message)}`, panelLayout(40, 40).innerWidth, "");

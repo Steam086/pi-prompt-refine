@@ -414,33 +414,116 @@ describe("shared refine workspace", () => {
     expect(actions.saveContext).toHaveBeenLastCalledWith({ instructions: "off", tree: true, skills: false });
   });
 
-  it("keeps Shift+Tab for thinking and blocks group/page navigation while saving", async () => {
+  it("keeps the Settings frame before showing progress for a slow Shift+Tab save", async () => {
     const { workspace, actions } = create(40, "dark", true);
-    let resolve!: (notice: SettingsResult) => void;
-    actions.cycleThinking!.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
-    workspace.openSettings();
-    workspace.handleInput("\t");
-    workspace.handleInput("\x1b[Z");
-    expect(actions.cycleThinking).toHaveBeenCalledOnce();
-    const saving = workspace.render(100);
-    expect(stripVTControlCharacters(textOf(saving))).toContain("› Default model");
-    expect(textOf(saving)).toContain("Saving...");
-    expect(textOf(saving)).not.toContain("Context changes take effect next round");
-    for (const key of ["\x1b[D", "\x1b[C", "\t"]) {
-      workspace.handleInput(key);
-      expect(workspace.render(100)).toEqual(saving);
-    }
-    resolve({ message: "Thinking level saved", persisted: true });
-    await vi.waitFor(() => expect(textOf(workspace.render(100))).toContain("Thinking level saved"));
-    const status = workspace.render(100)[2];
-    expect(status).toContain("Thinking level saved");
-    expect(status).not.toContain("Context changes take effect next round");
-    workspace.handleInput("\t");
-    expect(workspace.render(100)[2]).toBe(status);
-    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Project instructions");
-    expect(actions.saveContext).not.toHaveBeenCalled();
-    expect(actions.chooseModel).not.toHaveBeenCalled();
-    expect(actions.editSystemPrompt).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    try {
+      let thinking = "high";
+      actions.optimizer = () => ({ model: "provider/model", thinking, thinkingEnabled: true });
+      let resolve!: (notice: SettingsResult) => void;
+      actions.cycleThinking!.mockImplementationOnce(() => {
+        thinking = "low";
+        return new Promise((done) => { resolve = done; });
+      });
+      workspace.openSettings();
+      workspace.handleInput("\t");
+      const before = workspace.render(100);
+      workspace.handleInput("\x1b[Z");
+      workspace.refreshSettings();
+      await vi.advanceTimersByTimeAsync(149);
+      expect(workspace.render(100)).toEqual(before);
+      workspace.handleInput("\x1b[Z");
+      expect(actions.cycleThinking).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+      const saving = workspace.render(100);
+      expect(stripVTControlCharacters(textOf(saving))).toMatch(/› Default model[\s\S]*Thinking +high/);
+      expect(textOf(saving)).toContain("Saving...");
+      expect(footer(saving)).toEqual(footer(before));
+      for (const key of ["\x1b[D", "\x1b[C", "\t", "\x13", "\x1b[Z"]) {
+        workspace.handleInput(key);
+        expect(workspace.render(100)).toEqual(saving);
+      }
+      resolve({ message: "Thinking level saved", persisted: true });
+      await vi.advanceTimersByTimeAsync(0);
+      const saved = workspace.render(100);
+      expect(saved[2]).toContain("Thinking level saved");
+      expect(stripVTControlCharacters(textOf(saved))).toMatch(/Thinking +low/);
+      workspace.handleInput("\t");
+      expect(workspace.render(100)[2]).toBe(saved[2]);
+      expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Project instructions");
+      expect(actions.cycleThinking).toHaveBeenCalledOnce();
+      expect(actions.saveContext).not.toHaveBeenCalled();
+      expect(actions.chooseModel).not.toHaveBeenCalled();
+      expect(actions.editSystemPrompt).not.toHaveBeenCalled();
+    } finally { workspace.dispose(); vi.useRealTimers(); }
+  });
+
+  it.each([false, true])("retains the numeric retry frame before progress (slow save: %s)", async (slow) => {
+    const { workspace, actions, theme } = create(40, "dark", true);
+    vi.useFakeTimers();
+    try {
+      let resolve!: (notice: SettingsResult) => void;
+      actions.saveContext.mockRejectedValueOnce(new Error("write failed"))
+        .mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+      workspace.openSettings(undefined, 12);
+      workspace.handleInput("\r");
+      workspace.handleInput("\x13");
+      await vi.advanceTimersByTimeAsync(0);
+      workspace.handleInput("\t");
+      const before = workspace.render(100);
+      expect(textOf(before)).toContain(theme.fg("warning", "Could not save settings. Retry with Ctrl+S."));
+      expect(stripVTControlCharacters(textOf(before))).toContain("› Preset:");
+      workspace.handleInput("\x13");
+      workspace.handleInput("\x13");
+      workspace.handleInput("\x1b");
+      await vi.advanceTimersByTimeAsync(149);
+      expect(workspace.render(100)).toEqual(before);
+      expect(actions.saveContext).toHaveBeenCalledTimes(2);
+      expect(actions.saveContext).toHaveBeenLastCalledWith(expect.objectContaining({ maxDraftChars: 16000 }));
+      if (slow) {
+        await vi.advanceTimersByTimeAsync(1);
+        const saving = workspace.render(100);
+        expect(saving[2]).toContain(theme.fg("muted", "Saving…"));
+        expect(saving.slice(3)).toEqual(before.slice(3));
+      }
+      resolve({ message: "Context saved", persisted: true });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(textOf(workspace.render(100))).toContain("Context saved");
+      expect(textOf(workspace.render(100))).not.toMatch(/Could not save|Saving/);
+    } finally { workspace.dispose(); vi.useRealTimers(); }
+  });
+
+  it.each([false, true])("keeps the optimization prompt confirmation before progress (slow save: %s)", async (slow) => {
+    const { workspace, actions } = create(40, "dark", true);
+    vi.useFakeTimers();
+    try {
+      let resolve!: (notice: SettingsResult) => void;
+      const save = vi.fn(() => new Promise<SettingsResult>((done) => { resolve = done; }));
+      actions.editSystemPrompt!.mockReturnValue({ text: "Original policy", save });
+      workspace.openSettings(undefined, 5);
+      workspace.handleInput("\r");
+      workspace.handleInput(" updated");
+      workspace.handleInput("\x13");
+      const before = workspace.render(100);
+      expect(textOf(before)).toContain("Save optimization prompt?");
+      workspace.handleInput("y");
+      workspace.handleInput("y");
+      workspace.handleInput("\x1b");
+      await vi.advanceTimersByTimeAsync(149);
+      expect(workspace.render(100)).toEqual(before);
+      expect(save).toHaveBeenCalledExactlyOnceWith("Original policy updated");
+      if (slow) {
+        await vi.advanceTimersByTimeAsync(1);
+        const saving = workspace.render(100);
+        const questionRow = before.findIndex((line) => line.includes("Save optimization prompt?"));
+        expect(saving[questionRow]).toContain("Saving prompt…");
+        expect(saving.filter((_, i) => i !== questionRow)).toEqual(before.filter((_, i) => i !== questionRow));
+      }
+      resolve({ message: "Optimization prompt saved", persisted: true });
+      await vi.advanceTimersByTimeAsync(1);
+      expect(textOf(workspace.render(100))).toContain("Optimization prompt saved");
+      expect(textOf(workspace.render(100))).not.toContain("Saving prompt…");
+    } finally { workspace.dispose(); vi.useRealTimers(); }
   });
 
   it.each(["dark", "light"])("keeps clean-settings save failures semantic without leaving stale warning styles (%s)", async (name) => {
@@ -523,22 +606,28 @@ describe("shared refine workspace", () => {
     expect(output).toContain("Includes names and descriptions only; does not run skills.");
   });
 
-  it("ignores late save completion and stale input after disposal", async () => {
+  it("ignores late save progress, completion and stale input after disposal", async () => {
     const { workspace, actions } = create();
-    let resolve!: (notice: SettingsResult) => void;
-    actions.saveContext.mockImplementation(() => new Promise((done) => { resolve = done; }));
-    workspace.handleInput("\x1b[D");
-    workspace.handleInput(" ");
-    expect(textOf(workspace.render(80))).toContain("Unsaved settings changes");
-    workspace.handleInput("\x13");
-    workspace.handleInput("\x13");
-    expect(actions.saveContext).toHaveBeenCalledTimes(1);
-    workspace.dispose();
-    resolve({ message: "saved", persisted: true });
-    await Promise.resolve();
-    expect(textOf(workspace.render(80))).toContain("Settings");
-    workspace.handleInput("i");
-    workspace.handleInput("\r");
-    expect(actions.submit).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    try {
+      let resolve!: (notice: SettingsResult) => void;
+      actions.saveContext.mockImplementation(() => new Promise((done) => { resolve = done; }));
+      workspace.handleInput("\x1b[D");
+      workspace.handleInput(" ");
+      expect(textOf(workspace.render(80))).toContain("Unsaved settings changes");
+      workspace.handleInput("\x13");
+      workspace.handleInput("\x13");
+      expect(actions.saveContext).toHaveBeenCalledOnce();
+      workspace.dispose();
+      await vi.advanceTimersByTimeAsync(150);
+      const disposed = workspace.render(80);
+      expect(textOf(disposed)).not.toContain("Saving...");
+      resolve({ message: "Context saved", persisted: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(workspace.render(80)).toEqual(disposed);
+      workspace.handleInput("i");
+      workspace.handleInput("\r");
+      expect(actions.submit).not.toHaveBeenCalled();
+    } finally { workspace.dispose(); vi.useRealTimers(); }
   });
 });

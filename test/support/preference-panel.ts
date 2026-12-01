@@ -45,7 +45,12 @@ export function setup(selected: SelectedPreference[] = [], free = "Extra", theme
 
 export const text = (panel: { render(width: number): string[] }, width = 100) => stripVTControlCharacters(panel.render(width).join("\n"));
 
-export async function loaded(panel: { render(width: number): string[] }) { await vi.waitFor(() => expect(text(panel)).not.toContain("Working…")); }
+export async function loaded(panel: { render(width: number): string[] }, feedback?: string) {
+  await vi.waitFor(() => {
+    if (feedback) expect(text(panel)).toContain(feedback);
+    else expect(text(panel)).not.toContain("Working…");
+  });
+}
 
 export function search(panel: PreferencePanel, query: string) {
   panel.handleInput("/"); panel.handleInput("\x15"); panel.handleInput(query); panel.handleInput(enter);

@@ -426,6 +426,34 @@ describe("prompt tree and inspection", () => {
     expect(f.position.selectedId).toBe(2);
   });
 
+  it.each([[85, 40], [46, 40], [85, 12], [46, 12]])("keeps the current draft in place when an archived run finishes at %i × %i", (width, rows) => {
+    const current: RefineRecord = { ...record(2, 2), status: "unsent", candidate: undefined };
+    const archived: RefineRecord = { ...record(), archivedAt: 1, status: "generating", candidate: undefined };
+    const f = create("dark", false, [current, archived]);
+    f.size.rows = rows;
+    Object.assign(f.actions, { launchModel: () => "stub-model", preferences: undefined });
+    const render = () => f.panel.render(width).map(stripVTControlCharacters);
+    const running = render();
+    archived.status = "generated";
+    archived.candidate = record().candidate;
+    const settled = render();
+    const taskRow = (frame: string[]) => frame.findIndex((line) => line.includes("○ Unsent"));
+    expect(taskRow(running)).toBeGreaterThan(0);
+    expect(taskRow(settled)).toBe(taskRow(running));
+    expect(settled.slice(taskRow(settled))).toEqual(running.slice(taskRow(running)));
+    const hintRow = (frame: string[]) => frame.findIndex((line) => line.includes("History → Usage"));
+    expect(hintRow(settled)).toBe(hintRow(running));
+    expect(running[hintRow(running)]).toMatch(/1 (?:active|running \/ queued)/);
+    expect(settled[hintRow(settled)]).not.toMatch(/active|running \/ queued/);
+    for (const frame of [running, settled]) {
+      const modelRow = frame.findIndex((line) => line.includes("stub-model"));
+      expect(modelRow).toBeGreaterThan(0);
+      expect(hintRow(frame) === modelRow).toBe(width === 85);
+      expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
+    }
+    expect(f.position.selectedTaskId).toBe(current.taskId);
+  });
+
   it("does not submit or edit an Unsent whose open view has just been archived", () => {
     const source: RefineRecord = { ...record(), status: "unsent", candidate: undefined };
     const f = create("dark", false, [source]);

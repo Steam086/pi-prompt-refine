@@ -5,6 +5,7 @@ import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from 
 import { sanitizeTerminalText } from "../presentation.js";
 import type { PromptInput } from "../prompt-input.js";
 import type { SettingsResult } from "../settings.js";
+import { DelayedProgress } from "./delayed-progress.js";
 
 export interface OptimizationPromptTarget {
   text: string;
@@ -15,7 +16,7 @@ export interface OptimizationPromptTarget {
 export class OptimizationPromptPage {
   private readonly initial: string;
   private confirmation?: { kind: "save"; text: string } | { kind: "discard" };
-  private saving = false;
+  private readonly saveProgress = new DelayedProgress(() => this.redraw());
   private error = "";
   private hasFocus = false;
   private disposed = false;
@@ -41,16 +42,19 @@ export class OptimizationPromptPage {
   }
 
   invalidate(): void { this.input.editor.invalidate(); }
-  dispose(): void { this.disposed = true; this.focused = false; }
+  dispose(): void { this.disposed = true; this.saveProgress.stop(); this.focused = false; }
 
   handleInput(data: string, refineKey = false): void {
-    if (this.disposed || this.saving) return;
+    if (this.disposed || this.saveProgress.active) return;
     const key = parseKey(data);
     const cancel = key === "escape" || refineKey || this.keys.matches(data, "tui.select.cancel");
     if (this.confirmation) {
       if (key === "y") {
-        if (this.confirmation.kind === "save") void this.save(this.confirmation.text);
-        else this.close();
+        if (this.confirmation.kind === "save") {
+          void this.save(this.confirmation.text);
+          return;
+        }
+        this.close();
       } else if (cancel || key === "n") {
         this.confirmation = undefined;
         this.focused = this.hasFocus;
@@ -82,10 +86,11 @@ export class OptimizationPromptPage {
   }
 
   private async save(text: string): Promise<void> {
-    this.saving = true;
+    this.saveProgress.start();
     let result: SettingsResult;
     try { result = await this.target.save(text); }
     catch { result = { message: "Not persisted · Could not save optimization prompt.", persisted: false }; }
+    this.saveProgress.stop();
     if (!this.disposed) {
       this.close(result);
       this.redraw();
@@ -98,7 +103,8 @@ export class OptimizationPromptPage {
     const confirming = this.confirmation !== undefined;
     const discard = this.confirmation?.kind === "discard";
     const confirmTitle = discard ? "Discard unsaved prompt?" : "Save optimization prompt?";
-    const heading = this.saving ? "Saving prompt…" : confirming
+    const saving = this.saveProgress.visible;
+    const heading = saving ? "Saving prompt…" : confirming
       ? (visibleWidth(confirmTitle) <= width ? confirmTitle : discard ? "Discard prompt?" : "Save prompt?") : "Optimization prompt";
     const title = theme.fg("text", theme.bold(heading));
     const scope = width >= 34 ? "Refine only · Applies next round" : "Refine only · Next round";
@@ -106,7 +112,8 @@ export class OptimizationPromptPage {
       : !confirming && visibleWidth(scope) <= width ? theme.fg("muted", scope) : "";
     const border = (text: string) => theme.fg("borderMuted", text);
     if (confirming) {
-      const hints = this.saving ? "" : discard ? discardKeyHints(width, theme) : confirmationKeyHints(["Esc", "Back"], ["y", "Save"], width, theme);
+      const hints = saving && layout.height - layout.topSeparatorHeight === 1 ? ""
+        : discard ? discardKeyHints(width, theme) : confirmationKeyHints(["Esc", "Back"], ["y", "Save"], width, theme);
       const notes = discard ? [] : wrapTextWithAnsi("Writes to prompt-refine.json for the next round.", Math.min(width, 56));
       return panelConfirmation(layout, title, hints, notes.map((line) => theme.fg("muted", line)), border);
     }

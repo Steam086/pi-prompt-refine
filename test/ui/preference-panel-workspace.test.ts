@@ -410,7 +410,7 @@ describe("workspace preference integration", () => {
     const pasted = "中文 😀 command --literal\n".repeat(100);
     w.handleInput("f"); w.handleInput(`\x1b[200~${pasted}\x1b[201~`);
     w.handleInput(altP); await loaded(w);
-    w.handleInput("n"); w.handleInput("Paste"); save(w); await loaded(w);
+    w.handleInput("n"); w.handleInput("Paste"); save(w); await loaded(w, "Saved; not selected.");
     expect(f.repo.save.mock.calls[0]![1].body).toBe(pasted);
     w.handleInput(esc); w.handleInput(ctrlS);
     expect(f.submit).toHaveBeenLastCalledWith(pasted, [], undefined);

@@ -8,6 +8,14 @@ import { cacheHitRate, formatReferenceCost, formatRunUsage, totalInputTokens, tr
 export interface TaskRow { record: TaskDisplayRecord; original: boolean; records: TaskDisplayRecord[] }
 export const pending = (record: TaskDisplayRecord) => record.status === "queued" || record.status === "generating";
 
+const STATUS_BADGES = {
+  unsent: "○ Unsent", queued: "… Queued", generating: "◌ Running", timedOut: "! Timed out", error: "! Failed",
+  cancelled: "× Cancelled", interrupted: "× Interrupted", sent: "✓ Sent to Pi", accepted: "✓ Accepted",
+  edit: "✓ Edited", revise: "✓ Revised", refine: "✓ Done",
+};
+const RUN_BADGE_WIDTH = Math.max(...Object.values(STATUS_BADGES).map(visibleWidth));
+const budgetWarning = (record: TaskDisplayRecord) => record.input.budget && (record.input.budget.status !== "ok" || record.input.budget.message) ? "⚠ " : "";
+
 // The Tasks summary stays a single pane; only its prose gets a shorter measure.
 const TASK_PREVIEW_READING_WIDTH = 88;
 
@@ -45,23 +53,18 @@ export class TaskContent {
     return this.theme.fg("warning", labels.find((label) => visibleWidth(label) <= width) ?? "⚠");
   }
   badge(record: TaskDisplayRecord): string {
-    const warning = record.input.budget && (record.input.budget.status !== "ok" || record.input.budget.message) ? "⚠ " : "";
-    return warning + this.statusBadge(record);
+    return budgetWarning(record) + this.statusBadge(record);
   }
   styledBadge(record: TaskDisplayRecord): string {
-    const warning = this.badge(record).startsWith("⚠") ? this.theme.fg("warning", "⚠ ") : "";
-    return warning + this.theme.fg(this.color(record), this.statusBadge(record));
+    const warning = budgetWarning(record);
+    return (warning ? this.theme.fg("warning", warning) : "") + this.theme.fg(this.color(record), this.statusBadge(record));
   }
   private statusBadge(record: TaskDisplayRecord): string {
-    if (record.status === "unsent") return "○ Unsent";
-    if (record.status === "queued") return "… Queued";
-    if (record.status === "generating") return "◌ Running";
-    if (record.status === "error") return record.error === "timeout" ? "! Timed out" : "! Failed";
-    if (record.status === "cancelled") return "× Cancelled";
-    if (record.status === "interrupted") return "× Interrupted";
-    if (record.sentAt !== undefined) return "✓ Sent to Pi";
-    if (record.acceptedAt !== undefined) return "✓ Accepted";
-    return record.kind === "edit" ? "✓ Edited" : record.kind === "revise" ? "✓ Revised" : "✓ Done";
+    if (record.status === "error" && record.error === "timeout") return STATUS_BADGES.timedOut;
+    if (record.status !== "generated") return STATUS_BADGES[record.status];
+    if (record.sentAt !== undefined) return STATUS_BADGES.sent;
+    if (record.acceptedAt !== undefined) return STATUS_BADGES.accepted;
+    return STATUS_BADGES[record.kind];
   }
   color(record: TaskDisplayRecord): "error" | "warning" | "accent" | "success" {
     return record.status === "error" ? "error" : record.status === "unsent" || record.status === "cancelled" || record.status === "interrupted" ? "warning"
@@ -102,9 +105,10 @@ export class TaskContent {
     const runPreview = options.taskPreview && !row.original;
     const titleText = previewDetails || runPreview ? this.theme.fg("text", sanitizeTerminalText(title)) : this.heading(title);
     const resultPreview = runPreview && record.status === "generated" && !!record.candidate;
-    const header = resultPreview ? [this.resultPreviewHeading(row, width, titleText)] : visibleWidth(titleText) + visibleWidth(status) + 3 <= width
+    const statusWidth = row.original ? visibleWidth(status) : RUN_BADGE_WIDTH + visibleWidth(budgetWarning(record));
+    const header = resultPreview ? [this.resultPreviewHeading(row, width, titleText)] : visibleWidth(titleText) + statusWidth + 3 <= width
       ? [titleText + (previewDetails ? this.muted(" · ") : " ".repeat(width - visibleWidth(titleText) - visibleWidth(status))) + status]
-      : [truncateToWidth(titleText, width, "…"), status];
+      : [truncateToWidth(titleText, width, "…"), row.original ? status : truncateToWidth(status, width, "…")];
     const identityLines = header.length;
     if (!resultPreview && !options.inline && ((row.original && record.status === "unsent" && options.preferences) || record.input.preferences?.length)) {
       header.push(...this.wrapped(this.muted(this.preferenceSummary(record)), width));

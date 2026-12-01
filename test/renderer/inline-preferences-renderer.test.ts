@@ -8,9 +8,10 @@ import { InlinePreferences } from "../../src/inline-preferences.js";
 import { formatKeyHint } from "../../src/key-hints.js";
 import { panelLayout } from "../../src/panel-layout.js";
 import { sanitizeTerminalText } from "../../src/presentation.js";
-import { selectPreference, type RevisionPreference } from "../../src/revision-preferences.js";
+import { selectPreference, type PreferenceLibrary, type PreferenceRepository, type RevisionPreference } from "../../src/revision-preferences.js";
 import { TaskPanel } from "../../src/task-panel.js";
 import { workspaceLayout } from "../../src/workspace-overlay.js";
+import { deferred, flushPromises } from "../support/helpers.js";
 import { getThemeByName } from "../support/pi-theme.js";
 import { createRecordingTerminal } from "../support/recording-terminal.js";
 import { record } from "../support/task-panel.js";
@@ -95,6 +96,48 @@ describe.each(["regular", "fullscreen"] as const)("inline preference rendering (
       expect(run).not.toHaveBeenCalled();
     } finally { picker.dispose(); tui.stop(); vi.restoreAllMocks(); vi.useRealTimers(); }
   });
+  it("keeps choices visible during refresh without applying stale entries", async () => {
+    vi.useFakeTimers();
+    const { terminal, writes, input } = createRecordingTerminal({ rows: 40, columns: 100 });
+    const tui = mode === "regular" ? new TuiMainScreen(terminal) : new TuiAltScreen(terminal);
+    const entry: RevisionPreference = { id: "item", scope: "project", version: 1, name: "Cached choice", body: "Old instruction." };
+    const refresh = deferred<PreferenceLibrary>();
+    const failed = deferred<PreferenceLibrary>();
+    const load = vi.fn<PreferenceRepository["load"]>().mockResolvedValueOnce({ entries: [entry], errors: {} })
+      .mockReturnValueOnce(refresh.promise).mockReturnValueOnce(failed.promise);
+    const save = vi.fn(() => undefined);
+    const picker = new InlinePreferences({ load, save: vi.fn(), remove: vi.fn() },
+      () => ({ selected: [], save }), getThemeByName("dark")!, getKeybindings(), () => tui.requestRender());
+    const view = { render: (width: number) => picker.render(width, 10), invalidate: () => picker.invalidate(),
+      handleInput: (data: string) => picker.handleInput(data) };
+    const frame = () => { tui.renderNow(); return stripVTControlCharacters(view.render(100).join("\n")); };
+    try {
+      picker.setTarget(1, true); tui.addChild(view); tui.setFocus(view); tui.start(); await flushPromises();
+      const prior = frame();
+      expect(prior).toContain("[ ] Cached choice");
+      writes.length = 0;
+      const quick = picker.refresh();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(frame()).toBe(prior);
+      input(" "); expect(save).not.toHaveBeenCalled();
+      refresh.resolve({ entries: [{ ...entry, name: "Updated choice" }], errors: {} });
+      await quick;
+      expect(frame()).toContain("[ ] Updated choice");
+      expect(writes.join("")).not.toContain("Loading");
+
+      const slow = picker.refresh();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(frame()).toContain("Loading…");
+      expect(frame()).toContain("[ ] Updated choice");
+      failed.reject(new Error("Permission denied"));
+      await slow;
+      const result = frame();
+      expect(result).toContain("Permission denied");
+      expect(result).not.toContain("Updated choice");
+      expect(result).not.toContain("Loading…");
+    } finally { picker.dispose(); tui.stop(); vi.useRealTimers(); }
+  });
+
   it.each(["dark", "light"])("keeps selection, scrolling, focus and warning output bounded through resize (%s)", async (themeName) => {
     vi.useFakeTimers();
     const { terminal, writes, input } = createRecordingTerminal({ rows: 40, columns: 100 });

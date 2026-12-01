@@ -149,6 +149,29 @@ describe("Tasks preview hierarchy", () => {
 });
 
 describe("TaskContent reading seam", () => {
+  it.each([21, 40])("keeps run metadata in place when a queued run starts at %i columns", (width) => {
+    const content = new TaskContent(getThemeByName("dark")!);
+    const run = record();
+    run.input.model = { id: "stub-model", provider: "test" };
+    run.status = "queued"; run.candidate = undefined;
+    const row = { record: run, original: false, records: [run] };
+    const options = { ...previewOptions, taskPreview: false, inspecting: true };
+    const render = () => content.paneHeader(row, width, options).map(stripVTControlCharacters);
+    const queued = render();
+    run.status = "generating";
+    const running = render();
+    const metadata = (frame: string[]) => frame.findIndex((line) => line.includes("test · Thinking"));
+    expect(metadata(queued)).toBeGreaterThan(0);
+    expect(metadata(running)).toBe(metadata(queued));
+    expect(queued.join("\n")).toContain("… Queued");
+    expect(running.join("\n")).toContain("◌ Running");
+    for (const [frame, badge] of [[queued, "… Queued"], [running, "◌ Running"]] as const) {
+      expect(frame[0]).toContain("stub-model");
+      expect(frame[0]!.includes(badge)).toBe(width === 40);
+      expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
+    }
+  });
+
   it.each(["dark", "light"])("returns separate effective offsets without changing requested anchors in %s", (name) => {
     const theme = getThemeByName(name)!;
     vi.spyOn(theme, "bold").mockImplementation((text) => `\x1b[1m${text}\x1b[22m`);

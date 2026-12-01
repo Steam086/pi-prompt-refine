@@ -7,6 +7,7 @@ import type { PromptInput } from "../prompt-input.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import { DEFAULT_CONFIG, QUICK_PREVIEW_NOTES, type QuickPreviewNotes } from "../config.js";
 import { NUMBER_SETTINGS, numberSettingValue, settingsDirty, type ContextSettings, type NumberSettingSpec, type SettingsResult } from "../settings.js";
+import { DelayedProgress } from "./delayed-progress.js";
 import { OptimizationPromptPage, type OptimizationPromptTarget } from "./optimization-prompt-page.js";
 import { ShortcutPage, type ShortcutSettings } from "./shortcut-page.js";
 
@@ -54,7 +55,7 @@ export class SettingsPage {
   private settingsContextEnabled = true;
   private settingsCacheKey = "";
   private settingsFrames = new Map<string, { lines: string[]; scrollTop: number; detailPages: number }>();
-  private saving = false;
+  private readonly saveProgress = new DelayedProgress(() => this.tui.requestRender());
   private disposed = false;
   private hasFocus = false;
   private settingsNotice = "";
@@ -67,7 +68,7 @@ export class SettingsPage {
     private readonly layout: PanelLayoutProvider,
     private readonly tui: { requestRender(): void },
   ) {}
-  get busy(): boolean { return this.saving; }
+  get busy(): boolean { return this.saveProgress.active; }
   get editingNumber(): boolean { return !!this.numberInput; }
   get editingChild(): boolean { return !!this.optimizationPrompt || !!this.shortcutPage; }
   set focused(value: boolean) {
@@ -77,12 +78,14 @@ export class SettingsPage {
   }
   dispose(): void {
     this.disposed = true;
+    this.saveProgress.stop();
     this.shortcutPage?.dispose();
     this.focused = false;
     this.optimizationPrompt?.dispose();
   }
   invalidate(): void { this.settingsFrames.clear(); this.optimizationPrompt?.invalidate(); }
   refreshSettings(): void {
+    if (this.saveProgress.active) return;
     this.settingsOptimizer = this.actions.optimizer?.();
     this.settingsContextEnabled = this.actions.contextEnabled();
     this.numberInput?.input.editor.invalidate();
@@ -145,10 +148,7 @@ export class SettingsPage {
 
   private async saveSettings(fromNumber = false): Promise<void> {
     const saved = { ...this.selected };
-    this.saving = true;
-    this.settingsNotice = "";
-    this.settingsFailed = false;
-    this.tui.requestRender();
+    this.saveProgress.start();
     try {
       const result = await this.actions.saveContext(saved);
       if (this.disposed) return;
@@ -164,8 +164,16 @@ export class SettingsPage {
         this.settingsFailed = true;
       }
     } finally {
-      this.saving = false;
-      if (!this.disposed) this.tui.requestRender();
+      this.saveProgress.stop();
+      if (!this.disposed) {
+        if (fromNumber && this.numberInput) {
+          this.numberInput.error = "";
+          this.numberInput.preset = undefined;
+          this.focused = this.hasFocus;
+        }
+        this.refreshSettings();
+        this.tui.requestRender();
+      }
     }
   }
 
@@ -210,9 +218,6 @@ export class SettingsPage {
       } else {
         this.selected[spec.field] = value * spec.scale;
         if (key === "ctrl+s") {
-          editor.error = "";
-          editor.preset = undefined;
-          this.focused = this.hasFocus;
           void this.saveSettings(true);
           return;
         }
@@ -251,17 +256,18 @@ export class SettingsPage {
       ["↑↓", "Presets"], submit];
     const compact: KeyHint[] = [["Esc", layout.innerWidth >= 18 ? active ? "Back" : "Cancel" : ""], ["^S", layout.innerWidth >= 11 ? "Save" : ""],
       ["↵", layout.innerWidth >= 24 ? shortAction : ""], ["↑↓", ""]];
-    const { tabs, footer } = this.hintLayout(layout, this.saving ? [] : hints, this.saving ? [] : compact);
+    const { tabs, footer } = this.hintLayout(layout, hints, compact);
     const { innerWidth } = layout;
     const theme = this.theme;
+    const saving = this.saveProgress.visible;
     const warning = error || (this.settingsFailed ? this.settingsNotice : "");
-    const status = this.saving ? "Saving…" : warning || `${spec.min}–${spec.max} ${spec.unit}`;
-    const feedback = theme.fg(warning ? "warning" : "muted", sanitizeTerminalText(status));
-    const header = layout.headerHeight === 1 && warning ? [feedback]
+    const status = saving ? "Saving…" : warning || `${spec.min}–${spec.max} ${spec.unit}`;
+    const feedback = theme.fg(!saving && warning ? "warning" : "muted", sanitizeTerminalText(status));
+    const header = layout.headerHeight === 1 && (saving || warning) ? [feedback]
       : [theme.fg("text", theme.bold(spec.label)), feedback];
     const chrome = panelHeader(layout, header, layout.headerHeight === 1 ? [] : tabs, footer);
     const height = chrome.layout.bodyHeight;
-    const body: string[] = warning && !layout.headerHeight && height > 1 ? [feedback] : [];
+    const body: string[] = (saving || warning) && !layout.headerHeight && height > 1 ? [feedback] : [];
     const room = height - body.length;
     const presets = active ? `Preset: ${spec.presets[preset]} (${preset + 1}/${spec.presets.length})`
       : `Presets: ${spec.presets.join(" / ")}`;
@@ -302,28 +308,30 @@ export class SettingsPage {
     this.tui.requestRender();
   }
 
-  private cycleThinking(): void {
+  private async cycleThinking(): Promise<void> {
     if (!this.actions.cycleThinking || !this.settingsOptimizer?.thinkingEnabled) return;
-    this.saving = true;
-    this.settingsFailed = false;
-    void this.actions.cycleThinking().then((result) => {
+    this.saveProgress.start();
+    try {
+      const result = await this.actions.cycleThinking();
       if (this.disposed) return;
       this.settingsNotice = result.message;
       this.settingsFailed = !result.persisted;
-    })
-      .catch(() => { this.settingsNotice = "Could not save thinking level."; this.settingsFailed = true; })
-      .finally(() => {
-        this.saving = false;
-        if (!this.disposed) { this.refreshSettings(); this.tui.requestRender(); }
-      });
-    this.tui.requestRender();
+    } catch {
+      if (!this.disposed) {
+        this.settingsNotice = "Could not save thinking level.";
+        this.settingsFailed = true;
+      }
+    } finally {
+      this.saveProgress.stop();
+      if (!this.disposed) { this.refreshSettings(); this.tui.requestRender(); }
+    }
   }
 
   /** Delegate tab switches and top-level dismissal; Settings subpages consume their own input. */
   handleInput(data: string, refineKey = false): boolean | "close" {
+    if (this.disposed || this.saveProgress.active) return true;
     if (this.shortcutPage) { this.shortcutPage.input(data, refineKey); return true; }
     if (this.optimizationPrompt) { this.optimizationPrompt.handleInput(data, refineKey); return true; }
-    if (this.saving) return true;
     if (this.numberInput) { this.handleNumberInput(data, refineKey); return true; }
     const key = parseKey(data);
     const cancel = key === "q" || refineKey || this.keys.matches(data, "tui.select.cancel");
@@ -352,7 +360,7 @@ export class SettingsPage {
     } else if (key === "ctrl+s") {
       void this.saveSettings();
     } else if (this.actions.optimizer && this.keys.matches(data, "app.thinking.cycle")) {
-      this.cycleThinking();
+      void this.cycleThinking();
     } else if (this.keys.matches(data, "tui.input.submit") || key === "space") {
       if (this.cursor === shortcutsRow && this.actions.shortcutSettings) {
         this.shortcutPage = new ShortcutPage(this.actions.shortcutSettings, this.keys, () => {
@@ -376,7 +384,7 @@ export class SettingsPage {
         this.tui.requestRender();
       } else if (this.cursor === 3) this.actions.chooseModel?.({ ...this.selected });
       else if (this.cursor === 5) this.openOptimizationPrompt();
-      else this.cycleThinking();
+      else void this.cycleThinking();
     } else {
       const groups = this.settingsGroups;
       const rows = groups.flatMap((group) => group.rows);
@@ -399,8 +407,9 @@ export class SettingsPage {
     const layout = this.layout(width);
     const { innerWidth } = layout;
     const { theme } = this;
+    const saving = this.saveProgress.visible;
     const cacheKey = JSON.stringify([width, layout.height, this.selected, this.original, this.settingsOptimizer,
-      this.settingsContextEnabled, this.saving, this.settingsNotice, this.settingsFailed]);
+      this.settingsContextEnabled, saving, this.settingsNotice, this.settingsFailed]);
     if (cacheKey !== this.settingsCacheKey) {
       this.settingsFrames.clear();
       this.settingsCacheKey = cacheKey;
@@ -413,8 +422,8 @@ export class SettingsPage {
       return cached.lines;
     }
     const dirty = settingsDirty(this.selected, this.original);
-    const message = sanitizeTerminalText(this.saving ? "Saving..." : this.settingsNotice);
-    const notice = [message && theme.fg(this.settingsFailed ? "warning" : "muted", message),
+    const message = sanitizeTerminalText(saving ? "Saving..." : this.settingsNotice);
+    const notice = [message && theme.fg(!saving && this.settingsFailed ? "warning" : "muted", message),
       dirty && theme.fg("warning", "Unsaved settings changes")].filter(Boolean).join(theme.fg("muted", " · "));
     const optimizer = this.settingsOptimizer;
     const groups = this.settingsGroups;
@@ -428,9 +437,9 @@ export class SettingsPage {
     const compactClose: KeyHint = ["Esc", innerWidth < (dirty ? 19 : 17) ? "" : dirty ? "Discard" : "Close"];
     const groupHints: KeyHint[] = groups.length > 1 ? [["Tab", "Group"]] : [];
     const { tabs, footer } = this.hintLayout(layout,
-      this.saving ? [] : [close, ["Ctrl+S", "Save"], ["↑↓", "Move"], ...enterHint(innerWidth >= 58 ? "Enter/Space" : "↵/Space"),
+      [close, ["Ctrl+S", "Save"], ["↑↓", "Move"], ...enterHint(innerWidth >= 58 ? "Enter/Space" : "↵/Space"),
         ["←→", "Tabs"], ...groupHints],
-      this.saving ? [] : [compactClose, ["^S", innerWidth >= 11 ? "Save" : ""], ["↑↓", ""], ...enterHint("↵", innerWidth < 28),
+      [compactClose, ["^S", innerWidth >= 11 ? "Save" : ""], ["↑↓", ""], ...enterHint("↵", innerWidth < 28),
         ["←→", innerWidth >= 35 ? "Tabs" : ""], ...groupHints]);
     const timing = group === "Context" && this.cursor !== 12 ? "Context changes take effect next round" : "";
     const status = notice || theme.fg("muted", timing);

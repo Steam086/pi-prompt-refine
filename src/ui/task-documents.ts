@@ -1,6 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { HistoryStorageStatus } from "../history-store.js";
-import { panelHeader, type PanelLayout } from "../panel-layout.js";
+import { fittingHints, panelHeader, type PanelLayout } from "../panel-layout.js";
 import { fittingKeyHints, formatKeyHint, type KeyHint } from "../key-hints.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import { truncatedOutputHint } from "../usage.js";
@@ -37,16 +38,22 @@ export function renderTaskDocument(
     const labels: Record<HistoryStorageStatus["state"], string> = {
       disabled: "Disabled by historyPersistence=false", "no-session-file": "No session file · memory only",
       unavailable: "History writer not initialized · reload to enable saving", empty: status.memoryOnlyIds.length ? "Enabled · no saved snapshot yet" : "Enabled · no savable records yet",
-      saving: "Saving… · pending records are not confirmed on disk", saved: "Saved",
+      saving: "Saving…", saved: "Saved",
       "load-error": "Load failed · existing file kept · saving paused until reload",
       "save-error": "Save failed · saving paused until reload", cleared: "Cleared · saving paused until reload",
       "clear-error": "Could not clear file · saving paused until reload",
     };
     const failed = status.state.endsWith("error");
     const warning = ["cleared", "disabled", "no-session-file", "unavailable"].includes(status.state);
-    const summary = theme.fg(failed ? "error" : warning ? "warning" : "muted", labels[status.state])
-      + (status.memoryOnlyIds.length ? theme.fg("warning", ` · ${status.memoryOnlyIds.length} memory-only / pending`) : "")
-      + (status.omittedIds.length ? theme.fg("warning", ` · ${status.omittedIds.length} capacity omissions`) : "");
+    const label = theme.fg(failed ? "error" : warning ? "warning" : "muted", labels[status.state]);
+    const counts = [
+      status.memoryOnlyIds.length ? theme.fg("warning", `${status.memoryOnlyIds.length} memory-only / pending`) : "",
+      status.omittedIds.length ? theme.fg("warning", `${status.omittedIds.length} capacity omissions`) : "",
+    ].filter(Boolean);
+    const separator = theme.fg("warning", " · ");
+    const summary = status.state === "saving" || status.state === "saved"
+      ? fittingHints([truncateToWidth(label, layout.innerWidth, "…"), ...counts], layout.innerWidth, separator)
+      : [label, ...counts].join(separator);
     body.push(summary,
       "", content.heading("File"), theme.fg("text", sanitizeTerminalText(status.path ?? "Not available")),
       "", content.heading("Confirmed saved runs"), content.muted(status.savedIds.map((id) => `#${id}`).join(", ") || "None"),
