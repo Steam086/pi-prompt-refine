@@ -10,6 +10,8 @@
 
 在 **Optimizer → Quick preview notes** 选择 **Hidden**（Compact 不显示附注）、**When they fit**（默认，正文完整显示后预览放得下的完整附注）或 **Expanded**（结果就绪时自动展开，按 `v` 返回 Compact）。按 Ctrl+S 保存，下次打开快速预览时生效。配置项 `quickPreviewNotes` 对应 `hidden`、`compact` 和 `expanded`；旧值 `intent-preview` 仍可读取，等同于 `compact`。此项只控制显示，不会增加附注或请求。
 
+在 **Optimizer → Desktop notifications** 开启通知，按 Ctrl+S 保存。配置项 `desktopNotifications` 默认为 `false`。开启后，新改写结果就绪时发送一次 OSC 777 通知，需终端支持。通知不含草稿或候选正文，编辑器上方的后台状态条照常显示。
+
 ## 模型、策略与快捷键
 
 - 用 `/refine model` 选择默认优化模型。Pi 管理 Provider 认证，主模型保持独立。模型、thinking 和策略各有保存确认。

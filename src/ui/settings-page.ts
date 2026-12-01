@@ -12,6 +12,7 @@ import { OptimizationPromptPage, type OptimizationPromptTarget } from "./optimiz
 import { ShortcutPage, type ShortcutSettings } from "./shortcut-page.js";
 
 const shortcutsRow = 14;
+const desktopNotificationsRow = 15;
 const instructionModes = ["first", "always", "off"] as const;
 const instructionLabels = { first: "First request only", always: "Always", off: "Off" };
 const instructionDescriptions = {
@@ -112,7 +113,7 @@ export class SettingsPage {
     const optimizer = !!this.actions.optimizer;
     return [
       { label: "Context", rows: [6, 0, 1, 2, 7, 8, 9, ...(optimizer ? [] : [12])], memory: 0 },
-      ...(optimizer ? [{ label: "Optimizer", rows: [3, 4, ...(this.actions.editSystemPrompt ? [5] : []), 10, 11, 12, quickPreviewNotesRow], memory: 1 }] : []),
+      ...(optimizer ? [{ label: "Optimizer", rows: [3, 4, ...(this.actions.editSystemPrompt ? [5] : []), 10, 11, 12, quickPreviewNotesRow, desktopNotificationsRow], memory: 1 }] : []),
       ...(this.actions.shortcutSettings ? [{ label: "Keyboard", rows: [shortcutsRow], memory: 2 }] : []),
     ];
   }
@@ -368,8 +369,10 @@ export class SettingsPage {
         }, () => this.tui.requestRender());
         this.tui.requestRender();
       } else if (NUMBER_SETTINGS[this.cursor]) this.editNumber(NUMBER_SETTINGS[this.cursor]!);
-      else if (this.cursor === quickPreviewNotesRow || [0, 1, 2, 6, 7].includes(this.cursor)) {
-        if (this.cursor === quickPreviewNotesRow) {
+      else if ([0, 1, 2, 6, 7, quickPreviewNotesRow, desktopNotificationsRow].includes(this.cursor)) {
+        if (this.cursor === desktopNotificationsRow) {
+          this.selected.desktopNotifications = !this.selected.desktopNotifications;
+        } else if (this.cursor === quickPreviewNotesRow) {
           const current = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;
           this.selected.quickPreviewNotes = QUICK_PREVIEW_NOTES[(QUICK_PREVIEW_NOTES.indexOf(current) + 1) % QUICK_PREVIEW_NOTES.length]!;
         } else if (this.cursor === 0) {
@@ -557,6 +560,11 @@ export class SettingsPage {
           const mode = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;
           add(index, "Quick preview notes", quickPreviewNotesLabels[mode], "Next quick preview opening", "›", false,
             { shortLabel: "Quick notes", detail: "Compact keeps the prompt first. Expanded opens when a result is ready; Hidden hides notes in Compact." });
+          continue;
+        }
+        if (index === desktopNotificationsRow) {
+          add(index, "Desktop notifications", this.selected.desktopNotifications ? "On" : "Off", "OSC 777 · Rewrite completion only", "", false,
+            { shortLabel: "Notifications" });
           continue;
         }
         const spec = NUMBER_SETTINGS[index];

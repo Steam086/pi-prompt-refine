@@ -88,6 +88,7 @@ export interface RefineControllerOptions {
   maxConcurrent?: number;
   scheduler?: Scheduler;
   onState(state: ControllerState): void;
+  onGenerated?(): void;
   onAccepted?(candidate: Candidate): void;
 }
 export interface RecordIdentity { recordId: number; taskId: number }

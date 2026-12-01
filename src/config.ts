@@ -52,6 +52,7 @@ export interface RefineConfig {
   /** Local to Revise; null disables the key, leaving the result-page p entry. */
   preferencesKey: KeyId | null;
   quickPreviewNotes: QuickPreviewNotes;
+  desktopNotifications: boolean;
   timeoutMs: number;
   /** Save minimal per-session history; never full background or unsent input. */
   historyPersistence: boolean;
@@ -79,6 +80,7 @@ export interface ContextSettings {
   timeoutMs?: number;
   maxDraftChars?: number;
   quickPreviewNotes?: QuickPreviewNotes;
+  desktopNotifications?: boolean;
 }
 
 export interface LoadedConfig {
@@ -103,6 +105,7 @@ export const DEFAULT_CONFIG: RefineConfig = {
   shortcuts: { ...DEFAULT_SHORTCUTS },
   preferencesKey: "alt+p",
   quickPreviewNotes: "compact",
+  desktopNotifications: false,
   timeoutMs: 60_000,
   historyPersistence: true,
   context: { maxMessages: 12, maxChars: 16_000 },
@@ -291,6 +294,7 @@ export function parseConfig(value: unknown): LoadedConfig {
     if (mode) config.quickPreviewNotes = mode;
     else warnings.push("quickPreviewNotes must be hidden, compact, or expanded; using the default value.");
   }
+  config.desktopNotifications = booleanOption(value.desktopNotifications, config.desktopNotifications, "desktopNotifications", warnings);
   config.historyPersistence = booleanOption(value.historyPersistence, config.historyPersistence, "historyPersistence", warnings);
   if (value.systemPrompt !== undefined) {
     if (typeof value.systemPrompt === "string" && value.systemPrompt.trim()) config.systemPrompt = value.systemPrompt;

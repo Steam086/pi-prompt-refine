@@ -612,6 +612,7 @@ export class RefineController {
       }
       this.pump();
       this.emitState();
+      this.options.onGenerated?.();
     } catch { if (this.isActive(active)) this.finishError(active, "failed"); }
   }
   private finishError(active: ActiveRequest, error: ControllerState["error"]): void {

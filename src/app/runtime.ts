@@ -74,6 +74,11 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
       lifecycle.saveHistory();
       events.changed(true);
     },
+    onGenerated: () => {
+      if (readConfig().desktopNotifications && currentUiContext?.mode === "tui" && process.stdout.isTTY) {
+        process.stdout.write("\x1b]777;notify;Prompt Refine;Rewrite ready. Open Refine to review.\x07");
+      }
+    },
     onAccepted: (candidate) => lifecycle.applySessionTitle(candidate),
     complete: (request, signal) => complete(request, signal),
   }, config.model);

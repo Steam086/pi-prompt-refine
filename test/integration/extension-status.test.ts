@@ -1,14 +1,86 @@
-import { describe, expect, it, vi } from "vitest";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { extensionHarnessEnvironment, panelAction, refinement, shortcut, trigger } from "../support/extension-harness.js";
-import { flushPromises } from "../support/helpers.js";
+import { deferred, flushPromises } from "../support/helpers.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
+
+function captureStdout(isTTY = true) {
+  const stdout = process.stdout;
+  const original = Object.getOwnPropertyDescriptor(stdout, "isTTY");
+  Object.defineProperty(stdout, "isTTY", { configurable: true, value: isTTY });
+  onTestFinished(() => {
+    if (original) Object.defineProperty(stdout, "isTTY", original);
+    else Reflect.deleteProperty(stdout, "isTTY");
+  });
+  return vi.spyOn(stdout, "write").mockReturnValue(true);
+}
 
 describe("Pi extension integration (mocked TUI and provider)", () => {
 
   it("registers only Control+backslash by default, without Alt, Fn or occupied Ctrl letters", async () => {
     const harness = await makeHarness({ useDefaultShortcuts: true });
     expect([...harness.shortcuts.keys()]).toEqual(["ctrl+\\"]);
+  });
+
+  it("applies the Desktop notifications toggle on save and writes one fixed OSC 777 message per completion", async () => {
+    const harness = await makeHarness({ persistHistory: true });
+    const write = captureStdout();
+    const file = join(harness.agentDir, "prompt-refine.json");
+    const before = await readFile(file, "utf8");
+    const off = deferred<ReturnType<typeof refinement>>();
+    harness.complete.mockReturnValueOnce(off.promise);
+    await trigger(harness);
+
+    harness.holdPanel();
+    const view = harness.command("view", harness.context);
+    harness.panelInput("\x1b[D");
+    harness.panelInput("\t");
+    for (let i = 0; i < 7; i++) harness.panelInput("\x1b[B");
+    expect(harness.panelLines().join("\n")).toMatch(/› Desktop notifications +Off/);
+    expect(harness.panelLines().join("\n")).toContain("OSC 777 · Rewrite completion only");
+    harness.panelInput(" ");
+    expect(harness.panelLines().join("\n")).toMatch(/› Desktop notifications +On/);
+    expect(await readFile(file, "utf8")).toBe(before);
+    off.resolve(refinement("Result before saving"));
+    await flushPromises();
+    expect(write).not.toHaveBeenCalled();
+
+    const on = deferred<ReturnType<typeof refinement>>();
+    harness.complete.mockReturnValueOnce(on.promise);
+    await harness.command("optimize Second draft", harness.context);
+    await flushPromises();
+    harness.panelInput("\x13");
+    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Settings saved"));
+    expect(JSON.parse(await readFile(file, "utf8")).desktopNotifications).toBe(true);
+    harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "A new round" } }, harness.context);
+    expect(write).not.toHaveBeenCalled();
+    on.resolve(refinement("Private result text", "Private title"));
+    await flushPromises();
+    expect(write).toHaveBeenCalledExactlyOnceWith("\x1b]777;notify;Prompt Refine;Rewrite ready. Open Refine to review.\x07");
+
+    harness.panelInput("\x1b");
+    harness.panelInput("q");
+    await view;
+    await harness.reload();
+    expect(harness.notifications.join("\n")).toContain("Restored 2 Refine runs");
+    const reopened = harness.command("view", harness.context);
+    harness.panelInput("q");
+    await reopened;
+    expect(write).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { mode: "tui", isTTY: false },
+    { mode: "rpc", isTTY: true },
+  ] as const)("does not write a desktop notification in $mode with isTTY=$isTTY", async ({ mode, isTTY }) => {
+    const harness = await makeHarness({ mode, config: { desktopNotifications: true } });
+    const write = captureStdout(isTTY);
+    await harness.command("optimize New draft", harness.context);
+    await flushPromises();
+    expect(harness.complete).toHaveBeenCalledOnce();
+    expect(write).not.toHaveBeenCalled();
   });
 
   it("shows one line above the editor without a result card, editor changes or automatic dialogs", async () => {
@@ -178,10 +250,11 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     await nextView;
   });
 
-  it("acknowledges a failed response and shows running status on retry", async () => {
-    const harness = await makeHarness();
+  it.each(["length", "stop"])("rejects incomplete or invalid output (%s) without a desktop notification", async (stopReason) => {
+    const harness = await makeHarness({ config: { desktopNotifications: true } });
+    const write = captureStdout();
     harness.complete.mockResolvedValueOnce({
-      content: [{ type: "text", text: "Partial result" }], stopReason: "length",
+      content: [{ type: "text", text: "Partial result" }], stopReason,
       usage: { totalTokens: 25 },
     });
     await trigger(harness);
@@ -192,6 +265,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     await trigger(harness);
     expect(harness.widgetLines().join("\n")).toContain("1 running");
     expect(harness.widgetLines().join("\n")).not.toContain("failed");
+    expect(write).not.toHaveBeenCalled();
   });
 
   it.each(["\x1b", "\x1c"])("closes the preview with %j without changing the candidate or draft", async (key) => {
@@ -240,7 +314,8 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
   });
 
   it("x Stop aborts the provider request and ignores late output", async () => {
-    const harness = await makeHarness();
+    const harness = await makeHarness({ config: { desktopNotifications: true } });
+    const write = captureStdout();
     let resolve!: (value: any) => void;
     harness.complete.mockImplementation(() => new Promise((res) => { resolve = res; }));
     await trigger(harness);
@@ -258,6 +333,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.widgetLines()).toEqual([]);
     expect(harness.sent).toEqual([]);
     expect(harness.getEditor()).toBe("Draft A");
+    expect(write).not.toHaveBeenCalled();
   });
 
   it.each(["q", "\x1b", "\x1c"])("closing a live panel with %j restores the running line without reopening on completion", async (key) => {
@@ -278,7 +354,8 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
   });
 
   it.each(["session_before_tree", "session_shutdown"])("clears widget and live panel on %s and ignores late output", async (event) => {
-    const harness = await makeHarness();
+    const harness = await makeHarness({ config: { desktopNotifications: true } });
+    const write = captureStdout();
     let resolve!: (value: any) => void;
     harness.complete.mockImplementation(() => new Promise((res) => { resolve = res; }));
     await trigger(harness);
@@ -292,10 +369,12 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.widgetLines()).toEqual([]);
     expect(harness.editorWrites).toEqual([]);
     expect(harness.customCalls()).toBe(1);
+    expect(write).not.toHaveBeenCalled();
   });
 
   it("refreshes elapsed time, permits retry from an open error panel, and cleans timers", async () => {
-    const harness = await makeHarness();
+    const harness = await makeHarness({ config: { desktopNotifications: true } });
+    const write = captureStdout();
     vi.useFakeTimers();
     harness.complete.mockImplementation(() => new Promise(() => {}));
     await trigger(harness);
@@ -308,11 +387,13 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.widgetLines()).toEqual([]);
     expect(harness.panelLines().join("\n")).toContain("timed out");
     expect(vi.getTimerCount()).toBe(0);
+    expect(write).not.toHaveBeenCalled();
     harness.complete.mockImplementation(async () => ({ content: [{ type: "text", text: JSON.stringify({ prompt: "retry succeeded" }) }], stopReason: "stop" }));
     harness.panelInput("r");
     await view;
     await flushPromises();
     expect(harness.widgetLines().join("\n")).toContain("1 new");
     expect(vi.getTimerCount()).toBe(0);
+    expect(write).toHaveBeenCalledOnce();
   });
 });

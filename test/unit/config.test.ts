@@ -54,6 +54,18 @@ describe("Prompt Refine configuration", () => {
     }
   });
 
+  it("defaults desktop notifications off and accepts only booleans", () => {
+    expect(parseConfig({ version: 1 }).config.desktopNotifications).toBe(false);
+    for (const desktopNotifications of [true, false]) {
+      const { config, warnings } = parseConfig({ version: 1, desktopNotifications });
+      expect(config.desktopNotifications).toBe(desktopNotifications);
+      expect(warnings).toEqual([]);
+    }
+    const invalid = parseConfig({ version: 1, desktopNotifications: "true" });
+    expect(invalid.config.desktopNotifications).toBe(false);
+    expect(invalid.warnings.join(" ")).toContain("desktopNotifications");
+  });
+
   it("reports validation warnings in English", () => {
     const result = parseConfig({
       version: 1,

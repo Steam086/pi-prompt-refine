@@ -225,7 +225,7 @@ describe("shared refine workspace", () => {
     const { workspace } = create(40, "dark", true);
     workspace.openSettings(undefined, 6);
     workspace.handleInput("\x1b[A");
-    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Quick preview notes");
+    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Desktop notifications");
     workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Project context");
     workspace.handleInput("\x1b[B");
@@ -240,6 +240,8 @@ describe("shared refine workspace", () => {
     workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Quick preview notes");
     workspace.handleInput("\x1b[B");
+    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Desktop notifications");
+    workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Project context");
     workspace.openSettings(undefined, 9);
     workspace.handleInput("\x1b[B");
@@ -253,7 +255,7 @@ describe("shared refine workspace", () => {
     const optimizer = vi.spyOn(actions, "optimizer");
     const paint = vi.spyOn(theme, "fg");
     workspace.openSettings();
-    const rows = 14;
+    const rows = 15;
     for (let i = 0; i < rows; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }
     paint.mockClear();
     for (let i = 0; i < rows * 2; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }

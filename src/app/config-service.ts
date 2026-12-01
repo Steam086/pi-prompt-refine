@@ -60,12 +60,12 @@ export function createConfigService(initial: RefineConfig, deps: {
     shortcutSettings: { active, saved: () => savedBindings, save: (next: ShortcutBindings) => persist(config, immutable({ ...next })) },
     read: (): ReturnType<ConfigReader> => config,
     contextSettings(): ContextSettings {
-      const { context, projectContext, maxOutputTokens, timeoutMs, maxDraftChars, quickPreviewNotes } = config;
+      const { context, projectContext, maxOutputTokens, timeoutMs, maxDraftChars, quickPreviewNotes, desktopNotifications } = config;
       return {
         instructions: !projectContext.instructionsEnabled ? "off" : projectContext.instructionsOnFollowUp ? "always" : "first",
         tree: projectContext.tree.enabled, skills: projectContext.skillsEnabled, enabled: projectContext.enabled,
         referencedDirectories: projectContext.referencedDirectories.enabled,
-        maxMessages: context.maxMessages, historyMaxChars: context.maxChars, maxOutputTokens, timeoutMs, maxDraftChars, quickPreviewNotes,
+        maxMessages: context.maxMessages, historyMaxChars: context.maxChars, maxOutputTokens, timeoutMs, maxDraftChars, quickPreviewNotes, desktopNotifications,
       };
     },
     optimizerState: () => ({ version, persistence: optimizerSave.persistence }),
@@ -106,6 +106,7 @@ export function createConfigService(initial: RefineConfig, deps: {
         timeoutMs: selected.timeoutMs ?? config.timeoutMs,
         maxDraftChars: selected.maxDraftChars ?? config.maxDraftChars,
         quickPreviewNotes: selected.quickPreviewNotes ?? config.quickPreviewNotes,
+        desktopNotifications: selected.desktopNotifications ?? config.desktopNotifications,
       });
     },
     flush: () => queue,
