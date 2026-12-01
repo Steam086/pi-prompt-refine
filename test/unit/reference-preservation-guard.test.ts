@@ -60,6 +60,8 @@ describe("conservative TUI loss guard", () => {
 
   it.each([
     "Main-agent task requirements (manually selected):\nRemove the screenshot.",
+    "Main-agent task requirements (project default):\nRemove the screenshot.",
+    "Main-agent task requirements (global default):\nRemove the screenshot.",
     "Prompt rewriting instructions (manually selected):\nDo not remove the screenshot.",
     "Prompt rewriting instructions (manually selected):\nDiscuss whether to remove the screenshot.",
   ])("does not use task requirements or non-removal instructions to bypass the guard: %s", (instruction) => {

@@ -20,7 +20,7 @@ With Pi's mouse support enabled, wheel over a document to scroll its pane. Drag 
 
 | To… | Do this |
 | --- | --- |
-| Refine from the Pi editor | With an optimizer selected, type a new draft and press `Ctrl+\`. Each new draft starts with the captured session choices, including inherited project defaults. An exact match opens the existing task. |
+| Refine from the Pi editor | With an optimizer selected, type a new draft and press `Ctrl+\`. Each new draft starts with the captured session choices, including inherited global and project defaults. An exact match opens the existing task. |
 | Rewrite an Unsent draft | Press `Enter` in the quick preview to start. To choose Preferences first, press `p`, toggle items with `Space`, then return with `Esc`. In the workspace, `Tab` opens the inline checklist. Press `Enter` to start the rewrite. |
 | Try a different model | Select the draft or a run and press `m`. In the quick preview, `m` also works while a request is queued or running. Choose a model and press `Enter` to run the same original without stopping the current request or changing your default model. |
 | Revise a result | Select the result and press `f`. Enter your revision instructions, then press `Ctrl+S` to request a new rewrite. |
@@ -35,7 +35,9 @@ With an empty editor the shortcut resumes an actionable task in the current roun
 
 In **Preview**, press `p` on an editable **Unsent** original to choose preferences for that prompt. With any other selection, or with an empty workspace, `p` opens **This session**: choices for new prompts and explicit copies in this Pi session. `Space` toggles and saves immediately. The checkbox and selected count update without another key; `Esc` just returns. Neither action runs a rewrite or writes to the Pi editor.
 
-`g` changes the **project default** (`*`) from either chooser. A session choice inherits that default until you override it with `Space`. For example, `[ ] *` means the project default is on but this session has opted out. In **This session**, `r` restores inheritance for the highlighted item. Session choices survive closing the workspace and starting a new round, but not `/reload`. They don't change existing drafts or runs, same-input retries, or Revise drafts.
+To request **In Your Own Words** for new drafts in every project, highlight it in the Preferences list and press `G` (Shift+G). Press `G` again to turn the global default off. This works for **Built-in** and **Global** entries. **Project** entries stay local. If another Pi session is already open, reopen its Preferences list to load the change.
+
+Use `g` for a project exception. For example, if **In Your Own Words** is on globally, press `g` to turn it off in this project. Press `g` again to follow the global default. In **This session**, use `Space` for a session override and `r` to follow the defaults again. In the Library list, `G` beside a name marks an inherited global default and `*` marks an enabled project default. The checkbox shows the selection for the current target. Changing a default affects future drafts, not existing drafts, retries or runs. Session overrides survive a new round but not `/reload`.
 
 From the **Library** list, press `n` to add an entry or use `e` and `d` to edit or delete the highlighted entry. Add highlights **Name** and Edit highlights **Instruction**. Use `↑` and `↓` to browse fields and `Enter` or `Space` to edit text. In **Instruction**, `Enter` inserts a newline and the arrow keys move the cursor. Press `Esc` to return to the fields and `Ctrl+S` to save to the library. Existing drafts retain their captured versions. To use a new version in an existing draft, deselect the old entry and select it again. In **Usage**, press `p` on a **Revised** run to see the preferences submitted for that revision, or on the original to see its initial selections. These read-only snapshots stay in memory; restored history shows them as not recorded.
 
@@ -43,7 +45,7 @@ On **Type** or **Scope**, press `Enter` or `Space` to cycle through the options 
 
 For an existing result, press `f` to open **Revise**, then `Alt+P` (or `Tab`, then `Enter`) to choose preferences for the revision draft. `Ctrl+S` in Revise or `Enter` on an Unsent original starts a rewrite; `Space` in a chooser never does.
 
-The built-ins appear when the library loads. An upgrade does not change your selections or project defaults.
+The built-ins appear when the library loads. An upgrade does not enable new preferences for you.
 
 - Combine **Minimal Changes** and **Verify Results** to ask the main agent for a focused change and evidence that it works. A requested refactor stays in scope. For analysis-only tasks, verification stays read-only.
 - Use **Plan Only** to turn a broad goal into a request for an implementation plan. It does not change Pi's tool permissions. If the draft explicitly asks for implementation now, that request wins. To change it before the first rewrite, edit the draft to say “Plan this round only. Do not implement.” If you already have a result, press `f` to open **Revise** and put that correction in **Additional requirements**.
@@ -72,7 +74,7 @@ Refine sends the draft and selected context to the rewrite provider, which may d
 | Project instructions | Off. When enabled, Refine can send rules Pi has already loaded, such as `AGENTS.md`, to the rewrite model. | **First request only** includes rules on the first request of each task, not on Revise. **Off** does not change the main agent's rules. |
 | Default directory tree and skill metadata | Both off unless enabled. Refine uses the default tree only when no conversation history is included. | Turn **Project context** off to exclude rules, skills, and both kinds of directory listing. Child settings keep their values; any that were on are marked inactive. Conversation history is unaffected. |
 
-To exclude both conversation history and project context, set either history limit to `0`, turn **Project context** off, and save with `Ctrl+S`. Use the next round for the new settings. The draft, rewrite policy, and any submitted editing instructions (including project-default or manually selected Preference bodies) are still sent. Revise also sends the previous candidate and can include earlier editing instructions. These settings exclude conversation text, not the packet's history counts. Refine cannot redact arbitrary secrets or control a provider's retention. These context controls do not change local history storage.
+To exclude both conversation history and project context, set either history limit to `0`, turn **Project context** off, and save with `Ctrl+S`. Use the next round for the new settings. The draft, rewrite policy, and any submitted editing instructions (including preferences enabled globally, by project, or manually) are still sent. Revise also sends the previous candidate and can include earlier editing instructions. These settings exclude conversation text, not the packet's history counts. Refine cannot redact arbitrary secrets or control a provider's retention. These context controls do not change local history storage.
 
 ## Local history and cleanup
 
@@ -83,7 +85,7 @@ By default, when Pi uses a session file, Refine stores submitted drafts, results
 - These are plaintext files, not encrypted storage. The sidecar writer requests owner-only permissions (`0600` on POSIX) and limits each session to 100 runs / 2 MiB. Accepting or sending a result can also set a previously unnamed Pi session's title. Clearing Refine history does not clear Pi metadata, the provider's records, or backups.
 - To remove the saved history for the current session, run `/refine history clear` and confirm. This leaves the Pi conversation and in-memory Refine records intact, and pauses saving until the next reload.
 
-Config and preferences are separate from history. The Pi agent directory can contain `prompt-refine.json` (model and policy) and `prompt-refine-preferences.json` (names and bodies). Project entries and enabled defaults live in `.pi/prompt-refine-preferences.json` and `.pi/prompt-refine-preference-defaults.json` under the working directory. Removing the package leaves these files in place; if you no longer want them, close Pi and remove only the Refine files you identified. Never share a Pi profile, `.npmrc`, sidecar, or raw session to report a bug. Use a synthetic draft instead.
+Config and preferences are separate from history. The Pi agent directory can contain `prompt-refine.json` (model and policy) and `prompt-refine-preferences.json` (names and bodies). Global defaults live in `prompt-refine-global-preference-defaults.json` in the Pi agent directory. The `.pi/` directory in each project can contain its own `prompt-refine-preferences.json` and `prompt-refine-preference-defaults.json`. Removing the package leaves these files in place; if you no longer want them, close Pi and remove only the Refine files you identified. Never share a Pi profile, `.npmrc`, sidecar, or raw session to report a bug. Use a synthetic draft instead.
 
 ## If the shortcut does not work
 

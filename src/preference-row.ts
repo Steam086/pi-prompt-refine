@@ -1,7 +1,7 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { sanitizeTerminalText } from "./presentation.js";
-import type { RevisionPreference } from "./revision-preferences.js";
+import type { PreferenceDefaultSource, RevisionPreference } from "./revision-preferences.js";
 
 interface PreferenceRow {
   width: number;
@@ -14,7 +14,7 @@ interface PreferenceRow {
   warning?: string;
   showStatus?: boolean;
   prefixColor?: "text" | "muted";
-  projectDefault?: boolean;
+  defaultSource?: PreferenceDefaultSource;
 }
 
 /** Shared list cell, independent of inline saves or the child panel's pending selection. */
@@ -43,7 +43,7 @@ export function renderPreferenceRow(row: PreferenceRow, theme: Pick<Theme, "fg" 
     if (warning && contentWidth > 0) prefix += theme.fg("warning", "!");
   }
   // A default marker describes future drafts independently of this row's checkbox.
-  if (row.projectDefault && contentWidth - visibleWidth(prefix) >= 3) prefix += theme.fg("muted", "* ");
+  if (row.defaultSource && contentWidth - visibleWidth(prefix) >= 3) prefix += theme.fg("muted", row.defaultSource === "global-default" ? "G " : "* ");
   const name = sanitizeTerminalText(row.name).replace(/\n/g, " ");
   const status = warning && row.showStatus !== false ? ` · ${sanitizeTerminalText(warning)}` : "";
   const nameWidth = Math.max(0, contentWidth - visibleWidth(prefix));

@@ -55,7 +55,7 @@ describe("project defaults through the extension", () => {
     findPreference(h, entry.name);
     h.panelInput("g"); await vi.waitFor(() => expect(output()).toContain("Project default enabled"));
     expect(output()).toContain("[ ] * Default 中文😀");
-    expect((await store.load()).projectDefaults).toEqual([preferenceKey(entry)]);
+    expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: true }]);
     h.panelInput("\x1b"); expect(output()).toContain("Preferences · 0 selected");
     expect(h.complete).not.toHaveBeenCalled(); expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
     h.panelInput("q"); await view;
@@ -77,7 +77,7 @@ describe("project defaults through the extension", () => {
     expect(h.complete).toHaveBeenCalledTimes(2);
     const next = JSON.parse((h.complete.mock.calls[1] as any[])[1].messages[0].content[0].text);
     expect(next.editing_instruction).toBe(`Saved editing requirements (project default):\n${entry.body}`);
-    expect((await store.load()).projectDefaults).toEqual([preferenceKey(entry)]);
+    expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: true }]);
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
     h.panelInput("q"); await view;
   });
@@ -105,7 +105,7 @@ describe("project defaults through the extension", () => {
     expect(output()).toContain("[x] Session item");
     h.panelInput("\x1b"); h.panelInput("q"); await view;
     expect(h.complete).not.toHaveBeenCalled(); expect(h.sent).toEqual([]); expect(h.editorWrites).toEqual([]);
-    expect((await store.load()).projectDefaults).toEqual([preferenceKey(inherited)]);
+    expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(inherited), enabled: true }]);
 
     const messageStarted = h.handlers.get("message_start")![0]!;
     messageStarted({ message: { role: "user", content: "Another round" } }, h.context);
@@ -185,7 +185,7 @@ describe("project defaults through the extension", () => {
     h.panelInput("\r"); await flushPromises();
     const packet = JSON.parse((h.complete.mock.calls[0] as any[])[1].messages[0].content[0].text);
     expect(packet.editing_instruction).toBeUndefined();
-    expect((await store.load()).projectDefaults).toEqual([preferenceKey(entry)]);
+    expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: true }]);
     h.panelInput("q"); await view;
   });
 

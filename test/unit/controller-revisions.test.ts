@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { RefineController, type RefineCompletion, type RefineRequest } from "../../src/controller.js";
 import { BUILTIN_PREFERENCES } from "../../src/preference-store.js";
-import { composeRevision, resultNoteRequests, selectPreference, type RevisionPreference } from "../../src/revision-preferences.js";
+import { composeRevision, resolvePreferenceSelection, resultNoteRequests, selectPreference, type RevisionPreference } from "../../src/revision-preferences.js";
 import { input, model, setup } from "../support/controller.js";
 import { deferred, FakeScheduler, flushPromises, success } from "../support/helpers.js";
 
@@ -380,5 +380,21 @@ describe("candidate revisions", () => {
     pending.reject(new Error("Late failure"));
     await flushPromises();
     expect(controller.getCandidate()).toBeUndefined();
+  });
+});
+
+describe("combined default limits", () => {
+  it("rejects oversized merged selections on direct capture, creation and submission rather than dropping requirements", () => {
+    const complete = vi.fn();
+    const { controller } = setup(complete);
+    const entries = Array.from({ length: 51 }, (_, i) => ({ id: `p-${i}`, scope: "global" as const, version: 1,
+      name: `Preference ${i}`, body: `Instruction ${i}` }));
+    const preferences = resolvePreferenceSelection({ entries, errors: {}, globalDefaults: entries.slice(0, 50).map(({ id }) => `global:${id}`),
+      projectOverrides: [{ key: "global:p-50", enabled: true }] });
+    expect(preferences).toHaveLength(51);
+    for (const method of ["capture", "createDraft", "trigger"] as const) {
+      expect(controller[method](input("Draft", { preferences, editingInstruction: composeRevision(preferences, "") }))).toEqual({ kind: "too-long" });
+    }
+    expect(controller.getHistory()).toEqual([]); expect(complete).not.toHaveBeenCalled();
   });
 });

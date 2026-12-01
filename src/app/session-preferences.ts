@@ -1,4 +1,4 @@
-import { composeRevision, PREFERENCE_SELECTION_LIMIT, preferenceKey, resolvePreferenceSelection,
+import { composeRevision, effectivePreferenceDefaults, PREFERENCE_SELECTION_LIMIT, preferenceKey, resolvePreferenceSelection,
   type PreferenceLibrary, type SelectedPreference } from "../revision-preferences.js";
 
 export type SessionPreferenceChange = { kind: "set"; key: string; enabled: boolean } | { kind: "inherit"; key: string } | { kind: "clear" };
@@ -23,7 +23,7 @@ export class SessionPreferences {
         if (!isCurrent()) return "Session changed; no selection applied.";
         const next = new Map(this.overrides(sessionId));
         if (change.kind === "clear") {
-          for (const key of library.projectDefaults ?? []) next.set(key, false);
+          for (const key of effectivePreferenceDefaults(library).keys()) next.set(key, false);
           for (const [key, enabled] of next) if (enabled) next.set(key, false);
         } else if (change.kind === "inherit") next.delete(change.key);
         else {

@@ -11,11 +11,13 @@
 
 在可编辑选择列表中，Space 立即保存并更新 `[ ]`／`[x]` 和已选计数；Enter 只阅读，Esc 只返回。`c` 清除当前选择（包括被筛选隐藏的项）。这些操作不提交请求、不写 Pi 编辑器。
 
-## 项目默认与会话选择
+## 全局默认、项目例外与会话选择
 
-Unsent 和会话的完整选择器都可按 `g` 切换高亮条目的项目默认，`*` 表示已启用。它写到当前项目目录，不改已有草稿或会话已明确设置的开关。Project、Global 和 Built-in 条目都可设为项目默认。
+要让所有项目的新草稿都请求 **In Your Own Words**，在 Preferences 列表高亮该项，按 `G`（Shift+G）。再按一次取消全局默认。只有 Built-in 和 Global 条目可设为全局默认；Project 条目仍只在当前项目可用。其他已打开的 Pi 会话可重新打开 Preferences 列表来读取变更。
 
-会话默认继承项目设置。按 Space 可明确开启或关闭某项；`[ ] *` 表示项目默认开启、当前会话明确关闭。按 `r` 恢复高亮项的继承；按 `c` 取消当前已启用的项目默认和会话项，不改项目文件。会话选择按 Pi session 隔离，关闭工作台、开始下一轮不会清除；不跨 `/reload` 或进程重启。
+按 `g` 改当前项目。例如，全局启用了 **In Your Own Words**，在一个项目按 `g` 就能让该项目的新草稿不再请求这条附注；再按 `g` 恢复继承。其他项目和已捕获的草稿不变。
+
+Library 列表中的 `G` 标记表示该项继承全局默认，`*` 表示项目明确开启。勾选框显示当前选择。会话默认继承项目设置。按 Space 可明确开启或关闭某项；`[ ] *` 表示项目默认开启、当前会话明确关闭。按 `r` 恢复高亮项的继承；按 `c` 清除本会话当前的选择，不改全局或项目默认。会话选择按 Pi session 隔离，关闭工作台、开始下一轮不会清除；不跨 `/reload` 或进程重启。
 
 新建、捕获、显式复制以及直接启动的新 prompt 使用当时有效的选择，并保存库正文快照。库更新会影响以后捕获的正文，但不会改已有草稿、已排队或已发送的请求、同原稿重试或已提交的 Revise。初始偏好仍可作为修订的历史背景，不算本次修订的选择。偏好快照仅保留在内存中；从磁盘恢复的记录会显示「未记录」，而不是「未选择」。
 
@@ -59,6 +61,6 @@ Tab 在搜索和列表之间切换，Space 保存当前选择，Enter 阅读高�
 
 ## 库文件与旧版兼容
 
-全局库位于 Pi agent 目录的 `prompt-refine-preferences.json`，项目库位于当前工作目录的 `.pi/prompt-refine-preferences.json`。项目默认列表单独保存在 `.pi/prompt-refine-preference-defaults.json`，可引用项目、全局或内置条目。库与会话历史独立。
+全局库位于 Pi agent 目录的 `prompt-refine-preferences.json`，项目库位于当前工作目录的 `.pi/prompt-refine-preferences.json`。全局默认和项目例外只保存条目引用。全局默认保存在 Pi agent 目录的 `prompt-refine-global-preference-defaults.json`，项目例外保存在当前项目的 `.pi/prompt-refine-preference-defaults.json`。库与会话历史独立。
 
 首次加载 TUI 时，没有全局库文件才会从[随包示例](../examples/prompt-refine-preferences.json)初始化。示例只翻译草稿，需手动选用。删除单个示例或保存空库后不会补回。旧版带自动匹配的有效条目按手动项读取，只有对库的显式写入才保存归一化格式。[库实现](../src/preference-store.ts) · [迁移回归](../test/unit/preference-store.test.ts)

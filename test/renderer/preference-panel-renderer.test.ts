@@ -16,13 +16,13 @@ describe.each(["regular", "fullscreen"] as const)("preference selection terminal
     const theme = getThemeByName(themeName)!;
     const entry: RevisionPreference = { id: "default", scope: "global", version: 1,
       name: "Default 中文😀\x1b]52;c;unsafe\x07", body: "Keep literal task requirements.\n".repeat(40) };
-    let enabled = false;
-    const library = () => ({ entries: [entry], errors: {}, projectDefaults: enabled ? ["global:default"] : [] });
+    let enabled = false, global = false;
+    const library = () => ({ entries: [entry], errors: {}, globalDefaults: global ? ["global:default"] : [], projectOverrides: enabled ? [{ key: "global:default", enabled }] : [] });
     const updateSelection = vi.fn();
     const setProjectDefault = vi.fn(async (_entry, value) => { enabled = value; return library(); });
     const close = vi.fn();
     const panel = new PreferencePanel(tui, theme, getKeybindings(), {
-      load: async () => library(), setProjectDefault, save: vi.fn(), remove: vi.fn(),
+      load: async () => library(), setProjectDefault, setGlobalDefault: async (_, value) => { global = value; return library(); }, save: vi.fn(), remove: vi.fn(),
     }, [selectPreference(entry)], "", 16000, { back: close, updateSelection });
     const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
     const render = () => {
@@ -35,6 +35,8 @@ describe.each(["regular", "fullscreen"] as const)("preference selection terminal
     };
     try {
       tui.addChild(panel); tui.setFocus(panel); tui.start(); await settle(); render();
+      input("G"); await settle(); expect(render()).toContain("[x] G Default");
+      input("\x1b[103;2u"); await settle(); expect(render()).toContain("Global default disabled");
       input("g"); await settle(); expect(render()).toContain("Project default enabled");
       expect(panel.render(100).join("\n")).toContain(theme.fg("muted", "* "));
       expect(render()).toContain("[x] * Default");

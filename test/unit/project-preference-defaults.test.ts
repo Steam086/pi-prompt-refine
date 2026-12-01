@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BUILTIN_PREFERENCES, PreferenceStore } from "../../src/preference-store.js";
-import { ProjectPreferenceDefaults } from "../../src/project-preference-defaults.js";
+import { PreferenceDefaultsFile } from "../../src/preference-defaults.js";
 import { composeRevision, preferenceKey, selectPreference } from "../../src/revision-preferences.js";
 
 const dirs: string[] = [];
@@ -42,7 +42,7 @@ describe("project preference defaults", () => {
     await f.store.setProjectDefault(b, true); await f.store.setProjectDefault(a, true);
     expect(selected).toEqual([selectPreference(a)]);
     expect(await readFile(join(f.agent, "prompt-refine-preferences.json"), "utf8")).toBe(libraryBefore);
-    expect(JSON.parse(await readFile(f.path, "utf8"))).toEqual({ version: 1, preferences: [preferenceKey(b), preferenceKey(a)] });
+    expect(JSON.parse(await readFile(f.path, "utf8"))).toEqual({ version: 2, overrides: [{ key: preferenceKey(b), enabled: true }, { key: preferenceKey(a), enabled: true }] });
     expect((await stat(f.path)).mode & 0o777).toBe(0o600);
     const alias = join(f.dir, "alias"); await symlink(f.cwd, alias);
     const resumed = new PreferenceStore(f.agent, alias); await resumed.load();
@@ -55,7 +55,7 @@ describe("project preference defaults", () => {
     const isolated = new PreferenceStore(f.agent, other); await isolated.load();
     expect(isolated.getDefaultPreferences()).toEqual([]);
     await resumed.setProjectDefault(a, false);
-    expect((await f.store.load()).projectDefaults).toEqual([preferenceKey(b)]);
+    expect((await f.store.load()).projectOverrides).toEqual([{ key: preferenceKey(b), enabled: true }]);
   });
 
   it("uses refreshed library bodies for future drafts, deduplicates content, and skips deleted sources", async () => {
@@ -70,17 +70,18 @@ describe("project preference defaults", () => {
     expect(f.store.getDefaultPreferences().map((entry) => entry.body)).toEqual(["Changed", "Original"]);
     expect(frozen[0]!.body).toBe("Original");
     await f.store.remove(edited);
-    expect((await f.store.load()).errors.defaults).toContain("unavailable or deleted");
+    expect((await f.store.load()).errors.projectDefaults).toContain("unavailable or deleted");
     expect(f.store.getDefaultPreferences().map(preferenceKey)).toEqual([preferenceKey(duplicate)]);
     await expect(f.store.setProjectDefault(edited, true)).rejects.toThrow("unavailable or deleted");
     await f.store.setProjectDefault(edited, false);
     expect((await f.store.load()).errors).toEqual({});
   });
 
-  it("retains concurrent toggles and occupied locks, with a bounded selection", async () => {
+  it.each(["global", "project"] as const)("retains concurrent %s toggles and occupied locks, with a bounded selection", async (scope) => {
     const f = await setup();
-    const peers = [new ProjectPreferenceDefaults(f.cwd), new ProjectPreferenceDefaults(f.cwd)];
-    const keys = ["global:a", "project:b"];
+    const path = scope === "global" ? join(f.agent, "prompt-refine-global-preference-defaults.json") : f.path;
+    const peers = [new PreferenceDefaultsFile(path, scope), new PreferenceDefaultsFile(path, scope)];
+    const keys = ["global:a", "builtin:b"];
     const results = await Promise.allSettled(peers.map((store, i) => store.set(keys[i]!, true)));
     for (const [index, result] of results.entries()) {
       if (result.status === "rejected") {
@@ -88,16 +89,16 @@ describe("project preference defaults", () => {
         await peers[index]!.set(keys[index]!, true);
       }
     }
-    expect((await peers[0]!.load()).sort()).toEqual([...keys].sort());
-    await writeFile(`${f.path}.lock`, "other writer");
+    expect([...(await peers[0]!.load()).keys()].sort()).toEqual([...keys].sort());
+    await writeFile(`${path}.lock`, "other writer");
     await expect(peers[0]!.set("global:c", true)).rejects.toThrow("busy");
-    expect(await readFile(`${f.path}.lock`, "utf8")).toBe("other writer");
-    await rm(`${f.path}.lock`);
+    expect(await readFile(`${path}.lock`, "utf8")).toBe("other writer");
+    await rm(`${path}.lock`);
     const preferences = Array.from({ length: 50 }, (_, i) => `global:item-${i}`);
-    await writeFile(f.path, JSON.stringify({ version: 1, preferences }));
+    await writeFile(path, JSON.stringify({ version: 1, preferences }));
     await expect(peers[0]!.set("global:extra", true)).rejects.toThrow("at most 50");
-    expect(await peers[0]!.load()).toEqual(preferences);
-    await peers[0]!.set(preferences[0]!, false);
+    expect([...(await peers[0]!.load()).keys()]).toEqual(preferences);
+    await peers[0]!.set(preferences[0]!, undefined);
     await peers[0]!.set("global:extra", true);
   });
 
@@ -108,7 +109,7 @@ describe("project preference defaults", () => {
       JSON.stringify({ version: 1, preferences: ["unknown:id"] }), JSON.stringify({ version: 1, preferences: ["global:a", "global:a"] })]) {
       await writeFile(f.path, content);
       expect((await f.store.load()).entries).toEqual([entry]);
-      expect((await f.store.load()).errors.defaults).toBeTruthy();
+      expect((await f.store.load()).errors.projectDefaults).toBeTruthy();
       expect(f.store.getDefaultPreferences()).toEqual([]);
       await expect(f.store.setProjectDefault(entry, true)).rejects.toThrow();
       expect(await readFile(f.path, "utf8")).toBe(content);
@@ -117,5 +118,91 @@ describe("project preference defaults", () => {
     await rm(f.path); await symlink(target, f.path);
     await expect(f.store.setProjectDefault(entry, true)).rejects.toThrow();
     expect(await readFile(target, "utf8")).toBe('{"version":1,"preferences":[]}');
+  });
+});
+
+describe("defaults shared through the agent directory", () => {
+  it("layers project exceptions over global order without changing another project or a captured snapshot", async () => {
+    const f = await setup();
+    const cwdB = join(f.dir, "project-b"); await mkdir(cwdB);
+    const projectA = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
+    const projectB = new PreferenceStore(f.agent, cwdB, BUILTIN_PREFERENCES);
+    const builtin = BUILTIN_PREFERENCES[1]!;
+    const shared = await projectA.save("global", { name: "Shared", body: "Keep the examples" });
+    const local = await projectA.save("project", { name: "Local", body: "Include tests" });
+    const globalPath = join(f.agent, "prompt-refine-global-preference-defaults.json");
+    const old = JSON.stringify({ version: 1, preferences: [preferenceKey(local)] });
+    await writeFile(f.path, old);
+    await projectA.setGlobalDefault(builtin, true); await projectA.setGlobalDefault(shared, true);
+    expect(await readFile(f.path, "utf8")).toBe(old);
+    const globalBefore = await readFile(globalPath, "utf8");
+    expect(JSON.parse(globalBefore)).toEqual({ version: 1, preferences: [preferenceKey(builtin), preferenceKey(shared)] });
+    expect((await stat(globalPath)).mode & 0o777).toBe(0o600);
+    await expect(projectA.setGlobalDefault(local, true)).rejects.toThrow("project preference");
+    const captured = projectA.getDefaultPreferences();
+    expect(captured.map(({ name, selectionSource }) => [name, selectionSource])).toEqual([
+      [builtin.name, "global-default"], [shared.name, "global-default"], [local.name, "project-default"],
+    ]);
+    expect(composeRevision(captured, "")).toContain(`Saved editing requirements (global default):\n${shared.body}`);
+    await projectA.setProjectDefault(builtin, false);
+    expect(projectA.getDefaultPreferences().map(preferenceKey)).toEqual([preferenceKey(shared), preferenceKey(local)]);
+    expect(await readFile(globalPath, "utf8")).toBe(globalBefore);
+    await projectB.load();
+    expect(projectB.getDefaultPreferences().map(preferenceKey)).toEqual([preferenceKey(builtin), preferenceKey(shared)]);
+    await expect(stat(join(cwdB, ".pi"))).rejects.toMatchObject({ code: "ENOENT" });
+    const inherited = await projectA.setProjectDefault(builtin, true);
+    expect(inherited.projectOverrides).toEqual([{ key: preferenceKey(local), enabled: true }]);
+    await projectB.setGlobalDefault(builtin, false); await projectA.load();
+    expect(projectA.getDefaultPreferences().map(preferenceKey)).toEqual([preferenceKey(shared), preferenceKey(local)]);
+    expect(captured.map(preferenceKey)).toEqual([preferenceKey(builtin), preferenceKey(shared), preferenceKey(local)]);
+  });
+
+  it.each([true, false])("preserves a project %s exception across global changes until g restores inheritance", async (initial) => {
+    const f = await setup(); const store = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
+    const entry = BUILTIN_PREFERENCES[0]!;
+    await store.setGlobalDefault(entry, !initial);
+    await store.setProjectDefault(entry, initial);
+    const projectBefore = await readFile(f.path, "utf8");
+    await store.setGlobalDefault(entry, initial);
+    expect(await readFile(f.path, "utf8")).toBe(projectBefore);
+    expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: initial }]);
+    await store.setProjectDefault(entry, !initial);
+    expect(store.getDefaultPreferences().length).toBe(initial ? 0 : 1);
+    expect((await store.setProjectDefault(entry, initial)).projectOverrides).toBeUndefined();
+    await store.setGlobalDefault(entry, !initial);
+    expect(store.getDefaultPreferences().length).toBe(initial ? 0 : 1);
+  });
+
+  it("reports and removes missing references separately, including an explicit Off", async () => {
+    const f = await setup(); const entry = await f.store.save("global", { name: "Gone", body: "Original" });
+    await f.store.setGlobalDefault(entry, true); await f.store.setProjectDefault(entry, false);
+    await f.store.remove(entry);
+    expect((await f.store.load()).errors).toMatchObject({ globalDefaults: expect.stringContaining("Remove with G"), projectDefaults: expect.stringContaining("Remove with g") });
+    expect(f.store.getDefaultPreferences()).toEqual([]);
+    await expect(f.store.setGlobalDefault(entry, true)).rejects.toThrow("unavailable or deleted");
+    expect((await f.store.setProjectDefault(entry, undefined)).errors).toEqual({ globalDefaults: expect.stringContaining("unavailable or deleted") });
+    expect((await f.store.setGlobalDefault(entry, false)).errors).toEqual({});
+  });
+
+  it("keeps divergent files and their errors independent, and never replaces corrupt or symlinked global defaults", async () => {
+    const f = await setup(); const store = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
+    const entry = BUILTIN_PREFERENCES[0]!; const path = join(f.agent, "prompt-refine-global-preference-defaults.json");
+    const invalid = JSON.stringify({ version: 1, preferences: ["project:local"] });
+    await writeFile(path, invalid); await writeFile(f.path, "bad project file");
+    const errors = (await store.load()).errors;
+    expect(errors).toMatchObject({ projectDefaults: expect.stringContaining("project defaults"), globalDefaults: expect.stringContaining("global defaults") });
+    await expect(store.setGlobalDefault(entry, false)).rejects.toThrow();
+    expect(await readFile(path, "utf8")).toBe(invalid);
+    await rm(f.path);
+    await store.setProjectDefault(entry, true);
+    expect(store.getDefaultPreferences()[0]?.selectionSource).toBe("project-default");
+    await rm(path); await symlink(f.path, path);
+    const localBefore = await readFile(f.path, "utf8");
+    await expect(store.setGlobalDefault(entry, true)).rejects.toThrow();
+    expect(await readFile(f.path, "utf8")).toBe(localBefore);
+    await rm(path); await writeFile(f.path, "bad project file");
+    await store.setGlobalDefault(entry, true);
+    expect(store.getDefaultPreferences()[0]?.selectionSource).toBe("global-default");
+    expect(await readFile(f.path, "utf8")).toBe("bad project file");
   });
 });

@@ -11,7 +11,7 @@ describe.each(["dark", "light"])("project default controls (%s)", (themeName) =>
     const f = setup([selectPreference(a), selectPreference(b)], "Keep free text.", themeName);
     await loaded(f.panel);
     const setProjectDefault = vi.fn(async (entry, enabled) => {
-      f.library.projectDefaults = enabled ? [preferenceKey(entry)] : [];
+      f.library.projectOverrides = enabled ? [{ key: preferenceKey(entry), enabled }] : [];
       return structuredClone(f.library);
     });
     Object.assign(f.repo, { setProjectDefault });
@@ -41,7 +41,7 @@ describe.each(["dark", "light"])("project default controls (%s)", (themeName) =>
     }
     expect(f.updateSelection).toHaveBeenLastCalledWith([]);
     f.panel.handleInput(esc); expect(f.close).toHaveBeenCalledExactlyOnceWith();
-    expect(f.library.projectDefaults).toEqual([preferenceKey(a)]);
+    expect(f.library.projectOverrides).toEqual([{ key: preferenceKey(a), enabled: true }]);
     expect(setProjectDefault).toHaveBeenCalledTimes(1);
     f.panel.dispose();
   });
@@ -73,14 +73,63 @@ describe.each(["dark", "light"])("project default controls (%s)", (themeName) =>
 
   it("can disable deleted defaults even without a retained selected snapshot", async () => {
     const f = setup([], "", themeName); await loaded(f.panel); f.panel.dispose();
-    const repo = { ...f.repo, load: vi.fn(async () => ({ entries: [], errors: { defaults: "1 default deleted; skipped" }, projectDefaults: ["global:missing"] })),
-      setProjectDefault: vi.fn(async () => ({ entries: [], errors: {}, projectDefaults: [] })) };
+    const repo = { ...f.repo, load: vi.fn(async () => ({ entries: [], errors: { projectDefaults: "1 default deleted; skipped" }, projectOverrides: [{ key: "global:missing", enabled: false }] })),
+      setProjectDefault: vi.fn(async () => ({ entries: [], errors: {}, projectOverrides: [] })) };
     const panel = new PreferencePanel(f.tui, f.theme, f.keys, repo, [], "", 16000, { back: f.close }, "manage");
     await loaded(panel);
     expect(text(panel)).toContain("Unavailable default");
-    panel.handleInput("g"); await vi.waitFor(() => expect(text(panel)).toContain("Project default disabled"));
-    expect(repo.setProjectDefault).toHaveBeenCalledWith(expect.objectContaining({ id: "missing", scope: "global" }), false);
+    panel.handleInput("g"); await vi.waitFor(() => expect(text(panel)).toContain("Project default removed"));
+    expect(repo.setProjectDefault).toHaveBeenCalledWith(expect.objectContaining({ id: "missing", scope: "global" }), undefined);
     panel.handleInput(esc); expect(f.close).toHaveBeenCalledWith();
     panel.dispose();
+  });
+});
+
+describe("global default controls", () => {
+  it("changes global defaults with literal and encoded G only on a library list, never the captured selection", async () => {
+    const f = setup([selectPreference(a)], ""); await loaded(f.panel);
+    const setGlobalDefault = vi.fn(async (entry, enabled) => {
+      f.library.globalDefaults = enabled ? [preferenceKey(entry)] : [];
+      return structuredClone(f.library);
+    });
+    const setProjectDefault = vi.fn(async (entry, enabled) => {
+      f.library.projectOverrides = enabled === f.library.globalDefaults?.includes(preferenceKey(entry)) ? [] : [{ key: preferenceKey(entry), enabled }];
+      return structuredClone(f.library);
+    });
+    Object.assign(f.repo, { setGlobalDefault, setProjectDefault });
+    expect(text(f.panel)).toContain("G Global default");
+    f.panel.handleInput("?"); expect(text(f.panel)).toContain("across projects"); f.panel.handleInput("G"); f.panel.handleInput(esc);
+    f.panel.handleInput("/"); f.panel.handleInput("G"); expect(text(f.panel)).toContain("Search: G");
+    f.panel.handleInput("\x15"); f.panel.handleInput(enter);
+    f.panel.handleInput("s"); f.panel.handleInput("G"); f.panel.handleInput("s");
+    f.panel.handleInput("\x1b[B"); f.panel.handleInput("G"); expect(text(f.panel)).toContain("only to built-in and global entries");
+    expect(text(f.panel)).not.toContain("G Global default");
+    f.panel.handleInput("\x1b[A");
+    f.panel.handleInput("\x1b[103;2:3u"); expect(setGlobalDefault).not.toHaveBeenCalled();
+    f.panel.handleInput("G"); await loaded(f.panel);
+    expect(setGlobalDefault).toHaveBeenCalledExactlyOnceWith(a, true);
+    expect(text(f.panel)).toContain("[x] G Concise"); expect(text(f.panel)).toContain("Global default: On");
+    expect(text(f.panel)).toContain("Project default: On (inherited)");
+    f.panel.handleInput("g"); await loaded(f.panel);
+    expect(text(f.panel)).toContain("Project default: Off"); expect(text(f.panel)).toContain("Global default: On");
+    expect(text(f.panel)).not.toContain("[x] G Concise");
+    f.panel.handleInput("g"); await loaded(f.panel);
+    expect(text(f.panel)).toContain("Project default: On (inherited)");
+    f.panel.handleInput("\x1b[103:71;2u"); await loaded(f.panel); expect(setGlobalDefault).toHaveBeenLastCalledWith(a, false);
+    expect(text(f.panel)).toContain("[x] Concise");
+    expect(setGlobalDefault).toHaveBeenCalledTimes(2); expect(setProjectDefault).toHaveBeenCalledTimes(2);
+    expect(f.updateSelection).not.toHaveBeenCalled(); f.panel.dispose();
+  });
+
+  it("audits the captured global provenance after live defaults change, with no writable controls", async () => {
+    const f = setup(); await loaded(f.panel); f.panel.dispose();
+    const setGlobalDefault = vi.fn(), setProjectDefault = vi.fn();
+    const panel = new PreferencePanel(f.tui, f.theme, f.keys, { ...f.repo, setGlobalDefault, setProjectDefault },
+      [{ ...selectPreference(a), selectionSource: "global-default" }], "", 16000, { back: f.close }, "audit");
+    await loaded(panel); expect(text(panel)).toContain("[x] G Concise"); expect(text(panel)).toContain("Global default");
+    panel.handleInput("G"); panel.handleInput("g"); panel.handleInput(enter);
+    expect(text(panel)).toContain("Global default"); expect(text(panel)).toContain("Selected snapshot");
+    expect(text(panel)).not.toContain("Global default: Off");
+    expect(setProjectDefault).not.toHaveBeenCalled(); expect(setGlobalDefault).not.toHaveBeenCalled(); panel.dispose();
   });
 });

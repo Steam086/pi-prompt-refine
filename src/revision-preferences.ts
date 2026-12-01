@@ -17,25 +17,29 @@ export interface RevisionPreference {
   body: string;
   metadata?: PreferenceMetadata;
 }
+export type PreferenceDefaultSource = "project-default" | "global-default";
 export interface SelectedPreference extends RevisionPreference {
   /** Immutable source body, for detecting edits local to this revision. */
   sourceBody: string;
-  selectionSource?: "project-default";
+  selectionSource?: PreferenceDefaultSource;
 }
 export interface RevisionDraft {
   freeText: string;
   selected: SelectedPreference[];
 }
+export interface ProjectPreferenceOverride { key: string; enabled: boolean }
 export interface PreferenceLibrary {
   entries: RevisionPreference[];
-  errors: Partial<Record<RevisionPreference["scope"] | "defaults", string>>;
-  projectDefaults?: string[];
+  errors: Partial<Record<RevisionPreference["scope"] | "projectDefaults" | "globalDefaults", string>>;
+  globalDefaults?: string[];
+  projectOverrides?: ProjectPreferenceOverride[];
 }
 export interface PreferenceRepository {
   load(): Promise<PreferenceLibrary>;
   save(scope: PreferenceScope, value: PreferenceValue, expected?: RevisionPreference): Promise<RevisionPreference>;
   remove(expected: RevisionPreference): Promise<void>;
-  setProjectDefault?(entry: RevisionPreference, enabled: boolean): Promise<PreferenceLibrary>;
+  setProjectDefault?(entry: RevisionPreference, enabled: boolean | undefined): Promise<PreferenceLibrary>;
+  setGlobalDefault?(entry: RevisionPreference, enabled: boolean): Promise<PreferenceLibrary>;
 }
 export const PREFERENCE_NAME_LIMIT = 120;
 export const PREFERENCE_BODY_LIMIT = 16_000;
@@ -76,31 +80,44 @@ export function selectPreference(entry: RevisionPreference): SelectedPreference 
   return { ...structuredClone(entry), sourceBody: entry.body };
 }
 export function preferenceSelectionLabel(entry: SelectedPreference): string {
-  return entry.selectionSource === "project-default" ? "Project default" : "Manually selected";
+  switch (entry.selectionSource) {
+    case "project-default": return "Project default";
+    case "global-default": return "Global default";
+    default: return "Manually selected";
+  }
+}
+
+export function effectivePreferenceDefaults(library: PreferenceLibrary) {
+  const defaults = new Map<string, PreferenceDefaultSource>();
+  for (const key of library.globalDefaults ?? []) defaults.set(key, "global-default");
+  for (const { key, enabled } of library.projectOverrides ?? []) {
+    if (enabled) defaults.set(key, "project-default");
+    else defaults.delete(key);
+  }
+  return defaults;
 }
 
 export function resolvePreferenceSelection(library: PreferenceLibrary, overrides?: ReadonlyMap<string, boolean>): SelectedPreference[] {
   const entries = new Map(library.entries.filter((entry) => !library.errors[entry.scope]).map((entry) => [preferenceKey(entry), entry]));
-  const keys = new Set(library.projectDefaults ?? []);
+  const choices = new Map<string, SelectedPreference["selectionSource"]>(effectivePreferenceDefaults(library));
   for (const [key, enabled] of overrides ?? []) {
-    if (enabled) keys.add(key);
-    else keys.delete(key);
+    if (enabled) choices.set(key, undefined);
+    else choices.delete(key);
   }
   const seen = new Set<string>();
-  const explicitContent = new Set([...keys].flatMap((key) => {
+  const explicitContent = new Set([...choices].flatMap(([key, source]) => {
     const entry = entries.get(key);
-    return entry && overrides?.get(key) === true ? [preferenceContentKey(entry)] : [];
+    return entry && !source ? [preferenceContentKey(entry)] : [];
   }));
   const selected: SelectedPreference[] = [];
-  for (const key of keys) {
+  for (const [key, source] of choices) {
     const entry = entries.get(key);
     if (!entry) continue;
     const content = preferenceContentKey(entry);
-    const explicit = overrides?.get(key) === true;
-    if (seen.has(content) || (!explicit && explicitContent.has(content))) continue;
+    if (seen.has(content) || (source && explicitContent.has(content))) continue;
     seen.add(content);
     const snapshot = selectPreference(entry);
-    if (!explicit) snapshot.selectionSource = "project-default";
+    if (source) snapshot.selectionSource = source;
     selected.push(snapshot);
   }
   return selected;

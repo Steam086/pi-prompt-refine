@@ -3,7 +3,7 @@ import { link, mkdir, open, readFile, realpath, rename, rm, writeFile } from "no
 import { randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { BUILTIN_INTENT_PREFERENCE_ID, metadataValidation, preferenceValidation, preferenceKey, resolvePreferenceSelection, type SelectedPreference, type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference } from "./revision-preferences.js";
-import { ProjectPreferenceDefaults } from "./project-preference-defaults.js";
+import { PreferenceDefaultsFile } from "./preference-defaults.js";
 
 export const BUILTIN_PREFERENCES: readonly RevisionPreference[] = [
   {
@@ -68,9 +68,14 @@ export class PreferenceStore implements PreferenceRepository {
   constructor(private readonly agentDir: string, private readonly cwd: string,
     private readonly builtins: readonly RevisionPreference[] = []) {}
 
-  private async path(scope: PreferenceScope): Promise<string> {
+  private async path(scope: PreferenceScope, file = "prompt-refine-preferences.json"): Promise<string> {
     const root = scope === "project" ? join(await (this.projectRoot ??= realpath(this.cwd)), ".pi") : resolve(this.agentDir);
-    return join(root, "prompt-refine-preferences.json");
+    return join(root, file);
+  }
+
+  private async defaultsFile(scope: PreferenceScope): Promise<PreferenceDefaultsFile> {
+    const name = scope === "project" ? "prompt-refine-preference-defaults.json" : "prompt-refine-global-preference-defaults.json";
+    return new PreferenceDefaultsFile(await this.path(scope, name), scope);
   }
 
   private async read(path: string, scope: PreferenceScope): Promise<RevisionPreference[] | undefined> {
@@ -102,13 +107,16 @@ export class PreferenceStore implements PreferenceRepository {
       } catch (error) { result.errors[scope] = `${scope}: ${message(error)}`; }
     }
     result.entries.push(...this.builtins.map(entry => structuredClone(entry)));
-    try {
-      const keys = await new ProjectPreferenceDefaults(this.cwd).load();
-      if (keys.length) result.projectDefaults = keys;
-      const missing = keys.filter((key) => !result.entries.some((entry) => preferenceKey(entry) === key));
-      if (missing.length) result.errors.defaults = `${missing.length} project default(s) unavailable or deleted; skipped. Disable unavailable defaults with g in Preferences.`;
-    } catch (error) {
-      result.errors.defaults = `Project defaults: ${message(error)}`;
+    for (const scope of scopes) {
+      const field = scope === "project" ? "projectDefaults" : "globalDefaults";
+      try {
+        const defaults = await (await this.defaultsFile(scope)).load();
+        if (!defaults.size) continue;
+        if (scope === "project") result.projectOverrides = [...defaults].map(([key, enabled]) => ({ key, enabled }));
+        else result.globalDefaults = [...defaults.keys()];
+        const missing = [...defaults.keys()].filter((key) => !result.entries.some((entry) => preferenceKey(entry) === key));
+        if (missing.length) result.errors[field] = `${missing.length} ${scope} default(s) unavailable or deleted; skipped. Remove with ${scope === "project" ? "g" : "G"} in Preferences.`;
+      } catch (error) { result.errors[field] = `${scope} defaults: ${message(error)}`; }
     }
     this.catalog = structuredClone(result);
     return result;
@@ -119,13 +127,25 @@ export class PreferenceStore implements PreferenceRepository {
     return resolvePreferenceSelection(this.catalog, overrides);
   }
 
-  async setProjectDefault(entry: RevisionPreference, enabled: boolean): Promise<PreferenceLibrary> {
+  async setProjectDefault(entry: RevisionPreference, enabled: boolean | undefined): Promise<PreferenceLibrary> {
     const key = preferenceKey(entry);
-    if (enabled) {
-      const library = await this.load();
-      if (!library.entries.some((source) => preferenceKey(source) === key)) throw new Error("Library entry unavailable or deleted; default not enabled.");
+    const library = await this.load();
+    const available = library.entries.some((source) => preferenceKey(source) === key);
+    if (enabled && !available) throw new Error("Library entry unavailable or deleted; default not enabled.");
+    const globalEnabled = library.globalDefaults?.includes(key) ?? false;
+    const globalKnown = entry.scope === "project" || !library.errors.globalDefaults || library.globalDefaults !== undefined;
+    const inherit = !available || (globalKnown && enabled === globalEnabled);
+    await (await this.defaultsFile("project")).set(key, inherit ? undefined : enabled);
+    return this.load();
+  }
+
+  async setGlobalDefault(entry: RevisionPreference, enabled: boolean): Promise<PreferenceLibrary> {
+    if (entry.scope === "project") throw new Error("A project preference cannot be a global default.");
+    const key = preferenceKey(entry);
+    if (enabled && !(await this.load()).entries.some((source) => preferenceKey(source) === key)) {
+      throw new Error("Library entry unavailable or deleted; default not enabled.");
     }
-    await new ProjectPreferenceDefaults(this.cwd).set(key, enabled);
+    await (await this.defaultsFile("global")).set(key, enabled);
     return this.load();
   }
 

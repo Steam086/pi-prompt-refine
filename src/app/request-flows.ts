@@ -130,7 +130,8 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     }
     else if (result.kind === "busy") notify(ctx, "Work is pending or the 100-entry journal is full. Existing work kept.", "warning");
     if (result.kind === "captured" && defaultsTooLong) {
-      const scope = input.preferences?.every((entry) => entry.selectionSource === "project-default") ? "Project defaults" : "Initial preferences";
+      const scope = input.preferences?.every((entry) => entry.selectionSource === "project-default") ? "Project defaults"
+        : input.preferences?.every((entry) => entry.selectionSource === "global-default") ? "Global defaults" : "Initial preferences";
       notify(ctx, `${scope} exceed ${maxDraftChars} characters. Reduce the selection or use c to clear all in Preferences before optimizing.`, "warning");
     }
     return result;

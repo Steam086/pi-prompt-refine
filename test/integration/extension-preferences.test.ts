@@ -42,6 +42,32 @@ describe("explicit candidate revision", () => {
     else expect(h.sent).toEqual([{ text: "Discuss the options.", options: undefined }]);
   });
 
+  it("requests the global intent note for new drafts without changing the open Unsent draft", async () => {
+    const h = await makeHarness();
+    h.holdPanel();
+    const view = h.command("", h.context);
+    const output = () => h.panelLines(120).join("\n");
+    h.panelInput("n"); h.panelInput("First draft"); h.panelInput("\r"); h.panelInput("p");
+    await vi.waitFor(() => expect(output()).toContain("[ ] In Your Own Words"));
+    findPreference(h, "In Your Own Words");
+    h.panelInput("G");
+    await vi.waitFor(() => expect(output()).toMatch(/Global default enabled/i));
+    h.panelInput("\x1b");
+    expect(output()).toContain("Preferences · 0 selected");
+    expect(h.complete).not.toHaveBeenCalled();
+
+    h.panelInput("\r"); await flushPromises();
+    h.panelInput("n"); h.panelInput("Second draft"); h.panelInput("\r");
+    expect(output()).toContain("Preferences · 1 selected");
+    h.panelInput("\r"); await flushPromises();
+    const packets = h.complete.mock.calls.map(call => JSON.parse((call[1] as any).messages[0].content[0].text));
+    expect(packets).toHaveLength(2);
+    expect(packets[0]).not.toHaveProperty("result_note_requests");
+    expect(packets[1].result_note_requests).toEqual([{ id: "r1", instruction: expect.stringContaining("restate the goal") }]);
+    expect(h.sent).toEqual([]); expect(h.editorWrites).toEqual([]);
+    h.panelInput("q"); await view;
+  });
+
   it.each([false, true])("keeps the source on notes-only revision and does not replay notes (manual edit: %s)", async (edit) => {
     const h = await makeHarness();
     h.complete.mockResolvedValueOnce(refinement("Source prompt")); await trigger(h);

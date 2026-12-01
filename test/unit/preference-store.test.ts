@@ -140,7 +140,7 @@ describe("shipped preferences", () => {
     const projectBefore = await readFile(f.project, "utf8");
     expect(await f.store.load()).toEqual({ entries: [project], errors: {} });
     await expect(stat(f.global)).rejects.toMatchObject({ code: "ENOENT" });
-    const { entries, errors, projectDefaults } = await f.store.load({ initializeStarters: true });
+    const { entries, errors, projectOverrides } = await f.store.load({ initializeStarters: true });
     const starters = entries.slice(1);
     expect(entries[0]).toEqual(project);
     expect(starters.map(({ name, metadata }) => [name, metadata?.kind, metadata?.activation])).toEqual([
@@ -149,7 +149,7 @@ describe("shipped preferences", () => {
     expect(starters.every(({ scope }) => scope === "global")).toBe(true);
     expect(starters[0]!.id).not.toBe("translate-prompt-to-english");
     expect(errors).toEqual({});
-    expect(projectDefaults).toBeUndefined();
+    expect(projectOverrides).toBeUndefined();
     expect((await stat(f.global)).mode & 0o777).toBe(0o600);
     expect(await readFile(f.project, "utf8")).toBe(projectBefore);
     expect(f.store.getDefaultPreferences()).toEqual([]);

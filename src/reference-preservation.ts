@@ -19,7 +19,7 @@ function requestsRemoval(text: string): boolean {
 function rewritingInstructions(instruction: string): string {
   let task = false;
   return instruction.split("\n").filter((line) => {
-    if (/^(?:Prompt rewriting instructions|Saved editing requirements|Main-agent task requirements) \(manually selected\):$|^Current user instructions:$/u.test(line)) {
+    if (/^(?:Prompt rewriting instructions|Saved editing requirements|Main-agent task requirements) \((?:manually selected|project default|global default)\):$|^Current user instructions:$/u.test(line)) {
       task = line.startsWith("Main-agent task requirements");
       return false;
     }
