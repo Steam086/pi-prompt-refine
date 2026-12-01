@@ -112,6 +112,12 @@ function quickHeader(title: string, index: string, counts: string, changed: bool
   return right ? heading + " ".repeat(room - visibleWidth(right)) + muted(right) : heading;
 }
 
+const CONTINUATION_MARK = "…";
+
+function continuationPrefix(text: string, width: number): string {
+  return stripTerminalSequences(truncateToWidth(text, width - 1, "")).trimEnd();
+}
+
 function intentPreviewLines(notes: readonly ResultNote[] | undefined, room: number, width: number): string[] {
   const intent = room >= 2 ? notes?.find(note => note.preview === "intent" && note.text) : undefined;
   if (!intent?.text) return [];
@@ -121,7 +127,7 @@ function intentPreviewLines(notes: readonly ResultNote[] | undefined, room: numb
   if (!text) return [];
   const lines = wrapTextWithAnsi(text, width);
   const count = Math.min(2, room - 1, lines.length);
-  if (count < lines.length) lines[count - 1] = stripTerminalSequences(truncateToWidth(lines[count - 1]!, width - 1, "")).trimEnd() + "…";
+  if (count < lines.length) lines[count - 1] = continuationPrefix(lines[count - 1]!, width) + CONTINUATION_MARK;
   return [label, ...lines.slice(0, count)];
 }
 
@@ -228,7 +234,13 @@ export class QuickReader {
     const actionLine = question ? fittingKeyHints([["Esc", "Back"], ["y", confirmLabel]], inner, theme, "  ") :
       this.help ? fittingKeyHints(helpActions, inner, theme, "  ", "secondary-compact") :
       quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0, theme, this.focused);
-    const excerptVisible = this.lines.slice(this.offset, this.offset + this.view).some(hasVisibleText);
+    const visible = this.lines.slice(this.offset, this.offset + this.view);
+    const continues = compact && this.offset + this.view < this.lines.length;
+    if (continues) {
+      const last = visible[this.view - 1]!;
+      visible[this.view - 1] = { ...last, text: continuationPrefix(last.text, wrapWidth) };
+    }
+    const excerptVisible = visible.some(hasVisibleText);
     this.acceptVisible = !question && !this.help && !!record.candidate && excerptVisible && inner >= visibleWidth("a Accept");
     this.confirmationVisible = !!question && height >= chrome + questionLines.length + 1 &&
       (replacing ? excerptVisible : this.offset === 0 && this.lines.length <= this.view) && height <= confirmationLimit &&
@@ -240,8 +252,9 @@ export class QuickReader {
     return [...(frame ? [border("╭" + "─".repeat(width - 2) + "╮")] : []), line(header),
       ...(frame ? [line(theme.fg("borderMuted", "─".repeat(inner)))] : []),
       ...Array.from({ length: this.view }, (_, i) => {
-        const wrappedLine = this.lines[this.offset + i];
-        return line(wrappedLine?.styled ? wrappedLine.text + "\x1b[0m" : theme.fg(this.focused ? "text" : "muted", wrappedLine?.text ?? ""));
+        const wrappedLine = visible[i];
+        const text = (wrappedLine?.text ?? "") + (continues && i === this.view - 1 ? CONTINUATION_MARK : "");
+        return line(wrappedLine?.styled ? text + "\x1b[0m" : theme.fg(this.focused ? "text" : "muted", text));
       }),
       ...preview.map(text => line(theme.fg("muted", text))),
       ...Array.from({ length: bodyRoom - this.view }, () => line("")),

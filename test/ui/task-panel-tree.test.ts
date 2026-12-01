@@ -125,6 +125,35 @@ describe("prompt tree and inspection", () => {
     }
   });
 
+  it.each(["dark", "light"])("keeps the selected Preview background on truncated text (%s)", (name) => {
+    const run = record();
+    run.input.draft = "原稿😀".repeat(30);
+    run.input.model.provider = "provider-name-".repeat(8);
+    const draft = { ...record(2, 2), status: "unsent" as const, candidate: undefined };
+    draft.input.draft = "草稿😀".repeat(30);
+    const f = create(name, false, [run, draft]);
+    f.size.rows = 60;
+    const panel = new TaskPanel(f.actions, f.theme, () => f.size.rows, getKeybindings(), false, f.position,
+      (width) => workspaceLayout(width, f.size.rows));
+    const divider = f.theme.fg("muted", " │ ");
+    const selection = f.theme.bg("selectedBg", "probe").split("probe")[0];
+    const expectSelectedEllipsis = (label: string, width = 160) => {
+      const cell = panel.render(width).filter(line => line.includes(divider)).map(line => line.split(divider)[0]!)
+        .find(line => line.includes("…") && stripVTControlCharacters(line).includes(label));
+      expect(cell, label).toBeDefined();
+      const beforeEllipsis = cell!.slice(0, cell!.lastIndexOf("…"));
+      const background = beforeEllipsis.match(/\x1b\[(?:0|49|4[0-7]|10[0-7]|48;[\d;]+)m/g)?.at(-1);
+      expect(background, label).toBe(selection);
+    };
+
+    expectSelectedEllipsis("#1 · provider-name");
+    f.position.selectedTaskId = 1;
+    expectSelectedEllipsis("原稿😀");
+    expectSelectedEllipsis("› ▾ 原稿😀", 100);
+    f.position.selectedTaskId = 2;
+    expectSelectedEllipsis("草稿😀");
+  });
+
   it.each(["dark", "light"])("scales current tree cells without filling Preview with earlier tasks (%s)", (name) => {
     const records = Array.from({ length: 24 }, (_, index) => record(index + 1));
     records[0]!.input.draft = "Original 中文😀\x1b[2J";

@@ -189,6 +189,55 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(render()).toHaveLength(relocked.length);
   });
 
+  it("marks only the last Compact line when more prompt text is below it", () => {
+    const theme = getThemeByName(name)!;
+    const reader = new QuickReader();
+    const exactLine = "文".repeat(24) + "😀";
+    const full = record(1), long = record(2);
+    full.candidate!.text = ["First", "Second", "Third", "Fourth", exactLine].join("\n");
+    long.candidate!.text = full.candidate!.text + "\nSixth\nSeventh";
+    const render = (run: typeof full, width = 54) => {
+      const lines = reader.render(width, 40, run, undefined, false, 0, theme);
+      expect(lines.every(line => visibleWidth(line) <= width)).toBe(true);
+      return lines.map(strip);
+    };
+
+    const fit = render(full);
+    expect(fit.at(-3)).toContain(exactLine);
+    expect(fit.join("\n")).not.toContain("…");
+
+    const clipped = render(long);
+    expect(clipped).toHaveLength(fit.length);
+    expect(clipped.at(-3)).toContain("文".repeat(24) + "…");
+    expect(clipped.filter(line => line.includes("…"))).toEqual([clipped.at(-3)]);
+    expect(clipped.join("\n")).not.toContain("Sixth");
+    expect(reader.acceptVisible).toBe(true);
+
+    reader.scroll("end");
+    const end = render(long).join("\n");
+    expect(end).toContain(exactLine);
+    expect(end).toContain("Seventh");
+    expect(end).not.toContain("…");
+
+    reader.scroll("home");
+    const narrow = render(long, 22);
+    expect(narrow[0]).not.toContain("Lines");
+    expect(narrow.at(-2)).toMatch(/…$/);
+  });
+
+  it("does not count a continuation mark as readable result text", () => {
+    const reader = new QuickReader();
+    const run = record();
+    run.candidate!.text = "       X\nMore";
+    const render = () => reader.render(8, 12, run, undefined, false, 0, getThemeByName(name)!).map(strip);
+    expect(render()[1]).toBe("…");
+    expect(reader.acceptVisible).toBe(false);
+
+    reader.scroll("end");
+    expect(render()[1]).toBe("More");
+    expect(reader.acceptVisible).toBe(true);
+  });
+
   it("keeps a five-line prompt cap when an earlier Compact preview locked extra rows", () => {
     const theme = getThemeByName(name)!;
     const first = record(1), second = record(2);

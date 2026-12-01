@@ -537,16 +537,17 @@ export class TaskPanel {
     const badge = this.content.badge(record);
     const ambiguous = !row.original && rowHeight === 1 && row.records.some(({ input }) => input.model.id === record.input.model.id && input.model.provider !== record.input.model.provider);
     const identity = ambiguous ? `#${record.id} ${record.input.model.id} · ${record.input.model.provider}` : record.input.model.id;
-    const model = stripVTControlCharacters(truncateToWidth(sanitizeTerminalText(identity), Math.max(1, leftWidth - visibleWidth(prefix + badge) - 1), "…"));
+    const clip = (text: string, columns = leftWidth) => stripVTControlCharacters(truncateToWidth(text, columns, "…"));
+    const model = clip(sanitizeTerminalText(identity), Math.max(1, leftWidth - visibleWidth(prefix + badge) - 1));
     const draft = record.input.draft.replace(/\s+/g, " ") || "Empty prompt";
     const cleanDraft = summarizeCompact ? sanitizeTerminalText(draft) : draft;
     const summaryWidth = Math.max(1, leftWidth - 4);
     const excerpt = summarizeCompact && visibleWidth(cleanDraft) > summaryWidth
-      ? stripVTControlCharacters(truncateToWidth(cleanDraft, Math.ceil(summaryWidth / 2), "…") + sliceByColumn(cleanDraft, visibleWidth(cleanDraft) - Math.floor(summaryWidth / 2), Math.floor(summaryWidth / 2))) : draft;
+      ? clip(cleanDraft, Math.ceil(summaryWidth / 2)) + sliceByColumn(cleanDraft, visibleWidth(cleanDraft) - Math.floor(summaryWidth / 2), Math.floor(summaryWidth / 2)) : draft;
     const label = row.original
       ? `${active ? "›" : " "} ${record.status === "unsent" ? `○ Unsent ·${record.input.preferences?.length ? ` P:${record.input.preferences.length} ·` : ""}` : "▾"} ${old ? "Earlier · " : ""}${rowHeight > 1 ? "Original prompt" : excerpt}`
       : `${prefix}${model}${" ".repeat(Math.max(1, leftWidth - visibleWidth(prefix + model + badge)))}${badge}`;
-    const clean = stripVTControlCharacters(truncateToWidth(sanitizeTerminalText(label), leftWidth, "…"));
+    const clean = clip(sanitizeTerminalText(label));
     const emphasize = (text: string) => active && rowHeight > 1 ? this.theme.bold(text) : text;
     const primary = (text: string) => this.theme.fg("text", active ? this.theme.bold(text) : text);
     // Selection survives a reading-focus change. Accent only the existing
@@ -571,18 +572,20 @@ export class TaskPanel {
     if (rowHeight === 1) return [highlight(text)];
     if (focusedTaskOriginal && children.length) {
       const columns = leftWidth - 4;
-      const excerpt = truncateToWidth(sanitizeTerminalText(draft), columns * 2, "…");
+      const excerpt = clip(sanitizeTerminalText(draft), columns * 2);
       const lines = wrapTextWithAnsi(excerpt, columns);
       const guide = this.content.muted(continuation) + " ";
       return [highlight(text), highlight(guide + this.theme.fg("text", lines[0] ?? "")), lines[1]
-        ? highlight(guide + this.theme.fg("text", truncateToWidth(lines.slice(1).join(" "), columns, "…"))) : this.content.muted(continuation.trimEnd())];
+        ? highlight(guide + this.theme.fg("text", clip(lines.slice(1).join(" "), columns))) : this.content.muted(continuation.trimEnd())];
     }
-    const detail = row.original ? this.theme.fg("text", sanitizeTerminalText(draft))
-      : this.content.muted(`#${record.id} · ${record.input.model.provider}${elapsedSeconds !== undefined ? ` · ${elapsedSeconds}s` : ""}`);
+    const gap = row.original ? " " : "  ";
+    const detail = row.original ? draft
+      : `#${record.id} · ${record.input.model.provider}${elapsedSeconds !== undefined ? ` · ${elapsedSeconds}s` : ""}`;
+    const clipped = clip(sanitizeTerminalText(detail), leftWidth - visibleWidth(continuation + gap));
     // Keep the parent/sibling spine through secondary lines and spacing,
     // but stop after the final child so separate prompts never join together.
     return [highlight(text),
-      highlight(truncateToWidth(this.content.muted(continuation) + (row.original ? " " : "  ") + detail, leftWidth, "…")),
+      highlight(this.content.muted(continuation) + gap + this.theme.fg(row.original ? "text" : "muted", clipped)),
       this.content.muted(continuation.trimEnd())];
   }
   render(width: number, _empty?: () => string[]): string[] {
