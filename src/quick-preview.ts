@@ -72,7 +72,7 @@ function quickHelp(hints: KeyHint[], width: number): string {
   return lines.join("\n");
 }
 
-function quickFooter(hints: KeyHint[], width: number, noteCount: number, theme: Theme, focused: boolean): string {
+function quickFooter(hints: KeyHint[], width: number, noteCount: number, shownNotes: number, theme: Theme, focused: boolean): string {
   const essentials = hints.filter(([key]) => ["a", "Enter", "r", "Esc", "?"].includes(key));
   const navigation = hints.some(([key]) => key === "←→") ? "←→" : "w";
   const extras = ["v", navigation, "f"].flatMap(key => hints.filter(hint => hint[0] === key));
@@ -86,7 +86,8 @@ function quickFooter(hints: KeyHint[], width: number, noteCount: number, theme: 
     shown.set(hint, text);
     room -= columns;
   }
-  const notes = noteCount ? ` · ${noteCount} ${noteCount === 1 ? "note" : "notes"}` : "";
+  const remaining = noteCount - shownNotes;
+  const notes = remaining <= 0 ? "" : ` · ${remaining} ${shownNotes ? "more" : remaining === 1 ? "note" : "notes"}`;
   return hints.filter(hint => shown.has(hint)).map(hint =>
     theme.fg(hint[0] === "a" && focused ? "accent" : "muted", shown.get(hint)! +
       (hint[0] === "v" && visibleWidth(notes) <= room ? notes : ""))).join("  ");
@@ -118,17 +119,29 @@ function continuationPrefix(text: string, width: number): string {
   return stripTerminalSequences(truncateToWidth(text, width - 1, "")).trimEnd();
 }
 
-function intentPreviewLines(notes: readonly ResultNote[] | undefined, room: number, width: number): string[] {
-  const intent = room >= 2 ? notes?.find(note => note.preview === "intent" && note.text) : undefined;
-  if (!intent?.text) return [];
-  const label = sanitizeTerminalText(intent.name).replaceAll("\n", " ");
-  if (visibleWidth(label) > width) return [];
-  const text = sanitizeTerminalText(intent.text).trim().replace(/\s*\n\s*/g, " ");
-  if (!text) return [];
-  const lines = wrapTextWithAnsi(text, width);
-  const count = Math.min(2, room - 1, lines.length);
-  if (count < lines.length) lines[count - 1] = continuationPrefix(lines[count - 1]!, width) + CONTINUATION_MARK;
-  return [label, ...lines.slice(0, count)];
+function compactNotePreview(notes: readonly ResultNote[] | undefined, room: number, width: number, theme: Theme) {
+  const lines: string[] = [];
+  let shown = 0;
+  const muted = (text: string) => theme.fg("muted", text);
+  for (const note of notes ?? []) {
+    const remaining = room - lines.length;
+    if (remaining < 1) break;
+    const text = sanitizeTerminalText(note.text ?? "");
+    if (!text.trim()) continue;
+    const name = sanitizeTerminalText(note.name).replaceAll("\n", " ").trim();
+    const label = name.endsWith(":") ? name : `${name}:`;
+    if (!text.includes("\n") && visibleWidth(`${label} ${text}`) <= width) {
+      lines.push(muted(`${theme.bold(label)} ${text}`));
+    } else {
+      const headings = wrapTextWithAnsi(label, width);
+      if (headings.length >= remaining) continue;
+      const prose = wrapTextWithAnsi(text, width);
+      if (headings.length + prose.length > remaining || [...headings, ...prose].some(line => visibleWidth(line) > width)) continue;
+      lines.push(...headings.map(line => muted(theme.bold(line))), ...prose.map(muted));
+    }
+    shown++;
+  }
+  return { lines, shown };
 }
 
 export class QuickReader {
@@ -143,9 +156,9 @@ export class QuickReader {
   private offset = 0;
   private key = "";
   private wrapped?: { body: string; notes: readonly string[]; width: number };
-  private locked?: { width: number; rows: number; height: number };
+  private compactSize?: { width: number; rows: number; height: number };
 
-  constructor(private readonly previewIntent = true, private readonly shortcutHelp: readonly string[] = []) {}
+  constructor(private readonly previewNotes = true, private readonly shortcutHelp: readonly string[] = []) {}
 
   scroll(key: string) {
     const last = Math.max(0, this.lines.length - this.view);
@@ -161,7 +174,7 @@ export class QuickReader {
   render(width: number, rows: number, record: TaskDisplayRecord, runPosition: { current: number; total: number } | undefined,
     changed: boolean, elapsed: number, theme: Theme, placement?: PanelPlacement,
     { question, hideKey }: { question?: QuickQuestion; hideKey?: string } = {}) {
-    if (this.locked && (this.locked.width !== width || this.locked.rows !== rows)) this.locked = undefined;
+    if (this.compactSize && (this.compactSize.width !== width || this.compactSize.rows !== rows)) this.compactSize = undefined;
     const budget = Math.max(3, this.expanded ? workspaceHeight(rows, "dock") : Math.floor(rows * .3));
     const confirmationLimit = workspaceHeight(rows, placement);
     const frame = width >= 48 && budget >= 6;
@@ -192,20 +205,20 @@ export class QuickReader {
     const chrome = frame ? 5 : 2;
     const compact = !question && !this.expanded && !this.help;
     const compactReady = compact && record.status === "generated" && !!record.candidate;
-    const compactRoom = (this.locked?.height ?? budget) - chrome;
-    const preview = compactReady && this.previewIntent && this.lines.length <= Math.min(5, compactRoom)
-      ? intentPreviewLines(record.candidate?.additional, compactRoom - this.lines.length, wrapWidth) : [];
-    let height = Math.min(budget, chrome + Math.max(1, Math.min(5, this.lines.length)) + preview.length);
+    const preview = compactReady && this.previewNotes
+      ? compactNotePreview(record.candidate?.additional, budget - chrome - this.lines.length, wrapWidth, theme)
+      : { lines: [], shown: 0 };
+    let height = Math.min(budget, chrome + Math.max(1, Math.min(5, this.lines.length)));
     if (question) {
       const bodyHeight = replacing ? Math.min(5, this.lines.length) : this.lines.length;
       height = this.expanded ? confirmationLimit : Math.min(confirmationLimit, chrome + questionLines.length + bodyHeight);
     } else if (this.expanded) height = budget;
-    else if (compact) {
-      if (this.locked) height = this.locked.height;
-      else if (compactReady) this.locked = { width, rows, height };
-    }
-    const bodyRoom = height - chrome - questionLines.length - preview.length;
-    this.view = Math.max(1, compact ? Math.min(5, bodyRoom) : bodyRoom);
+    else if (compactReady) {
+      height = Math.max(this.compactSize?.height ?? 0, Math.min(budget, chrome + this.lines.length + preview.lines.length));
+      this.compactSize = { width, rows, height };
+    } else if (compact && this.compactSize) height = this.compactSize.height;
+    const bodyRoom = height - chrome - questionLines.length - preview.lines.length;
+    this.view = Math.max(1, compact && !compactReady ? Math.min(5, bodyRoom) : bodyRoom);
     const anchor = this.anchors.get(this.key);
     const start = anchor ? this.lines.findIndex(line => line.paragraph === anchor.paragraph) : 0;
     const end = anchor ? this.lines.findLastIndex(line => line.paragraph === anchor.paragraph) : 0;
@@ -233,7 +246,7 @@ export class QuickReader {
     const confirmLabel = replacing ? "Replace" : "Confirm";
     const actionLine = question ? fittingKeyHints([["Esc", "Back"], ["y", confirmLabel]], inner, theme, "  ") :
       this.help ? fittingKeyHints(helpActions, inner, theme, "  ", "secondary-compact") :
-      quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0, theme, this.focused);
+      quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0, preview.shown, theme, this.focused);
     const visible = this.lines.slice(this.offset, this.offset + this.view);
     const continues = compact && this.offset + this.view < this.lines.length;
     if (continues) {
@@ -256,7 +269,7 @@ export class QuickReader {
         const text = (wrappedLine?.text ?? "") + (continues && i === this.view - 1 ? CONTINUATION_MARK : "");
         return line(wrappedLine?.styled ? text + "\x1b[0m" : theme.fg(this.focused ? "text" : "muted", text));
       }),
-      ...preview.map(text => line(theme.fg("muted", text))),
+      ...preview.lines.map(line),
       ...Array.from({ length: bodyRoom - this.view }, () => line("")),
       ...questionLines.map(text => line(theme.fg("text", text))),
       line(actionLine),

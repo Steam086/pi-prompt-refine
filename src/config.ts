@@ -35,7 +35,7 @@ export interface ProjectContextConfig {
   };
 }
 
-export const QUICK_PREVIEW_NOTES = ["hidden", "intent-preview", "expanded"] as const;
+export const QUICK_PREVIEW_NOTES = ["hidden", "compact", "expanded"] as const;
 export type QuickPreviewNotes = typeof QUICK_PREVIEW_NOTES[number];
 
 export interface RefineConfig {
@@ -102,7 +102,7 @@ export const DEFAULT_CONFIG: RefineConfig = {
   favorites: [],
   shortcuts: { ...DEFAULT_SHORTCUTS },
   preferencesKey: "alt+p",
-  quickPreviewNotes: "intent-preview",
+  quickPreviewNotes: "compact",
   timeoutMs: 60_000,
   historyPersistence: true,
   context: { maxMessages: 12, maxChars: 16_000 },
@@ -286,9 +286,10 @@ export function parseConfig(value: unknown): LoadedConfig {
   const config = structuredClone(DEFAULT_CONFIG);
   config.projectContext = parseProjectContext(value.projectContext, warnings);
   if (value.quickPreviewNotes !== undefined) {
-    const mode = QUICK_PREVIEW_NOTES.find(mode => mode === value.quickPreviewNotes);
+    const requested = value.quickPreviewNotes === "intent-preview" ? "compact" : value.quickPreviewNotes;
+    const mode = QUICK_PREVIEW_NOTES.find(mode => mode === requested);
     if (mode) config.quickPreviewNotes = mode;
-    else warnings.push("quickPreviewNotes must be hidden, intent-preview, or expanded; using the default value.");
+    else warnings.push("quickPreviewNotes must be hidden, compact, or expanded; using the default value.");
   }
   config.historyPersistence = booleanOption(value.historyPersistence, config.historyPersistence, "historyPersistence", warnings);
   if (value.systemPrompt !== undefined) {

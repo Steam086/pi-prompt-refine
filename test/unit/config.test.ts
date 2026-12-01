@@ -40,17 +40,17 @@ describe("Prompt Refine configuration", () => {
     expect(result.config.context).toEqual({ maxMessages: 12, maxChars: 16_000 });
   });
 
-  it("defaults version-1 quick previews to Intent preview and validates explicit modes", () => {
-    expect(parseConfig({ version: 1 }).config.quickPreviewNotes).toBe("intent-preview");
-    for (const quickPreviewNotes of ["hidden", "intent-preview", "expanded"]) {
+  it("defaults quick previews to Compact notes and reads the legacy mode without a warning", () => {
+    expect(parseConfig({ version: 1 }).config.quickPreviewNotes).toBe("compact");
+    for (const quickPreviewNotes of ["hidden", "compact", "expanded", "intent-preview"]) {
       const { config, warnings } = parseConfig({ version: 1, quickPreviewNotes });
       expect(warnings).toEqual([]);
-      expect(config.quickPreviewNotes).toBe(quickPreviewNotes);
+      expect(config.quickPreviewNotes).toBe(quickPreviewNotes === "intent-preview" ? "compact" : quickPreviewNotes);
     }
-    for (const quickPreviewNotes of ["Expanded", "compact", null, false]) {
+    for (const quickPreviewNotes of ["Expanded", "other", null, false]) {
       const { config, warnings } = parseConfig({ version: 1, quickPreviewNotes });
       expect(warnings.join(" ")).toContain("quickPreviewNotes");
-      expect(config.quickPreviewNotes).toBe("intent-preview");
+      expect(config.quickPreviewNotes).toBe("compact");
     }
   });
 

@@ -59,12 +59,10 @@ export function preferenceGroup(entry: Pick<RevisionPreference, "metadata">): st
 export function preferenceGroupOrder(entry: RevisionPreference): number {
   return ["rewrite", "task", undefined, "result"].indexOf(entry.metadata?.kind);
 }
-export interface ResultNote { name: string; text?: string; preview?: "intent" }
-export interface ResultNoteRequest extends Pick<ResultNote, "name" | "preview"> { body: string }
+export interface ResultNote { name: string; text?: string }
+export interface ResultNoteRequest extends Pick<ResultNote, "name"> { body: string }
 export function resultNoteRequests(selected: readonly SelectedPreference[] = []): ResultNoteRequest[] {
-  return uniquePreferences(selected).filter(entry => entry.metadata?.kind === "result").map(({ name, body, scope, id }) => ({
-    name, body, ...(scope === "builtin" && id === BUILTIN_INTENT_PREFERENCE_ID ? { preview: "intent" } : {}),
-  }));
+  return uniquePreferences(selected).filter(entry => entry.metadata?.kind === "result").map(({ name, body }) => ({ name, body }));
 }
 export function promptInstructions(selected: readonly SelectedPreference[], freeText: string): string {
   return composeRevision(selected.filter(entry => entry.metadata?.kind !== "result"), freeText);

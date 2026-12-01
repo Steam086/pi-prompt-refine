@@ -22,7 +22,7 @@ const instructionDescriptions = {
 
 const quickPreviewNotesRow = 13;
 const quickPreviewNotesLabels: Record<QuickPreviewNotes, string> = {
-  hidden: "Hidden", "intent-preview": "Intent preview", expanded: "Expanded",
+  hidden: "Hidden", compact: "When they fit", expanded: "Expanded",
 };
 
 export interface SettingsOptimizer { model: string; thinking: string; thinkingEnabled: boolean; thinkingDetail?: string }
@@ -556,7 +556,7 @@ export class SettingsPage {
         if (index === quickPreviewNotesRow) {
           const mode = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;
           add(index, "Quick preview notes", quickPreviewNotesLabels[mode], "Next quick preview opening", "›", false,
-            { shortLabel: "Quick notes", detail: "Applies on the next opening. Expanded opens when a result is ready; Hidden only hides notes in Compact." });
+            { shortLabel: "Quick notes", detail: "Compact keeps the prompt first. Expanded opens when a result is ready; Hidden hides notes in Compact." });
           continue;
         }
         const spec = NUMBER_SETTINGS[index];

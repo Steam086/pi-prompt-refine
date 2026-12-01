@@ -453,7 +453,7 @@ describe("result note output boundaries", () => {
     expect(revision).not.toHaveProperty("result_note_requests");
     for (const note of [review, restate]) expect(JSON.stringify(revision)).not.toContain(note.body);
   });
-  it("only lets the frozen built-in intent selection mark a note for Compact", () => {
+  it("keeps same-named built-in and custom notes distinct without any preview metadata", () => {
     const builtin = BUILTIN_PREFERENCES.find(entry => entry.id === "in-your-own-words")!;
     const custom = { ...builtin, scope: "project" as const, body: "A different note with the same name and id." };
     const selected = [selectPreference(custom), selectPreference(builtin)];
@@ -462,7 +462,7 @@ describe("result note output boundaries", () => {
       { id: "r1", text: "Custom note", preview: "intent" }, { id: "r2", text: "Built-in note" },
     ] }), requests)?.additional).toEqual([
       { name: "In Your Own Words", text: "Custom note" },
-      { name: "In Your Own Words", text: "Built-in note", preview: "intent" },
+      { name: "In Your Own Words", text: "Built-in note" },
     ]);
   });
   it("matches whitelisted ids in request order and ignores unrequested notes and model labels", () => {

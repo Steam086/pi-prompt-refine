@@ -220,7 +220,7 @@ export function parseRefineOutput(output: string, requested: readonly ResultNote
     !/[\p{Cc}\u2028\u2029\u200b\u202a-\u202e\u2066-\u2069\ufeff]/u.test(rawTitle);
   // Resolve labels/order only from frozen selections. Ambiguous or invalid notes
   // stay visibly unavailable without invalidating a well-formed prompt.
-  const additional: ResultNote[] = requested.map(({ name, preview }) => ({ name, ...(preview ? { preview } : {}) }));
+  const additional: ResultNote[] = requested.map(({ name }) => ({ name }));
   if (requested.length && Array.isArray(value.additional) && value.additional.length <= PREFERENCE_SELECTION_LIMIT) {
     const seen = new Set<number>();
     for (const item of value.additional) {
