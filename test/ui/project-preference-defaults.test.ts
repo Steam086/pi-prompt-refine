@@ -18,7 +18,7 @@ describe.each(["dark", "light"])("project default controls (%s)", (themeName) =>
     f.panel.handleInput("g");
     await vi.waitFor(() => expect(text(f.panel)).toContain("Project default enabled"));
     let lines = f.panel.render(100);
-    expect(lines.join("\n")).toContain(f.theme.fg("muted", "* "));
+    expect(lines.join("\n")).toContain(f.theme.fg("text", "  *"));
     expect(lines.join("\n")).toContain(f.theme.fg("muted", "Project default: On"));
     f.panel.handleInput(enter);
     expect(f.panel.render(100).join("\n")).toContain(f.theme.fg("muted", "Project default: On · future drafts"));
@@ -28,9 +28,9 @@ describe.each(["dark", "light"])("project default controls (%s)", (themeName) =>
     for (const action of [["n", "Add"], ["e", "Edit"], ["d", "Delete"]] as const) {
       expect(lines.join("\n")).toContain(formatKeyHint(action, f.theme));
     }
-    expect(text(f.panel)).toContain("[x] * Concise 中文");
+    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +\* +Global/);
     expect(f.updateSelection).not.toHaveBeenCalled();
-    f.panel.handleInput(" "); expect(text(f.panel)).toContain("[ ] * Concise 中文");
+    f.panel.handleInput(" "); expect(text(f.panel)).toMatch(/\[ \] Concise 中文 +\* +Global/);
     f.panel.handleInput("/"); f.panel.handleInput("Literal"); f.panel.handleInput(enter);
     f.panel.handleInput("c"); expect(text(f.panel)).toContain("Selection cleared");
     for (const [width, rows] of [[100, 40], [40, 16], [20, 8], [12, 6], [1, 6], [100, 40]]) {
@@ -108,16 +108,20 @@ describe("global default controls", () => {
     f.panel.handleInput("\x1b[103;2:3u"); expect(setGlobalDefault).not.toHaveBeenCalled();
     f.panel.handleInput("G"); await loaded(f.panel);
     expect(setGlobalDefault).toHaveBeenCalledExactlyOnceWith(a, true);
-    expect(text(f.panel)).toContain("[x] G Concise"); expect(text(f.panel)).toContain("Global default: On");
+    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +G +Global/); expect(text(f.panel)).toContain("Global default: On");
     expect(text(f.panel)).toContain("Project default: On (inherited)");
     f.panel.handleInput("g"); await loaded(f.panel);
     expect(text(f.panel)).toContain("Project default: Off"); expect(text(f.panel)).toContain("Global default: On");
-    expect(text(f.panel)).not.toContain("[x] G Concise");
+    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +G− +Global/);
+    f.panel.handleInput("G"); await loaded(f.panel);
+    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +− +Global/);
+    f.panel.handleInput("G"); await loaded(f.panel);
+    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +G− +Global/);
     f.panel.handleInput("g"); await loaded(f.panel);
     expect(text(f.panel)).toContain("Project default: On (inherited)");
     f.panel.handleInput("\x1b[103:71;2u"); await loaded(f.panel); expect(setGlobalDefault).toHaveBeenLastCalledWith(a, false);
     expect(text(f.panel)).toContain("[x] Concise");
-    expect(setGlobalDefault).toHaveBeenCalledTimes(2); expect(setProjectDefault).toHaveBeenCalledTimes(2);
+    expect(setGlobalDefault).toHaveBeenCalledTimes(4); expect(setProjectDefault).toHaveBeenCalledTimes(2);
     expect(f.updateSelection).not.toHaveBeenCalled(); f.panel.dispose();
   });
 
@@ -126,7 +130,7 @@ describe("global default controls", () => {
     const setGlobalDefault = vi.fn(), setProjectDefault = vi.fn();
     const panel = new PreferencePanel(f.tui, f.theme, f.keys, { ...f.repo, setGlobalDefault, setProjectDefault },
       [{ ...selectPreference(a), selectionSource: "global-default" }], "", 16000, { back: f.close }, "audit");
-    await loaded(panel); expect(text(panel)).toContain("[x] G Concise"); expect(text(panel)).toContain("Global default");
+    await loaded(panel); expect(text(panel)).toMatch(/\[x\] Concise 中文 +G +Global/); expect(text(panel)).toContain("Global default");
     panel.handleInput("G"); panel.handleInput("g"); panel.handleInput(enter);
     expect(text(panel)).toContain("Global default"); expect(text(panel)).toContain("Selected snapshot");
     expect(text(panel)).not.toContain("Global default: Off");

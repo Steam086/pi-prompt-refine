@@ -35,16 +35,18 @@ describe.each(["regular", "fullscreen"] as const)("preference selection terminal
     };
     try {
       tui.addChild(panel); tui.setFocus(panel); tui.start(); await settle(); render();
-      input("G"); await settle(); expect(render()).toContain("[x] G Default");
+      input("G"); await settle(); expect(render()).toMatch(/\[x\] Default.* G +Global/);
       input("\x1b[103;2u"); await settle(); expect(render()).toContain("Global default disabled");
       input("g"); await settle(); expect(render()).toContain("Project default enabled");
-      expect(panel.render(100).join("\n")).toContain(theme.fg("muted", "* "));
-      expect(render()).toContain("[x] * Default");
+      expect(render()).toMatch(/\[x\] Default.* \* +Global/);
+      input("G"); await settle(); expect(render()).toMatch(/\[x\] Default.* G\* +Global/);
       expect(updateSelection).not.toHaveBeenCalled();
-      input(" "); expect(render()).toContain("[ ] * Default");
+      input(" "); expect(render()).toMatch(/\[ \] Default.* G\* +Global/);
       input("\r"); input("\x1b[6~"); render(); input("\x1b[5~"); input("\x1b");
       for (const [columns, rows] of [[100, 40], [40, 16], [20, 8], [12, 6], [100, 40]]) {
-        Object.assign(terminal, { columns, rows }); panel.invalidate(); render();
+        Object.assign(terminal, { columns, rows }); panel.invalidate();
+        const frame = render();
+        if (columns! >= 40) expect(frame).toMatch(/G\* +Global/);
         input("\t"); render(); input("\x1b[Z"); render();
       }
       input(" "); input("c");

@@ -7,7 +7,7 @@ import { sanitizeTerminalText } from "./presentation.js";
 import { selectionWindow } from "./selection-window.js";
 import { renderPreferenceRow } from "./preference-row.js";
 import type { SessionPreferenceChange, SessionPreferenceTarget } from "./app/session-preferences.js";
-import { effectivePreferenceDefaults, preferenceGroup, preferenceGroupOrder, RESULT_NOTE_HINT, composeRevision, preferenceContentKey, preferenceKey, preferenceSelectionLabel, preferenceValidationIssue, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
+import { preferenceGroup, preferenceGroupOrder, RESULT_NOTE_HINT, composeRevision, preferenceContentKey, preferenceKey, preferenceSelectionLabel, preferenceValidationIssue, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
   type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference, type SelectedPreference } from "./revision-preferences.js";
 
 type TextField = "name" | "instruction" | "description";
@@ -258,6 +258,11 @@ export class PreferencePanel {
     else if (this.selected.length >= PREFERENCE_SELECTION_LIMIT) this.setNotice(`Select at most ${PREFERENCE_SELECTION_LIMIT} preferences for one ${this.purpose === "refine" ? "refinement" : "revision"}.`, "warning");
     else this.updateSelection([...this.selected, selectPreference(entry)]);
   }
+  private defaultsFor(entry: RevisionPreference) {
+    const key = preferenceKey(entry);
+    return { global: this.library.globalDefaults?.includes(key) ?? false,
+      project: this.library.projectOverrides?.find((override) => override.key === key)?.enabled };
+  }
   private async toggleDefault(scope: PreferenceScope): Promise<void> {
     const entry = this.highlighted();
     if (!entry) return;
@@ -265,15 +270,13 @@ export class PreferencePanel {
       this.setNotice("Global defaults apply only to built-in and global entries.", "warning");
       return;
     }
-    const key = preferenceKey(entry);
     const available = !!this.source(entry) && !this.library.errors[entry.scope];
-    const globalEnabled = this.library.globalDefaults?.includes(key) ?? false;
-    const project = this.library.projectOverrides?.find((override) => override.key === key);
-    if (!available && !(scope === "global" ? globalEnabled : project)) {
+    const { global, project } = this.defaultsFor(entry);
+    if (!available && !(scope === "global" ? global : project !== undefined)) {
       this.setNotice(`No ${scope} default to remove for this unavailable entry.`, "warning");
       return;
     }
-    const enabled = available && !(scope === "global" ? globalEnabled : project?.enabled ?? globalEnabled);
+    const enabled = available && !(scope === "global" ? global : project ?? global);
     this.busy = true; this.redraw();
     try {
       const library = scope === "global" ? await this.repository.setGlobalDefault!(entry, enabled)
@@ -303,13 +306,11 @@ export class PreferencePanel {
     const details = (value: RevisionPreference, state: PreferenceDocument): PreferenceDocument => {
       const adoption = value === local && local.selectionSource ? preferenceSelectionLabel(local).toLowerCase() : "manual";
       const group = value.metadata ? `${preferenceGroup(value)}${compact ? "" : ` · ${adoption}`}` : "";
-      const key = preferenceKey(value);
-      const global = this.library.globalDefaults?.includes(key) ?? false;
-      const project = this.library.projectOverrides?.find((row) => row.key === key);
+      const { global, project } = this.defaultsFor(value);
       const defaults = this.selectedOnly ? [] : [
         ...(this.repository.setGlobalDefault && value.scope !== "project" ? [`Global default: ${global ? "On" : "Off"}`] : []),
-        ...(this.repository.setProjectDefault ? [`Project default: ${(project?.enabled ?? global) ? "On" : "Off"}${
-          !project && value.scope !== "project" ? " (inherited)" : ""}`] : []),
+        ...(this.repository.setProjectDefault ? [`Project default: ${(project ?? global) ? "On" : "Off"}${
+          project === undefined && value.scope !== "project" ? " (inherited)" : ""}`] : []),
       ];
       const metadata = compact ? [group, ...defaults] : [`${value.scope} · ${value.id}`, ...defaults.map((label) => `${label} · future drafts`), group];
       const description = [
@@ -364,7 +365,8 @@ export class PreferencePanel {
       ...(this.purpose !== "audit" ? ["s   Switch between All and Selected only"] : []),
       ...(this.selectable ? ["Space   Save the highlighted selection", "c   Clear selections"] : []),
       ...(this.projectDefaultsEditable ? ["g   Toggle the project default; matching global restores inheritance"] : []),
-      ...(this.canManageEntries && this.repository.setGlobalDefault ? ["G   Toggle the global default across projects (built-in and global entries)"] : []),
+      ...(this.canManageEntries && this.repository.setGlobalDefault ? ["G   Toggle the global default across projects (built-in and global entries)",
+        "Library markers: G global on · * project on · − project off"] : []),
       ...(this.selectable && this.actions.session ? ["r   Follow the effective default for this item"] : []),
       ...(this.purpose !== "audit" ? ["n / e / d   Add, edit, or delete in Library (All)"] : []),
     ].map((text) => ({ text, color: "text" }));
@@ -751,7 +753,6 @@ export class PreferencePanel {
       const project: KeyHint | undefined = !searching && this.projectDefaultsEditable && entries.length ? ["g", "Project default"] : undefined;
       const global: KeyHint | undefined = !searching && this.canManageEntries && this.repository.setGlobalDefault &&
         entries[this.index] && entries[this.index]!.scope !== "project" ? ["G", "Global default"] : undefined;
-      const defaults = effectivePreferenceDefaults(this.library);
       renderBody = (h) => {
         const view = !audit && (selectable || this.selected.length) ? [viewHint] : [];
         const context: KeyHint[] = searching ? [["Enter", "Browse"]]
@@ -791,7 +792,9 @@ export class PreferencePanel {
           const cursor = active ? "›" : current ? "·" : " ";
           return renderPreferenceRow({ width: leftWidth, name: entry.name, scope: entry.scope,
             selected: !!local, selectionEditable: selectable, focused: active, cursor, warning,
-            defaultSource: this.selectedOnly ? local?.selectionSource : defaults.get(preferenceKey(entry)) }, this.theme);
+            defaults: this.selectedOnly
+              ? { global: local?.selectionSource === "global-default", project: local?.selectionSource === "project-default" ? true : undefined }
+              : this.defaultsFor(entry) }, this.theme);
         });
         if (!entries.length && !errors.length) list.push(...wrap(status, leftWidth).map((line) => this.theme.fg("muted", line)));
         if (!room) {

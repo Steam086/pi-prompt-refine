@@ -54,7 +54,7 @@ describe("project defaults through the extension", () => {
     expect(output()).toContain("Space Toggle · Enter Read · g Project default");
     findPreference(h, entry.name);
     h.panelInput("g"); await vi.waitFor(() => expect(output()).toContain("Project default enabled"));
-    expect(output()).toContain("[ ] * Default 中文😀");
+    expect(output()).toMatch(/\[ \] Default 中文😀 +\* +(?:Project|Global)/);
     expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: true }]);
     h.panelInput("\x1b"); expect(output()).toContain("Preferences · 0 selected");
     expect(h.complete).not.toHaveBeenCalled(); expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
@@ -89,13 +89,13 @@ describe("project defaults through the extension", () => {
     await store.setProjectDefault(inherited, true);
     h.holdPanel(); let view = h.command("", h.context);
     const output = (width = 100) => h.panelLines(width).join("\n");
-    h.panelInput("p"); await vi.waitFor(() => expect(output()).toContain("[x] * Inherited item"));
+    h.panelInput("p"); await vi.waitFor(() => expect(output()).toMatch(/\[x\] Inherited item +\* +(?:Project|Global)/));
     findPreference(h, inherited.name); h.panelInput(" ");
-    expect(output()).toContain("[ ] * Inherited item"); expect(output()).toContain("0 selected");
+    expect(output()).toMatch(/\[ \] Inherited item +\* +(?:Project|Global)/); expect(output()).toContain("0 selected");
     h.panelInput("g"); await vi.waitFor(() => expect(output()).toContain("Project default disabled"));
     h.panelInput("g"); await vi.waitFor(() => expect(output()).toContain("Project default enabled"));
-    expect(output()).toContain("[ ] * Inherited item"); expect(output()).toContain("This session: Off");
-    h.panelInput("r"); expect(output()).toContain("[x] * Inherited item");
+    expect(output()).toMatch(/\[ \] Inherited item +\* +(?:Project|Global)/); expect(output()).toContain("This session: Off");
+    h.panelInput("r"); expect(output()).toMatch(/\[x\] Inherited item +\* +(?:Project|Global)/);
     h.panelInput(" "); findPreference(h, manual.name);
     h.resize(10);
     expect(output(24)).toMatch(/Esc[\s\S]*Space.*g/);
@@ -137,7 +137,7 @@ describe("project defaults through the extension", () => {
       sessionId.mockReturnValue(id!);
       await h.handlers.get("session_start")![0]!({ reason: "resume" }, h.context);
       view = h.command("", h.context);
-      h.panelInput("p"); await vi.waitFor(() => expect(output()).toContain(`${marker} * Inherited item`));
+      h.panelInput("p"); await vi.waitFor(() => expect(output()).toContain(`${marker} Inherited item`));
       h.panelInput("\x1b"); h.panelInput("q"); await view;
     }
   });
@@ -154,13 +154,13 @@ describe("project defaults through the extension", () => {
 
     view = h.command("", h.context);
     const output = () => h.panelLines(100).join("\n");
-    h.panelInput("p"); await vi.waitFor(() => expect(output()).toContain("[x] * Adopted item"));
+    h.panelInput("p"); await vi.waitFor(() => expect(output()).toMatch(/\[x\] Adopted item +\* +(?:Project|Global)/));
     expect(output()).toContain("Preferences · This session");
-    findPreference(h, old.name); h.panelInput(" "); expect(output()).toContain("[ ] * Adopted item");
+    findPreference(h, old.name); h.panelInput(" "); expect(output()).toMatch(/\[ \] Adopted item +\* +(?:Project|Global)/);
     h.panelInput("\x1b"); h.panelInput("\x1b[C"); h.panelInput("p");
-    await vi.waitFor(() => expect(output()).toContain("[x] * Adopted item"));
+    await vi.waitFor(() => expect(output()).toMatch(/\[x\] Adopted item +\* +(?:Project|Global)/));
     expect(output()).toContain("Adopted preferences");
-    h.panelInput(" "); expect(output()).toContain("[x] * Adopted item");
+    h.panelInput(" "); expect(output()).toMatch(/\[x\] Adopted item +\* +(?:Project|Global)/);
     h.panelInput("\r"); expect(output()).toContain(old.body);
     expect(h.complete).toHaveBeenCalledTimes(1); expect(h.sent).toHaveLength(1);
     h.panelInput("\x1b"); h.panelInput("\x1b"); h.panelInput("q"); await view;

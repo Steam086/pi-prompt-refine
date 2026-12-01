@@ -1,7 +1,7 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { sanitizeTerminalText } from "./presentation.js";
-import type { PreferenceDefaultSource, RevisionPreference } from "./revision-preferences.js";
+import type { RevisionPreference } from "./revision-preferences.js";
 
 interface PreferenceRow {
   width: number;
@@ -14,7 +14,7 @@ interface PreferenceRow {
   warning?: string;
   showStatus?: boolean;
   prefixColor?: "text" | "muted";
-  defaultSource?: PreferenceDefaultSource;
+  defaults?: { global: boolean; project?: boolean };
 }
 
 /** Shared list cell, independent of inline saves or the child panel's pending selection. */
@@ -25,7 +25,7 @@ export function renderPreferenceRow(row: PreferenceRow, theme: Pick<Theme, "fg" 
   // choose full labels by their actual pane width, not the outer window width.
   const fullSource = width >= 28;
   const sourceWidth = fullSource ? (row.scope === "builtin" ? 8 : 7) : 1;
-  const sourceGap = width >= sourceWidth + 2 ? 1 : 0;
+  const sourceGap = width >= sourceWidth + 2 ? 1 + (row.defaults && fullSource ? 8 - sourceWidth : 0) : 0;
   const contentWidth = width - sourceWidth - sourceGap;
   const checkbox = row.selected ? "[x]" : row.selectionEditable === false ? "   " : "[ ]";
   const prefixColor = row.prefixColor ?? "muted";
@@ -42,17 +42,17 @@ export function renderPreferenceRow(row: PreferenceRow, theme: Pick<Theme, "fg" 
     prefix = contentWidth >= (warning ? 3 : 2) ? theme.fg(prefixColor, row.cursor) : "";
     if (warning && contentWidth > 0) prefix += theme.fg("warning", "!");
   }
-  // A default marker describes future drafts independently of this row's checkbox.
-  if (row.defaultSource && contentWidth - visibleWidth(prefix) >= 3) prefix += theme.fg("muted", row.defaultSource === "global-default" ? "G " : "* ");
+  const badge = row.defaults && contentWidth - visibleWidth(prefix) >= 6
+    ? ` ${row.defaults.global ? "G" : " "}${row.defaults.project === undefined ? " " : row.defaults.project ? "*" : "−"}` : "";
   const name = sanitizeTerminalText(row.name).replace(/\n/g, " ");
   const status = warning && row.showStatus !== false ? ` · ${sanitizeTerminalText(warning)}` : "";
-  const nameWidth = Math.max(0, contentWidth - visibleWidth(prefix));
+  const nameWidth = Math.max(0, contentWidth - visibleWidth(prefix) - visibleWidth(badge));
   const label = truncateToWidth(name, nameWidth, "…");
   const content = prefix + theme.fg("text", focused ? theme.bold(label) : label)
     + (visibleWidth(name + status) <= nameWidth && status ? theme.fg("muted", status) : "");
   const scopeLabel = { project: "Project", global: "Global", builtin: "Built-in" }[row.scope];
   const source = fullSource ? scopeLabel : scopeLabel[0];
-  const cell = content + " ".repeat(Math.max(0, contentWidth - visibleWidth(content)) + sourceGap)
-    + theme.fg("muted", source.padStart(sourceWidth));
+  const cell = content + " ".repeat(Math.max(0, contentWidth - visibleWidth(content) - visibleWidth(badge)))
+    + (badge ? theme.fg("text", badge) : "") + " ".repeat(sourceGap) + theme.fg("muted", source.padStart(sourceWidth));
   return focused ? theme.bg("selectedBg", cell) : cell;
 }

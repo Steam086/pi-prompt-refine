@@ -52,7 +52,8 @@ describe("preference rendering and responsiveness", () => {
       expect(focused).toContain(f.theme.bg("selectedBg", "").split("\x1b[49m")[0]);
       expect(lines.join("\n")).not.toContain("\u001b[31m");
       if (listWidth >= 12) {
-        const budget = listWidth - (full ? 7 : 1) - 1 - 6;
+        const afterCheckbox = listWidth - (full ? 8 : 1) - 1 - 6;
+        const budget = afterCheckbox >= 6 ? afterCheckbox - 3 : afterCheckbox;
         const name = presentation.sanitizeTerminalText(entries[0]!.name);
         expect(focused).toContain(f.theme.fg("text", f.theme.bold(truncateToWidth(name, budget, "…"))));
         expect(stripVTControlCharacters(focused)).toContain("…");
