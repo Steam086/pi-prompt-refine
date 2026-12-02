@@ -190,9 +190,9 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
     }
     const ctx = currentUiContext;
     if (ctx?.mode !== "tui") return;
-    const status = backgroundStatus.update(controller.getSessionId() ?? "", controller.getHistory(), host.isOpen(), openHint, host.viewedId());
+    const status = backgroundStatus.update(controller.getSessionId() ?? "", controller.getHistory(), host.isViewingRecords(), openHint, host.viewedId());
     ctx.ui.setStatus(STATUS_KEY, undefined);
-    ctx.ui.setWidget(STATUS_KEY, host.isInteracting() || host.isOpen() || !status ? undefined : (_tui, theme) => ({
+    ctx.ui.setWidget(STATUS_KEY, host.isInteracting() || !status ? undefined : (_tui, theme) => ({
       render: (width) => renderBackgroundStatus(status, width, theme, !!config.shortcuts.optimize && !config.shortcuts.view),
       invalidate() {},
     }), { placement: "aboveEditor" });

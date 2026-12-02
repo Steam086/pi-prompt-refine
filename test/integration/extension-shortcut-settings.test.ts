@@ -12,6 +12,8 @@ it("opens an empty round without creating a draft, even before model setup", asy
   h.setEditorText("  "); h.holdPanel();
   const view = shortcut(h, "ctrl+\\")(h.context);
   const frame = () => h.panelLines(100).join("\n");
+  expect(frame()).toContain("No drafts to refine.");
+  h.panelInput("w");
   expect(frame()).toContain("Optimizer: No model");
   h.panelInput("\x1b[C");
   expect(frame()).toContain("No records yet.");
@@ -24,6 +26,10 @@ it("opens an empty round without creating a draft, even before model setup", asy
   expect(h.notifications.at(-1)).toContain("/refine model");
   h.panelInput(esc);
   await view;
+  const resumed = shortcut(h, "ctrl+\\")(h.context);
+  expect(frame()).toContain("First draft");
+  h.panelInput(esc);
+  await resumed;
   expect(h.complete).not.toHaveBeenCalled();
   expect(h.getEditor()).toBe("  ");
 });
@@ -41,7 +47,7 @@ it("records only the Refine shortcut and preserves advanced bindings across relo
     shortcuts: { ...DEFAULT_SHORTCUTS, view: "alt+v" }, preferencesKey: "alt+j",
   } });
   h.setEditorText(""); h.holdPanel();
-  const view = shortcut(h, "ctrl+\\")(h.context);
+  const view = h.command("", h.context);
   const press = (...keys: string[]) => keys.forEach(h.panelInput);
   const frame = () => h.panelLines(110).join("\n");
   const file = join(h.agentDir, "prompt-refine.json");
@@ -78,7 +84,7 @@ it("records only the Refine shortcut and preserves advanced bindings across relo
   press(esc, esc);
   await view;
 
-  const reopened = shortcut(h, "ctrl+\\")(h.context);
+  const reopened = h.command("", h.context);
   press("?", "\x1b[6~");
   expect(frame()).toContain("ctrl+\\ · Refine / Open");
   expect(frame()).not.toContain("alt+r");
@@ -91,7 +97,7 @@ it("records only the Refine shortcut and preserves advanced bindings across relo
   expect([...h.shortcuts.keys()].sort()).toEqual(["alt+r", "alt+v"]);
   h.holdPanel();
   const reloaded = shortcut(h, "alt+r")(h.context);
-  press(main, "?", "\x1b[6~");
+  press("w", main, "?", "\x1b[6~");
   expect(frame()).toContain("alt+r · Refine / Open");
   expect(frame()).toContain("alt+j · Preferences (in Refine)");
   press(esc, "\x1br");

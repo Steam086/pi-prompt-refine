@@ -43,7 +43,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.holdPanel();
     for (let i = 0; i < 2; i++) {
       const view = shortcut(harness, "ctrl+\\")(harness.context);
-      expect(harness.panelLines().join("\n")).toContain(draft ? "Refined prompt" : "Preview");
+      expect(harness.panelLines().join("\n")).toContain(draft ? "Refined prompt" : "No drafts to refine.");
       harness.panelInput("q");
       await view;
     }

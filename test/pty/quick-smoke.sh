@@ -62,6 +62,26 @@ wait_for '@refine-tab-fixture.md'
 key C-u
 if rg -qx 'fixture stream' "$box/events"; then exit 1; fi
 key C-\\
+wait_for 'No drafts to refine.'
+wait_for 'Esc to return'
+capture empty
+assert_cursor empty 0
+key p
+wait_for 'Preferences · This session'
+key Escape
+wait_for 'No drafts to refine.'
+key w
+wait_for 'No current prompts.'
+key Escape
+wait_for 'No drafts to refine.'
+key Escape
+sleep .15
+key -l 'Focus returned'
+wait_for 'Focus returned'
+key C-u
+if rg -qx 'fixture stream' "$box/events"; then exit 1; fi
+key -l '/refine'
+key Enter
 wait_for 'No current prompts.'
 key Left Tab Tab Enter
 wait_for '› Refine / Open'

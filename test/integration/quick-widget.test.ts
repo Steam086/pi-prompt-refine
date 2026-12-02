@@ -61,6 +61,51 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.sent).toEqual([]);
   });
 
+  it.each(["", "  \t"])("opens an empty quick preview over a blank editor (%j)", async draft => {
+    const h = await makeHarness({ configureModel: false, widgetHost: true, renderer: { mode, theme: "dark" } });
+    const { tui, input } = h.renderer!;
+    h.setEditorText(draft);
+    const original = h.getEditor();
+    const editor = tui.getFocusedComponent();
+    const view = shortcut(h, "ctrl+\\")(h.context);
+    await flushPromises(); tui.renderNow();
+    const widget = tui.getFocusedComponent();
+    const dock = () => h.widgetLines(100).map(stripTerminalSequences).join("\n");
+    const screen = () => (tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines)
+      .map(stripTerminalSequences).join("\n");
+    const empty = "No drafts to refine.";
+    expect(widget).not.toBe(editor);
+    expect(dock()).toContain(empty);
+    expect(dock()).toMatch(/Esc Close.*p Preferences.*w Workspace/);
+    expect(screen()).toContain("Underlying Pi conversation");
+    expect(dock()).not.toContain("Usage");
+    input("\r"); input("a"); tui.renderNow();
+    expect(dock()).toContain(empty);
+
+    input("w"); tui.renderNow();
+    expect(tui.getFocusedComponent()).not.toBe(widget);
+    expect(dock()).toBe("");
+    expect(screen()).toContain("No current prompts.");
+    input("\x1b[C"); tui.renderNow();
+    expect(screen()).toContain("No records yet.");
+    input("\x1b"); tui.renderNow();
+    expect(tui.getFocusedComponent()).toBe(widget);
+    expect(dock()).toContain(empty);
+
+    input("p"); tui.renderNow();
+    expect(dock()).toContain("Preferences · This session");
+    input("\x1b"); tui.renderNow();
+    expect(dock()).toContain(empty);
+    input("\x1b"); await view; tui.renderNow();
+    expect(tui.getFocusedComponent()).toBe(editor);
+    expect(tui.hasOverlay()).toBe(false);
+    expect(dock()).toBe("");
+    expect(h.getEditor()).toBe(original);
+    expect(h.complete).not.toHaveBeenCalled();
+    expect(h.editorWrites).toEqual([]);
+    expect(h.sent).toEqual([]);
+  });
+
   it("keeps quick actions above the editor, centers only the workspace, and restores focus", async () => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, terminal, input } = h.renderer!;

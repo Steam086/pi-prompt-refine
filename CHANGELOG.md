@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When the Pi editor is blank and there’s no task to resume, the Refine shortcut opens a small preview instead of the workspace. Press `p` for session preferences or `w` for the workspace. No draft or request is created.
+
 - Keep Tab available to Pi by rejecting `Ctrl+I` as a global Refine shortcut. **Settings → Keyboard shortcuts** now edits only **Refine / Open**. Other configured bindings still work.
 
 - Press `G` in Preferences to enable a built-in or global preference for new drafts across projects. Use `g` to make an exception for the current project. Existing drafts keep their selections.

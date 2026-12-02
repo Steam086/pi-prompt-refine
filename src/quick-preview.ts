@@ -116,6 +116,28 @@ function quickHeader(title: string, details: string[], changed: boolean, record:
   return right ? heading + " ".repeat(room - visibleWidth(right)) + muted(right) : heading;
 }
 
+function quickFrame(width: number, rows: number, theme: Theme, focused: boolean) {
+  const compactBudget = Math.max(3, Math.floor(rows * .3));
+  const framed = width >= 48 && compactBudget >= 6;
+  const inner = Math.max(1, width - (framed ? 4 : 0));
+  const title = theme.fg(focused ? "accent" : "muted", theme.bold(focused ? "● Refine" : "  Refine"));
+  const border = (s: string) => theme.fg(focused ? "borderAccent" : "borderMuted", s);
+  const line = (s: string) => {
+    const fit = truncateToWidth(s, inner, "");
+    return framed ? border("│") + " " + fit + " ".repeat(inner - visibleWidth(fit) + 1) + border("│") : fit;
+  };
+  return { compactBudget, framed, inner, title, line,
+    top: framed ? [border("╭" + "─".repeat(width - 2) + "╮")] : [],
+    bottom: framed ? [border("╰" + "─".repeat(width - 2) + "╯")] : [] };
+}
+
+export function renderEmptyQuick(width: number, rows: number, theme: Theme, focused: boolean): string[] {
+  if (width < 1) return [];
+  const { inner, title, line, top, bottom } = quickFrame(width, rows, theme, focused);
+  const actions = fittingKeyHints([["Esc", "Close"], ["p", "Preferences"], ["w", "Workspace"]], inner, theme, "  ", "secondary-compact");
+  return [...top, line(title), line(theme.fg(focused ? "text" : "muted", "No drafts to refine.")), line(actions), ...bottom];
+}
+
 const CONTINUATION_MARK = "…";
 
 function continuationPrefix(text: string, width: number): string {
@@ -178,11 +200,9 @@ export class QuickReader {
     changed: boolean, elapsed: number, theme: Theme, placement?: PanelPlacement,
     { question, hideKey, animateRun }: { question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun } = {}) {
     if (this.compactSize && (this.compactSize.width !== width || this.compactSize.rows !== rows)) this.compactSize = undefined;
-    const compactBudget = Math.max(3, Math.floor(rows * .3));
+    const { compactBudget, framed, inner, title, line, top, bottom } = quickFrame(width, rows, theme, this.focused);
     const budget = this.expanded ? Math.max(3, workspaceHeight(rows, "dock")) : compactBudget;
     const confirmationLimit = workspaceHeight(rows, placement);
-    const frame = width >= 48 && compactBudget >= 6;
-    const inner = Math.max(1, width - (frame ? 4 : 0));
     const hints = quickHints(record, this.expanded, !!runPosition, hideKey);
     this.key = record.id + (this.help ? "-help" : "");
     const previous = quickRevisionPreview(record);
@@ -208,7 +228,7 @@ export class QuickReader {
       this.wrapped = { body, notes, width: wrapWidth, noteStart };
     }
     const questionLines = replacing ? wrapTextWithAnsi(question.text, wrapWidth) : [];
-    const chrome = (frame ? 5 : 2) + (progress ? 1 : 0);
+    const chrome = (framed ? 5 : 2) + (progress ? 1 : 0);
     const compact = !question && !this.expanded && !this.help;
     const compactReady = compact && record.status === "generated" && !!record.candidate;
     const preview = compactReady && this.previewNotes
@@ -238,7 +258,6 @@ export class QuickReader {
     const overflow = this.view > 0 && this.lines.length > this.view;
     const status = progress ? "" : question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
       record.status === "generated" ? "success" : record.status === "error" ? "error" : "muted", labels[record.status]);
-    const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(this.focused ? "● Refine" : "  Refine"));
     const arrow = (key: string) => theme.fg("text", theme.bold(key));
     const navigation = runPosition && !this.help && !question
       ? ` · ${arrow("←")} ${theme.fg("muted", `Run ${runPosition.current}/${runPosition.total}`)} ${arrow("→")}` : "";
@@ -250,11 +269,6 @@ export class QuickReader {
     const notesBelow = !question && (this.wrapped?.noteStart ?? -1) >= this.offset + this.view;
     const header = quickHeader(heading, [notesBelow ? "Result notes below" : "", counts], changed && !replacing,
       record, elapsed, inner, theme);
-    const border = (s: string) => theme.fg(this.focused ? "borderAccent" : "borderMuted", s);
-    const line = (s: string) => {
-      const fit = truncateToWidth(s, inner, "");
-      return frame ? border("│") + " " + fit + " ".repeat(inner - visibleWidth(fit) + 1) + border("│") : fit;
-    };
     const helpActions: KeyHint[] = overflow ? [["?", "Back"], ["↑↓", "Scroll"], ["Esc", "Back"]] : [["?", "Back"], ["Esc", "Back"]];
     const confirmLabel = replacing ? "Replace" : "Confirm";
     const actionLine = question ? fittingKeyHints([["Esc", "Back"], ["y", confirmLabel]], inner, theme, "  ") :
@@ -278,8 +292,8 @@ export class QuickReader {
     const generating = progress && record.status === "generating";
     if (generating && width > 0) animateRun?.(record.id);
     const progressLine = generating ? `${runSpinnerFrame()} ${previous !== undefined ? "Revising" : labels.generating}` : labels.queued;
-    return [...(frame ? [border("╭" + "─".repeat(width - 2) + "╮")] : []), line(header),
-      ...(frame ? [line(theme.fg("borderMuted", "─".repeat(inner)))] : []),
+    return [...top, line(header),
+      ...(framed ? [line(theme.fg("borderMuted", "─".repeat(inner)))] : []),
       ...(progress ? [line(theme.fg(generating ? "text" : "muted", progressLine))] : []),
       ...Array.from({ length: this.view }, (_, i) => {
         const wrappedLine = visible[i];
@@ -289,7 +303,6 @@ export class QuickReader {
       ...preview.lines.map(line),
       ...Array.from({ length: bodyRoom - this.view }, () => line("")),
       ...questionLines.map(text => line(theme.fg("text", text))),
-      line(actionLine),
-      ...(frame ? [border("╰" + "─".repeat(width - 2) + "╯")] : [])];
+      line(actionLine), ...bottom];
   }
 }

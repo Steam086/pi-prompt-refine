@@ -4,7 +4,7 @@ import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
-import { canChooseQuickModel, isQuickRunning, QuickReader, quickRevisionPreview, type QuickQuestion } from "../quick-preview.js";
+import { canChooseQuickModel, isQuickRunning, QuickReader, quickRevisionPreview, quickTarget, renderEmptyQuick, type QuickQuestion } from "../quick-preview.js";
 import type { AnimateRun } from "../ui/run-spinner.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import type { RefineWorkspace } from "../workspace.js";
@@ -12,7 +12,7 @@ import type { PanelPlacement } from "../workspace-overlay.js";
 import type { TuiOperations } from "../adapters/tui-operations.js";
 import type { createRequestFlows } from "./request-flows.js";
 
-export interface QuickSelection { id: number; remembered: Map<number, number> }
+export type QuickSelection = { kind: "empty" } | { kind: "task"; id: number; remembered: Map<number, number> };
 interface QuickMount {
   selection: QuickSelection;
   controller: RefineController;
@@ -51,38 +51,40 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
   const reader = new QuickReader(notesMode !== "hidden", workspace.shortcutHelp);
   let expandOnReady = notesMode === "expanded";
   let page: "reader" | "workspace" | "revision" | "preferences" = "reader";
-  let id = selection.id;
+  const empty = selection.kind === "empty";
+  const task = selection.kind === "task" ? { ...selection } : undefined;
   let pendingWrite: { question: QuickQuestion; editor: string; version: number } | undefined;
   let frame: { version: number; rows: number; columns: number; lines: readonly string[] } | undefined;
-  const current = () => ctx.sessionManager.getSessionId() === session && controller.getSessionId() === session &&
-    round !== undefined && controller.getRoundId() === round;
+  const currentSession = () => ctx.sessionManager.getSessionId() === session && controller.getSessionId() === session;
   const records = () => controller.getTaskDisplayRecords().filter(r => r.input.roundId === round && r.archivedAt === undefined);
-  const record = () => current() ? records().find(r => r.id === id) : undefined;
+  const record = () => task && round !== undefined && currentSession() && controller.getRoundId() === round
+    ? records().find(r => r.id === task.id) : undefined;
   const runGroup = (all: readonly TaskDisplayRecord[], target: TaskDisplayRecord) => all.filter(r =>
     r.taskId === target.taskId && (!reader.expanded || r.candidate || r.id === target.id || quickRevisionPreview(r) !== undefined));
   const editorChanged = (target: TaskDisplayRecord, text: string) => !!text && text !== target.input.draft &&
     !records().some(r => r.taskId === target.taskId && r.acceptedAt !== undefined && r.candidate?.text === text);
-  const select = (next: number) => {
-    id = next;
+  const select = (id: number) => {
+    if (!task) return;
+    task.id = id;
     const target = record();
     Object.assign(position, { selectedId: id, selectedTaskId: target?.status === "unsent" ? target.taskId : undefined, scroll: 0 });
-    if (target) selection.remembered.set(target.taskId, id);
+    if (target) task.remembered.set(target.taskId, id);
     pendingWrite = undefined;
     frame = undefined;
   };
-  select(id);
-  const ask = (question: QuickQuestion, editor: string) => {
+  if (task) select(task.id);
+  const ask = (id: number, question: QuickQuestion, editor: string) => {
     pendingWrite = { question, editor, version: controller.getRunVersion(id) };
     frame = undefined;
   };
-  const accept = (text: string) => {
+  const accept = (id: number, text: string) => {
     if (!controller.applyResult(id)) return;
     const token = controller.getCandidateToken();
     if (!token || !controller.acceptCandidate(token, text, true, value => ctx.ui.setEditorText(value))) return;
     close();
     ctx.ui.notify(`Prompt refined. ${undoKey ? `${undoKey} to undo.` : "/refine restore to undo."}`, "info");
   };
-  const visibleFrame = () => {
+  const visibleFrame = (id: number) => {
     const { rows, columns } = tui.terminal;
     if (!frame || frame.rows !== rows || frame.columns !== columns || frame.version !== controller.getRunVersion(id)) return false;
     if (placement !== "dock" || frameOnScreen(tui, frame.lines)) return true;
@@ -92,14 +94,25 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
   return {
     get reading() { return page === "reader"; },
     get inWorkspace() { return page === "workspace"; },
-    get viewedId() { return page === "workspace" ? undefined : id; },
+    empty,
+    get viewedId() { return page === "workspace" ? undefined : task?.id; },
     get returnsToEditor() {
+      if (page !== "reader") return false;
+      if (empty) return currentSession();
       const target = record();
-      return page === "reader" && !reader.help && !pendingWrite && !!target &&
+      return !reader.help && !pendingWrite && !!target &&
         (isQuickRunning(target) ? !target.input.revision : !reader.expanded);
     },
-    valid: () => !!record(),
-    back() { page = "reader"; select(id); },
+    valid: () => empty ? currentSession() : !!record(),
+    back() {
+      if (empty && quickTarget(controller.getTaskDisplayRecords(), controller.getRoundId(), ctx.ui.getEditorText())) {
+        close();
+        return;
+      }
+      page = "reader";
+      if (task) select(task.id);
+      else workspace.openTasks();
+    },
     followRun(next: number, source: "revision" | "model") {
       const target = record();
       if (page === "workspace" || !target || !records().some(r => r.id === next && r.taskId === target.taskId)) return;
@@ -107,8 +120,10 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       if (source === "model") reader.expanded = false;
     },
     render(width: number, focused: boolean, animateRun: AnimateRun) {
+      if (empty) return currentSession() ? renderEmptyQuick(width, tui.terminal.rows, theme, focused) : [];
       const target = record();
       if (!target) return [];
+      const { id } = target;
       if (expandOnReady && target.status === "generated" && target.candidate && !reader.help && !pendingWrite) {
         expandOnReady = false;
         reader.expanded = true;
@@ -126,7 +141,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     },
     input(data: string): boolean {
       const target = record();
-      if (!target) { close(); return true; }
+      if (empty ? !currentSession() : !target) { close(); return true; }
       if (shortcut && matchesKey(data, shortcut) && page !== "workspace" && !workspace.choosingPreferences()) { close(); return true; }
       if (page === "workspace") return false;
       if (isKeyRelease(data)) return true;
@@ -136,14 +151,24 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         return true;
       }
       const key = parseKey(data) ?? (["home", "end"] as const).find(k => matchesKey(data, k));
+      if (!target) {
+        if (key === "escape" || key === "q") close();
+        else if (key === "w") { workspace.openTasks(); page = "workspace"; }
+        else if (key === "p") {
+          workspace.openDraftPreferences();
+          if (workspace.inQuickChild()) page = "preferences";
+        }
+        return true;
+      }
+      const { id } = target;
       if (pendingWrite) {
         if (key !== "y" && key !== "escape" && key !== "q") return true;
         const { editor: text, version, question: { action } } = pendingWrite;
-        const confirmed = key === "y" && ctx.ui.getEditorText() === text && controller.getRunVersion(id) === version && visibleFrame();
+        const confirmed = key === "y" && ctx.ui.getEditorText() === text && controller.getRunVersion(id) === version && visibleFrame(id);
         pendingWrite = undefined;
         frame = undefined;
         if (!confirmed) return true;
-        if (action === "replace") accept(text);
+        if (action === "replace") accept(id, text);
         else {
           if (editorChanged(target, text) && operations.create(text).kind !== "captured") {
             ctx.ui.notify("Could not protect the current draft. Editor unchanged.", "warning"); return true;
@@ -174,10 +199,10 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       else if (key === "v" && !isQuickRunning(target) && (reader.expanded || target.candidate)) {
         expandOnReady = false;
         reader.expanded = !reader.expanded;
-      } else if (key === "a" && target.candidate && visibleFrame()) {
+      } else if (key === "a" && target.candidate && visibleFrame(id)) {
         const text = ctx.ui.getEditorText();
-        if (editorChanged(target, text)) ask({ action: "replace", text: "Replace editor? The current text differs from the original prompt." }, text);
-        else accept(text);
+        if (editorChanged(target, text)) ask(id, { action: "replace", text: "Replace editor? The current text differs from the original prompt." }, text);
+        else accept(id, text);
       }
       else if (key === "f" && target.candidate) { workspace.openRevision(id, target.candidate.text); if (workspace.inQuickChild()) page = "revision"; }
       else if (key === "enter" && target.status === "unsent") run(id);
@@ -193,7 +218,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       else if (reader.expanded || isQuickRunning(target)) return true;
       else if (key === "n") {
         const text = ctx.ui.getEditorText();
-        ask({ action: "new", text: editorChanged(target, text) ? "Start a new draft? The editor contains unsaved text." : "Start a new draft?" }, text);
+        ask(id, { action: "new", text: editorChanged(target, text) ? "Start a new draft? The editor contains unsaved text." : "Start a new draft?" }, text);
       } else if (key === "p" && (target.candidate || target.status === "unsent")) {
         workspace.openDraftPreferences(id, target.status === "unsent");
         if (workspace.inQuickChild()) page = "preferences";

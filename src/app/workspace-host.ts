@@ -205,9 +205,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         if (initialPage) workspace.openUsage();
         else if (resultView) workspace.openResult();
         closePreview = (reason) => {
-          // Keep explicit settings interactions open across idle refreshes;
-          // session transitions and shutdown still close the overlay.
-          if (reason === "idle" && (choosingModel || workspace.isEditingSettingsChild())) refreshPreview?.();
+          if (reason === "idle" && (quick?.empty || choosingModel || workspace.isEditingSettingsChild())) refreshPreview?.();
           else finish();
         };
         refreshPreview = () => {
@@ -219,7 +217,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           tui.requestRender();
         };
         // Opening the workspace acknowledges completed requests and hides the background status.
-        acknowledge(sessionId, quick?.viewedId);
+        if (!quick?.empty) acknowledge(sessionId, quick?.viewedId);
         ctx.ui.setStatus(STATUS_KEY, undefined);
         ctx.ui.setWidget(STATUS_KEY, undefined);
         restoreEditorPresentation = muteInactiveEditor(tui, theme, () => focused && !choosingModel && !!quick?.returnsToEditor);
@@ -408,7 +406,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     showPreview,
     viewedId: () => quick?.viewedId,
     isInteracting: () => interacting,
-    isOpen: () => !!closePreview,
+    isViewingRecords: () => !!closePreview && (!quick?.empty || quick.inWorkspace),
     refresh: () => refreshPreview?.(),
     close: (reason?: "idle") => closePreview?.(reason),
   };
