@@ -28,30 +28,14 @@ describe("native slash output and retry boundary", () => {
       }
     }
     h.resize(16);
-    const before = h.panelLines(40);
+    const before = h.panelLines(40).join("\n");
     h.panelInput("\u001b[6~");
-    const page = h.panelLines(40);
-    expect(page).not.toEqual(before);
-    expect(page).toHaveLength(before.length);
-    expect(page.at(-2)).toBe(before.at(-2));
+    expect(h.panelLines(40).join("\n")).not.toBe(before);
     h.panelInput("\u001b");
     await command;
     expect(h.internalMessages).toEqual([]);
     expect(h.sessionWrites).toEqual([]);
     expect(h.complete).not.toHaveBeenCalled();
-  });
-
-  it("ends a short response just below its text and shortcuts", async () => {
-    const h = await makeHarness();
-    h.resize(64); h.holdPanel();
-    const command = h.commands.get("refine-api")!("tasks show task-42", h.context);
-    await flushPromises();
-    const lines = h.panelLines(100);
-    expect(lines.length).toBeLessThan(12);
-    expect(lines.join("\n")).toContain('"kind": "rejected"');
-    expect(lines.at(-3)).toContain("}");
-    expect(lines.at(-2)).toContain("Esc");
-    h.panelInput("\x1b"); await command;
   });
 
   it("fails visibly when the host resolves a duplicate command to suffixed aliases", async () => {

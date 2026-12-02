@@ -145,19 +145,10 @@ export function renderModelPicker(options: ModelPickerOptions, width: number, ro
     (text) => theme.fg("borderMuted", text));
 }
 
-/** Size from the unfiltered list so typing or changing selection never moves the frame. */
-export function modelPickerOverlayHeight(modelCount: number, width: number): number {
-  const entries = Math.min(10, modelCount);
-  return 8 + entries * (width < 56 ? 3 : 2) + Number(modelCount > entries);
-}
-
+/** Model selection shares the workspace shell, including when embedded as a child page. */
 export function renderFramedModelPicker(options: ModelPickerOptions, width: number, rows: number, theme: Theme,
-  placement?: PanelPlacement, focused = false, preferredHeight?: number): string[] {
+  placement?: PanelPlacement, focused = false): string[] {
   if (width < 1) return [];
-  const viewport = workspaceViewport(width, rows, placement, preferredHeight);
-  const layout = workspaceLayout(width, rows, placement, preferredHeight);
-  // Keep the scope subtitle on a compact overlay when there is still room for the list.
-  if (preferredHeight !== undefined && layout.height >= 8) layout.headerHeight = 2;
-  return workspaceFrame(width, rows, renderModelPicker(options, viewport.width, rows, theme, layout),
-    theme, placement, focused, preferredHeight);
+  return workspaceFrame(width, rows, renderModelPicker(options, workspaceViewport(width, rows, placement).width, rows, theme,
+    workspaceLayout(width, rows, placement)), theme, placement, focused);
 }

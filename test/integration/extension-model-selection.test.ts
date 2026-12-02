@@ -482,8 +482,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     for (const rows of [8, 12, 24, 40, 80, 12, 40]) for (const width of [1, 20, 40, 100, 180]) {
       harness.resize(rows);
       const lines = harness.panelLines(width);
-      expect(lines.length).toBeLessThanOrEqual(workspaceHeight(rows));
-      if (rows === 80) expect(lines.length).toBeLessThan(workspaceHeight(rows));
+      expect(lines).toHaveLength(workspaceHeight(rows));
       expect(lines.every((line) => visibleWidth(line) <= width)).toBe(true);
       if (width >= 40 && rows >= 12) expect(lines.join("\n")).toContain("Model 0 中文😀");
       if (width >= 100 && rows >= 24) expect(lines.join("\n")).toContain("Thinking level:");
@@ -492,25 +491,6 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const saved = JSON.parse(await readFile(join(harness.agentDir, "prompt-refine.json"), "utf8"));
     expect(saved.model).toEqual({ provider: original.provider, id: original.id });
     expect(harness.complete).not.toHaveBeenCalled(); expect(harness.editorWrites).toEqual([]);
-  });
-
-  it("fits a short standalone model list without jumping during search", async () => {
-    const h = await makeHarness({ reasoning: true });
-    h.resize(64); h.holdPanel();
-    const picker = h.command("model", h.context);
-    await vi.waitFor(() => expect(h.panelLines(100).join("\n")).toContain("Choose optimizer model"));
-    const initial = h.panelLines(100);
-    expect(initial.length).toBeLessThan(16);
-    expect(initial.at(-2)).toContain("Esc");
-    h.panelInput("q");
-    const filtered = h.panelLines(100);
-    expect(filtered.join("\n")).toContain("No matching models");
-    expect(filtered).toHaveLength(initial.length);
-    expect(filtered.at(-2)).toContain("Esc");
-    h.panelInput("\x7f");
-    expect(h.panelLines(100)).toEqual(initial);
-    h.panelInput("\x1b"); await picker;
-    expect(h.complete).not.toHaveBeenCalled();
   });
 
   it("presents an overlay model picker without changing the model on cancel", async () => {

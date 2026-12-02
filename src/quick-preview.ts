@@ -181,7 +181,7 @@ export class QuickReader {
   private offset = 0;
   private key = "";
   private wrapped?: { body: string | undefined; notes: readonly string[]; width: number; noteStart: number };
-  private sizes?: { width: number; rows: number; compact: number; expanded: number; reader: number };
+  private compactSize?: { width: number; rows: number; height: number };
 
   constructor(private readonly previewNotes = true, private readonly shortcutHelp: readonly string[] = []) {}
 
@@ -199,10 +199,7 @@ export class QuickReader {
   render(width: number, rows: number, record: TaskDisplayRecord, runPosition: { current: number; total: number } | undefined,
     changed: boolean, elapsed: number, theme: Theme, placement?: PanelPlacement,
     { question, hideKey, animateRun }: { question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun } = {}) {
-    if (this.sizes?.width !== width || this.sizes.rows !== rows) this.sizes = { width, rows, compact: 0, expanded: 0, reader: 0 };
-    const sizes = this.sizes;
-    const overlay = placement === "overlay";
-    if (!this.expanded) sizes.expanded = 0;
+    if (this.compactSize && (this.compactSize.width !== width || this.compactSize.rows !== rows)) this.compactSize = undefined;
     const { compactBudget, framed, inner, title, line, top, bottom } = quickFrame(width, rows, theme, this.focused);
     const budget = this.expanded ? Math.max(3, workspaceHeight(rows, "dock")) : compactBudget;
     const confirmationLimit = workspaceHeight(rows, placement);
@@ -239,22 +236,15 @@ export class QuickReader {
       : { lines: [], shown: 0 };
     let height = Math.min(budget, chrome + Math.max(progress ? 0 : 1, Math.min(5, this.lines.length)));
     if (question) {
-      const bodyHeight = replacing ? Math.min(overlay ? 1 : 5, this.lines.length) : this.lines.length;
-      const required = chrome + questionLines.length + bodyHeight;
-      height = !overlay && this.expanded ? confirmationLimit : Math.min(confirmationLimit, Math.max(required, overlay ? sizes.reader : 0));
-    } else if (this.expanded) {
-      // One spare row keeps a short result in view when a revision adds its spinner or a confirmation adds a question.
-      const needed = chrome + (this.help ? Math.min(5, this.lines.length) : Math.max(1, this.lines.length) + Number(!progress));
-      height = overlay ? Math.min(budget, Math.max(sizes.expanded, sizes.reader, needed)) : budget;
-      if (overlay && !this.help) sizes.expanded = height;
-    } else if (compactReady) {
-      height = Math.max(sizes.compact, Math.min(budget, chrome + this.lines.length + preview.lines.length));
-      sizes.compact = height;
-    } else if (compact && sizes.compact) {
-      height = Math.max(sizes.compact, Math.min(height, chrome + (this.lines.length ? 1 : 0)));
+      const bodyHeight = replacing ? Math.min(5, this.lines.length) : this.lines.length;
+      height = this.expanded ? confirmationLimit : Math.min(confirmationLimit, chrome + questionLines.length + bodyHeight);
+    } else if (this.expanded) height = budget;
+    else if (compactReady) {
+      height = Math.max(this.compactSize?.height ?? 0, Math.min(budget, chrome + this.lines.length + preview.lines.length));
+      this.compactSize = { width, rows, height };
+    } else if (compact && this.compactSize) {
+      height = Math.max(this.compactSize.height, Math.min(height, chrome + (this.lines.length ? 1 : 0)));
     }
-    if (overlay && this.help && !question) height = Math.min(budget, Math.max(height, sizes.reader));
-    if (overlay && !this.help && !question) sizes.reader = height;
     const bodyRoom = height - chrome - questionLines.length - preview.lines.length;
     this.view = Math.max(progress ? 0 : 1, compact && !compactReady ? Math.min(5, bodyRoom) : bodyRoom);
     const anchor = this.anchors.get(this.key);

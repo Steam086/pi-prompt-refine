@@ -38,9 +38,7 @@ describe("Preferences for the editor's current draft", () => {
     h.setEditorText(draft); h.holdPanel();
     const editor = h.renderer?.tui.getFocusedComponent();
     const input = h.renderer?.input ?? h.panelInput;
-    if (host === "overlay") h.resize(64);
-    const frame = () => h.renderer ? h.widgetLines(88) : h.panelLines(88);
-    const screen = () => frame().map(stripTerminalSequences).join("\n");
+    const screen = () => (h.renderer ? h.widgetLines(88) : h.panelLines(88)).map(stripTerminalSequences).join("\n");
     const view = shortcut(h, "alt+p")(h.context);
     await vi.waitFor(() => {
       expect(screen()).toContain("Preferences · This draft");
@@ -53,13 +51,9 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.editorHintLines()).toEqual([]);
     expect(h.complete).not.toHaveBeenCalled();
 
-    const height = frame().length;
-    if (host === "overlay") expect(height).toBeLessThan(24);
     input("/"); input("One-time wording"); input(enter);
     input(" "); expect(screen()).toContain("[x] One-time wording");
-    expect(frame()).toHaveLength(height);
     input("o"); expect(screen()).toContain("Keep the scheduling terms.");
-    expect(frame()).toHaveLength(height);
     input(enter); expect(h.complete).not.toHaveBeenCalled();
     input(esc);
     input(enter);

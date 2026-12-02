@@ -189,7 +189,7 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1b");
     expect(screen(h)).toContain("First ready prompt");
     expect(screen(h)).toContain("v Back");
-    expect(h.panelLines(100)).toHaveLength(7);
+    expect(h.panelLines(100)).toHaveLength(24);
     h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand");
     h.panelInput("\x1b"); await view;
     expect(h.complete).toHaveBeenCalledOnce();
@@ -251,48 +251,6 @@ describe("quick preview transactions", () => {
     expect(h.editorWrites).toEqual(["Refined prompt"]);
     expect(h.sent).toEqual([]);
   });
-  it("keeps a short expanded overlay steady through confirmation and gives Revise a stable viewport", async () => {
-    const h = await makeHarness();
-    h.resize(64); h.holdPanel();
-    const view = open(h);
-    await vi.waitFor(() => expect(screen(h)).toContain("Ready"));
-    const compact = h.panelLines(100).length;
-    h.panelInput("v");
-    const expanded = h.panelLines(100).length;
-    expect(expanded).toBe(compact + 1);
-    h.setEditorText("Editor text to protect");
-    h.panelInput("a");
-    expect(screen(h)).toContain("Replace editor?");
-    expect(screen(h)).toContain("y Replace");
-    expect(h.panelLines(100)).toHaveLength(expanded);
-    h.panelInput("\x1b");
-    expect(screen(h)).toContain("v Back");
-    expect(h.panelLines(100)).toHaveLength(expanded);
-    expect(h.editorWrites).toEqual([]);
-
-    h.panelInput("f");
-    expect(screen(h)).toContain("Refine · Revise");
-    const formHeight = h.panelLines(100).length;
-    expect(formHeight).toBeLessThan(24);
-    h.panelInput("Revision instruction");
-    expect(h.panelLines(100)).toHaveLength(formHeight);
-    h.panelInput("\x1bp");
-    await vi.waitFor(() => expect(screen(h)).toContain("In Your Own Words"));
-    expect(screen(h)).toContain("Preferences · This revision");
-    h.panelInput("?");
-    expect(screen(h)).toContain("Preferences keys");
-    expect(h.panelLines(100)).toHaveLength(formHeight);
-    h.panelInput("\x1b"); h.panelInput("\x1b");
-    expect(screen(h)).toContain("Revision instruction");
-    expect(h.panelLines(100)).toHaveLength(formHeight);
-    h.panelInput("\x1b");
-    expect(h.panelLines(100)).toHaveLength(expanded);
-    h.panelInput("\x1b"); h.panelInput("\x1b");
-    await view;
-    expect(h.getEditor()).toBe("Editor text to protect");
-    expect(h.complete).toHaveBeenCalledOnce();
-  });
-
   it("keeps the changed editor by default and rechecks it before replacing or clearing", async () => {
     const h = await makeHarness();
     h.holdPanel();

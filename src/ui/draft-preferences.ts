@@ -5,7 +5,7 @@ import { fittingKeyHints, type KeyHint } from "../key-hints.js";
 import { panelHeader } from "../panel-layout.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import type { PreferenceRepository, SelectedPreference } from "../revision-preferences.js";
-import { QUICK_OVERLAY_FORM_HEIGHT, workspaceFrame, workspaceLayout, type PanelPlacement } from "../workspace-overlay.js";
+import { workspaceFrame, workspaceLayout, type PanelPlacement } from "../workspace-overlay.js";
 
 interface DraftPreferencesOptions {
   draft: string;
@@ -43,8 +43,7 @@ export function mountDraftPreferences({ draft, initial, repository, tui, theme, 
     },
     render(width) {
       const { rows } = tui.terminal;
-      const preferredHeight = placement === "overlay" ? QUICK_OVERLAY_FORM_HEIGHT : undefined;
-      const layout = workspaceLayout(width, rows, placement, preferredHeight);
+      const layout = workspaceLayout(width, rows, placement);
       const cols = layout.innerWidth;
       const mode = picker.hints;
       const compact = cols < 40;
@@ -59,7 +58,7 @@ export function mountDraftPreferences({ draft, initial, repository, tui, theme, 
         : mode !== "read" && height >= 6 ? theme.fg("muted", `Original: ${excerpt}`) : undefined;
       const list = picker.render(cols, height - Number(!!detail && height > 1));
       const body = detail ? height > 1 ? [list[0] ?? "", detail, ...list.slice(1)] : [detail] : list;
-      return workspaceFrame(width, rows, chrome.render(body, (line) => theme.fg("borderMuted", line)), theme, placement, focused, preferredHeight);
+      return workspaceFrame(width, rows, chrome.render(body, (line) => theme.fg("borderMuted", line)), theme, placement, focused);
     },
   };
 }

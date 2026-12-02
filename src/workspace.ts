@@ -82,8 +82,7 @@ export class RefineWorkspace implements Component, Focusable {
   private preferencesKeyNotice = "";
   private lastWidth?: number;
   private outerWidth?: number;
-  private readonly layout = (width: number) => workspaceLayout(this.outerWidth ?? width + 2, this.tui.terminal.rows,
-    this.placement(), this.preferredHeight?.());
+  private readonly layout = (width: number) => workspaceLayout(this.outerWidth ?? width + 2, this.tui.terminal.rows, this.placement());
 
   private get activeInput(): PromptInput { return this.inputKind === "original" ? this.originalInput : this.input; }
 
@@ -95,7 +94,6 @@ export class RefineWorkspace implements Component, Focusable {
     private readonly actions: WorkspaceActions,
     private readonly copyReadingText?: (text: string) => void,
     private readonly placement: () => PanelPlacement = () => "overlay",
-    private readonly preferredHeight?: () => number | undefined,
   ) {
     this.usageContent = new TaskContent(theme);
     this.panel.setLayoutProvider(this.layout);
@@ -432,7 +430,7 @@ export class RefineWorkspace implements Component, Focusable {
     if (this.disposed || !this.hasFocus || this.preferencePanel || !this.copyReadingText) return;
     const panel = this.mode === "main" ? this.taskPanel : this.mode === "usage" ? this.historyPanel : undefined;
     if (!panel) return;
-    const edge = workspaceViewport(this.outerWidth ?? event.width, this.tui.terminal.rows, this.placement(), this.preferredHeight?.()).framed ? 1 : 0;
+    const edge = workspaceViewport(this.outerWidth ?? event.width, this.tui.terminal.rows, this.placement()).framed ? 1 : 0;
     return panel.handleReadingMouse({ ...event, x: event.x - edge, y: event.y - edge }, this.copyReadingText);
   }
 
@@ -441,9 +439,8 @@ export class RefineWorkspace implements Component, Focusable {
     this.outerWidth = width;
     const rows = this.tui.terminal.rows;
     const placement = this.placement();
-    const height = this.preferredHeight?.();
-    const viewport = workspaceViewport(width, rows, placement, height);
-    return workspaceFrame(width, rows, this.renderContent(viewport.width, animateRun), this.theme, placement, this.hasFocus, height);
+    const viewport = workspaceViewport(width, rows, placement);
+    return workspaceFrame(width, rows, this.renderContent(viewport.width, animateRun), this.theme, placement, this.hasFocus);
   }
 
   private renderContent(width: number, animateRun?: AnimateRun): string[] {

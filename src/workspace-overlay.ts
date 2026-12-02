@@ -7,8 +7,6 @@ const PI_DOCK_AND_TRANSCRIPT_ROWS = 7; // Widget spacer, editor, footer, and one
 
 export type PanelPlacement = "overlay" | "dock";
 
-export const QUICK_OVERLAY_FORM_HEIGHT = 18;
-
 /** One native modal, not a replacement terminal or a stack of child overlays. */
 export const REFINE_OVERLAY_OPTIONS = {
   anchor: "center", width: "96%", maxHeight: `${HEIGHT_PERCENT}%`, margin: 0,
@@ -16,12 +14,13 @@ export const REFINE_OVERLAY_OPTIONS = {
 
 export function workspaceHeight(rows: number, placement: PanelPlacement = "overlay"): number {
   if (placement === "dock") return Math.max(1, Math.min(Math.floor(rows * .6), rows - PI_DOCK_AND_TRANSCRIPT_ROWS));
-  // Match Pi's maxHeight rounding and minimum of one cell. The workspace uses the full budget.
+  // Pi's maxHeight only clips; render exactly this many rows, including the border.
+  // Match Pi's percentage rounding and minimum of one cell.
   return Math.max(1, Math.floor((rows * HEIGHT_PERCENT) / 100));
 }
 
-export function workspaceViewport(width: number, rows: number, placement?: PanelPlacement, preferredHeight = Infinity) {
-  const height = Math.max(1, Math.min(workspaceHeight(rows, placement), preferredHeight));
+export function workspaceViewport(width: number, rows: number, placement?: PanelPlacement) {
+  const height = workspaceHeight(rows, placement);
   // Tiny terminals spend every cell on the active content, not decoration.
   const framed = width >= (placement === "dock" ? 48 : 8) && height >= 6;
   return { height, framed, width: Math.max(1, width - (framed ? 2 : 0)),
@@ -29,15 +28,14 @@ export function workspaceViewport(width: number, rows: number, placement?: Panel
 }
 
 /** Shared inner geometry for a panel at the current terminal size. */
-export function workspaceLayout(width: number, rows: number, placement?: PanelPlacement, preferredHeight?: number) {
-  const viewport = workspaceViewport(width, rows, placement, preferredHeight);
+export function workspaceLayout(width: number, rows: number, placement?: PanelPlacement) {
+  const viewport = workspaceViewport(width, rows, placement);
   return panelGeometry(viewport.width, viewport.rows, 160, false, true,
     viewport.width >= 40 ? 2 : viewport.width >= 16 ? 1 : 0);
 }
 
-export function workspaceFrame(width: number, rows: number, content: string[], theme: Theme, placement?: PanelPlacement,
-  focused = false, preferredHeight?: number): string[] {
-  const viewport = workspaceViewport(width, rows, placement, preferredHeight);
+export function workspaceFrame(width: number, rows: number, content: string[], theme: Theme, placement?: PanelPlacement, focused = false): string[] {
+  const viewport = workspaceViewport(width, rows, placement);
   const fit = (line: string) => {
     const fitted = truncateToWidth(line, viewport.width, "");
     return fitted + "\x1b[0m" + " ".repeat(Math.max(0, viewport.width - visibleWidth(fitted)));
