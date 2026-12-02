@@ -14,7 +14,8 @@ describe("slash command drafts", () => {
     ["OPTIMIZE view", "view"],
     ["constructor", "constructor"],
   ])("refines command text: %s", async (args, draft) => {
-    const harness = await makeHarness({ config: { shortcuts: { optimize: null, view: null, dismiss: null, selectModel: null, cycleModel: null, restore: null } } });
+    const harness = await makeHarness({ config: { preferencesKey: null,
+      shortcuts: { optimize: null, view: null, dismiss: null, selectModel: null, cycleModel: null, restore: null } } });
     harness.setEditorText(""); // Real Pi clears the submitted slash command.
     await harness.command(args, harness.context);
     await flushPromises();

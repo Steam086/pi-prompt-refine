@@ -16,7 +16,7 @@ export interface InlinePreferenceTarget {
 interface Document { text: string; scroll: number; renderedScroll?: number; width?: number; lines?: string[] }
 interface Position { search: Input; searching: boolean; key?: string; index: number; top: number; direction?: number; reading?: boolean; document?: Document }
 
-/** Direct, per-Unsent selection. Library editing remains a transactional child page. */
+/** Checklist for one editable preference target. */
 export class InlinePreferences {
   private library: PreferenceLibrary = { entries: [], errors: {} };
   private loaded = false;
@@ -42,7 +42,8 @@ export class InlinePreferences {
 
   constructor(private readonly repository: PreferenceRepository,
     private readonly target: (id: number) => InlinePreferenceTarget | undefined,
-    private readonly theme: Theme, private readonly keys: KeybindingsManager, private readonly redraw: () => void) {}
+    private readonly theme: Theme, private readonly keys: KeybindingsManager, private readonly redraw: () => void,
+    private readonly options: { manage?: false; heading?: string } = {}) {}
 
   available(id: number): boolean { return !this.disposed && !!this.target(id)?.save; }
   /** Unfiltered preview demand; no I/O, target/focus changes or selection movement. */
@@ -150,7 +151,7 @@ export class InlinePreferences {
       if (cancel || this.keys.matches(data, "tui.input.submit") || key === "down") position.searching = false;
       else { position.search.handleInput(data); position.index = 0; position.key = undefined; position.top = 0; position.direction = 1; }
     } else if (cancel || key === "q" || key === "tab" || key === "shift+tab") return "back";
-    else if (key === "p") return "manage";
+    else if (key === "p" && this.options.manage !== false) return "manage";
     else if (this.keys.matches(data, "tui.input.submit")) return "submit";
     else if (key === "/") position.searching = true;
     else if (key === "c") this.notice = target.save([]) ?? "";
@@ -249,7 +250,7 @@ export class InlinePreferences {
     if (!target || !position) return [];
     const clean = sanitizeTerminalText;
     const muted = (text: string) => this.theme.fg("muted", clean(text));
-    const heading = this.theme.fg("text", this.theme.bold(`${this.active ? "› " : ""}Preferences`));
+    const heading = this.theme.fg("text", this.theme.bold(`${this.active ? "› " : ""}${this.options.heading ?? "Preferences"}`));
     const initialLoad = !this.loaded && this.progress.active;
     const showLoading = this.loaded ? this.progress.visible : initialLoad && target.selected.length > 0;
     const result = [truncateToWidth(heading + muted(` · ${target.selected.length} selected${showLoading ? " · Loading…" : ""}`), width, "…")];
@@ -273,7 +274,7 @@ export class InlinePreferences {
     const entry = this.highlighted(target.selected, position);
     const entries = this.entries(target.selected, position);
     if (!entry) {
-      if (result.length < height) result.push(muted(initialLoad ? "Loading preferences…" : position.search.getValue() ? "No matches · / Search" : errors.length ? "Selected snapshots remain available." : "No preferences · p More"));
+      if (result.length < height) result.push(muted(initialLoad ? "Loading preferences…" : position.search.getValue() ? "No matches · / Search" : errors.length ? "Selected snapshots remain available." : this.options.manage === false ? "No preferences available." : "No preferences · p More"));
       return result;
     }
     const available = height - result.length;

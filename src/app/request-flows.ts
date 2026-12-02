@@ -12,7 +12,7 @@ import { composeRevision, PREFERENCE_SELECTION_LIMIT, uniquePreferences, type Se
 interface RequestFlowDependencies {
   controller: Pick<RefineController,
     "capture" | "createDraft" | "getCandidate" | "getGeneration" | "getModel" | "getState" | "getTaskInput" |
-    "isCandidateCurrent" | "startRecord" | "trigger">;
+    "isCandidateCurrent" | "startNewOriginal" | "startRecord" | "trigger">;
   readConfig: ConfigReader<"maxDraftChars" | "context" | "projectContext" | "systemPrompt" | "thinkingLevel">;
   useContext(ctx: ExtensionContext): void;
   setCompletionContext(ctx: ExtensionContext): void;
@@ -61,7 +61,8 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     return { model: selection.model };
   }
 
-  function captureOriginalInput(ctx: ExtensionContext, draft: string, choice?: RunModel): RefineRequestInput {
+  function captureOriginalInput(ctx: ExtensionContext, draft: string, choice?: RunModel,
+    preferences: readonly SelectedPreference[] = initialPreferences(ctx)): RefineRequestInput {
     const { context, projectContext: projectConfig, systemPrompt } = readConfig();
     // Read text only from projected messages. The source entry still holds the unedited original.
     const entries = ctx.sessionManager.buildSessionProjection().entries.flatMap(({ sourceEntry, messages }) =>
@@ -71,12 +72,11 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
       cwd: ctx.cwd, snapshot: captureProjectContext(ctx, projectConfig, draft),
       revisionSnapshot: captureProjectContext(ctx, projectConfig, draft, true), config: structuredClone(projectConfig),
     } : undefined;
-    const preferences = initialPreferences(ctx);
     const generateTitle = canNameSession(ctx);
     return {
       draft, model: choice?.model ?? controller.getModel() ?? { provider: "", id: "" },
       ...(choice ? { thinkingLevel: choice.thinking } : {}),
-      ...(preferences.length ? { preferences, editingInstruction: composeRevision(preferences, "") } : {}),
+      ...(preferences.length ? { preferences: [...preferences], editingInstruction: composeRevision(preferences, "") } : {}),
       generateTitle, systemPrompt: buildRefineSystemPrompt(generateTitle, systemPrompt),
       sessionId: ctx.sessionManager.getSessionId(), branchLeafId: ctx.sessionManager.getLeafId(), history,
       ...(project ? { project } : {}),
@@ -135,6 +135,23 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
       notify(ctx, `${scope} exceed ${maxDraftChars} characters. Reduce the selection or use c to clear all in Preferences before optimizing.`, "warning");
     }
     return result;
+  }
+
+  function startWithPreferences(ctx: ExtensionContext, draft: string, selected: readonly SelectedPreference[]): { id: number } | { error: string } {
+    if (controller.getState().pendingSend) return { error: "Send pending. Wait, then try again." };
+    const check = checkOptimization(ctx, draft);
+    if ("error" in check) return check;
+    const { maxDraftChars, thinkingLevel } = readConfig();
+    if (selected.length > PREFERENCE_SELECTION_LIMIT) return { error: `Select at most ${PREFERENCE_SELECTION_LIMIT} preferences.` };
+    if (composeRevision(selected, "").length > maxDraftChars) {
+      return { error: `Editing requirements exceed ${maxDraftChars} characters; reduce the selection.` };
+    }
+    const input = captureOriginalInput(ctx, draft,
+      { model: modelRef(check.model), thinking: effectiveThinkingLevel(check.model, thinkingLevel, ctx.thinkingLevel) }, selected);
+    setCompletionContext(ctx);
+    const result = controller.startNewOriginal(input);
+    return result.kind === "started" ? { id: result.recordId }
+      : { error: `Request not started (${result.kind}). Draft unchanged.` };
   }
 
   function generateSameInput(ctx: ExtensionContext): void {
@@ -215,5 +232,6 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     if (projectWarnings.length) notify(ctx, projectWarnings.join("\n"), "warning");
     updatePresentation();
   }
-  return { checkOptimization, captureOriginalInput, triggerOptimize, generateSameInput, reviseCandidate, contextLabel, clearContext, reportProject };
+  return { checkOptimization, captureOriginalInput, initialPreferences, startWithPreferences, triggerOptimize,
+    generateSameInput, reviseCandidate, contextLabel, clearContext, reportProject };
 }

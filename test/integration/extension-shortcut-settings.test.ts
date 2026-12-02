@@ -36,7 +36,7 @@ it("opens an empty round without creating a draft, even before model setup", asy
 
 it("warns without registering a configured Ctrl+I shortcut or rewriting the file", async () => {
   const h = await makeHarness({ useDefaultShortcuts: true, config: { shortcuts: { ...DEFAULT_SHORTCUTS, optimize: "ctrl+i", view: "alt+v" } } });
-  expect([...h.shortcuts.keys()].sort()).toEqual(["alt+v", "ctrl+\\"]);
+  expect([...h.shortcuts.keys()].sort()).toEqual(["alt+p", "alt+v", "ctrl+\\"]);
   expect(h.notifications).toContainEqual(expect.stringContaining("Ctrl+I conflicts with Tab"));
   const config = JSON.parse(await readFile(join(h.agentDir, "prompt-refine.json"), "utf8"));
   expect(config.shortcuts.optimize).toBe("ctrl+i");
@@ -55,7 +55,7 @@ it("records only the Refine shortcut and preserves advanced bindings across relo
   const height = h.panelLines().length;
   press(left, "\t", "\t", enter);
   expect(frame()).toContain("› Refine / Open");
-  expect(frame()).not.toMatch(/Unbound|View Refine|Preferences \(in Refine\)|Cancel refinement/);
+  expect(frame()).not.toMatch(/Unbound|View Refine|Preferences|Cancel refinement/);
   expect(h.panelLines()).toHaveLength(height);
   press(enter, main);
   expect(frame()).toContain("Received ctrl+\\");
@@ -94,12 +94,15 @@ it("records only the Refine shortcut and preserves advanced bindings across relo
   await reopened;
 
   await h.reload();
-  expect([...h.shortcuts.keys()].sort()).toEqual(["alt+r", "alt+v"]);
+  expect([...h.shortcuts.keys()].sort()).toEqual(["alt+j", "alt+r", "alt+v"]);
+  h.setEditorText("A new draft");
+  expect(h.editorHintLines()).toEqual(["Alt+R Refine · Alt+J Refine with preferences"]);
+  h.setEditorText("");
   h.holdPanel();
   const reloaded = shortcut(h, "alt+r")(h.context);
   press("w", main, "?", "\x1b[6~");
   expect(frame()).toContain("alt+r · Refine / Open");
-  expect(frame()).toContain("alt+j · Preferences (in Refine)");
+  expect(frame()).toContain("alt+j · Preferences");
   press(esc, "\x1br");
   await reloaded;
   expect(h.complete).not.toHaveBeenCalled();

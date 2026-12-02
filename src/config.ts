@@ -49,7 +49,7 @@ export interface RefineConfig {
   systemPrompt?: string;
   favorites: ModelRef[];
   shortcuts: ShortcutConfig;
-  /** Local to Revise; null disables the key, leaving the result-page p entry. */
+  /** Opens the current draft's picker from the editor, or Preferences inside Refine. */
   preferencesKey: KeyId | null;
   quickPreviewNotes: QuickPreviewNotes;
   desktopNotifications: boolean;

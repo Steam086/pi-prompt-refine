@@ -49,6 +49,8 @@ From the **Library** list, press `n` to add an entry or use `e` and `d` to edit 
 
 On **Type** or **Scope**, press `Enter` or `Space` to cycle through the options in display order. The filled dot marks the current value. **Scope** is editable when adding an entry. Press `Esc` from the form to return to the library without saving. In the library, press `?` for shortcuts.
 
+With text in the Pi editor, press `Alt+P` to open **Preferences · This draft**. The list starts with the effective defaults checked. Use Space to toggle, `o` to read, and Enter from the list to refine. Esc leaves the editor untouched and discards the temporary choices without creating an Unsent draft. This does not change session or saved defaults. Set `preferencesKey` in `prompt-refine.json` to change or disable the shortcut.
+
 For an existing result, press `f` to open **Revise**, then `Alt+P` (or `Tab`, then `Enter`) to choose preferences for the revision draft. `Ctrl+S` in Revise or `Enter` on an Unsent original starts a rewrite; `Space` in a chooser never does.
 
 The built-ins appear when the library loads. An upgrade does not enable new preferences for you.

@@ -7,6 +7,8 @@ import type { ConfigReader } from "../config.js";
 import { RefineWorkspace } from "../workspace.js";
 import { REFINE_OVERLAY_OPTIONS, type PanelPlacement } from "../workspace-overlay.js";
 import { muteInactiveEditor } from "../ui/inactive-editor.js";
+import { mountDraftPreferences } from "../ui/draft-preferences.js";
+import type { PreferenceRepository } from "../revision-preferences.js";
 import { RUN_SPINNER_INTERVAL_MS } from "../ui/run-spinner.js";
 import { PreviewPanel, type PreviewOptions } from "../preview.js";
 import type { RefineController } from "../controller.js";
@@ -33,6 +35,8 @@ function errorStatus(state: ControllerState): string {
   }
 }
 
+type QuickEntry = QuickSelection | { kind: "draft-preferences"; draft: string; remembered: Map<number, number> };
+
 interface WorkspaceHostDependencies {
   controller: RefineController;
   operations: TuiOperations;
@@ -48,33 +52,37 @@ interface WorkspaceHostDependencies {
   workspaceActions: ReturnType<typeof createWorkspaceActions>;
   editor: ReturnType<typeof createEditorActions>;
   models: Pick<ReturnType<typeof createModelSelection>, "selectModel" | "cycleModel" | "modelSwitchBlocked" | "registeredModels">;
-  requests: Pick<ReturnType<typeof createRequestFlows>, "triggerOptimize" | "generateSameInput" | "contextLabel" | "checkOptimization">;
+  requests: Pick<ReturnType<typeof createRequestFlows>,
+    "triggerOptimize" | "generateSameInput" | "contextLabel" | "checkOptimization" | "initialPreferences" | "startWithPreferences">;
+  preferenceRepository(ctx: ExtensionContext): PreferenceRepository;
+  showOptimizerQuota(): boolean;
   notify: Notify;
   notifyCurrent: NotifyCurrent;
 }
 
 export function createWorkspaceHost({ controller, operations, shortcut, readConfig, openHint, taskPositions, usagePositions,
   useContext, canNameSession, updatePresentation, acknowledge, workspaceActions,
-  editor, models, requests, notify, notifyCurrent }: WorkspaceHostDependencies) {
+  editor, models, requests, preferenceRepository, showOptimizerQuota, notify, notifyCurrent }: WorkspaceHostDependencies) {
   const { acceptCandidate, editCandidate, restoreDraft, sendCandidate } = editor;
   const { selectModel, cycleModel, modelSwitchBlocked, registeredModels } = models;
   const { triggerOptimize, generateSameInput, contextLabel } = requests;
   const previewPositions = new Map<string, number>();
   let quick: ReturnType<typeof mountQuick> | undefined;
+  let staged: ReturnType<typeof mountDraftPreferences> | undefined;
   let interacting = false;
   let refreshPreview: (() => void) | undefined;
   let closePreview: ((reason?: "idle") => void) | undefined;
-  async function showPreview(ctx: ExtensionContext, initialPage?: "usage", resultView = false, quickSelection?: QuickSelection): Promise<void> {
+  async function showPreview(ctx: ExtensionContext, initialPage?: "usage", resultView = false, quickEntry?: QuickEntry): Promise<void> {
     if (interacting || ctx.mode !== "tui") return;
     interacting = true;
-    try { await showPreviewContent(ctx, initialPage, resultView, quickSelection); }
+    try { await showPreviewContent(ctx, initialPage, resultView, quickEntry); }
     finally {
       interacting = false;
       updatePresentation();
     }
   }
 
-  async function showPreviewContent(ctx: ExtensionContext, initialPage?: "usage", resultView = false, quickSelection?: QuickSelection): Promise<void> {
+  async function showPreviewContent(ctx: ExtensionContext, initialPage?: "usage", resultView = false, quickEntry?: QuickEntry): Promise<void> {
     useContext(ctx);
     if (ctx.mode !== "tui") {
       notify(ctx, "Preview requires TUI mode.", "warning");
@@ -189,6 +197,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           closed = true;
           stopAnimation();
           quick = undefined;
+          staged?.dispose();
+          staged = undefined;
           finishModelPicker?.(undefined);
           modelPicker = undefined;
           panel.rememberPosition();
@@ -199,39 +209,72 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           restoreEditorPresentation = undefined;
           done(value);
         };
-        if (quickSelection) quick = mountQuick({ controller, selection: quickSelection, ctx, workspace, theme, position, placement, tui,
-          operations, shortcut, notesMode: readConfig().quickPreviewNotes, run: id => actions.tasks?.run(id),
-          model: openModelPicker, check: requests.checkOptimization, undoKey: keybindings.getKeys("tui.editor.undo")[0], close: finish });
+        const openQuick = (selection: QuickSelection) => {
+          quick = mountQuick({ controller, selection, ctx, workspace, theme, position, placement, tui,
+            operations, shortcut, notesMode: readConfig().quickPreviewNotes, run: id => actions.tasks?.run(id),
+            model: openModelPicker, check: requests.checkOptimization, undoKey: keybindings.getKeys("tui.editor.undo")[0], close: finish });
+        };
+        let currentDraftContext: (() => boolean) | undefined;
+        if (quickEntry?.kind === "draft-preferences") {
+          const { draft, remembered } = quickEntry;
+          const generation = controller.getGeneration();
+          const leaf = ctx.sessionManager.getLeafId();
+          const current = () => ctx.sessionManager.getSessionId() === sessionId && controller.getSessionId() === sessionId &&
+            controller.getGeneration() === generation && ctx.sessionManager.getLeafId() === leaf;
+          currentDraftContext = current;
+          staged = mountDraftPreferences({ draft, initial: requests.initialPreferences(ctx), repository: preferenceRepository(ctx),
+            tui, theme, keys: keybindings, placement, cancel: () => finish(),
+            submit: (selected) => {
+              if (!current() || ctx.ui.getEditorText() !== draft) {
+                return "The draft or conversation changed. Close and reopen Preferences.";
+              }
+              const warnQuota = showOptimizerQuota();
+              // Admission can synchronously refresh the view after rebasing the foreground.
+              currentDraftContext = undefined;
+              const result = requests.startWithPreferences(ctx, draft, selected);
+              if ("error" in result) { currentDraftContext = current; return result.error; }
+              staged?.dispose();
+              staged = undefined;
+              if (closed) return;
+              openQuick({ kind: "task", id: result.id, remembered });
+              acknowledge(sessionId, result.id);
+              if (warnQuota) notify(ctx, "Refine may use optimizer quota or incur charges.");
+              refreshPreview?.();
+            } });
+        } else if (quickEntry) openQuick(quickEntry);
         if (initialPage) workspace.openUsage();
         else if (resultView) workspace.openResult();
         closePreview = (reason) => {
-          if (reason === "idle" && (quick?.empty || choosingModel || workspace.isEditingSettingsChild())) refreshPreview?.();
+          if (reason === "idle" && (staged || quick?.empty || choosingModel || workspace.isEditingSettingsChild())) refreshPreview?.();
           else finish();
         };
         refreshPreview = () => {
           if (closed) return;
           if (quick && !quick.valid()) { finish(); return; }
+          if (currentDraftContext && !currentDraftContext()) { finish(); return; }
           if (animatedRun !== undefined && !isAnimating()) stopAnimation();
           panel.update(snapshot());
           workspace.refreshSettings();
           tui.requestRender();
         };
         // Opening the workspace acknowledges completed requests and hides the background status.
-        if (!quick?.empty) acknowledge(sessionId, quick?.viewedId);
+        if (!staged && !quick?.empty) acknowledge(sessionId, quick?.viewedId);
         ctx.ui.setStatus(STATUS_KEY, undefined);
         ctx.ui.setWidget(STATUS_KEY, undefined);
-        restoreEditorPresentation = muteInactiveEditor(tui, theme, () => focused && !choosingModel && !!quick?.returnsToEditor);
+        restoreEditorPresentation = muteInactiveEditor(tui, theme, () => focused && !choosingModel &&
+          (staged?.returnsToEditor() ?? !!quick?.returnsToEditor));
         return {
           get focused() { return focused; },
           set focused(value: boolean) {
             focused = value;
             if (!value) stopAnimation();
             if (modelPicker) modelPicker.focused = value;
-            workspace.focused = value && !choosingModel && !quick?.reading;
+            if (staged) staged.focused = value;
+            workspace.focused = value && !staged && !choosingModel && !quick?.reading;
           },
           render: (width) => {
             animatedRun = undefined;
-            const lines = modelPicker ? modelPicker.render(width)
+            const lines = staged ? staged.render(width) : modelPicker ? modelPicker.render(width)
               : quick?.reading ? quick.render(width, focused, watchRun) : workspace.render(width, watchRun);
             if (!closed && focused && !choosingModel && isAnimating()) {
               animation ??= setTimeout(() => {
@@ -242,10 +285,11 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             } else stopAnimation();
             return lines;
           },
-          handleMouse: (event) => !closed && !choosingModel && !quick?.reading ? workspace.handleMouse(event) : undefined,
-          invalidate: () => { workspace.invalidate(); modelPicker?.invalidate(); },
+          handleMouse: (event) => !closed && !staged && !choosingModel && !quick?.reading ? workspace.handleMouse(event) : undefined,
+          invalidate: () => { workspace.invalidate(); modelPicker?.invalidate(); staged?.invalidate(); },
           handleInput(data) {
             if (closed || !focused) return;
+            if (staged) { staged.handleInput?.(data); return; }
             if (choosingModel) {
               // A confirmed picker remains visible while settings are persisted;
               // consume further keys instead of confirming twice or leaking input.
@@ -313,7 +357,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
       let widgetSupported = false;
       let resolveWidget: (value: WorkspaceSelection | undefined) => void = () => {};
       const widgetResult = new Promise<WorkspaceSelection | undefined>(resolve => { resolveWidget = resolve; });
-      if (quickSelection) {
+      if (quickEntry) {
         ctx.ui.setWidget(widgetKey, (tui, theme) => {
           const focusTui = tui as typeof tui & { getFocusedComponent?: () => Component | undefined };
           if (typeof focusTui.getFocusedComponent !== "function" || typeof tui.setFocus !== "function" ||
@@ -372,10 +416,12 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
       }
       if (widgetSupported) selection = await widgetResult;
       else {
-        if (quickSelection) ctx.ui.setWidget(widgetKey, undefined);
+        if (quickEntry) ctx.ui.setWidget(widgetKey, undefined);
         selection = await ctx.ui.custom<WorkspaceSelection | undefined>(factory, { overlay: true, overlayOptions: REFINE_OVERLAY_OPTIONS });
       }
     } finally {
+      staged?.dispose();
+      staged = undefined;
       restoreEditorPresentation?.();
       refreshPreview = undefined;
       closePreview = undefined;
@@ -406,7 +452,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     showPreview,
     viewedId: () => quick?.viewedId,
     isInteracting: () => interacting,
-    isViewingRecords: () => !!closePreview && (!quick?.empty || quick.inWorkspace),
+    isViewingRecords: () => !!closePreview && !staged && (!quick?.empty || quick.inWorkspace),
     refresh: () => refreshPreview?.(),
     close: (reason?: "idle") => closePreview?.(reason),
   };

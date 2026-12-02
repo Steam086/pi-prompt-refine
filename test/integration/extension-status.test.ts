@@ -19,9 +19,9 @@ function captureStdout(isTTY = true) {
 
 describe("Pi extension integration (mocked TUI and provider)", () => {
 
-  it("registers only Control+backslash by default, without Alt, Fn or occupied Ctrl letters", async () => {
+  it("registers the two editor shortcuts by default, without occupying keys for secondary actions", async () => {
     const harness = await makeHarness({ useDefaultShortcuts: true });
-    expect([...harness.shortcuts.keys()]).toEqual(["ctrl+\\"]);
+    expect([...harness.shortcuts.keys()]).toEqual(["ctrl+\\", "alt+p"]);
   });
 
   it("applies the Desktop notifications toggle on save and writes one fixed OSC 777 message per completion", async () => {

@@ -395,6 +395,14 @@ export class RefineController {
     if (frozen.roundId !== this.round?.id) this.journal.update(recordId, { archivedAt: Date.now() });
     return this.launch(recordId, !options.sameTask, previous);
   }
+  startNewOriginal(input: RefineRequestInput): TriggerResult {
+    const invalid = this.validate(input);
+    if (invalid) return invalid;
+    this.ensureSession(input.sessionId);
+    if (this.pendingSend || !this.journal.canStart()) return this.busy();
+    const { recordId } = this.addDraft(this.freezeRound(input));
+    return this.launchOriginal(recordId);
+  }
   startRecord(id: number, model = this.currentModel, thinkingLevel?: ModelThinkingLevel): TriggerResult {
     const record = this.getRecord(id);
     if (!record || !model) return { kind: "stale-source" };
@@ -403,6 +411,9 @@ export class RefineController {
     const invalid = this.validate({ ...record.input, model, thinkingLevel });
     if (invalid) return invalid;
     this.journal.setModel(id, model, thinkingLevel);
+    return this.launchOriginal(id);
+  }
+  private launchOriginal(id: number): TriggerResult {
     // Starting another item never steals the applied preview.
     return this.launch(id, !this.candidate && !this.viewedAccepted && this.foregroundId === undefined);
   }

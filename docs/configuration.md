@@ -17,7 +17,7 @@
 - 用 `/refine model` 选择默认优化模型。Pi 管理 Provider 认证，主模型保持独立。模型、thinking 和策略各有保存确认。
 - **Optimizer → Optimization prompt** 按 Enter 编辑，Ctrl+S 后按 `y` 确认保存。草稿有改动时，Esc 会先询问是否放弃。删除文件中的 `systemPrompt` 字段可恢复内置策略。自定义策略保留，固定角色、字面保护和输出协议由程序提供。
 - **Settings → Keyboard shortcuts** 只编辑 `Refine / Open`。按 Enter 后录入组合键，再按 Enter 暂存。`d` 禁用，`r` 恢复默认的 `Ctrl+\`。按 Ctrl+S 保存，再运行 `/reload`。重载前，`?` 帮助仍显示当前生效的键位。用 `/hotkeys` 核对 Pi 的其他快捷键。
-- 其他绑定仍可在 `prompt-refine.json` 中配置，用 `null` 禁用。可选的全局动作默认不占用键位。`preferencesKey` 默认是 `Alt+P`；即使禁用，仍可在 Preview 或 Usage 按 `p`，或在 Revise 用 Tab 聚焦 Preferences 后按 Enter。安装包提供[配置示例](../examples/prompt-refine.json)。
+- 其他绑定仍可在 `prompt-refine.json` 中配置，用 `null` 禁用。`preferencesKey` 默认是 `Alt+P`，从 Pi 编辑器为当前草稿临时选择偏好，在 Refine 内打开 Preferences。若键位与 Pi 冲突，可修改配置后 `/reload`。即使禁用，仍可在 Preview 或 Usage 按 `p`，或在 Revise 用 Tab 聚焦 Preferences 后按 Enter。安装包提供[配置示例](../examples/prompt-refine.json)。
 - 全局快捷键不接受 `Ctrl+I`，因为部分终端无法区分它和 Tab。Refine 会警告并跳过已有的冲突绑定，不覆盖原配置。手工改掉该键后运行 `/reload`。
 
 ## 历史保存与隐私

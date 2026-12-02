@@ -96,5 +96,12 @@ export function createCommands({ controller, taskPositions, useContext, host, re
     if (selectedAction === "optimize") triggerOptimize(ctx, true);
     else await actions[selectedAction](ctx);
   }
-  return { actions, command };
+  function draftPreferences(ctx: ExtensionContext): void | Promise<void> {
+    if (ctx.mode !== "tui" || isInteracting()) return;
+    useContext(ctx);
+    const draft = ctx.ui.getEditorText();
+    if (!draft.trim()) { notify(ctx, "Type a draft first to choose preferences for one rewrite."); return; }
+    return showPreview(ctx, undefined, false, { kind: "draft-preferences", draft, remembered });
+  }
+  return { actions, command, draftPreferences };
 }

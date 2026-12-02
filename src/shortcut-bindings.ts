@@ -4,7 +4,7 @@ import { canonicalShortcut, globalShortcutProblem, parseConfig, type RefineConfi
 type BindingAction = ShortcutAction | "preferencesKey";
 export type ShortcutBindings = Readonly<Record<BindingAction, KeyId | null>>;
 export const bindingLabels = {
-  optimize: "Refine / Open", view: "View Refine", preferencesKey: "Preferences (in Refine)",
+  optimize: "Refine / Open", view: "View Refine", preferencesKey: "Preferences",
   selectModel: "Choose optimizer model", cycleModel: "Cycle optimizer model",
   restore: "Restore original draft", dismiss: "Cancel refinement",
 } satisfies Record<BindingAction, string>;

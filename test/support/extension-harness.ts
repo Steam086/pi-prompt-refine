@@ -42,6 +42,7 @@ export interface Harness {
   agentDir: string;
   renderedWidths: Array<{ width: number; lines: string[] }>;
   widgetLines(width?: number): string[];
+  editorHintLines(width?: number): string[];
   holdPanel(): void;
   panelInput(key: string): void;
   panelLines(width?: number): string[];
@@ -171,7 +172,6 @@ export function extensionHarnessEnvironment() {
         { type: "message", message: { role: "toolResult", content: [{ type: "text", text: "not context" }] } },
       ],
     };
-    let widget: { render(width: number): string[] } | undefined;
     let panel: { render(width: number): string[]; handleInput?(data: string): void } | undefined;
     let holdPanel = false;
     let customCalls = 0;
@@ -180,6 +180,7 @@ export function extensionHarnessEnvironment() {
     const renderer = !options.renderer ? undefined : options.renderer.mode === "regular"
       ? new RecordingMainScreen(terminal) : new RecordingAltScreen(terminal);
     const widgetContainer = new Container();
+    const editorHintContainer = new Container();
     const theme = options.renderer ? getThemeByName(options.renderer.theme)! : {
       fg: (_color: string, text: string) => text, bg: (_color: string, text: string) => text, bold: (text: string) => text,
       italic: (text: string) => text, underline: (text: string) => text, strikethrough: (text: string) => text,
@@ -197,24 +198,25 @@ export function extensionHarnessEnvironment() {
         nativeEditor.onChange = text => { editor = text; };
         renderer.addChild(widgetContainer);
         renderer.addChild(nativeEditor);
+        renderer.addChild(editorHintContainer);
         renderer.setFocus(nativeEditor);
       }
       renderer.start();
     }
     const setEditor = (text: string) => { editor = text; nativeEditor?.setText(text); };
-    const mountedWidgets = new Map<string, Component>();
+    const mountedWidgets = new Map<string, { component: Component; container: Container }>();
     const ui = {
-      setWidget: vi.fn((key: string, factory: any) => {
-        if (renderer && options.widgetHost) {
-          const previous = mountedWidgets.get(key);
-          if (previous) widgetContainer.removeChild(previous);
-          mountedWidgets.delete(key);
-          if (typeof factory === "function") {
-            const next = factory(renderer, theme);
-            mountedWidgets.set(key, next); widgetContainer.addChild(next);
-          }
-          renderer.requestRender();
-        } else widget = typeof factory === "function" ? factory({ requestRender: vi.fn() }, theme) : undefined;
+      setWidget: vi.fn((key: string, factory: any, widgetOptions?: { placement?: "aboveEditor" | "belowEditor" }) => {
+        const previous = mountedWidgets.get(key);
+        if (previous) previous.container.removeChild(previous.component);
+        mountedWidgets.delete(key);
+        const native = renderer && options.widgetHost ? renderer : undefined;
+        if (typeof factory === "function") {
+          const container = widgetOptions?.placement === "belowEditor" ? editorHintContainer : widgetContainer;
+          const component = factory(native ?? { requestRender: vi.fn() }, theme);
+          mountedWidgets.set(key, { component, container }); container.addChild(component);
+        }
+        native?.requestRender();
       }),
       notify: vi.fn((message: string) => notifications.push(message)),
       setStatus: vi.fn((_key: string, text: string | undefined) => statuses.push(text)),
@@ -390,7 +392,8 @@ export function extensionHarnessEnvironment() {
       renderedWidths,
       customOptions,
       renderer: renderer ? { tui: renderer, writes, terminal, input: (key) => nativeInput(key) } : undefined,
-      widgetLines: (width = 80) => renderer && options.widgetHost ? [...widgetContainer.render(width)] : widget?.render(width) ?? [],
+      widgetLines: (width = 80) => [...widgetContainer.render(width)],
+      editorHintLines: (width = 80) => [...editorHintContainer.render(width)],
       holdPanel: () => { holdPanel = true; },
       panelInput: (key) => panel?.handleInput?.(key),
       panelLines: (width = 80) => panel?.render(width) ?? [],
