@@ -554,7 +554,7 @@ export class SettingsPage {
       if (groups.length > 1) rows.push(theme.fg("text", theme.bold(section.label)));
       if (section.label === "Context") addContext();
       else if (section.label === "Optimizer") addOptimizer();
-      else add(shortcutsRow, "Keyboard shortcuts", "", "Configure bindings · /reload to apply", "›");
+      else add(shortcutsRow, "Keyboard shortcuts", "", "Change the Refine shortcut in Pi's editor", "›");
       for (const index of section.rows) {
         if (index === quickPreviewNotesRow) {
           const mode = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;

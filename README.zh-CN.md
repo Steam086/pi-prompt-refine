@@ -57,7 +57,7 @@ pi install npm:pi-prompt-refine
 | --- | --- |
 | `/refine` | 打开 Refine 工作台，无需调用模型。 |
 | `/refine optimize <文本>` | 快捷键不可用时，直接请求改写。 |
-| Refine 中的 `?` | 查看当前选中项可用的快捷键。在 **Settings → Keyboard shortcuts** 中修改绑定。 |
+| Refine 中的 `?` | 查看当前选中项可用的快捷键。在 **Settings → Keyboard shortcuts** 中修改 `Refine / Open`。 |
 
 ## 使用须知
 

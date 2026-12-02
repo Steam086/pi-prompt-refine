@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep Tab available to Pi by rejecting `Ctrl+I` as a global Refine shortcut. **Settings → Keyboard shortcuts** now edits only **Refine / Open**. Other configured bindings still work.
+
 - Press `G` in Preferences to enable a built-in or global preference for new drafts across projects. Use `g` to make an exception for the current project. Existing drafts keep their selections.
 
 - Add three optional task requirements: Minimal Changes, Verify Results, and Plan Only. Review Points adds a preview-only note about decisions that could change the outcome. Upgrading leaves existing selections unchanged.

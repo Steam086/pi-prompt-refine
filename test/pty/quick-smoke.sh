@@ -10,7 +10,7 @@ box=$(mktemp -d)
 sock=$box/tmux
 t() { tmux -S "$sock" "$@"; }
 trap 't kill-server 2>/dev/null || true; rm -rf -- "$box"' EXIT
-t -f /dev/null new-session -d -x 120 -y 40 "REFINE_FIXTURE_LOG='$box/events' REFINE_FIXTURE_CUSTOM_EDITOR='${REFINE_FIXTURE_CUSTOM_EDITOR:-1}' bash test/pty/demo.sh '$theme' '$mode'"
+t -f /dev/null new-session -d -x 120 -y 40 "REFINE_FIXTURE_LOG='$box/events' REFINE_FIXTURE_CTRL_I=1 REFINE_FIXTURE_CUSTOM_EDITOR='${REFINE_FIXTURE_CUSTOM_EDITOR:-1}' bash test/pty/demo.sh '$theme' '$mode'"
 t set-option status off
 t set-option -w window-size manual
 t resize-window -x 120 -y 40
@@ -48,15 +48,34 @@ assert_reader_above_editor() {
 }
 > "$out/geometry.txt"
 wait_for 'Use Ctrl'
+wait_for 'Ctrl+I conflicts with Tab'
 capture hidden
+key -l 'Keep this'
+key Tab
+key -l ' draft'
+wait_for 'Keep this draft'
+key C-u
+key -l '@refine-tab-fixt'
+wait_for 'refine-tab-fixture.md'
+key Tab
+wait_for '@refine-tab-fixture.md'
+key C-u
+if rg -qx 'fixture stream' "$box/events"; then exit 1; fi
 key C-\\
 wait_for 'No current prompts.'
 key Left Tab Tab Enter
-wait_for 'Cancel refinement'
-key Enter C-\\
+wait_for '› Refine / Open'
+if screen | rg -Fq 'Unbound'; then exit 1; fi
+capture shortcut-settings
+key Enter Tab
+wait_for 'Tab is reserved by Pi'
+t send-keys -H 1b 5b 31 30 35 3b 35 75 # Explicit CSI-u Ctrl+I.
+wait_for 'Ctrl+I conflicts with Tab'
+capture shortcut-conflict
+key C-\\
 wait_for 'Received ctrl+'
 key Escape
-wait_for 'Enter Record'
+wait_for 'Enter Change'
 key Escape
 wait_for '› Keyboard shortcuts'
 key Escape

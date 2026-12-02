@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import { DEFAULT_SHORTCUTS } from "../../src/config.js";
 import { extensionHarnessEnvironment, shortcut } from "../support/extension-harness.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
-const left = "\x1b[D", down = "\x1b[B", esc = "\x1b", enter = "\r", main = "\x1c", save = "\x13";
+const left = "\x1b[D", esc = "\x1b", enter = "\r", main = "\x1c", save = "\x13";
 
 it("opens an empty round without creating a draft, even before model setup", async () => {
   const h = await makeHarness({ configureModel: false, useDefaultShortcuts: true });
@@ -27,8 +28,18 @@ it("opens an empty round without creating a draft, even before model setup", asy
   expect(h.getEditor()).toBe("  ");
 });
 
-it("records without executing, stages independently, and activates only the saved bindings on reload", async () => {
-  const h = await makeHarness({ useDefaultShortcuts: true, configureModel: false });
+it("warns without registering a configured Ctrl+I shortcut or rewriting the file", async () => {
+  const h = await makeHarness({ useDefaultShortcuts: true, config: { shortcuts: { ...DEFAULT_SHORTCUTS, optimize: "ctrl+i", view: "alt+v" } } });
+  expect([...h.shortcuts.keys()].sort()).toEqual(["alt+v", "ctrl+\\"]);
+  expect(h.notifications).toContainEqual(expect.stringContaining("Ctrl+I conflicts with Tab"));
+  const config = JSON.parse(await readFile(join(h.agentDir, "prompt-refine.json"), "utf8"));
+  expect(config.shortcuts.optimize).toBe("ctrl+i");
+});
+
+it("records only the Refine shortcut and preserves advanced bindings across reload", async () => {
+  const h = await makeHarness({ useDefaultShortcuts: true, configureModel: false, config: {
+    shortcuts: { ...DEFAULT_SHORTCUTS, view: "alt+v" }, preferencesKey: "alt+j",
+  } });
   h.setEditorText(""); h.holdPanel();
   const view = shortcut(h, "ctrl+\\")(h.context);
   const press = (...keys: string[]) => keys.forEach(h.panelInput);
@@ -37,28 +48,33 @@ it("records without executing, stages independently, and activates only the save
   const before = await readFile(file, "utf8");
   const height = h.panelLines().length;
   press(left, "\t", "\t", enter);
-  expect(frame()).toContain("Cancel refinement: Unbound");
+  expect(frame()).toContain("› Refine / Open");
+  expect(frame()).not.toMatch(/Unbound|View Refine|Preferences \(in Refine\)|Cancel refinement/);
   expect(h.panelLines()).toHaveLength(height);
   press(enter, main);
   expect(frame()).toContain("Received ctrl+\\");
-  press(esc, down, enter, main);
-  expect(frame()).toContain("bound to Refine / Open");
+  press("\x1b[105;5u", enter);
+  expect(frame()).toContain("Ctrl+I conflicts with Tab");
+  expect(frame()).not.toContain("Unsaved shortcut change");
+  press("\t");
+  expect(frame()).toContain("Tab is reserved by Pi");
+  press("\x1bv");
+  expect(frame()).toContain("bound to View Refine");
   press("\x1b[Z");
   expect(frame()).toContain("bound to Pi: app.thinking.cycle");
-  press("\x1bv", enter, down, enter, save);
-  expect(frame()).toContain("not supported for Preferences");
-  press("\x1bj", enter);
-  expect(frame()).toContain("Preferences (in Refine): alt+j *");
-  expect(await readFile(file, "utf8")).toBe(before);
-  press("d", "r");
-  expect(frame()).toContain("Preferences (in Refine): alt+p");
-  press("d", "\x1b[A", "\x1b[A", enter, "\x1br", enter, esc);
+  press(esc, "d", "r");
+  expect(frame()).not.toContain("Unsaved shortcut change");
+  press(enter, "\x1br", enter, esc);
   expect(frame()).toContain("Discard unsaved shortcuts?");
+  expect(await readFile(file, "utf8")).toBe(before);
   press("n", save);
   await vi.waitFor(() => expect(frame()).toContain("Saved. Run /reload to apply."));
-  expect(frame()).toContain("Active: ctrl+\\ · Saved: alt+r");
+  expect(frame()).toContain("Current until /reload: ctrl+\\");
   expect(h.shortcuts.has("alt+r")).toBe(false);
   expect(h.shortcuts.has("ctrl+\\")).toBe(true);
+  const config = JSON.parse(await readFile(file, "utf8"));
+  expect(config.shortcuts.view).toBe("alt+v");
+  expect(config.preferencesKey).toBe("alt+j");
   press(esc, esc);
   await view;
 
@@ -67,7 +83,7 @@ it("records without executing, stages independently, and activates only the save
   expect(frame()).toContain("ctrl+\\ · Refine / Open");
   expect(frame()).not.toContain("alt+r");
   press(esc, left, "\t", "\t", enter);
-  expect(frame()).toContain("Saved · /reload pending");
+  expect(frame()).toContain("Saved. Run /reload to apply.");
   press(esc, esc);
   await reopened;
 
@@ -77,7 +93,7 @@ it("records without executing, stages independently, and activates only the save
   const reloaded = shortcut(h, "alt+r")(h.context);
   press(main, "?", "\x1b[6~");
   expect(frame()).toContain("alt+r · Refine / Open");
-  expect(frame()).not.toContain("alt+p");
+  expect(frame()).toContain("alt+j · Preferences (in Refine)");
   press(esc, "\x1br");
   await reloaded;
   expect(h.complete).not.toHaveBeenCalled();

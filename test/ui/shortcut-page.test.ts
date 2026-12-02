@@ -1,10 +1,31 @@
-import { getKeybindings } from "@earendil-works/pi-tui";
+import { getKeybindings, visibleWidth } from "@earendil-works/pi-tui";
+import { stripVTControlCharacters } from "node:util";
 import { expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG } from "../../src/config.js";
 import { panelLayout } from "../../src/panel-layout.js";
 import { bindingsFrom } from "../../src/shortcut-bindings.js";
 import { ShortcutPage, type ShortcutSettings } from "../../src/ui/shortcut-page.js";
 import { getThemeByName } from "../support/pi-theme.js";
+
+it.each(["dark", "light"])("shows one Settings-style shortcut row at wide and narrow widths (%s)", (name) => {
+  const active = { ...bindingsFrom(DEFAULT_CONFIG), view: "alt+v" as const };
+  const page = new ShortcutPage({ active, saved: () => active, save: vi.fn() }, getKeybindings(), vi.fn(), vi.fn());
+  const theme = getThemeByName(name)!;
+  const selectedBg = theme.bg("selectedBg", "marker").split("marker")[0]!;
+  for (const width of [120, 52, 22]) {
+    const layout = panelLayout(width, 24);
+    const lines = page.render(layout, theme);
+    const text = lines.map(stripVTControlCharacters);
+    const row = text.findIndex(line => line.includes("› Refine"));
+    expect(row).toBeGreaterThanOrEqual(0);
+    expect(text[row]).toContain("ctrl+\\");
+    expect(lines[row]).toContain(selectedBg);
+    expect(visibleWidth(lines[row]!)).toBe(layout.inset + layout.innerWidth);
+    expect(text.join("\n")).not.toMatch(/Unbound|alt\+v|Preferences|Current until \/reload|Ctrl\+S|↑↓/);
+    expect(lines.every(line => visibleWidth(line) <= width)).toBe(true);
+  }
+  page.dispose();
+});
 
 it.each([false, true])("retains keyboard shortcut feedback and hints during a retry (slow save: %s)", async (slow) => {
   const active = bindingsFrom(DEFAULT_CONFIG);
@@ -51,7 +72,8 @@ it.each([false, true])("retains keyboard shortcut feedback and hints during a re
     await vi.advanceTimersByTimeAsync(1);
     const result = render().join("\n");
     expect(result).toContain("Saved. Run /reload to apply.");
-    expect(result).toContain("Saved: Unbound");
+    expect(result).toContain("Disabled");
+    expect(result).toContain("Current until /reload:");
     expect(result).not.toMatch(/Not saved|Saving…/);
     expect(back).not.toHaveBeenCalled();
   } finally { page.dispose(); vi.useRealTimers(); }

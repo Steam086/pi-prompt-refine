@@ -4,8 +4,13 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 box=$(mktemp -d)
 trap 'rm -rf -- "$box"' EXIT
 mkdir -p "$box/home" "$box/agent" "$box/project"
-cat > "$box/agent/prompt-refine.json" <<'JSON'
-{"version":1,"model":{"provider":"fixture","id":"writer"},"historyPersistence":false,"projectContext":{"enabled":false}}
+shortcuts='{}'
+if [[ ${REFINE_FIXTURE_CTRL_I:-0} == 1 ]]; then
+  shortcuts='{"optimize":"ctrl+i"}'
+  touch "$box/project/refine-tab-fixture.md"
+fi
+cat > "$box/agent/prompt-refine.json" <<JSON
+{"version":1,"model":{"provider":"fixture","id":"writer"},"historyPersistence":false,"projectContext":{"enabled":false},"shortcuts":$shortcuts}
 JSON
 case "${1:-dark}" in
   light|dark) printf '{"theme":"%s","showHardwareCursor":true}\n' "${1:-dark}" > "$box/agent/settings.json" ;;

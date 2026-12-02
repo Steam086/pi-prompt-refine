@@ -181,6 +181,10 @@ export function canonicalShortcut(value: string): string | undefined {
   return [...lowerModifiers].sort().concat(KEY_ALIASES[lowerKey] ?? lowerKey).join("+");
 }
 
+export function globalShortcutProblem(canonical: string): string | undefined {
+  return canonical === "ctrl+i" ? "Ctrl+I conflicts with Tab in Pi's editor. Choose another shortcut." : undefined;
+}
+
 function isLegacyDefaultShortcuts(value: unknown): boolean {
   if (!isRecord(value) || Object.keys(value).length !== SHORTCUT_ACTIONS.length) return false;
   const legacy = [
@@ -197,6 +201,7 @@ function validateShortcuts(value: unknown, warnings: string[]): ShortcutConfig {
     return shortcuts;
   }
 
+  const rejected: ShortcutAction[] = [];
   for (const action of SHORTCUT_ACTIONS) {
     const proposed = isRecord(value) ? value[action] : undefined;
     if (proposed === undefined) continue;
@@ -204,11 +209,19 @@ function validateShortcuts(value: unknown, warnings: string[]): ShortcutConfig {
       shortcuts[action] = null;
       continue;
     }
-    if (typeof proposed !== "string" || !canonicalShortcut(proposed)) {
+    const canonical = typeof proposed === "string" ? canonicalShortcut(proposed) : undefined;
+    if (!canonical) {
       warnings.push(`Shortcut ${action} is invalid; using the default value.`);
       continue;
     }
-    if (/(^|\+)f\d+$/.test(canonicalShortcut(proposed)!)) {
+    const problem = globalShortcutProblem(canonical);
+    if (problem) {
+      warnings.push(`Shortcut ${action}: ${problem} Update prompt-refine.json and run /reload.`);
+      shortcuts[action] = null;
+      rejected.push(action);
+      continue;
+    }
+    if (/(^|\+)f\d+$/.test(canonical)) {
       warnings.push(`Shortcut ${action} cannot use function keys; using the default value.`);
       continue;
     }
@@ -225,6 +238,13 @@ function validateShortcuts(value: unknown, warnings: string[]): ShortcutConfig {
       warnings.push(`Shortcuts ${previous} and ${action} conflict; all shortcuts were reset to their defaults.`);
       return { ...DEFAULT_SHORTCUTS };
     }
+    owners.set(canonical, action);
+  }
+  for (const action of rejected) {
+    const fallback = DEFAULT_SHORTCUTS[action];
+    const canonical = fallback && canonicalShortcut(fallback);
+    if (!canonical || owners.has(canonical)) continue;
+    shortcuts[action] = fallback;
     owners.set(canonical, action);
   }
   return shortcuts;

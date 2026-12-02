@@ -190,6 +190,21 @@ describe("Prompt Refine configuration", () => {
     expect(Object.values(disabled.config.shortcuts)).toEqual([null, null, null, null, null, null]);
   });
 
+  it("warns and drops Ctrl+I for every global action without dropping unrelated bindings", () => {
+    const result = parseConfig({ version: 1, shortcuts: {
+      optimize: "Ctrl+I", view: "alt+v", selectModel: "ctrl+i", restore: "ctrl+shift+i",
+    } });
+    expect(result.config.shortcuts).toEqual({ ...DEFAULT_SHORTCUTS, view: "alt+v", restore: "ctrl+shift+i" });
+    expect(result.warnings).toEqual([
+      expect.stringContaining("Shortcut optimize: Ctrl+I conflicts with Tab"),
+      expect.stringContaining("Shortcut selectModel: Ctrl+I conflicts with Tab"),
+    ]);
+
+    const taken = parseConfig({ version: 1, shortcuts: { optimize: "ctrl+i", view: "ctrl+\\" } });
+    expect(taken.config.shortcuts).toEqual({ ...DEFAULT_SHORTCUTS, optimize: null, view: "ctrl+\\" });
+    expect(taken.warnings).toHaveLength(1);
+  });
+
   it("raises the default output allowance without overriding explicit older limits", () => {
     expect(parseConfig({ version: 1 }).config.maxOutputTokens).toBe(8192);
     for (const maxOutputTokens of [2048, 8192, 65_536]) {
