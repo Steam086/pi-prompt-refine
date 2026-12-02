@@ -73,31 +73,35 @@ function quickHelp(hints: KeyHint[], width: number): string {
 }
 
 function quickFooter(hints: KeyHint[], width: number, noteCount: number, shownNotes: number, theme: Theme, focused: boolean): string {
-  const essentials = hints.filter(([key]) => ["a", "Enter", "r", "Esc", "?"].includes(key));
-  const navigation = hints.some(([key]) => key === "←→") ? "←→" : "w";
-  const extras = ["v", navigation, "f"].flatMap(key => hints.filter(hint => hint[0] === key));
+  const remaining = noteCount - shownNotes;
+  const badge = remaining > 0 ? `[${remaining}${shownNotes ? " more" : ""} ${remaining === 1 ? "note" : "notes"}]` : "";
+  const priority = ["a", "Enter", "r", "Esc", "←→", "v", "?", "f"];
+  if (!hints.some(([key]) => key === "←→")) priority.push("w");
   const shown = new Map<KeyHint, string>();
   let room = width + 2;
-  for (const hint of [...essentials, ...extras]) {
+  for (const key of priority) {
+    const hint = hints.find(([shortcut]) => shortcut === key);
+    if (!hint) continue;
     const full = hint.join(" ");
-    const text = hint[0] === "Esc" && hint[1] === "Cancel revision" && visibleWidth(full) + 2 > room ? "Esc Cancel" : full;
+    const text = key === "Esc" && hint[1] === "Cancel revision" && visibleWidth(full) + 2 > room ? "Esc Cancel" : full;
     const columns = visibleWidth(text) + 2;
     if (columns > room) continue;
-    shown.set(hint, text);
     room -= columns;
+    const expand = key === "v" && hint[1] === "Expand";
+    const badgeWidth = badge && expand ? visibleWidth(badge) + 1 : 0;
+    const showBadge = badgeWidth > 0 && badgeWidth <= room;
+    if (showBadge) room -= badgeWidth;
+    const color = key === "a" && focused ? "accent" : expand ? "text" : "muted";
+    shown.set(hint, theme.fg(color, showBadge ? `${text} ${theme.bold(badge)}` : text));
   }
-  const remaining = noteCount - shownNotes;
-  const notes = remaining <= 0 ? "" : ` · ${remaining} ${shownNotes ? "more" : remaining === 1 ? "note" : "notes"}`;
-  return hints.filter(hint => shown.has(hint)).map(hint =>
-    theme.fg(hint[0] === "a" && focused ? "accent" : "muted", shown.get(hint)! +
-      (hint[0] === "v" && visibleWidth(notes) <= room ? notes : ""))).join("  ");
+  return hints.map(hint => shown.get(hint)).filter(Boolean).join("  ");
 }
 
-function quickHeader(title: string, index: string, counts: string, changed: boolean, record: TaskDisplayRecord, elapsed: number,
+function quickHeader(title: string, details: string[], changed: boolean, record: TaskDisplayRecord, elapsed: number,
   width: number, theme: Theme): string {
   const muted = (text: string) => theme.fg("muted", text);
   const left = visibleWidth(title) <= width
-    ? fittingHints([title, index && muted(index), counts && muted(counts)].filter(Boolean), width, muted(" · ")) : title;
+    ? fittingHints([title, ...details.filter(Boolean).map(muted)], width, muted(" · ")) : title;
   const editor = changed ? ["Editor changed", "Changed"].map(text => muted(` · ${text}`))
     .find(text => visibleWidth(left + text) <= width) ?? "" : "";
   const heading = left + editor;
@@ -155,7 +159,7 @@ export class QuickReader {
   private view = 1;
   private offset = 0;
   private key = "";
-  private wrapped?: { body: string; notes: readonly string[]; width: number };
+  private wrapped?: { body: string; notes: readonly string[]; width: number; noteStart: number };
   private compactSize?: { width: number; rows: number; height: number };
 
   constructor(private readonly previewNotes = true, private readonly shortcutHelp: readonly string[] = []) {}
@@ -199,7 +203,8 @@ export class QuickReader {
       const plain = sanitizeTerminalText(body).split("\n");
       this.lines = [...plain, ...notes].flatMap((text, paragraph) =>
         wrapTextWithAnsi(text, wrapWidth).map((text, line) => ({ text, paragraph, line, styled: paragraph >= plain.length })));
-      this.wrapped = { body, notes, width: wrapWidth };
+      const noteStart = notes.length ? this.lines.findIndex(({ styled, text }) => styled && stripTerminalSequences(text).trim()) : -1;
+      this.wrapped = { body, notes, width: wrapWidth, noteStart };
     }
     const questionLines = replacing ? wrapTextWithAnsi(question.text, wrapWidth) : [];
     const chrome = frame ? 5 : 2;
@@ -236,7 +241,9 @@ export class QuickReader {
     const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(this.focused ? "● Refine" : "  Refine")) + " · " + status;
     const counts = overflow ? `Lines ${this.offset + 1}–${this.offset + this.view}/${this.lines.length}` : "";
     const index = runPosition && !this.help && !question ? `Run ${runPosition.current}/${runPosition.total}` : "";
-    const header = quickHeader(title, index, counts, changed && !replacing, record, elapsed, inner, theme);
+    const notesBelow = !question && (this.wrapped?.noteStart ?? -1) >= this.offset + this.view;
+    const header = quickHeader(title, [notesBelow ? "Result notes below" : "", index, counts], changed && !replacing,
+      record, elapsed, inner, theme);
     const border = (s: string) => theme.fg(this.focused ? "borderAccent" : "borderMuted", s);
     const line = (s: string) => {
       const fit = truncateToWidth(s, inner, "");

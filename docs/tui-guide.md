@@ -4,7 +4,9 @@ For installation and your first rewrite, start with the [README](../README.md). 
 
 ## Work with drafts and results
 
-Press `Ctrl+\` to open the quick preview above the Pi editor. Refine highlights its border and title while it owns the keyboard. The editor stays visible but muted, without its cursor. Compact uses up to about 30% of the terminal height. It gives the rewritten prompt first use of that space. If the full prompt fits, Compact previews any built-in or custom result notes that fit in full below it. An oversized note does not block a shorter one later in the list. Press `v` to read the full prompt and all result notes. When space allows, `v Expand` shows how many notes aren’t visible yet. Use `↑` and `↓` to scroll.
+Press `Ctrl+\` to open the quick preview above the Pi editor. Refine highlights its border and title while it owns the keyboard. The editor stays visible but muted, without its cursor. Compact uses up to about 30% of the terminal height. It gives the rewritten prompt first use of that space. If the full prompt fits, Compact previews any built-in or custom result notes that fit in full below it. An oversized note does not block a shorter one later in the list.
+
+Press `v` to expand the preview without losing your place. A footer hint like `v Expand [2 notes]` means two notes aren’t visible yet. If the expanded header says `Result notes below`, scroll down to `Result notes · preview only`.
 
 The top right shows the selected run’s model, recorded thinking level, and elapsed time when space allows. When you can switch between runs of the same draft, the title shows your position, such as **Run 3/3**. Use `←` and `→` to switch. With only one run to show, use `w` to browse other drafts in the workspace. Compact can grow to fit a different run, but doesn’t shrink as you switch back and forth.
 

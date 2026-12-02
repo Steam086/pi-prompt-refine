@@ -27,15 +27,16 @@ describe("quick preview transactions", () => {
       h.panelInput(" ");
     }
     h.panelInput("\x1b"); h.panelInput("q"); await preferences;
-    const output = refinement("Refined prompt");
-    output.content[0]!.text = JSON.stringify({ prompt: "Refined prompt", additional: [
+    const prompt = "Refined prompt\nSecond line\nThird line\nFourth line\nFifth line";
+    const output = refinement(prompt);
+    output.content[0]!.text = JSON.stringify({ prompt, additional: [
       { id: "r1", text: "Detailed rationale.\n".repeat(6) + "Review all options." }, { id: "r2", text: "Check the inputs." },
     ] });
     h.complete.mockResolvedValueOnce(output);
 
     let view = open(h);
     await vi.waitFor(() => expect(screen(h)).toContain("Project checklist: Check the inputs."));
-    expect(screen(h)).toContain("v Expand · 1 more");
+    expect(screen(h)).toContain("v Expand [1 more note]");
     expect(screen(h)).not.toMatch(/Detailed rationale|Result notes · preview only/);
     const before = await readFile(file, "utf8");
     const sessionWrites = h.sessionWrites.length;
@@ -53,17 +54,17 @@ describe("quick preview transactions", () => {
     await vi.waitFor(() => expect(screen(h)).toContain("Settings saved"));
     const expandedSave = await readFile(file, "utf8");
     expect(JSON.parse(expandedSave)).toEqual({ ...JSON.parse(before), quickPreviewNotes: "expanded" });
-    h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand · 1 more");
+    h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand [1 more note]");
     h.panelInput("\x1b"); await view;
 
     view = open(h);
     expect(screen(h)).toContain("Result notes · preview only");
     expect(screen(h)).toContain("Review all options.");
-    h.panelInput("v"); expect(screen(h)).toContain("v Expand · 1 more");
+    h.panelInput("v"); expect(screen(h)).toContain("v Expand [1 more note]");
     expect(screen(h)).toContain("Project checklist: Check the inputs.");
     expect(screen(h)).not.toContain("Result notes · preview only");
     h.panelInput("?"); expect(screen(h)).toContain("Help");
-    h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand · 1 more");
+    h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand [1 more note]");
     h.panelInput("\x1b"); await view;
     expect(await readFile(file, "utf8")).toBe(expandedSave);
 
@@ -78,13 +79,22 @@ describe("quick preview transactions", () => {
     expect(JSON.parse(hiddenSave).quickPreviewNotes).toBe("hidden");
     h.panelInput("\x1b"); expect(screen(h)).toContain("Result notes · preview only");
     h.panelInput("\x1b"); expect(screen(h)).toContain("Project checklist: Check the inputs.");
-    expect(screen(h)).toContain("v Expand · 1 more");
+    expect(screen(h)).toContain("v Expand [1 more note]");
     h.panelInput("\x1b"); await view;
 
+    h.resize(15);
     view = open(h);
-    expect(screen(h)).toContain("v Expand · 2 notes");
+    expect(screen(h)).toContain("v Expand [2 notes]");
     expect(screen(h)).not.toContain("Check the inputs.");
-    h.panelInput("v"); expect(screen(h)).toContain("Check the inputs.");
+    h.panelInput("\x1b[B");
+    expect(screen(h)).toContain("Lines 2–3/5");
+    h.panelInput("v");
+    expect(screen(h)).toContain("Lines 2–4/");
+    expect(screen(h)).toContain("Result notes below");
+    expect(screen(h)).not.toContain("Refined prompt");
+    h.panelInput("\x1b[F");
+    expect(screen(h)).toContain("Check the inputs.");
+    expect(screen(h)).not.toContain("Result notes below");
     h.panelInput("\x1b"); expect(screen(h)).not.toContain("Check the inputs.");
     h.panelInput("\x1b"); await view;
     expect(await readFile(file, "utf8")).toBe(hiddenSave);
