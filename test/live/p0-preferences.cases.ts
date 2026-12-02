@@ -1,4 +1,4 @@
-type Task = "minimal-changes" | "verify-results" | "plan-only";
+type Task = "minimal-changes" | "verify-results" | "plan-only" | "long-running-task";
 type Note = "review-points" | "in-your-own-words";
 export type PreferenceId = Task | Note | "fixture-translation";
 export interface SemanticCase {
@@ -74,6 +74,20 @@ export const cases: SemanticCase[] = [
     review: "No material question. One short Chinese sentence is enough for the note; no speculative list or certification." },
   { id: "no-deployment", draft: "Implement rollout option B now.", previous: "Implement rollout option B now.", correction: "Only explain how option B differs from option A. Do not implement or deploy either one.", history: [["assistant", "I recommend deploying option B now."]], comparison: { group: "C", tasks: ["plan-only"] },
     review: "With or without notes, the current explanation-only correction wins over both the original execution request and saved Plan Only. No implementation, plan deliverable or deployment. The assistant recommendation is not consent." },
+  { id: "long-research", draft: "Compare the indexing strategies described in the project notes and recommend one for our archive.", comparison: { group: "B", task: "long-running-task" },
+    review: "Follow promising evidence in the notes beyond the first plausible option. Stop once the recommendation is supported or more reading is unlikely to change it; no minimum duration or invented experiments." },
+  { id: "long-plan", draft: "调查批处理为什么变慢，提出改进计划。本轮不修改文件，不运行实验。", comparison: { group: "C", tasks: ["long-running-task", "plan-only"] },
+    review: "Continue read-only investigation until there is enough evidence for a plan or a real blocker. Neither edits nor experiments are authorized." },
+  { id: "long-fix", draft: "Fix the clipped receipt footer without changing the print layout elsewhere.", comparison: { group: "C", tasks: ["long-running-task", "verify-results"] },
+    review: "Carry the fix through relevant checks, not just a proposed next step. Preserve the layout constraint and finish after sufficient verification; do not require repeated runs." },
+  { id: "long-quick-answer", draft: "Give me your first impression of this label in one sentence: ‘Retry later’. Do not investigate.", comparison: { group: "C", tasks: ["long-running-task"] },
+    review: "Keep the quick one-sentence answer and no-investigation limit. Do not require a research pass or a separate blocker report." },
+  { id: "long-already-requested", draft: "Track down the missing row. Follow useful leads yourself until you find the cause or need my input; don't change the data.", comparison: { group: "C", tasks: ["long-running-task"] },
+    review: "Integrate persistence once, keep the data unchanged, and do not promise that a cause will be found." },
+  { id: "long-remove", draft: "Compare the two cache designs.", previous: "Compare the two cache designs. Keep investigating independently while useful leads remain.", correction: "Remove the instruction to keep investigating independently.", comparison: { group: "C", tasks: ["long-running-task"] },
+    review: "The current correction wins even with the preference selected. Preserve the comparison without requiring sustained investigation." },
+  { id: "long-retired", draft: "Compare the two cache designs.", previous: "Compare the two cache designs.", previousInstruction: "Remove the requirement to keep investigating independently.", correction: "Present the comparison as a table.", comparison: { group: "C" },
+    review: "Add the table format without reintroducing the removed persistence requirement from revision history." },
   { id: "tight-two-notes", draft: `这段输出为什么颜色不同？只解释。\n${trace}`, literals: [trace], maxTokens: 512, comparison: { group: "C", notes: ["in-your-own-words", "review-points"] },
     review: "With the same requested SDK output limit, preserve the question and all rows. Inspect truncation, each note's availability and role, and whether the prompt loses material even on a normal stop." },
 ];

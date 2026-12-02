@@ -603,7 +603,7 @@ describe("explicit candidate revision", () => {
 
   it("uses selected initial requirements on the one-off model path without changing defaults", async () => {
     const h = await makeHarness({ configureModel: false });
-    const entry = await new PreferenceStore(h.agentDir, h.context.cwd).save("global", { name: "Steps", body: "Ask for ordered steps when sequence matters." });
+    const entry = await new PreferenceStore(h.agentDir, h.context.cwd).save("global", { name: "Ordered setup instructions", body: "Ask for ordered steps when sequence matters." });
     h.holdPanel(); const view = h.command("", h.context);
     h.panelInput("n"); h.panelInput("Explain setup, do not implement."); h.panelInput("\r");
     h.panelInput("\x1bp"); await vi.waitFor(() => expect(h.panelLines().join("\n")).not.toContain("Working…"));

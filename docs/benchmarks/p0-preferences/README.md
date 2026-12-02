@@ -1,18 +1,18 @@
 # Review the P0 preference rewrites
 
-[24 synthetic cases](../../../test/live/p0-preferences.cases.ts) exercise the four P0 builtins. Each has a draft and a case-specific `review` expectation. The [runner](../../../test/live/p0-preferences.live.test.ts) uses the production packet builder, system prompt, note instructions and output parser. It does not send the rubric to the model or execute the rewritten task. No real model outputs or semantic judgments accompany these fixtures.
+[31 synthetic cases](../../../test/live/p0-preferences.cases.ts) exercise the built-in preferences. Each has a draft and a case-specific `review` expectation. The [runner](../../../test/live/p0-preferences.live.test.ts) uses the production packet builder, system prompt, note instructions and output parser. It does not send the rubric to the model or execute the rewritten task. No real model outputs or semantic judgments accompany these fixtures.
 
 ## Choose the comparison
 
 | Group | What changes | Scheduled calls per model |
 | --- | --- | ---: |
 | `A` | Run the same six legacy inputs on base `7b733b0` and on the P0 revision. These include an existing result builtin, a synthetic saved translation instruction, and no preferences. | 6 per revision |
-| `B` | On P0, revise the same seeded candidate (the draft). Compare a selected task builtin with free instructions to include its exact body as a main-agent requirement. These six cases have compatible goals. | 12 |
+| `B` | On P0, revise the same seeded candidate (the draft). Compare a selected task builtin with free instructions to include its exact body as a main-agent requirement. These seven cases have compatible goals. | 14 |
 | `source-conflict` | Revise the same explicit implementation request with Review Points. Saved Plan Only must yield to the draft. A current free correction to plan only must instead override it. Different tasks are **expected**. | 2 |
-| `C` | On P0, add only `result_note_requests`. Compare the task with notes off and on. Both arms have the same draft, history, task instructions and requested SDK output limit. | 20 |
+| `C` | On P0, add only `result_note_requests`. Compare the task with notes off and on. Both arms have the same draft, history, task instructions and requested SDK output limit. | 32 |
 | `notes-only` | Request a note about a fixed previous candidate. Compare the decoded model prompt character for character with that candidate. | 1 |
 
-For Plan Only, start with `general-plan`, `explicit-execution` and `explicit-plan-correction`. For shared output space, use `pasted-material` and `tight-two-notes`. The runner requests SDK `maxTokens` of 512 in both arms of `tight-two-notes` and 2048 elsewhere. These are not measured provider ceilings. Some adapters add an allowance for reasoning. Check the effective provider limit before attributing an omission to a hard cap. No case runs against session files, project files referenced by drafts, or real preference libraries.
+For Long-Running Task, start with `long-research`, `long-plan` and `long-quick-answer` on a checkout that includes that builtin. For Plan Only, start with `general-plan`, `explicit-execution` and `explicit-plan-correction`. For shared output space, use `pasted-material` and `tight-two-notes`. The runner requests SDK `maxTokens` of 512 in both arms of `tight-two-notes` and 2048 elsewhere. These are not measured provider ceilings. Some adapters add an allowance for reasoning. Check the effective provider limit before attributing an omission to a hard cap. No case runs against session files, project files referenced by drafts, or real preference libraries.
 
 ## Check inputs offline
 
@@ -28,7 +28,7 @@ For A, use a separate clean checkout of the base and copy **only** `test/live/p0
 
 ## Collect observations only with approval
 
-Start with the user's authorized small Refine model. Select one case with `P0_CASE` or one group with `P0_GROUP`. Budget both arms of a pair. A full schedule across both revisions is 47 calls per model, not 24. A stronger model is a separate, optional schedule with its own budget. Use a fresh output path outside the repository for each batch.
+Start with the user's authorized small Refine model. Select one case with `P0_CASE` or one group with `P0_GROUP`. Budget both arms of a pair. A full schedule across both revisions is 61 calls per model, not 31. A stronger model is a separate, optional schedule with its own budget. Use a fresh output path outside the repository for each batch.
 
 ```sh
 # After approval only. PROVIDER and MODEL must identify a model configured in Pi.

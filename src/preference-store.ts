@@ -31,6 +31,11 @@ export const BUILTIN_PREFERENCES: readonly RevisionPreference[] = [
     body: "Analyze the requested work and provide a concrete implementation plan. Use available read-only inspection where useful. Cover the affected areas, meaningful trade-offs, and suitable validation. Keep this round to analysis and planning without modifying files or applying changes, subject to the current draft and explicit editing corrections.",
     metadata: { kind: "task", activation: "manual", description: "Request read-only analysis and a plan when compatible with your current instructions. Pi tool permissions stay the same." },
   },
+  {
+    scope: "builtin", id: "long-running-task", version: 1, name: "Long-Running Task",
+    body: "Work independently toward the requested outcome. Continue past intermediate findings and setbacks while a useful next step remains within the authorized scope and the user's limits. Take that step rather than merely suggesting it. Finish when the outcome is achieved or further work is unlikely to improve it materially. If progress requires a user decision or additional authorization, stop and explain what is needed.",
+    metadata: { kind: "task", activation: "manual", description: "Continue through intermediate steps without pausing for confirmation. Stop when further work would not help or needs your input." },
+  },
 ];
 
 export const PREFERENCE_MAX_BYTES = 1024 * 1024;

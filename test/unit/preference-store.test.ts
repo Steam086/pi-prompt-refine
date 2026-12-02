@@ -122,9 +122,9 @@ describe("shipped preferences", () => {
     expect(errors).toEqual({});
     expect(entries.filter(entry => entry.scope === "global").map(entry => entry.name)).toEqual(["Translate Prompt to English"]);
     const builtins = entries.filter(entry => entry.scope === "builtin");
-    expect(builtins).toHaveLength(5);
+    expect(builtins).toHaveLength(6);
     expect(Object.fromEntries(builtins.map(entry => [entry.id, entry.metadata?.kind]))).toEqual({
-      "in-your-own-words": "result", "minimal-changes": "task", "review-points": "result", "verify-results": "task", "plan-only": "task",
+      "in-your-own-words": "result", "minimal-changes": "task", "review-points": "result", "verify-results": "task", "plan-only": "task", "long-running-task": "task",
     });
     for (const entry of entries) {
       expect(entry).toMatchObject({ version: 1, metadata: { activation: "manual" } });
