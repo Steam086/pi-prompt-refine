@@ -8,7 +8,7 @@ Press `Ctrl+\` to open the quick preview above the Pi editor. Refine highlights 
 
 Press `v` to expand the preview without losing your place. A footer hint like `v Expand [2 notes]` means two notes aren’t visible yet. If the expanded header says `Result notes below`, scroll down to `Result notes · preview only`.
 
-The top right shows the selected run’s model, recorded thinking level, and elapsed time when space allows. When you can switch between runs of the same draft, the title shows your position, such as **Run 3/3**. Use `←` and `→` to switch. With only one run to show, use `w` to browse other drafts in the workspace. Compact can grow to fit a different run, but doesn’t shrink as you switch back and forth.
+The top right shows the selected run’s model, recorded thinking level, and elapsed time when space allows. When you can switch between runs of the same draft, the title shows your position, such as `← Run 3/3 →`, when space allows. Use `←` and `→` to switch; the footer also shows `←→ Switch`. With only one run to show, use `w` to browse other drafts in the workspace. Compact can grow to fit a different run, but doesn’t shrink as you switch back and forth.
 
 Press `a` to put the full result in the editor without sending it. If the editor contains unrelated text, Refine asks before replacing it. To undo acceptance, use Pi's editor undo key shown in the notification or run `/refine restore` before sending.
 

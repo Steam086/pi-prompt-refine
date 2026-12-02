@@ -44,7 +44,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
 
     reader.expanded = true;
     const expanded = render().map(strip);
-    expect(expanded[1]).toContain("Refine · Ready");
+    expect(expanded[1]).toContain("Refine · ← Run 1/2 → · Ready");
     expect(expanded.at(-2)).toContain("a Accept  f Revise  v Back  Esc Back  ? Help");
     reader.help = true;
     const expandedHelp = render().map(strip).join("\n");
@@ -307,7 +307,8 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(expanded[1]).toContain(theme.fg("muted", "Result notes below"));
     expect(expanded.map(strip).join("\n")).not.toContain("Result notes · preview only");
     const narrow = render(40).map(strip);
-    expect(narrow[0]).toContain("Result notes below");
+    expect(narrow[0]).toContain("← Run 1/2 → · Ready");
+    expect(narrow[0]).not.toContain("Result notes below");
     expect(narrow.at(-1)).toMatch(/a Accept .*Esc Back .*←→ Switch/);
     expect(narrow.every(line => visibleWidth(line) <= 40)).toBe(true);
 
@@ -396,15 +397,59 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     run.input.model.id = "优化器\n模型\x1b[2J";
     run.candidate!.text = document;
     const render = (width: number) => new QuickReader().render(width, 40, run, { current: 2, total: 2 }, true, 2, theme);
-    const wide = render(96);
-    expect(wide.every(line => !line.includes("\n") && !line.includes("\x1b[2J") && visibleWidth(line) <= 96)).toBe(true);
-    expect(strip(wide[1]!)).toMatch(/^│ ● Refine · Ready · Run 2\/2 · Lines 1–7\/\d+ · Editor changed +优化器 模型�\[2J · xhigh · 2s │$/);
+    const wide = render(100);
+    expect(wide.every(line => !line.includes("\n") && !line.includes("\x1b[2J") && visibleWidth(line) <= 100)).toBe(true);
+    expect(strip(wide[1]!)).toMatch(/^│ ● Refine · ← Run 2\/2 → · Ready · Lines 1–7\/\d+ · Editor changed +优化器 模型�\[2J · xhigh · 2s │$/);
     expect(wide[1]).toContain(theme.fg("muted", "优化器 模型�[2J · xhigh · 2s"));
-    expect(strip(render(88)[1]!)).toMatch(/Editor changed +优化器 模型�\[2J · 2s │$/);
+    expect(strip(render(96)[1]!)).toMatch(/Editor changed +优化器 模型�\[2J · 2s │$/);
     const narrow = strip(render(47)[0]!);
-    expect(narrow).toMatch(/^● Refine · Ready · Run 2\/2 · Lines 1–10\/\d+ +2s$/);
+    expect(narrow).toMatch(/^● Refine · ← Run 2\/2 → · Ready · Lines 1–10\/\d+ *$/);
     expect(narrow).not.toContain("优化器");
     expect(strip(render(10)[0]!)).toContain("Refine");
+  });
+
+  it("anchors run navigation before status through completion and keeps Switch in the footer", () => {
+    const theme = getThemeByName(name)!;
+    const reader = new QuickReader();
+    const ready = record(2);
+    const pending = { ...ready, status: "generating" as const, candidate: undefined };
+    const render = (width: number, run = ready, position = { current: 2, total: 2 }) =>
+      reader.render(width, 40, run, position, false, 2, theme);
+    const navigation = `${theme.fg("text", theme.bold("←"))} ${theme.fg("muted", "Run 2/2")} ${theme.fg("text", theme.bold("→"))}`;
+
+    for (const width of [80, 40, 30]) {
+      const framed = width >= 48;
+      const running = render(width, pending);
+      const finished = render(width);
+      const titleRow = framed ? 1 : 0;
+      const prefix = (framed ? "│ " : "") + "● Refine · ← Run 2/2 →";
+      expect(strip(running[titleRow]!).startsWith(prefix)).toBe(true);
+      expect(strip(finished[titleRow]!).startsWith(prefix + " · Ready")).toBe(true);
+      expect(finished[titleRow]).toContain(navigation);
+      for (const lines of [running, finished]) {
+        expect(lines.at(framed ? -2 : -1)).toContain(theme.fg("muted", "←→ Switch"));
+      }
+    }
+
+    const position = { current: 10, total: 10 };
+    const running = render(30, pending, position).map(strip);
+    const finished = render(30, ready, position).map(strip);
+    expect(finished[0]).toContain("● Refine · Ready");
+    for (const lines of [running, finished]) {
+      expect(lines[0]).not.toMatch(/Run|←|→/);
+      expect(lines.at(-1)).toContain("←→ Switch");
+    }
+  });
+
+  it("keeps the navigation column when completion opens Expanded in a short terminal", () => {
+    const theme = getThemeByName(name)!;
+    const reader = new QuickReader();
+    const ready = record(2);
+    const pending = { ...ready, status: "generating" as const, candidate: undefined };
+    const header = (run = ready) => strip(reader.render(80, 18, run, { current: 2, total: 2 }, false, 2, theme)[0]!);
+    expect(header(pending)).toMatch(/^● Refine · ← Run 2\/2 → /);
+    reader.expanded = true;
+    expect(header()).toMatch(/^● Refine · ← Run 2\/2 → · Ready /);
   });
 
   it("shows a recorded off level and omits the level for unsent drafts or runs without one", () => {

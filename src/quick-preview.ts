@@ -178,9 +178,10 @@ export class QuickReader {
     changed: boolean, elapsed: number, theme: Theme, placement?: PanelPlacement,
     { question, hideKey, animateRun }: { question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun } = {}) {
     if (this.compactSize && (this.compactSize.width !== width || this.compactSize.rows !== rows)) this.compactSize = undefined;
-    const budget = Math.max(3, this.expanded ? workspaceHeight(rows, "dock") : Math.floor(rows * .3));
+    const compactBudget = Math.max(3, Math.floor(rows * .3));
+    const budget = this.expanded ? Math.max(3, workspaceHeight(rows, "dock")) : compactBudget;
     const confirmationLimit = workspaceHeight(rows, placement);
-    const frame = width >= 48 && budget >= 6;
+    const frame = width >= 48 && compactBudget >= 6;
     const inner = Math.max(1, width - (frame ? 4 : 0));
     const hints = quickHints(record, this.expanded, !!runPosition, hideKey);
     this.key = record.id + (this.help ? "-help" : "");
@@ -237,11 +238,17 @@ export class QuickReader {
     const overflow = this.view > 0 && this.lines.length > this.view;
     const status = progress ? "" : question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
       record.status === "generated" ? "success" : record.status === "error" ? "error" : "muted", labels[record.status]);
-    const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(this.focused ? "● Refine" : "  Refine")) + (status ? ` · ${status}` : "");
+    const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(this.focused ? "● Refine" : "  Refine"));
+    const arrow = (key: string) => theme.fg("text", theme.bold(key));
+    const navigation = runPosition && !this.help && !question
+      ? ` · ${arrow("←")} ${theme.fg("muted", `Run ${runPosition.current}/${runPosition.total}`)} ${arrow("→")}` : "";
+    const statusSuffix = status ? ` · ${status}` : "";
+    const statusForFit = progress ? ` · ${labels.generated}` : statusSuffix;
+    const showNavigation = navigation !== "" && visibleWidth(title + navigation + statusForFit) <= inner;
+    const heading = title + (showNavigation ? navigation : "") + statusSuffix;
     const counts = overflow ? `Lines ${this.offset + 1}–${this.offset + this.view}/${this.lines.length}` : "";
-    const index = runPosition && !this.help && !question ? `Run ${runPosition.current}/${runPosition.total}` : "";
     const notesBelow = !question && (this.wrapped?.noteStart ?? -1) >= this.offset + this.view;
-    const header = quickHeader(title, [notesBelow ? "Result notes below" : "", index, counts], changed && !replacing,
+    const header = quickHeader(heading, [notesBelow ? "Result notes below" : "", counts], changed && !replacing,
       record, elapsed, inner, theme);
     const border = (s: string) => theme.fg(this.focused ? "borderAccent" : "borderMuted", s);
     const line = (s: string) => {
