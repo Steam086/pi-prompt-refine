@@ -4,6 +4,7 @@ import type { TaskDisplayRecord } from "../history.js";
 import { formatKeyHint } from "../key-hints.js";
 import { resultNoteHint, resultNoteLines, sanitizeTerminalText } from "../presentation.js";
 import { cacheHitRate, formatReferenceCost, formatRunUsage, totalInputTokens, truncatedOutputHint } from "../usage.js";
+import { runSpinnerFrame, type AnimateRun } from "./run-spinner.js";
 
 export interface TaskRow { record: TaskDisplayRecord; original: boolean; records: TaskDisplayRecord[] }
 export const pending = (record: TaskDisplayRecord) => record.status === "queued" || record.status === "generating";
@@ -31,6 +32,7 @@ interface PaneOptions extends HeaderOptions {
   usage: boolean;
   scroll: number;
   referenceScroll: number;
+  animateRun?: AnimateRun;
 }
 export interface TaskPane {
   lines: string[];
@@ -55,9 +57,10 @@ export class TaskContent {
   badge(record: TaskDisplayRecord): string {
     return budgetWarning(record) + this.statusBadge(record);
   }
-  styledBadge(record: TaskDisplayRecord): string {
+  styledBadge(record: TaskDisplayRecord, spinner?: string): string {
     const warning = budgetWarning(record);
-    return (warning ? this.theme.fg("warning", warning) : "") + this.theme.fg(this.color(record), this.statusBadge(record));
+    const badge = spinner ? `${spinner} Running` : this.statusBadge(record);
+    return (warning ? this.theme.fg("warning", warning) : "") + this.theme.fg(this.color(record), badge);
   }
   private statusBadge(record: TaskDisplayRecord): string {
     if (record.status === "error" && record.error === "timeout") return STATUS_BADGES.timedOut;
@@ -96,17 +99,24 @@ export class TaskContent {
     const line = [heading + provider, model + provider, heading].find((label) => visibleWidth(label) <= width) ?? model;
     return truncateToWidth(line, width, "…");
   }
-  paneHeader(row: TaskRow, width: number, options: HeaderOptions, previewDetails = false): string[] {
+  paneHeader(row: TaskRow, width: number, options: HeaderOptions, previewDetails = false,
+    animation?: { redraw: AnimateRun; fixedRows: number }): string[] {
     const { record, records } = row;
     const title = row.original ? "Original prompt" : record.input.model.id;
-    const status = row.original && record.status !== "unsent"
+    const warningWidth = visibleWidth(budgetWarning(record));
+    let status = row.original && record.status !== "unsent"
       ? this.muted(`${records.filter((r) => r.status !== "unsent").length} runs · ${records.filter(pending).length} active`)
       : this.styledBadge(record);
     const runPreview = options.taskPreview && !row.original;
     const titleText = previewDetails || runPreview ? this.theme.fg("text", sanitizeTerminalText(title)) : this.heading(title);
     const resultPreview = runPreview && record.status === "generated" && !!record.candidate;
-    const statusWidth = row.original ? visibleWidth(status) : RUN_BADGE_WIDTH + visibleWidth(budgetWarning(record));
-    const header = resultPreview ? [this.resultPreviewHeading(row, width, titleText)] : visibleWidth(titleText) + statusWidth + 3 <= width
+    const statusWidth = row.original ? visibleWidth(status) : RUN_BADGE_WIDTH + warningWidth;
+    const besideTitle = visibleWidth(titleText) + statusWidth + 3 <= width;
+    if (animation && !row.original && record.status === "generating" && animation.fixedRows > (besideTitle ? 0 : 1) && width > warningWidth + 1) {
+      animation.redraw(record.id);
+      status = this.styledBadge(record, runSpinnerFrame());
+    }
+    const header = resultPreview ? [this.resultPreviewHeading(row, width, titleText)] : besideTitle
       ? [titleText + (previewDetails ? this.muted(" · ") : " ".repeat(width - visibleWidth(titleText) - visibleWidth(status))) + status]
       : [truncateToWidth(titleText, width, "…"), row.original ? status : truncateToWidth(status, width, "…")];
     const identityLines = header.length;
@@ -145,7 +155,8 @@ export class TaskContent {
   }
   pane(row: TaskRow, width: number, height: number, options: PaneOptions, previewDetails = false): TaskPane {
     const { record } = row;
-    const header = this.paneHeader(row, width, options, previewDetails);
+    const header = this.paneHeader(row, width, options, previewDetails,
+      options.animateRun ? { redraw: options.animateRun, fixedRows: Math.max(0, height - 2) } : undefined);
     if (previewDetails) return this.previewDetails(row, width, height, header, options);
     const original = row.original || options.original || !record.candidate;
     const runPreview = options.taskPreview && !row.original;

@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { PreferenceStore } from "../../src/preference-store.js";
 import { extensionHarnessEnvironment, findPreference, refinement, shortcut, type Harness } from "../support/extension-harness.js";
-import { flushPromises } from "../support/helpers.js";
+import { deferred, flushPromises } from "../support/helpers.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
 const open = (h: Harness) => shortcut(h, "ctrl+\\")(h.context);
@@ -104,6 +104,73 @@ describe("quick preview transactions", () => {
     expect(h.sessionWrites).toHaveLength(sessionWrites);
   });
 
+  it.each(["Failed", "Ready"] as const)("animates only visible running requests, stopping at %s", async outcome => {
+    const h = await makeHarness();
+    h.holdPanel();
+    vi.useFakeTimers();
+    vi.setSystemTime(Math.floor(Date.now() / 1000) * 1000);
+    const runs = Array.from({ length: 5 }, () => deferred<ReturnType<typeof refinement>>());
+    const draft = "Final draft\n" + "Original line\n".repeat(50);
+    for (const [i, run] of runs.entries()) {
+      h.complete.mockReturnValueOnce(run.promise);
+      await h.command(`optimize ${i === 4 ? draft : `Draft ${i}`}`, h.context);
+    }
+    h.setEditorText(draft.trim());
+    await flushPromises();
+    expect(h.complete).toHaveBeenCalledTimes(4);
+    const tick = async (redraws: number) => {
+      h.panelRedraws.mockClear();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(h.panelRedraws).toHaveBeenCalledTimes(redraws);
+    };
+
+    let view = open(h);
+    expect(screen(h).split("\n")[3]).toMatch(/^│ Queued +│$/);
+    await tick(0);
+    h.panelInput("\x1c"); await view;
+
+    view = h.command("view", h.context);
+    expect(screen(h).split("\n")[2]).toMatch(/^│\s+Queued ·/);
+    await tick(0);
+    runs[0]!.resolve(refinement("First result"));
+    await flushPromises();
+    expect(h.complete).toHaveBeenCalledTimes(5);
+    const before = screen(h).split("\n");
+    expect(before[1]).toContain("Prompt refine");
+    expect(before[2]).toContain("⠹ Refining · 0s");
+    await tick(1);
+    expect(screen(h).split("\n")).toEqual(before.map((line, i) => i === 2 ? line.replace("⠹", "⠸") : line));
+    h.panelInput("\x1b[6~");
+    expect(screen(h).split("\n")[2]).toContain("⠸ Refining · 0s");
+    h.panelInput("q"); await view;
+    await tick(0);
+
+    view = open(h);
+    expect(screen(h).split("\n")[3]).toContain("⠼ Refining");
+    h.panelInput("?");
+    expect(screen(h)).not.toMatch(/[\u2801-\u28ff] Refining/);
+    await tick(0);
+    h.panelInput("?");
+    expect(screen(h).split("\n")[3]).toContain("⠴ Refining");
+    await tick(1);
+    h.panelInput("w");
+    const summary = screen(h);
+    expect(summary.match(/[\u2801-\u28ff] Running/g)).toEqual(["⠦ Running"]);
+    expect(summary.match(/◌ Running/g)).toHaveLength(4);
+    await tick(1);
+    expect(screen(h)).toBe(summary.replace("⠦ Running", "⠧ Running"));
+    expect(h.panelLines(60).join("\n")).not.toMatch(/[\u2801-\u28ff] Running/);
+    await tick(0);
+
+    expect(screen(h)).toContain("⠇ Running");
+    runs[4]!.resolve(refinement(outcome === "Ready" ? "Final result" : ""));
+    await flushPromises();
+    await tick(0);
+    expect(screen(h)).not.toMatch(/[\u2801-\u28ff] Running/);
+    expect(screen(h)).toContain(outcome === "Ready" ? "Final result" : "Failed");
+    h.panelInput("\x1c"); await view;
+  });
+
   it("keeps pending and Help compact before auto-expanding the first Ready result", async () => {
     const h = await makeHarness({ config: { quickPreviewNotes: "expanded" } });
     h.holdPanel();
@@ -111,7 +178,7 @@ describe("quick preview transactions", () => {
     h.complete.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     const view = open(h);
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledOnce());
-    expect(screen(h)).toContain("Optimizing your prompt…");
+    expect(screen(h)).toMatch(/[\u2801-\u28ff] Refining/);
     expect(h.panelLines(100)).toHaveLength(6);
     h.panelInput("?");
     finish(refinement("First ready prompt"));
@@ -331,8 +398,8 @@ describe("quick preview transactions", () => {
     expect(h.complete).toHaveBeenCalledTimes(3);
     expect(h.complete.mock.calls[2]![1]).toEqual({ ...second![1],
       messages: [{ ...second![1].messages[0], timestamp: expect.any(Number) }] });
-    expect(screen(h)).toMatch(/Refine · [\u2801-\u28ff] Refining/);
-    expect(screen(h)).toContain("Optimizing your prompt…");
+    expect(screen(h).split("\n")[1]).toMatch(/Refine · Run 2\/2 · Editor changed\s+fake-chat/);
+    expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
     h.panelInput("\x1b"); await retry;
   });
@@ -355,7 +422,8 @@ describe("quick preview transactions", () => {
     expect(h.complete).toHaveBeenCalledOnce();
     for (const key of "alternate") h.panelInput(key);
     h.panelInput("\r");
-    await vi.waitFor(() => expect(screen(h)).toMatch(/Refining.*alternate ·/));
+    await vi.waitFor(() => expect(screen(h).split("\n")[1]).toMatch(/Refine.*alternate ·/));
+    expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
     expect(h.complete).toHaveBeenCalledTimes(2);
     const [first, comparison] = h.complete.mock.calls;
     expect(comparison![0]).toBe(alternate);
@@ -383,9 +451,11 @@ describe("quick preview transactions", () => {
 
     h.context.thinkingLevel = "medium";
     h.panelInput("\x1b");
-    expect(screen(h)).toMatch(/Refining · Run 1\/2 +fake-chat · low · \d+s/);
+    expect(screen(h).split("\n")[1]).toMatch(/Refine · Run 1\/2 +fake-chat · low · \d+s/);
+    expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
     h.panelInput("\x1b[C");
-    expect(screen(h)).toMatch(/Refining · Run 2\/2 +fake-chat · high · \d+s/);
+    expect(screen(h).split("\n")[1]).toMatch(/Refine · Run 2\/2 +fake-chat · high · \d+s/);
+    expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
 
     finishes[0]!(refinement("Low result"));
     finishes[1]!(refinement("High result"));
@@ -477,9 +547,15 @@ describe("quick preview transactions", () => {
     expect(h.complete).toHaveBeenCalledTimes(2);
     h.setEditorText("New editor text");
     const pending = screen(h);
-    expect(pending).toMatch(/Refine · [\u2801-\u28ff] Revising · Run 2\/2/);
+    expect(pending.split("\n")[1]).toContain("Refine · Run 2/2");
+    expect(pending.split("\n")[3]).toMatch(/[\u2801-\u28ff] Revising/);
     expect(pending).toContain("Editor changed");
-    expect(pending).toContain("Previous third");
+    if (!expanded) {
+      expect(pending).toContain("Previous first");
+      expect(pending).toContain("Previous second…");
+      h.panelInput("\x1b[B");
+    }
+    expect(screen(h)).toContain("Previous third");
     expect(pending).toContain("Esc Cancel revision");
     expect(pending).not.toMatch(/a Accept|f Revise/);
     expect(h.panelLines(100)).toHaveLength(height);
@@ -490,7 +566,7 @@ describe("quick preview transactions", () => {
     await vi.waitFor(() => expect(screen(h)).toContain("Esc Cancel revision"));
     expect(h.complete.mock.calls[1]![2].signal.aborted).toBe(false);
     h.panelInput("a"); h.panelInput("y"); h.panelInput("f");
-    expect(screen(h)).toMatch(/Refine · [\u2801-\u28ff] Revising · Run 2\/2/);
+    expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Revising/);
     expect(h.getEditor()).toBe("New editor text");
     expect(h.editorWrites).toEqual([]);
     expect(h.sent).toEqual([]);
@@ -498,7 +574,8 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1b[D");
     expect(screen(h)).toContain("Refine · Ready · Run 1/2");
     h.panelInput("\x1b[C");
-    expect(screen(h)).toMatch(/Refine · [\u2801-\u28ff] Revising · Run 2\/2/);
+    expect(screen(h).split("\n")[1]).toContain("Refine · Run 2/2");
+    expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Revising/);
     finish(refinement("Revised candidate"));
     await flushPromises();
     const ready = screen(h);

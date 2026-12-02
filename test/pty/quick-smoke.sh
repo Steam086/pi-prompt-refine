@@ -89,7 +89,7 @@ key Escape
 sleep .25
 key -l 'Review scheduling'
 key C-\\
-wait_for 'Optimizing your prompt…'
+wait_for 'Refining'
 wait_for 'Esc Cancel'
 capture refining
 key Escape
@@ -101,7 +101,7 @@ done
 key C-\\
 wait_for 'Cancelled'
 key r
-wait_for 'Optimizing your prompt…'
+wait_for 'Refining'
 key Enter Enter C-\\
 wait_for '1 running'
 capture background

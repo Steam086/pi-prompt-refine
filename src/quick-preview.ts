@@ -6,6 +6,7 @@ import { fittingHints } from "./panel-layout.js";
 import { READING_WIDTH, resultNoteLines, sanitizeTerminalText } from "./presentation.js";
 import type { ResultNote } from "./revision-preferences.js";
 import { workspaceHeight, type PanelPlacement } from "./workspace-overlay.js";
+import { runSpinnerFrame, type AnimateRun } from "./ui/run-spinner.js";
 
 export function quickTarget(records: readonly TaskDisplayRecord[], round: number | undefined, text: string,
   last?: number, remembered?: ReadonlyMap<number, number>, originalTask?: number) {
@@ -27,8 +28,6 @@ export function quickTarget(records: readonly TaskDisplayRecord[], round: number
 
 const labels = { unsent: "Unsent", queued: "Queued", generating: "Refining", generated: "Ready",
   error: "Failed", cancelled: "Cancelled", interrupted: "Interrupted" };
-const spinnerFrames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
-export const QUICK_SPINNER_INTERVAL_MS = 100;
 export type QuickQuestion = { action: "replace" | "new"; text: string };
 
 export function isQuickRunning(record: TaskDisplayRecord): boolean {
@@ -159,7 +158,7 @@ export class QuickReader {
   private view = 1;
   private offset = 0;
   private key = "";
-  private wrapped?: { body: string; notes: readonly string[]; width: number; noteStart: number };
+  private wrapped?: { body: string | undefined; notes: readonly string[]; width: number; noteStart: number };
   private compactSize?: { width: number; rows: number; height: number };
 
   constructor(private readonly previewNotes = true, private readonly shortcutHelp: readonly string[] = []) {}
@@ -177,7 +176,7 @@ export class QuickReader {
 
   render(width: number, rows: number, record: TaskDisplayRecord, runPosition: { current: number; total: number } | undefined,
     changed: boolean, elapsed: number, theme: Theme, placement?: PanelPlacement,
-    { question, hideKey }: { question?: QuickQuestion; hideKey?: string } = {}) {
+    { question, hideKey, animateRun }: { question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun } = {}) {
     if (this.compactSize && (this.compactSize.width !== width || this.compactSize.rows !== rows)) this.compactSize = undefined;
     const budget = Math.max(3, this.expanded ? workspaceHeight(rows, "dock") : Math.floor(rows * .3));
     const confirmationLimit = workspaceHeight(rows, placement);
@@ -189,7 +188,8 @@ export class QuickReader {
     const running = isQuickRunning(record);
     const replacing = question?.action === "replace";
     const preferences = record.input.preferences?.length ?? 0;
-    let body = previous ?? record.candidate?.text ?? (running ? (record.status === "queued" ? "Waiting to start…" : "Optimizing your prompt…") :
+    const progress = running && !this.help && !question;
+    let body = previous ?? record.candidate?.text ?? (running ? undefined :
       record.status === "unsent" ? record.input.draft : record.status === "error" ?
         (record.error === "timeout" ? "Model request timed out." : `Request failed: ${record.error ?? "failed"}`) :
       `Optimizer: ${record.input.model.id} · ${preferences} preference${preferences === 1 ? "" : "s"}`);
@@ -198,22 +198,22 @@ export class QuickReader {
     if (question && !replacing) body = question.text;
     const notes = this.expanded && !this.help && (!question || replacing) ? resultNoteLines(record.candidate?.additional, theme) : [];
     const wrapped = this.wrapped;
-    if (body !== wrapped?.body || wrapWidth !== wrapped.width || notes.length !== wrapped.notes.length ||
+    if (!wrapped || body !== wrapped.body || wrapWidth !== wrapped.width || notes.length !== wrapped.notes.length ||
       notes.some((text, i) => text !== wrapped.notes[i])) {
-      const plain = sanitizeTerminalText(body).split("\n");
+      const plain = body === undefined ? [] : sanitizeTerminalText(body).split("\n");
       this.lines = [...plain, ...notes].flatMap((text, paragraph) =>
         wrapTextWithAnsi(text, wrapWidth).map((text, line) => ({ text, paragraph, line, styled: paragraph >= plain.length })));
       const noteStart = notes.length ? this.lines.findIndex(({ styled, text }) => styled && stripTerminalSequences(text).trim()) : -1;
       this.wrapped = { body, notes, width: wrapWidth, noteStart };
     }
     const questionLines = replacing ? wrapTextWithAnsi(question.text, wrapWidth) : [];
-    const chrome = frame ? 5 : 2;
+    const chrome = (frame ? 5 : 2) + (progress ? 1 : 0);
     const compact = !question && !this.expanded && !this.help;
     const compactReady = compact && record.status === "generated" && !!record.candidate;
     const preview = compactReady && this.previewNotes
       ? compactNotePreview(record.candidate?.additional, budget - chrome - this.lines.length, wrapWidth, theme)
       : { lines: [], shown: 0 };
-    let height = Math.min(budget, chrome + Math.max(1, Math.min(5, this.lines.length)));
+    let height = Math.min(budget, chrome + Math.max(progress ? 0 : 1, Math.min(5, this.lines.length)));
     if (question) {
       const bodyHeight = replacing ? Math.min(5, this.lines.length) : this.lines.length;
       height = this.expanded ? confirmationLimit : Math.min(confirmationLimit, chrome + questionLines.length + bodyHeight);
@@ -221,9 +221,11 @@ export class QuickReader {
     else if (compactReady) {
       height = Math.max(this.compactSize?.height ?? 0, Math.min(budget, chrome + this.lines.length + preview.lines.length));
       this.compactSize = { width, rows, height };
-    } else if (compact && this.compactSize) height = this.compactSize.height;
+    } else if (compact && this.compactSize) {
+      height = Math.max(this.compactSize.height, Math.min(height, chrome + (this.lines.length ? 1 : 0)));
+    }
     const bodyRoom = height - chrome - questionLines.length - preview.lines.length;
-    this.view = Math.max(1, compact && !compactReady ? Math.min(5, bodyRoom) : bodyRoom);
+    this.view = Math.max(progress ? 0 : 1, compact && !compactReady ? Math.min(5, bodyRoom) : bodyRoom);
     const anchor = this.anchors.get(this.key);
     const start = anchor ? this.lines.findIndex(line => line.paragraph === anchor.paragraph) : 0;
     const end = anchor ? this.lines.findLastIndex(line => line.paragraph === anchor.paragraph) : 0;
@@ -232,13 +234,10 @@ export class QuickReader {
     this.offset = replacing
       ? Math.max(0, this.lines.findIndex(hasVisibleText))
       : Math.max(0, Math.min(this.lines.length - this.view, anchoredLine));
-    const overflow = this.lines.length > this.view;
-    const statusLabel = previous !== undefined ? "Revising" : labels[record.status];
-    const spinner = record.status === "generating" ? spinnerFrames[Math.floor(Date.now() / QUICK_SPINNER_INTERVAL_MS) % spinnerFrames.length] + " " : "";
-    const status = question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
-      record.status === "generated" ? "success" : record.status === "error" ? "error" : running ? "text" : "muted",
-      spinner + statusLabel);
-    const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(this.focused ? "● Refine" : "  Refine")) + " · " + status;
+    const overflow = this.view > 0 && this.lines.length > this.view;
+    const status = progress ? "" : question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
+      record.status === "generated" ? "success" : record.status === "error" ? "error" : "muted", labels[record.status]);
+    const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(this.focused ? "● Refine" : "  Refine")) + (status ? ` · ${status}` : "");
     const counts = overflow ? `Lines ${this.offset + 1}–${this.offset + this.view}/${this.lines.length}` : "";
     const index = runPosition && !this.help && !question ? `Run ${runPosition.current}/${runPosition.total}` : "";
     const notesBelow = !question && (this.wrapped?.noteStart ?? -1) >= this.offset + this.view;
@@ -255,7 +254,7 @@ export class QuickReader {
       this.help ? fittingKeyHints(helpActions, inner, theme, "  ", "secondary-compact") :
       quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0, preview.shown, theme, this.focused);
     const visible = this.lines.slice(this.offset, this.offset + this.view);
-    const continues = compact && this.offset + this.view < this.lines.length;
+    const continues = compact && overflow && this.offset + this.view < this.lines.length;
     if (continues) {
       const last = visible[this.view - 1]!;
       visible[this.view - 1] = { ...last, text: continuationPrefix(last.text, wrapWidth) };
@@ -269,8 +268,12 @@ export class QuickReader {
       return ["Resize to confirm", "Esc Back"].slice(0, confirmationLimit)
         .map(text => theme.fg("muted", truncateToWidth(text, width, "")));
     }
+    const generating = progress && record.status === "generating";
+    if (generating && width > 0) animateRun?.(record.id);
+    const progressLine = generating ? `${runSpinnerFrame()} ${previous !== undefined ? "Revising" : labels.generating}` : labels.queued;
     return [...(frame ? [border("╭" + "─".repeat(width - 2) + "╮")] : []), line(header),
       ...(frame ? [line(theme.fg("borderMuted", "─".repeat(inner)))] : []),
+      ...(progress ? [line(theme.fg(generating ? "text" : "muted", progressLine))] : []),
       ...Array.from({ length: this.view }, (_, i) => {
         const wrappedLine = visible[i];
         const text = (wrappedLine?.text ?? "") + (continues && i === this.view - 1 ? CONTINUATION_MARK : "");

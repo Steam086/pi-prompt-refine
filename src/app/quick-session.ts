@@ -4,7 +4,8 @@ import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
-import { canChooseQuickModel, isQuickRunning, QUICK_SPINNER_INTERVAL_MS, QuickReader, quickRevisionPreview, type QuickQuestion } from "../quick-preview.js";
+import { canChooseQuickModel, isQuickRunning, QuickReader, quickRevisionPreview, type QuickQuestion } from "../quick-preview.js";
+import type { AnimateRun } from "../ui/run-spinner.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import type { RefineWorkspace } from "../workspace.js";
 import type { PanelPlacement } from "../workspace-overlay.js";
@@ -53,7 +54,6 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
   let id = selection.id;
   let pendingWrite: { question: QuickQuestion; editor: string; version: number } | undefined;
   let frame: { version: number; rows: number; columns: number; lines: readonly string[] } | undefined;
-  let animation: ReturnType<typeof setTimeout> | undefined;
   const current = () => ctx.sessionManager.getSessionId() === session && controller.getSessionId() === session &&
     round !== undefined && controller.getRoundId() === round;
   const records = () => controller.getTaskDisplayRecords().filter(r => r.input.roundId === round && r.archivedAt === undefined);
@@ -62,7 +62,6 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     r.taskId === target.taskId && (!reader.expanded || r.candidate || r.id === target.id || quickRevisionPreview(r) !== undefined));
   const editorChanged = (target: TaskDisplayRecord, text: string) => !!text && text !== target.input.draft &&
     !records().some(r => r.taskId === target.taskId && r.acceptedAt !== undefined && r.candidate?.text === text);
-  const stopAnimation = () => { clearTimeout(animation); animation = undefined; };
   const select = (next: number) => {
     id = next;
     const target = record();
@@ -100,7 +99,6 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         (isQuickRunning(target) ? !target.input.revision : !reader.expanded);
     },
     valid: () => !!record(),
-    dispose: stopAnimation,
     back() { page = "reader"; select(id); },
     followRun(next: number, source: "revision" | "model") {
       const target = record();
@@ -108,7 +106,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       select(next);
       if (source === "model") reader.expanded = false;
     },
-    render(width: number, focused: boolean) {
+    render(width: number, focused: boolean, animateRun: AnimateRun) {
       const target = record();
       if (!target) return [];
       if (expandOnReady && target.status === "generated" && target.candidate && !reader.help && !pendingWrite) {
@@ -116,17 +114,13 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         reader.expanded = true;
       }
       reader.focused = focused;
-      if (focused && target.status === "generating" && !reader.help) {
-        animation ??= setTimeout(() => { animation = undefined; tui.requestRender(); }, QUICK_SPINNER_INTERVAL_MS);
-        animation.unref?.();
-      } else stopAnimation();
       const group = runGroup(records(), target);
       const runPosition = group.length > 1 ? { current: group.findIndex(r => r.id === id) + 1, total: group.length } : undefined;
       const text = ctx.ui.getEditorText();
       const { rows, columns } = tui.terminal;
       const lines = reader.render(width, rows, target, runPosition, editorChanged(target, text),
         (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0,
-        theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question });
+        theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun });
       frame = reader.acceptVisible || reader.confirmationVisible ? { rows, columns, lines, version: controller.getRunVersion(id) } : undefined;
       return lines;
     },

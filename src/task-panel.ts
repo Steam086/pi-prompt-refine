@@ -12,6 +12,7 @@ import { selectionWindow } from "./selection-window.js";
 import type { InlinePreferences } from "./inline-preferences.js";
 import { TaskContent, pending, type TaskRow as Row } from "./ui/task-content.js";
 import { renderTaskDocument } from "./ui/task-documents.js";
+import type { AnimateRun } from "./ui/run-spinner.js";
 import { renderInactivePreferences, renderTaskPreferences } from "./ui/task-preferences.js";
 
 export interface TaskPanelActions {
@@ -442,7 +443,7 @@ export class TaskPanel {
     return this.content.paneHeader(this.withElapsed(row), width, this.headerOptions(row));
   }
   private pane(row: Row, width: number, height: number, active = true, previewDetails = false, showInline = true,
-    origin?: { x: number; y: number }): string[] {
+    origin?: { x: number; y: number }, animateRun?: AnimateRun): string[] {
     const inline = showInline && this.inline(row);
     if (inline) return renderInactivePreferences(inline, width, height, this.originalHeight(row, width),
       (bounded) => this.pane(row, width, bounded, active, false, false, origin));
@@ -451,7 +452,7 @@ export class TaskPanel {
     const result = this.content.pane(this.withElapsed(row), width, height, {
       ...this.headerOptions(row), original: this.original, usage: this.usage,
       scroll: active ? this.position.scroll ?? 0 : this.position.scrolls?.[key] ?? 0,
-      referenceScroll: this.position.scrolls?.[`${key}-reference`] ?? 0,
+      referenceScroll: this.position.scrolls?.[`${key}-reference`] ?? 0, animateRun,
     }, previewDetails);
     if (active) {
       for (const { reference, offset } of result.offsets) this.rememberRenderedScroll(`${key}${reference ? "-reference" : ""}`, offset);
@@ -588,11 +589,11 @@ export class TaskPanel {
       highlight(this.content.muted(continuation) + gap + this.theme.fg(row.original ? "text" : "muted", clipped)),
       this.content.muted(continuation.trimEnd())];
   }
-  render(width: number, _empty?: () => string[]): string[] {
+  render(width: number, animateRun?: AnimateRun): string[] {
     this.readingRegions = [];
-    return this.readingMouse.render(this.renderPanel(width), this.readingRegions, this.theme);
+    return this.readingMouse.render(this.renderPanel(width, animateRun), this.readingRegions, this.theme);
   }
-  private renderPanel(width: number): string[] {
+  private renderPanel(width: number, animateRun?: AnimateRun): string[] {
     if (width < 1) return [];
     const layout = this.layout(width);
     if (this.document) return this.renderDocument(width);
@@ -763,7 +764,7 @@ export class TaskPanel {
     // details (result + reference), or Compare. Never nest detail columns inside
     // an existing pane, or render an unused pane that clamps its scroll offset.
     if (this.retainedEarlier && !this.inspecting && selected) {
-      body = this.pane(selected, layout.innerWidth, height, true, false, true, bodyOrigin);
+      body = this.pane(selected, layout.innerWidth, height, true, false, true, bodyOrigin, animateRun);
     } else if (previewDetails && selected) {
       body = this.pane(selected, layout.innerWidth, height, true, true, true, bodyOrigin);
     } else if (other && selected) {
@@ -791,8 +792,9 @@ export class TaskPanel {
     } else {
       const empty = this.usage ? "No records yet." : "No current prompts.";
       const reading = this.inspecting || this.reading || this.preferenceFocus;
-      const right = selected ? this.pane(selected, rightWidth, height, true, false, true,
-        split ? origin(leftWidth + 3) : reading ? bodyOrigin : undefined) : this.content.wrapped([
+      const showSummary = split || reading || !rows.length;
+      const right = !showSummary ? [] : selected ? this.pane(selected, rightWidth, height, true, false, true,
+        split ? origin(leftWidth + 3) : reading ? bodyOrigin : undefined, animateRun) : this.content.wrapped([
           this.content.muted(empty),
           ...(!this.usage ? [
             this.content.muted(this.actions.sessionPreferences ? "Create a draft or choose preferences for this session." : "Press n to create a draft."),
@@ -800,7 +802,7 @@ export class TaskPanel {
           ] : []),
         ].join("\n"), rightWidth);
       body = Array.from({ length: height }, (_, i) => {
-        if (!split) return this.inspecting || this.reading || this.preferenceFocus || !rows.length ? right[i] ?? "" : list[i] ?? "";
+        if (!split) return (showSummary ? right : list)[i] ?? "";
         const line = list[i] ?? "";
         return line + " ".repeat(Math.max(0, leftWidth - visibleWidth(line))) + this.content.muted(" │ ") + (right[i] ?? "");
       });

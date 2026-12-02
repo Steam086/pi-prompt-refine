@@ -5,6 +5,7 @@ import { panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } fro
 import { formatRunUsage, formatTokenUsage } from "./usage.js";
 import type { ResultNote } from "./revision-preferences.js";
 import { resultNoteHint, resultNoteLines, resultHeading, sanitizeTerminalText, type SummaryOptions } from "./presentation.js";
+import { runSpinnerFrame, type AnimateRun } from "./ui/run-spinner.js";
 
 export interface PreviewOptions extends SummaryOptions {
   additional?: ResultNote[];
@@ -310,8 +311,6 @@ export class PreviewPanel implements Component {
           lines.push("", theme.fg("text", theme.bold("Submitted revision instruction")));
           lines.push(...this.revisionDocument.render(width));
         }
-      } else if (options.state.phase === "generating") {
-        paragraph("Refining your prompt.");
       }
     } else {
       const needsModel = this.isEmptyState() && !options.state.model;
@@ -328,15 +327,17 @@ export class PreviewPanel implements Component {
     return bounded;
   }
 
-  render(width: number): string[] {
+  render(width: number, animateRun?: AnimateRun): string[] {
     if (width < 1) return [];
     const { theme, options } = this;
     const layout = this.layout(width);
     const { innerWidth } = layout;
     const navigation = workspaceTabs(layout, "Preview", theme);
+    const pendingRun = options.state.phase === "generating" && !this.referenceOnly;
+    const generating = pendingRun && !options.queued;
     const heading = options.accepted
       ? theme.fg("success", theme.bold(`✓ Accepted · ${options.elapsedSeconds}s`))
-      : options.state.phase === "idle" ? "" : resultHeading(options, theme, false);
+      : options.state.phase === "idle" ? "" : resultHeading(options, theme, generating ? runSpinnerFrame() : undefined);
     const header = [theme.fg("text", theme.bold("Prompt refine"))];
     const model = options.state.model;
     // Keep model/thinking in the same place for idle, requests and saved candidates.
@@ -352,10 +353,15 @@ export class PreviewPanel implements Component {
     const sending = options.state.pendingSend ? theme.fg("warning", "Send pending · draft kept") : "";
     const notice = this.referenceOnly ? theme.fg("muted", "Read-only reference")
       : options.notice ? theme.fg("muted", sanitizeTerminalText(options.notice)) : "";
-    const status = (scroll = "") => [sending, editorChanged, notice || heading, scroll, notice ? "" : theme.fg("muted", metadata), record]
-      .filter(Boolean).join(theme.fg("muted", " · "));
+    const separator = theme.fg("muted", " · ");
+    const warnings = [sending, editorChanged].filter(Boolean);
+    const status = (scroll = "") => [...warnings, pendingRun ? heading : notice || heading, pendingRun ? notice : "", scroll,
+      notice ? "" : theme.fg("muted", metadata), record].filter(Boolean).join(separator);
     header.push(status());
-    if (layout.headerHeight === 1) header[0] = sending || editorChanged || (options.state.phase === "generating" ? heading : header[0]!);
+    if (layout.headerHeight === 1) header[0] = warnings[0] || (pendingRun ? heading : header[0]!);
+    const warningWidth = visibleWidth([...warnings, ""].join(separator));
+    const spinnerVisible = layout.headerHeight > 1 ? warningWidth < innerWidth : !warnings.length;
+    if (generating && spinnerVisible && options.state.recordId !== undefined) animateRun?.(options.state.recordId);
     // Keep the main decision visible; secondary actions remain available in Help.
     // Pending/generating states take priority even if a previous candidate is retained.
     const primary: KeyHint[] = options.state.pendingSend
@@ -418,7 +424,7 @@ export class PreviewPanel implements Component {
       ];
     }
     if (scrolling) chrome = withRange(start + 1, Math.min(last, start + bodyHeight));
-    if (!layout.headerHeight && (sending || editorChanged)) visible.unshift(sending || editorChanged);
+    if (!layout.headerHeight && (warnings.length || pendingRun)) visible.unshift(warnings[0] ?? heading);
     return chrome.render(visible, (text) => theme.fg("borderMuted", text));
   }
 }

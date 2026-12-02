@@ -7,6 +7,7 @@ import type { ConfigReader } from "../config.js";
 import { RefineWorkspace } from "../workspace.js";
 import { REFINE_OVERLAY_OPTIONS, type PanelPlacement } from "../workspace-overlay.js";
 import { muteInactiveEditor } from "../ui/inactive-editor.js";
+import { RUN_SPINNER_INTERVAL_MS } from "../ui/run-spinner.js";
 import { PreviewPanel, type PreviewOptions } from "../preview.js";
 import type { RefineController } from "../controller.js";
 import type { CandidateToken, ControllerState } from "../request-types.js";
@@ -86,6 +87,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     try {
       const factory = (tui: Parameters<Parameters<typeof ctx.ui.custom>[0]>[0], theme: Parameters<Parameters<typeof ctx.ui.custom>[0]>[1], keybindings: KeybindingsManager, done: (value: WorkspaceSelection | undefined) => void, placement: PanelPlacement = "overlay"): Component & { focused: boolean } => {
         let displayedToken: CandidateToken | undefined;
+        const runStatus = (id: number | undefined) => controller.getTaskDisplayRecords().find((record) => record.id === id)?.status;
         const snapshot = (): PreviewOptions => {
           const state = controller.getState();
           const candidate = controller.getCandidate();
@@ -116,6 +118,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             canRestore: !!controller.getRestore(),
             contextLabel: accepted ? "Accepted snapshot · no model call" : contextLabel(controller.getDisplayedInput()), openHint,
             elapsedSeconds: (state.phase === "error" ? state.elapsedSeconds : displayed?.elapsedSeconds ?? state.elapsedSeconds) ?? 0,
+            queued: state.phase === "generating" && runStatus(state.recordId) === "queued",
             errorLabel: errorStatus(state),
             navigation: controller.getCandidatePosition(),
             viewKey: (displayed?.recordId ?? state.recordId) ? `record-${displayed?.recordId ?? state.recordId}` : `idle-${controller.getModel()?.id ?? "none"}`,
@@ -128,11 +131,21 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         let focused = false;
         let choosingModel = false;
         let modelPicker: (Component & Focusable) | undefined;
+        let animatedRun: number | undefined;
+        let animation: ReturnType<typeof setTimeout> | undefined;
+        const stopAnimation = () => {
+          clearTimeout(animation);
+          animation = undefined;
+          animatedRun = undefined;
+        };
+        const watchRun = (id: number) => { animatedRun = id; };
+        const isAnimating = () => animatedRun !== undefined && runStatus(animatedRun) === "generating";
         const panelPlacement = () => quick?.inWorkspace ? "overlay" : placement;
         let finishModelPicker: ((selection: ModelSelection) => void) | undefined;
         const openModelPicker = (recordId?: number, origin?: "settings") => {
           if (closed || choosingModel) return;
           choosingModel = true;
+          stopAnimation();
           // Replace only the current panel's content. Calling the native done() here would
           // expose the conversation during Pi's immediate post-input redraw.
           void selectModel(ctx, recordId, workspace.isUsage(), (factory) => new Promise((resolve) => {
@@ -174,7 +187,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         const finish = (value?: WorkspaceSelection) => {
           if (closed) return;
           closed = true;
-          quick?.dispose();
+          stopAnimation();
           quick = undefined;
           finishModelPicker?.(undefined);
           modelPicker = undefined;
@@ -200,6 +213,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         refreshPreview = () => {
           if (closed) return;
           if (quick && !quick.valid()) { finish(); return; }
+          if (animatedRun !== undefined && !isAnimating()) stopAnimation();
           panel.update(snapshot());
           workspace.refreshSettings();
           tui.requestRender();
@@ -213,10 +227,23 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           get focused() { return focused; },
           set focused(value: boolean) {
             focused = value;
+            if (!value) stopAnimation();
             if (modelPicker) modelPicker.focused = value;
             workspace.focused = value && !choosingModel && !quick?.reading;
           },
-          render: (width) => modelPicker ? modelPicker.render(width) : quick?.reading ? quick.render(width, focused) : workspace.render(width),
+          render: (width) => {
+            animatedRun = undefined;
+            const lines = modelPicker ? modelPicker.render(width)
+              : quick?.reading ? quick.render(width, focused, watchRun) : workspace.render(width, watchRun);
+            if (!closed && focused && !choosingModel && isAnimating()) {
+              animation ??= setTimeout(() => {
+                animation = undefined;
+                if (isAnimating()) tui.requestRender();
+              }, RUN_SPINNER_INTERVAL_MS);
+              animation.unref?.();
+            } else stopAnimation();
+            return lines;
+          },
           handleMouse: (event) => !closed && !choosingModel && !quick?.reading ? workspace.handleMouse(event) : undefined,
           invalidate: () => { workspace.invalidate(); modelPicker?.invalidate(); },
           handleInput(data) {

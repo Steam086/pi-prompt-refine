@@ -7,6 +7,7 @@ import { fittingKeyHints } from "./key-hints.js";
 import { PromptInput } from "./prompt-input.js";
 import { sanitizeTerminalText } from "./presentation.js";
 import { TaskContent } from "./ui/task-content.js";
+import type { AnimateRun } from "./ui/run-spinner.js";
 import { TaskPanel, type TaskPanelActions, type TaskPanelPosition } from "./task-panel.js";
 import type { TaskDisplayRecord } from "./history.js";
 import type { HistoryStorageStatus } from "./history-store.js";
@@ -433,22 +434,22 @@ export class RefineWorkspace implements Component, Focusable {
     return panel.handleReadingMouse({ ...event, x: event.x - edge, y: event.y - edge }, this.copyReadingText);
   }
 
-  render(width: number): string[] {
+  render(width: number, animateRun?: AnimateRun): string[] {
     if (width < 1) return [];
     this.outerWidth = width;
     const rows = this.tui.terminal.rows;
     const placement = this.placement();
     const viewport = workspaceViewport(width, rows, placement);
-    return workspaceFrame(width, rows, this.renderContent(viewport.width), this.theme, placement, this.hasFocus);
+    return workspaceFrame(width, rows, this.renderContent(viewport.width, animateRun), this.theme, placement, this.hasFocus);
   }
 
-  private renderContent(width: number): string[] {
+  private renderContent(width: number, animateRun?: AnimateRun): string[] {
     this.lastWidth = width;
     if (this.preferencePanel) return this.preferencePanel.render(width);
     if (this.mode === "context") return this.settings.render(width);
     if (this.mode === "input" && this.inputKind === "revision") return this.revise.render(width);
-    if (this.mode === "result") return this.panel.render(width);
-    if (this.mode === "main") return this.taskPanel?.render(width, () => this.panel.render(width)) ?? this.panel.render(width);
+    if (this.mode === "result") return this.panel.render(width, animateRun);
+    if (this.mode === "main") return this.taskPanel?.render(width, animateRun) ?? this.panel.render(width, animateRun);
     if (this.mode === "usage") return this.historyPanel?.render(width) ?? [];
     const layout = this.layout(width);
     const { innerWidth } = layout;

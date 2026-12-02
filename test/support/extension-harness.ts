@@ -45,6 +45,7 @@ export interface Harness {
   holdPanel(): void;
   panelInput(key: string): void;
   panelLines(width?: number): string[];
+  panelRedraws: ReturnType<typeof vi.fn>;
   resize(rows: number): void;
   customCalls(): number;
   customOptions: Array<{ overlay?: boolean; overlayOptions?: unknown }>;
@@ -147,6 +148,7 @@ export function extensionHarnessEnvironment() {
       sent.push({ text, options: sendOptions });
     });
     const renderedWidths: Array<{ width: number; lines: string[] }> = [];
+    const panelRedraws = vi.fn();
     const sessionManager = {
       getSessionId: () => "session-one",
       getSessionFile: () => options.persistHistory ? join(agentDir, "session.jsonl") : undefined,
@@ -239,7 +241,7 @@ export function extensionHarnessEnvironment() {
           let overlay: OverlayHandle | undefined;
           let closed = false;
           const component = factory(
-            renderer ?? { requestRender: vi.fn(), terminal },
+            renderer ?? { requestRender: panelRedraws, terminal },
             theme,
             {
               getKeys: (action: string) => action === "app.thinking.cycle" ? ["shift+tab"] : [],
@@ -392,6 +394,7 @@ export function extensionHarnessEnvironment() {
       holdPanel: () => { holdPanel = true; },
       panelInput: (key) => panel?.handleInput?.(key),
       panelLines: (width = 80) => panel?.render(width) ?? [],
+      panelRedraws,
       resize: (rows) => { terminal.rows = rows; },
       customCalls: () => customCalls,
     };

@@ -425,11 +425,13 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     ready.candidate!.text = "First line\nSecond line\nThird line\nFourth line";
     const pending = { ...ready, status: "generating" as const, candidate: undefined };
     const render = (run = ready) => reader.render(80, 40, run, undefined, false, 0, theme).map(strip);
-    expect(render({ ...pending, status: "queued" }).join("\n")).toContain("Refine · Queued");
+    const queued = render({ ...pending, status: "queued" });
     const refining = render(pending);
     expect(refining).toHaveLength(6);
-    expect(refining.join("\n")).toMatch(/Refine · [\u2801-\u28ff] Refining/);
-    expect(refining.join("\n")).toContain("Optimizing your prompt…");
+    expect(queued[3]).toMatch(/^│ Queued +│$/);
+    expect(refining[1]).toBe(queued[1]);
+    expect(refining[1]).toMatch(/^│ ● Refine +model-1 · xhigh · 0s │$/);
+    expect(refining[3]).toMatch(/^│ [\u2801-\u28ff] Refining +│$/);
     expect(refining.at(-2)).toContain("Esc Cancel  ? Help");
     expect(refining.at(-2)).not.toMatch(/x Cancel|Esc Close/);
     reader.help = true;
@@ -449,8 +451,9 @@ describe.each(["light", "dark"])("%s quick reader", name => {
         instruction: "Another pass", previousCandidate: "Frozen previous text",
       } } });
       expect(revising).toHaveLength(result.length);
-      expect(revising.join("\n")).toMatch(/Refine · (?:[\u2801-\u28ff] )?Revising/);
-      expect(revising.join("\n")).toContain("Frozen previous text");
+      expect(revising[1]).toBe(refining[1]);
+      expect(revising[3]).toMatch(status === "queued" ? /^│ Queued +│$/ : /^│ [\u2801-\u28ff] Revising +│$/);
+      expect(revising[4]).toContain("Frozen previous text");
       expect(revising.at(-2)).not.toMatch(/Accept|Revise/);
     }
   });
@@ -464,9 +467,8 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       const first = reader.render(80, 40, run, undefined, false, 2, theme);
       clock.mockReturnValue(100);
       const next = reader.render(80, 40, run, undefined, false, 2, theme);
-      expect(first[1]).toContain(theme.fg("text", "⠋ Refining"));
-      expect(next[1]).toBe(first[1]!.replace("⠋", "⠙"));
-      expect(next.slice(2)).toEqual(first.slice(2));
+      expect(first[3]).toContain(theme.fg("text", "⠋ Refining"));
+      expect(next).toEqual(first.map((line, index) => index === 3 ? line.replace("⠋", "⠙") : line));
     } finally { clock.mockRestore(); }
   });
 

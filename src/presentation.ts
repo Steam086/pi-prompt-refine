@@ -17,20 +17,20 @@ export interface SummaryOptions {
   contextLabel: string;
   openHint: string;
   elapsedSeconds: number;
+  queued?: boolean;
   errorLabel?: string;
 }
 
-export function resultHeading(options: SummaryOptions, theme: PresentationTheme, includeBrand = true): string {
+export function resultHeading(options: SummaryOptions, theme: PresentationTheme, spinner = "◌"): string {
   const { state } = options;
   const time = `${options.elapsedSeconds}s`;
-  const label = state.phase === "generating" ? `◌ Refining · ${time}`
+  const label = state.phase === "generating" ? options.queued ? "Queued" : `${spinner} Refining · ${time}`
     : state.phase === "error" ? `! Failed · ${time}`
       : state.phase === "idle" ? "Refine"
         : state.pendingSend ? `◌ Send pending · ${time}` : `✓ Done · ${time}`;
   const color = state.phase === "error" ? "warning" : state.phase === "ready" && !state.pendingSend ? "success" : "accent";
   const warning = state.budget && (state.budget.status !== "ok" || state.budget.message) ? theme.fg("warning", " ⚠") : "";
-  const status = theme.fg(color, theme.bold(label)) + warning;
-  return includeBrand ? `${status} · ${theme.fg("muted", "Prompt Refine")}` : status;
+  return theme.fg(color, theme.bold(label)) + warning;
 }
 
 export function resultNoteHint(notes: readonly ResultNote[] | undefined, theme: PresentationTheme): string {

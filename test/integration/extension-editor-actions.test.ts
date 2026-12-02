@@ -129,7 +129,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.holdPanel();
     const view = shortcut(harness, "ctrl+\\")(harness.context);
     expect(harness.complete).toHaveBeenCalledTimes(2);
-    expect(harness.panelLines().join("\n")).toContain("Optimizing your prompt…");
+    expect(harness.panelLines().join("\n")).toMatch(/[\u2801-\u28ff] Refining/);
     expect(harness.getEditor()).toBe("Draft B");
     harness.panelInput("\r");
     expect(harness.editorWrites).toEqual([]);
