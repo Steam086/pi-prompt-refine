@@ -3,7 +3,7 @@ import { Text, matchesKey } from "@earendil-works/pi-tui";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ApplicationApi, Mutation, MutationMeta, Query, Reply } from "../app/api.js";
 import { identity, parseMutation, parseQuery } from "../app/operation-contract.js";
-import { REFINE_OVERLAY_OPTIONS, workspaceLayout, workspaceFrame } from "../workspace-overlay.js";
+import { REFINE_OVERLAY_OPTIONS, workspaceLayout, workspaceFrame, workspaceViewport } from "../workspace-overlay.js";
 import { panelHeader } from "../panel-layout.js";
 import { fittingKeyHints } from "../key-hints.js";
 
@@ -131,7 +131,9 @@ export function createSlashAdapter(api: ApplicationApi) {
         invalidate: () => text.invalidate(),
         dispose: () => off?.(),
         render(width) {
-          const layout = workspaceLayout(width, tui.terminal.rows);
+          const { rows } = tui.terminal;
+          const viewport = workspaceViewport(width, rows);
+          const layout = workspaceLayout(width, rows);
           const lines = text.render(layout.innerWidth);
           const title = theme.fg("text", theme.bold("Refine API"));
           const warning = result.kind === "ok" ? "" : theme.fg("warning", result.code);
@@ -141,7 +143,9 @@ export function createSlashAdapter(api: ApplicationApi) {
           count = lines.length;
           offset = Math.max(0, Math.min(offset, count - page));
           const body = lines.slice(offset, offset + page);
-          return workspaceFrame(width, tui.terminal.rows, chrome.render(body, (line) => theme.fg("borderMuted", line)), theme);
+          const content = chrome.render(body, (line) => theme.fg("borderMuted", line), { fitBody: true });
+          const height = viewport.framed ? Math.max(6, content.length + 2) : content.length;
+          return workspaceFrame(width, rows, content, theme, "overlay", false, height);
         },
         handleInput(data) {
           if (matchesKey(data, "escape") || matchesKey(data, "enter")) { close(); return; }

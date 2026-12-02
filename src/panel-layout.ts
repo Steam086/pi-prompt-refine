@@ -80,7 +80,8 @@ export function panelHeader(base: PanelLayout, headings: string[], tabs: string[
     bodyHeight: base.height - base.topSeparatorHeight - base.separatorHeight - header.length - footer.length };
   return {
     layout,
-    render: (body: readonly string[], border: (text: string) => string) => panelFrame(layout, header, body, footer, border),
+    render: (body: readonly string[], border: (text: string) => string, { fitBody = false } = {}) =>
+      panelFrame(fitBody ? { ...layout, bodyHeight: Math.min(layout.bodyHeight, body.length) } : layout, header, body, footer, border),
   };
 }
 

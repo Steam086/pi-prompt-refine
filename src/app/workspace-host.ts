@@ -5,7 +5,7 @@ import { copyToClipboard } from "@earendil-works/pi-coding-agent";
 import type { ExtensionContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import type { ConfigReader } from "../config.js";
 import { RefineWorkspace } from "../workspace.js";
-import { REFINE_OVERLAY_OPTIONS, type PanelPlacement } from "../workspace-overlay.js";
+import { QUICK_OVERLAY_FORM_HEIGHT, REFINE_OVERLAY_OPTIONS, type PanelPlacement } from "../workspace-overlay.js";
 import { muteInactiveEditor } from "../ui/inactive-editor.js";
 import { mountDraftPreferences } from "../ui/draft-preferences.js";
 import type { PreferenceRepository } from "../revision-preferences.js";
@@ -149,6 +149,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         const watchRun = (id: number) => { animatedRun = id; };
         const isAnimating = () => animatedRun !== undefined && runStatus(animatedRun) === "generating";
         const panelPlacement = () => quick?.inWorkspace ? "overlay" : placement;
+        const quickOverlayHeight = () => placement === "overlay" && quick && !quick.inWorkspace ? QUICK_OVERLAY_FORM_HEIGHT : undefined;
         let finishModelPicker: ((selection: ModelSelection) => void) | undefined;
         const openModelPicker = (recordId?: number, origin?: "settings") => {
           if (closed || choosingModel) return;
@@ -164,7 +165,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               finishModelPicker = undefined;
               resolve(selection);
             };
-            modelPicker = factory(tui, theme, keybindings, finishModelPicker, panelPlacement());
+            modelPicker = factory(tui, theme, keybindings, finishModelPicker, panelPlacement(), quickOverlayHeight());
             modelPicker.focused = focused;
             workspace.focused = false;
             tui.requestRender();
@@ -191,7 +192,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           void copyToClipboard(text).catch(() => {
             if (!closed) notify(ctx, "Could not copy the selected text.", "warning");
           });
-        }, panelPlacement);
+        }, panelPlacement, quickOverlayHeight);
         const finish = (value?: WorkspaceSelection) => {
           if (closed) return;
           closed = true;
