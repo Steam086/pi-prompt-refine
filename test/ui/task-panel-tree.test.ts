@@ -563,7 +563,7 @@ describe("prompt tree and inspection", () => {
         f.position.selectedTaskId = 1;
         f.panel.handleInput("p"); f.panel.handleInput("\x1bp");
         expect(f.actions.preferences.mock.calls).toEqual([[1, true], [1, true]]);
-        f.panel.handleInput("?"); expect(f.text()).toContain("p Preferences");
+        f.panel.handleInput("?"); expect(f.text()).toMatch(/p +Preferences/);
         f.panel.handleInput("p"); expect(f.actions.preferences).toHaveBeenCalledTimes(2);
         f.panel.handleInput("\x1b");
         if (status !== "unsent") {
@@ -580,7 +580,7 @@ describe("prompt tree and inspection", () => {
     }
     const f = create("light", false, []);
     expect(f.text()).not.toContain("p: Preferences");
-    f.panel.handleInput("?"); expect(f.text()).toContain("p Preferences"); f.panel.handleInput("\x1b");
+    f.panel.handleInput("?"); expect(f.text()).toMatch(/p +Preferences/); f.panel.handleInput("\x1b");
     f.panel.handleInput("p"); expect(f.actions.preferences).toHaveBeenCalledWith(undefined, undefined);
   });
 
@@ -658,7 +658,7 @@ describe("delete confirmation", () => {
     const remove = vi.fn(() => true);
     Object.assign(actions, { deleteRecords: remove });
     expect(text()).not.toContain("d: Delete");
-    panel.handleInput("?"); expect(text()).toContain("d Delete"); panel.handleInput("\x1b");
+    panel.handleInput("?"); expect(text()).toMatch(/d +Delete/); panel.handleInput("\x1b");
     panel.handleInput("d");
     expect(text()).toContain("Delete run #1?");
     expect(text()).toContain("Running requests will be stopped");

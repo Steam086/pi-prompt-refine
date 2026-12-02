@@ -181,7 +181,7 @@ describe("persistent session-local Refine history", () => {
     const view = h.command("usage", h.context);
     expect(h.panelLines(40).join("\n")).not.toContain("b: Storage");
     h.panelInput("?");
-    expect(h.panelLines(100).join("\n")).toContain("b History storage status and file location");
+    expect(h.panelLines(100).join("\n")).toMatch(/b +History storage status and file location/);
     h.panelInput("\x1b");
     h.panelInput("b");
     expect(h.panelLines(100).join("\n")).toContain("History storage");

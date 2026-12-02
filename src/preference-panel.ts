@@ -1,7 +1,7 @@
 import { decodeKittyPrintable, getKeybindings, isKeyRelease, Input, parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { focusLabel, panelConfirmation, panelHeader, panelLayout, type PanelLayoutProvider } from "./panel-layout.js";
-import { confirmationKeyHints, fittingKeyHints, type KeyHint } from "./key-hints.js";
+import { confirmationKeyHints, fittingKeyHints, keyHelpSections, type KeyHelpSection, type KeyHint } from "./key-hints.js";
 import { PromptInput } from "./prompt-input.js";
 import { sanitizeTerminalText } from "./presentation.js";
 import { selectionWindow } from "./selection-window.js";
@@ -37,6 +37,7 @@ type Form = {
 type DocumentPart = { text: string; color: "text" | "muted" | "warning" | "error"; heading?: boolean };
 type PreferenceDocument = DocumentPart[];
 type Page = { kind: "list" } | { kind: "read"; title: string; document: PreferenceDocument; scroll: number }
+  | { kind: "help"; sections: KeyHelpSection[]; scroll: number }
   | { kind: "form"; form: Form }
   | { kind: "delete"; entry: RevisionPreference; document: PreferenceDocument };
 type Action = "new" | "edit" | "delete";
@@ -361,21 +362,25 @@ export class PreferencePanel {
     return document;
   }
   private read(title: string, document: PreferenceDocument): void { this.page = { kind: "read", title, document, scroll: 0 }; }
-  private listHelp(): PreferenceDocument {
-    return [
-      "Tab / Shift+Tab   Switch between list and Search",
-      "Esc   Back (leave Search first)",
-      "/   Search by name or instruction",
-      "↑↓ / PgUp / PgDn   Browse entries",
-      "Enter   Read the highlighted entry (leave Search first)",
-      ...(this.purpose !== "audit" ? ["s   Switch between All and Selected only"] : []),
-      ...(this.selectable ? ["Space   Save the highlighted selection", "c   Clear selections"] : []),
-      ...(this.projectDefaultsEditable ? ["g   Toggle the project default; matching global restores inheritance"] : []),
-      ...(this.canManageEntries && this.repository.setGlobalDefault ? ["G   Toggle the global default across projects (built-in and global entries)",
-        "Library markers: G global on · * project on · − project off"] : []),
-      ...(this.selectable && this.actions.session ? ["r   Follow the effective default for this item"] : []),
-      ...(this.purpose !== "audit" ? ["n / e / d   Add, edit, or delete in Library (All)"] : []),
-    ].map((text) => ({ text, color: "text" }));
+  private listHelp(): KeyHelpSection[] {
+    const browse: KeyHint[] = [
+      ["Tab / Shift+Tab", "Switch between list and Search"],
+      ["/", "Search by name or instruction"],
+      ["↑↓ / PgUp / PgDn", "Browse entries"],
+      ["Enter", "Read the highlighted entry; leave Search first"],
+      ["Esc", "Go back; leave Search first"],
+    ];
+    if (this.purpose !== "audit") browse.push(["s", "Switch between All and Selected only"]);
+    const selection: KeyHint[] = this.selectable ? [["Space", "Toggle and save the highlighted selection"], ["c", "Clear selections"]] : [];
+    if (this.selectable && this.actions.session) selection.push(["r", "Follow the effective default for this item"]);
+    const library: KeyHint[] = [];
+    if (this.projectDefaultsEditable) library.push(["g", "Toggle the project default; matching global restores inheritance"]);
+    if (this.canManageEntries && this.repository.setGlobalDefault) {
+      library.push(["G", "Toggle the global default across projects (built-in and global entries)"],
+        ["", "Library markers: G global on · * project on · − project off"]);
+    }
+    if (this.purpose !== "audit") library.push(["n / e / d", "Add, edit, or delete in Library (All)"]);
+    return [{ title: "Browse", hints: browse }, { title: "Selection", hints: selection }, { title: "Library & defaults", hints: library }];
   }
   private bodyText(form: Form): string {
     const text = form.body.editor.getExpandedText();
@@ -562,7 +567,7 @@ export class PreferencePanel {
       } else if (key === "g" && this.projectDefaultsEditable) defaultScope = "project";
     }
     if (this.page.kind === "list" && key && !defaultScope) this.setNotice("");
-    if (this.page.kind === "read") {
+    if (this.page.kind === "read" || this.page.kind === "help") {
       if (cancel) this.page = { kind: "list" };
       else if (key === "up" || key === "pageup") this.page.scroll = Math.max(0, this.page.scroll - (key === "up" ? 1 : this.viewport));
       else if (key === "down" || key === "pagedown") this.page.scroll += key === "down" ? 1 : this.viewport;
@@ -584,7 +589,7 @@ export class PreferencePanel {
       if (enter || key === "down") this.focus = "list";
       else { this.search.handleInput(data); this.index = 0; this.top = 0; this.navigationDirection = 1; }
     } else if (key === "s" && this.purpose !== "audit") this.toggleView();
-    else if (key === "?") this.read("Preferences keys", this.listHelp());
+    else if (key === "?") this.page = { kind: "help", sections: this.listHelp(), scroll: 0 };
     else if (key === "c" && this.selectable) {
       const cleared = this.actions.session ? this.changeSessionSelection({ kind: "clear" }) : this.selected.length && this.updateSelection([]);
       if (cleared) this.setNotice("Selection cleared; defaults unchanged.");
@@ -734,15 +739,15 @@ export class PreferencePanel {
     const back: KeyHint = ["Esc", "Back"];
     let hints: KeyHint[] = [back, ["Tab", "Focus"], ["?", "Keys"]];
     const page = this.page;
-    if (page.kind === "read") {
-      title = page.title;
+    if (page.kind === "read" || page.kind === "help") {
+      title = page.kind === "read" ? page.title : "Preferences keys";
       renderBody = (h) => {
-        const lines = this.document(page.document, w);
+        const lines = page.kind === "read" ? this.document(page.document, w) : keyHelpSections(page.sections, w, this.theme);
         this.viewport = h;
         page.scroll = Math.min(page.scroll, Math.max(0, lines.length - h));
         return lines.slice(page.scroll, page.scroll + h);
       };
-      hints = [back, [w >= 37 ? "↑↓ / PgUp / PgDn" : "↑↓", "Scroll"]];
+      hints = [w < 8 ? ["Esc", ""] : back, [w >= 37 ? "↑↓ / PgUp / PgDn" : "↑↓", "Scroll"]];
     } else if (page.kind === "delete") {
       title = this.progress.visible ? "Deleting…" : "Delete library entry?";
       const actions = this.progress.visible ? "" : confirmationKeyHints(["Esc", "Back"], ["y", "Delete"], w, this.theme);

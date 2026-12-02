@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { formatKeyHint } from "../../src/key-hints.js";
 import { PreviewPanel } from "../../src/preview.js";
-import { NUMBER_SETTINGS, type ContextSettings } from "../../src/settings.js";
+import { NUMBER_SETTINGS, defaultNumberSettingValue, type ContextSettings } from "../../src/settings.js";
 import { workspaceHeight } from "../../src/workspace-overlay.js";
 import { RefineWorkspace } from "../../src/workspace.js";
 import { getThemeByName } from "../support/pi-theme.js";
@@ -29,6 +29,8 @@ function fixture(name = "dark") {
   return { workspace, terminal, theme, actions, saved, text, value };
 }
 
+const presetLabel = (value: number) => value === 0 ? "Off (0)" : value.toLocaleString("en-US");
+
 describe("Settings budgets and limits", () => {
   it.each(["dark", "light"])("renders all seven additions with neutral headings and stable bounds (%s)", (name) => {
     const f = fixture(name);
@@ -53,7 +55,7 @@ describe("Settings budgets and limits", () => {
     expect(f.actions.submit).not.toHaveBeenCalled();
   });
 
-  it.each(["dark", "light"])("puts all five active fields ahead of muted help and presets (%s)", (name) => {
+  it.each(["dark", "light"])("leads with the editable value and shows units, range, default and presets (%s)", (name) => {
     const f = fixture(name);
     for (const [cursor, spec] of Object.entries(NUMBER_SETTINGS)) {
       f.workspace.openSettings(undefined, Number(cursor));
@@ -65,10 +67,22 @@ describe("Settings budgets and limits", () => {
         const field = frame.findIndex((line) => line.includes(CURSOR_MARKER));
         const divider = frame.findIndex((line) => /^[│ ]*─+[│ ]*$/u.test(stripVTControlCharacters(line)));
         expect(field).toBeGreaterThan(0);
-        expect(frame[field]).toContain(f.theme.bg("selectedBg", f.theme.fg("text", f.theme.bold("› Value:"))) + " " + f.theme.getFgAnsi("text") + value);
+        expect(frame[field]).toContain(f.theme.getBgAnsi("selectedBg") + f.theme.fg("text", f.theme.bold("› Value: ")) + f.theme.getFgAnsi("text") + value);
         if (divider >= 0) expect(field).toBe(divider + 1);
-        expect(frame.slice(0, field).join("\n")).not.toContain("Presets:");
-        if (width === 160) expect(frame.slice(field + 1).join("\n")).toContain(f.theme.fg("muted", `Presets: ${spec.presets.join(" / ")}`));
+        const before = frame.slice(0, field).join("\n");
+        expect(before).not.toContain("Presets");
+        if (width === 160) {
+          const presets = frame.slice(field + 1).join("\n");
+          const choices = spec.presets.map(n => `${n === Number(value) ? "●" : "○"} ${presetLabel(n)}`);
+          const min = spec.min.toLocaleString("en-US");
+          const max = spec.max.toLocaleString("en-US");
+          const defaultValue = defaultNumberSettingValue(spec.field) / spec.scale;
+          expect(before).toContain(f.theme.fg("muted", `${min}–${max} ${spec.unit}  ·  Default ${presetLabel(defaultValue)}`));
+          expect(frame[field]).toContain(f.theme.fg("muted", `  ${spec.unit}`));
+          expect(presets).toContain(f.theme.fg("text", f.theme.bold("  Presets")));
+          expect(stripVTControlCharacters(presets)).toContain(choices.join("    "));
+          expect(presets).toContain(f.theme.fg("accent", "●"));
+        }
       }
       f.workspace.handleInput("\x1b");
     }
@@ -81,7 +95,7 @@ describe("Settings budgets and limits", () => {
     f.workspace.openSettings(undefined, Number(cursor));
     f.workspace.handleInput("\r");
     expect(f.text()).toContain(spec.label);
-    expect(f.text()).toContain("Presets:");
+    expect(f.text()).toContain("Tab: Presets");
     f.workspace.handleInput("\t");
     expect(f.actions.saveContext).not.toHaveBeenCalled();
     f.workspace.handleInput("\x1b[Z");
@@ -117,9 +131,11 @@ describe("Settings budgets and limits", () => {
       f.workspace.handleInput("\x1b[B");
       expect(f.text()).toContain("Value: invalid");
       for (let i = 0; i < spec.presets.indexOf(preset); i++) f.workspace.handleInput("\x1b[B");
-      expect(f.text()).toContain(`› Preset: ${preset}`);
+      expect(f.text()).toContain(`› ○ ${presetLabel(preset)}`);
+      expect(f.workspace.render(100).join("\n")).not.toContain(CURSOR_MARKER);
       f.workspace.handleInput(" ");
       expect(f.text()).toContain(`› Value: ${preset}`);
+      expect(f.text()).toContain(`● ${presetLabel(preset)}`);
       f.workspace.handleInput("\r");
       const row = f.workspace.render(100).map(stripVTControlCharacters).find((line) => line.includes(`› ${spec.label}`));
       expect(row).toContain(preset === 0 ? "Off" : `${preset} ${spec.unit}`);
@@ -139,12 +155,16 @@ describe("Settings budgets and limits", () => {
     workspace.handleInput("\t");
     for (const [columns, rows] of [[100, 40], [24, 8], [100, 40]]) {
       Object.assign(terminal, { columns, rows });
-      expect(workspace.render(columns!).join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold("› Preset: 0 (1/5)"))));
+      const frame = workspace.render(columns!).join("\n");
+      const focused = theme.fg("text", theme.bold("› ")) + theme.fg("muted", "○") + " " + theme.fg("text", theme.bold("Off (0)"));
+      expect(frame).toContain(theme.getBgAnsi("selectedBg") + focused);
+      if (rows === 8) expect(stripVTControlCharacters(frame)).toContain("Off (0)  1/5");
+      expect(frame).not.toContain(CURSOR_MARKER);
     }
     workspace.handleInput("\x1b");
     expect(f.text()).toContain("› Value: 23");
     workspace.handleInput("\x1b[B");
-    expect(f.text()).toContain("› Preset: 0");
+    expect(f.text()).toContain("› ○ Off (0)");
     actions.saveContext.mockRejectedValueOnce(new Error("Unavailable"));
     workspace.handleInput("\x13");
     await vi.waitFor(() => expect(f.text()).toContain("Could not save settings"));
@@ -157,6 +177,33 @@ describe("Settings budgets and limits", () => {
     await vi.waitFor(() => expect(f.text()).toContain("Settings saved"));
     expect(actions.saveContext).toHaveBeenCalledTimes(2);
     expect(f.saved.maxMessages).toBe(23);
+  });
+
+  it("browses presets in either direction without changing the editor until adopted", () => {
+    const f = fixture();
+    f.workspace.openSettings(undefined, 9);
+    f.workspace.handleInput("\r");
+    f.workspace.handleInput("\t");
+    expect(f.text()).toContain("› ● 16,000");
+    f.workspace.handleInput("\x1b[C");
+    expect(f.text()).toContain("› ○ 32,000");
+    expect(f.text()).toContain("● 16,000");
+    expect(f.text()).toContain("Value: 16000");
+    for (const width of [40, 24]) {
+      const frame = f.workspace.render(width);
+      expect(frame.filter(line => stripVTControlCharacters(line).includes("○ ")).length).toBeGreaterThan(1);
+      expect(frame.every(line => visibleWidth(line) <= width)).toBe(true);
+    }
+    f.workspace.handleInput("\x1b[D");
+    expect(f.text()).toContain("› ● 16,000");
+    f.workspace.handleInput("\x1b[C");
+    f.workspace.handleInput("\r");
+    expect(f.text()).toContain("› Value: 32000");
+    expect(f.text()).not.toContain("Unsaved settings changes");
+    f.workspace.handleInput("\x1b");
+    expect(f.text()).toContain("16000 characters");
+    expect(f.actions.saveContext).not.toHaveBeenCalled();
+    expect(f.actions.submit).not.toHaveBeenCalled();
   });
 
   it.each(Object.entries(NUMBER_SETTINGS))("validates both boundaries and retains invalid input for %s", (_cursor, spec) => {

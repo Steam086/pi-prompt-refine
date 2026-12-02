@@ -1,6 +1,7 @@
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { fittingHints } from "./panel-layout.js";
+import { sanitizeTerminalText } from "./presentation.js";
 
 export type KeyHint = readonly [key: string, label: string];
 type HintTheme = Pick<Theme, "fg" | "bold">;
@@ -32,6 +33,32 @@ export function discardKeyHints(width: number, theme: HintTheme): string {
 export function passiveHeaderHints(hints: KeyHint[], compact: KeyHint[], width: number, theme: HintTheme): string {
   return width >= 40 ? fittingKeyHints(hints, width, theme, "  ", "secondary")
     : fittingKeyHints(compact, width, theme, width < 30 ? " " : " · ", "secondary-compact");
+}
+
+export interface KeyHelpSection { title: string; hints: readonly KeyHint[] }
+
+export function keyHelpSections(sections: readonly KeyHelpSection[], width: number, theme: HintTheme): string[] {
+  if (width < 1) return [];
+  const groups = sections.filter(({ hints }) => hints.length).map(({ title, hints }) => ({
+    title: sanitizeTerminalText(title),
+    rows: hints.map(([key, label]) => [sanitizeTerminalText(key).replaceAll("\n", " "), sanitizeTerminalText(label)] as const),
+  }));
+  const descriptionColumn = Math.max(0, ...groups.flatMap(({ rows }) => rows.map(([key]) => visibleWidth(key)))) + 3;
+  const stacked = width - descriptionColumn < 24;
+  const indent = stacked ? (width >= 8 ? 2 : 0) : descriptionColumn;
+  const wrap = (text: string, columns: number) => wrapTextWithAnsi(text, columns).map(line => truncateToWidth(line, columns, ""));
+  return groups.flatMap(({ title, rows }, group) => [
+    ...(group ? [""] : []),
+    ...(title ? wrap(title, width).map(line => theme.fg("text", theme.bold(line))) : []),
+    ...rows.flatMap(([key, label]) => {
+      const description = wrap(label, width - indent).map(line => theme.fg("muted", line));
+      const continuation = description.map(line => " ".repeat(indent) + line);
+      const keys = wrap(key, width).map(line => theme.fg("accent", theme.bold(line)));
+      if (!key) return continuation;
+      if (stacked) return [...keys, ...continuation];
+      return [keys[0] + " ".repeat(indent - visibleWidth(key)) + description[0], ...continuation.slice(1)];
+    }),
+  ]);
 }
 
 /** Fixed tab stops, measured in terminal columns (never literal tabs or ANSI length). */

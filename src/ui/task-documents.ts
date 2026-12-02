@@ -2,7 +2,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { HistoryStorageStatus } from "../history-store.js";
 import { fittingHints, panelHeader, type PanelLayout } from "../panel-layout.js";
-import { fittingKeyHints, formatKeyHint, type KeyHint } from "../key-hints.js";
+import { fittingKeyHints, keyHelpSections, type KeyHint } from "../key-hints.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import { truncatedOutputHint } from "../usage.js";
 import { pending, type TaskContent, type TaskRow } from "./task-content.js";
@@ -31,6 +31,7 @@ export function renderTaskDocument(
   options: TaskDocumentOptions, theme: Theme, content: TaskContent,
 ): { lines: string[]; scroll: number; viewport: number } {
   const body: string[] = [];
+  let help: string[] = [];
   let title = "Available actions";
   if (page.kind === "storage") {
     title = "History storage";
@@ -100,10 +101,12 @@ export function renderTaskDocument(
     else body.push(content.muted("All rounds: current prompts, Earlier records, results and usage details. Restored records have no reusable background."), "");
     if (!options.inspecting && !options.retainedEarlier) hints.push(["← / →", "Switch Preview, Usage and Settings"]);
     if (options.usage && options.storage) hints.push(["b", "History storage status and file location"]);
-    body.push(...hints.map((hint) => formatKeyHint(hint, theme)), "", content.muted("Read-only help. Return with Esc before using these actions."));
-    if (options.shortcutHelp?.length) body.push("", ...options.shortcutHelp.map(line => content.muted(line)));
+    help = [...keyHelpSections([{ title: "Shortcuts", hints }], layout.innerWidth, theme),
+      ...content.wrapped(["", content.muted("Read-only help. Return with Esc before using these actions."),
+        ...(options.shortcutHelp?.length ? ["", ...options.shortcutHelp.map(line => content.muted(line))] : []),
+      ].join("\n"), layout.innerWidth)];
   }
-  const lines = content.wrapped(body.join("\n"), layout.innerWidth);
+  const lines = [...content.wrapped(body.join("\n"), layout.innerWidth), ...help];
   const footer = fittingKeyHints([["Esc", "Back"], ["↑↓", "Scroll"]], layout.innerWidth, theme);
   const heading = content.heading(title);
   const last = lines.length;

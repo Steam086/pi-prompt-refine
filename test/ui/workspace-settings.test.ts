@@ -472,7 +472,7 @@ describe("shared refine workspace", () => {
       workspace.handleInput("\t");
       const before = workspace.render(100);
       expect(textOf(before)).toContain(theme.fg("warning", "Could not save settings. Retry with Ctrl+S."));
-      expect(stripVTControlCharacters(textOf(before))).toContain("› Preset:");
+      expect(stripVTControlCharacters(textOf(before))).toContain("› ● 16,000");
       workspace.handleInput("\x13");
       workspace.handleInput("\x13");
       workspace.handleInput("\x1b");

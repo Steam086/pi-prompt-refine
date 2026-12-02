@@ -162,7 +162,7 @@ describe("history storage details", () => {
     Object.assign(actions, { historyStorage: () => status });
     expect(text(40)).not.toContain("b: Storage");
     panel.handleInput("?");
-    expect(text(100)).toContain("b History storage status and file location");
+    expect(text(100)).toMatch(/b +History storage status and file location/);
     panel.handleInput("\x1b");
     panel.handleInput("b");
     const first = panel.render(100).join("\n");
@@ -217,7 +217,7 @@ describe("top action hints", () => {
         expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
       }
       f.panel.handleInput("?");
-      const help = f.text(120);
+      const help = f.text(120).replace(/ {2,}/g, " ");
       for (const unavailable of ["Focus:", "Enter Inspect", "Tab Read", "i Edit original", "m Run model"]) expect(help).not.toContain(unavailable);
       expect(help).toContain("n New");
       expect(help).toContain("p Preferences");

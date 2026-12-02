@@ -36,9 +36,20 @@ export const NUMBER_SETTINGS: Record<number, NumberSettingSpec> = {
     description: "Oversized drafts and revision instructions are rejected, not truncated. Existing work is kept." },
 };
 
+export function defaultNumberSettingValue(field: NumberSetting): number {
+  return field === "maxMessages" ? DEFAULT_CONFIG.context.maxMessages
+    : field === "historyMaxChars" ? DEFAULT_CONFIG.context.maxChars : DEFAULT_CONFIG[field];
+}
+
 export function numberSettingValue(settings: ContextSettings, field: NumberSetting): number {
-  return settings[field] ?? (field === "maxMessages" ? DEFAULT_CONFIG.context.maxMessages
-    : field === "historyMaxChars" ? DEFAULT_CONFIG.context.maxChars : DEFAULT_CONFIG[field]);
+  return settings[field] ?? defaultNumberSettingValue(field);
+}
+
+export function parseNumberSettingValue(raw: string, spec: NumberSettingSpec): number | undefined {
+  const text = raw.trim();
+  const value = Number(text);
+  if (!/^\d+(?:\.\d+)?$/.test(text) || !Number.isSafeInteger(value * spec.scale) || value < spec.min || value > spec.max) return;
+  return value;
 }
 
 export function settingsDirty(selected: ContextSettings, original: ContextSettings): boolean {

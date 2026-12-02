@@ -55,7 +55,7 @@ describe("SettingsPage navigation seam", () => {
         const shortcutText = hints.map(strip).join("\n");
         expect(shortcutText).toContain("Esc");
         expect(shortcutText).toMatch(width === 12 ? /\^S/ : /(?:Ctrl\+S:|\^S) Save/);
-        if (width >= 100) expect(shortcutText).toContain("↑↓: Presets  Enter: Stage");
+        if (width >= 100) expect(shortcutText).toContain("Enter: Stage  Tab: Presets  ↑↓: Browse");
         expect(hints.join("\n")).not.toContain("\x1b[1m");
         if (width >= 100) expect(hints).toHaveLength(1);
         expect(frame.join("\n")).toContain(CURSOR_MARKER);

@@ -50,7 +50,7 @@ describe("Tasks shortcut hierarchy", () => {
         expect(f.position.selectedTaskId).toBe(1);
       }
       panel.handleInput("?");
-      const help = strip(panel.render(100).join("\n"));
+      const help = strip(panel.render(100).join("\n")).replace(/ {2,}/g, " ");
       for (const action of ["p More preferences; l manages the library", "i Edit original", "n New", "m Run model", "d Delete"]) expect(help).toContain(action);
       panel.handleInput("\x1b");
       panel.handleInput("o"); panel.render(100); panel.handleInput("\x1b[6~"); panel.render(100);
@@ -97,7 +97,7 @@ describe("Tasks shortcut hierarchy", () => {
       expect(f.position.scroll).toBeGreaterThan(0);
       expect(f.position.selectedId).toBe(1);
       panel.handleInput("?");
-      const help = strip(panel.render(100).join("\n"));
+      const help = strip(panel.render(100).join("\n")).replace(/ {2,}/g, " ");
       for (const action of ["a Accept selected result into Pi editor without sending", "d Delete", "f Revise", "b History storage status and file location", "← / → Switch Preview, Usage and Settings"]) expect(help).toContain(action);
       panel.handleInput("\x1b");
       panel.handleInput("b");

@@ -1,13 +1,14 @@
 import { stripVTControlCharacters } from "node:util";
 import { parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { focusLabel, panelConfirmation, panelHeader, workspaceTabs, type PanelLayout, type PanelLayoutProvider } from "../panel-layout.js";
+import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout, type PanelLayoutProvider } from "../panel-layout.js";
 import { discardKeyHints, passiveHeaderHints, type KeyHint } from "../key-hints.js";
 import type { PromptInput } from "../prompt-input.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import { DEFAULT_CONFIG, QUICK_PREVIEW_NOTES, type QuickPreviewNotes } from "../config.js";
-import { NUMBER_SETTINGS, numberSettingValue, settingsDirty, type ContextSettings, type NumberSettingSpec, type SettingsResult } from "../settings.js";
+import { NUMBER_SETTINGS, numberSettingValue, parseNumberSettingValue, settingsDirty, type ContextSettings, type NumberSettingSpec, type SettingsResult } from "../settings.js";
 import { DelayedProgress } from "./delayed-progress.js";
+import { renderNumberSetting, type NumberSettingDraft } from "./number-setting-view.js";
 import { OptimizationPromptPage, type OptimizationPromptTarget } from "./optimization-prompt-page.js";
 import { ShortcutPage, type ShortcutSettings } from "./shortcut-page.js";
 
@@ -49,7 +50,7 @@ export class SettingsPage {
   private shortcutPage?: ShortcutPage;
   private detailPage = 0;
   private detailPages = 1;
-  private numberInput?: { spec: NumberSettingSpec; input: PromptInput; error: string; preset?: number };
+  private numberInput?: NumberSettingDraft;
   private optimizationPrompt?: OptimizationPromptPage;
   private confirmingDiscard = false;
   private settingsOptimizer?: SettingsOptimizer;
@@ -183,8 +184,12 @@ export class SettingsPage {
     const { spec, input } = editor;
     const key = parseKey(data);
     const enter = this.keys.matches(data, "tui.input.submit");
-    const up = this.keys.matches(data, "tui.select.up");
-    const down = this.keys.matches(data, "tui.select.down");
+    const up = this.keys.matches(data, "tui.select.up") || (editor.preset !== undefined && key === "left");
+    const down = this.keys.matches(data, "tui.select.down") || (editor.preset !== undefined && key === "right");
+    const currentPreset = () => {
+      const value = parseNumberSettingValue(input.editor.getExpandedText(), spec);
+      return value === undefined ? -1 : spec.presets.indexOf(value);
+    };
     if (key === "escape" || refineKey || this.keys.matches(data, "tui.select.cancel")) {
       if (editor.preset === undefined) this.closeNumber();
       else {
@@ -192,12 +197,11 @@ export class SettingsPage {
         this.focused = this.hasFocus;
       }
     } else if (key === "tab" || key === "shift+tab") {
-      editor.preset = editor.preset === undefined ? Math.max(0, spec.presets.indexOf(Number(input.editor.getExpandedText()))) : undefined;
+      editor.preset = editor.preset === undefined ? Math.max(0, currentPreset()) : undefined;
       this.focused = this.hasFocus;
     } else if (up || down) {
-      const text = input.editor.getExpandedText().trim();
-      const current = text ? spec.presets.indexOf(Number(text)) : -1;
-      const index = editor.preset ?? (current < 0 ? (up ? 0 : -1) : current);
+      const current = editor.preset ?? currentPreset();
+      const index = current < 0 ? (up ? 0 : -1) : current;
       editor.preset = (index + (up ? -1 : 1) + spec.presets.length) % spec.presets.length;
       this.focused = this.hasFocus;
     } else if (key !== "ctrl+s" && editor.preset !== undefined) {
@@ -210,9 +214,8 @@ export class SettingsPage {
         this.focused = this.hasFocus;
       }
     } else if (enter || key === "ctrl+s") {
-      const text = input.editor.getExpandedText().trim();
-      const value = Number(text);
-      if (!/^\d+(?:\.\d+)?$/.test(text) || !Number.isSafeInteger(value * spec.scale) || value < spec.min || value > spec.max) {
+      const value = parseNumberSettingValue(input.editor.getExpandedText(), spec);
+      if (value === undefined) {
         editor.error = `Enter ${spec.min}–${spec.max} ${spec.unit}${spec.scale === 1 ? " (whole numbers)" : ""}.`;
         editor.preset = undefined;
         this.focused = this.hasFocus;
@@ -244,45 +247,6 @@ export class SettingsPage {
   private hintLayout(layout: PanelLayout, hints: KeyHint[], compact: KeyHint[]) {
     const tabs = workspaceTabs(layout, "Settings", this.theme);
     return { tabs, footer: passiveHeaderHints(hints, compact, layout.innerWidth, this.theme) };
-  }
-
-  private renderNumberInput(width: number): string[] {
-    const { spec, input, error, preset } = this.numberInput!;
-    const active = preset !== undefined;
-    const layout = this.layout(width);
-    const shortAction = active ? "Use" : "Stage";
-    const submit: KeyHint = layout.innerWidth >= (active ? 62 : 52)
-      ? active ? ["Enter/Space", "Use preset"] : ["Enter", "Stage"] : ["↵", shortAction];
-    const hints: KeyHint[] = [["Esc", active ? "Back" : "Cancel"], ["Ctrl+S", layout.innerWidth >= 100 ? "Save settings" : "Save"],
-      ["↑↓", "Presets"], submit];
-    const compact: KeyHint[] = [["Esc", layout.innerWidth >= 18 ? active ? "Back" : "Cancel" : ""], ["^S", layout.innerWidth >= 11 ? "Save" : ""],
-      ["↵", layout.innerWidth >= 24 ? shortAction : ""], ["↑↓", ""]];
-    const { tabs, footer } = this.hintLayout(layout, hints, compact);
-    const { innerWidth } = layout;
-    const theme = this.theme;
-    const saving = this.saveProgress.visible;
-    const warning = error || (this.settingsFailed ? this.settingsNotice : "");
-    const status = saving ? "Saving…" : warning || `${spec.min}–${spec.max} ${spec.unit}`;
-    const feedback = theme.fg(!saving && warning ? "warning" : "muted", sanitizeTerminalText(status));
-    const header = layout.headerHeight === 1 && (saving || warning) ? [feedback]
-      : [theme.fg("text", theme.bold(spec.label)), feedback];
-    const chrome = panelHeader(layout, header, layout.headerHeight === 1 ? [] : tabs, footer);
-    const height = chrome.layout.bodyHeight;
-    const body: string[] = (saving || warning) && !layout.headerHeight && height > 1 ? [feedback] : [];
-    const room = height - body.length;
-    const presets = active ? `Preset: ${spec.presets[preset]} (${preset + 1}/${spec.presets.length})`
-      : `Presets: ${spec.presets.join(" / ")}`;
-    if (!active || room > 1) {
-      const prefix = innerWidth >= 14 ? focusLabel(theme, innerWidth, "Value:", !active) + " "
-        : innerWidth > 2 ? active ? "  " : focusLabel(theme, 1, "", true) + " " : "";
-      const indent = " ".repeat(visibleWidth(prefix));
-      const field = input.render(innerWidth - indent.length, Math.max(1, Math.min(3, room - 1)));
-      body.push(...field.map((line, index) => (index === 0 ? prefix : indent) + theme.fg("text", line)));
-    }
-    if (body.length < height) body.push(focusLabel(theme, innerWidth, presets, active));
-    const help = wrapTextWithAnsi(spec.description, innerWidth);
-    if (body.length + help.length <= height) body.push(...help.map((line) => theme.fg("muted", line)));
-    return chrome.render(body, (text) => theme.fg("borderMuted", text));
   }
 
   private renderDiscard(width: number): string[] {
@@ -405,7 +369,8 @@ export class SettingsPage {
   render(width: number): string[] {
     if (this.shortcutPage) return this.shortcutPage.render(this.layout(width), this.theme);
     if (this.optimizationPrompt) return this.optimizationPrompt.render(this.layout(width));
-    if (this.numberInput) return this.renderNumberInput(width);
+    if (this.numberInput) return renderNumberSetting(this.layout(width), this.numberInput, this.theme,
+      this.saveProgress.visible, this.settingsFailed ? this.settingsNotice : "");
     if (this.confirmingDiscard) return this.renderDiscard(width);
     const layout = this.layout(width);
     const { innerWidth } = layout;

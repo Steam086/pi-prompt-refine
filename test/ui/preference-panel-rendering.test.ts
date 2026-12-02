@@ -165,6 +165,43 @@ describe("preference rendering and responsiveness", () => {
     f.panel.handleInput("d"); check(["y", "Delete"], ["Esc", "Back"]);
   });
 
+  it.each(["dark", "light"])("groups Preferences keys and aligns descriptions across groups (%s)", async (name) => {
+    const f = setup([], "", name);
+    try {
+      await loaded(f.panel);
+      vi.spyOn(f.theme, "bold").mockImplementation(value => `\x1b[1m${value}\x1b[22m`);
+      const initial = f.panel.render(100);
+      f.panel.handleInput("?");
+      const frame = f.panel.render(100);
+      const groups = ["Browse", "Selection", "Library & defaults"].map(title => frame.findIndex(line =>
+        line.includes(f.theme.fg("text", f.theme.bold(title)))));
+      expect(groups[0]).toBeGreaterThan(0);
+      expect(groups[1]).toBeGreaterThan(groups[0]!);
+      expect(groups[2]).toBeGreaterThan(groups[1]!);
+      const columns = [["Tab / Shift+Tab", "Switch between list and Search"], ["Esc", "Go back; leave Search first"],
+        ["Space", "Toggle and save the highlighted selection"], ["n / e / d", "Add, edit, or delete in Library (All)"]].map(([key, label]) => {
+        const description = f.theme.fg("muted", label!);
+        const row = frame.find(line => line.includes(description));
+        expect(row).toContain(f.theme.fg("accent", f.theme.bold(key!)));
+        expect(row).not.toContain(f.theme.bold(label!));
+        return visibleWidth(row!.split(description)[0]!);
+      });
+      expect(new Set(columns).size).toBe(1);
+      const narrow = f.panel.render(32).map(stripVTControlCharacters);
+      const tabRow = narrow.findIndex(line => line.trim() === "Tab / Shift+Tab");
+      expect(narrow[tabRow + 1]).toMatch(/^    Switch between/);
+      f.panel.handleInput("\x1b[F");
+      expect(text(f.panel, 32)).toContain("n / e / d");
+      expect(f.panel.render(32).every(line => visibleWidth(line) <= 32)).toBe(true);
+      f.panel.handleInput("\x1b[H");
+      expect(f.panel.render(100)).toEqual(frame);
+      f.panel.handleInput(esc);
+      expect(f.panel.render(100)).toEqual(initial);
+      expect(f.updateSelection).not.toHaveBeenCalled();
+      expect(f.repo.save).not.toHaveBeenCalled();
+    } finally { f.panel.dispose(); }
+  });
+
   it.each(["dark", "light"])("anchors form shortcuts across arrow navigation and leaves the form without saving (%s)", async (theme) => {
     const f = setup([], "", theme, [a], "manage"); await loaded(f.panel);
     for (const width of [40, 58, 100]) {

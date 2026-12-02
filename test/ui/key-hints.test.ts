@@ -1,7 +1,7 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
-import { confirmationKeyHints, fittingKeyHints, formatKeyHint, keyHintGrid, passiveHeaderHints, type KeyHint } from "../../src/key-hints.js";
+import { confirmationKeyHints, fittingKeyHints, formatKeyHint, keyHelpSections, keyHintGrid, passiveHeaderHints, type KeyHint } from "../../src/key-hints.js";
 
 const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
 const hints: KeyHint[] = [["r", "Refine"], ["m", "Model"], ["x", "Cancel"]];
@@ -60,6 +60,18 @@ describe("fixed-column key hints", () => {
       "↑↓      Select                Space   Toggle",
       "Enter   Save                  ←/q/Esc Back (discard)",
     ]);
+  });
+
+  it("hangs wrapped help at the description column and stacks at narrow widths", () => {
+    const sections = [{ title: "Browse", hints: [["中文😀", "One two three four five six seven"], ["↑↓", "Second\x1b[31m"]] as const },
+      { title: "Hidden", hints: [] }];
+    expect(keyHelpSections(sections, 36, theme)).toEqual([
+      "Browse", "中文😀   One two three four five six", "         seven", "↑↓       Second�[31m",
+    ]);
+    expect(keyHelpSections(sections, 21, theme)).toEqual([
+      "Browse", "中文😀", "  One two three four", "  five six seven", "↑↓", "  Second�[31m",
+    ]);
+    for (const width of [1, 2, 8]) expect(keyHelpSections(sections, width, theme).every(line => visibleWidth(line) <= width)).toBe(true);
   });
 
   it("measures visible columns rather than ANSI or Unicode string lengths", () => {

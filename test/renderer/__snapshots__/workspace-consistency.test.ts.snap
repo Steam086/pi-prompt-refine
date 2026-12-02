@@ -72,18 +72,35 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 === Settings / number ===
 ╭───────────────────────────────────────────────────────╮
 │  History characters    Preview    Usage    Settings   │
-│  0–100000 characters                                  │
+│  0–100,000 characters  ·  Default 16,000              │
 │  ───────────────────────────────────────────────────  │
-│  › Value: 16000                                       │
-│  Presets: 0 / 8000 / 16000 / 32000 / 64000 / 100000   │
-│  Either limit set to 0 turns off history. Counts      │
-│  role labels as well as message text.                 │
+│  › Value: 16000             characters                │
 │                                                       │
+│    Presets                                            │
+│    ○ Off (0)    ○ 8,000    ● 16,000    ○ 32,000       │
+│    ○ 64,000    ○ 100,000                              │
 │                                                       │
+│    Either limit set to 0 turns off history. Counts    │
+│    role labels as well as message text.               │
 │                                                       │
+│  Esc: Cancel  Ctrl+S: Save  ↵: Stage  Tab: Presets    │
+╰───────────────────────────────────────────────────────╯
+
+=== Settings / preset focus ===
+╭───────────────────────────────────────────────────────╮
+│  History characters    Preview    Usage    Settings   │
+│  0–100,000 characters  ·  Default 16,000              │
+│  ───────────────────────────────────────────────────  │
+│    Value: 16000             characters                │
 │                                                       │
+│    Presets                                            │
+│    ○ Off (0)    ○ 8,000    ● 16,000  › ○ 32,000       │
+│    ○ 64,000    ○ 100,000                              │
 │                                                       │
-│  Esc: Cancel  Ctrl+S: Save  ↑↓: Presets  ↵: Stage     │
+│    Either limit set to 0 turns off history. Counts    │
+│    role labels as well as message text.               │
+│                                                       │
+│  Esc: Back  Ctrl+S: Save  ↵: Use preset  Tab: Value   │
 ╰───────────────────────────────────────────────────────╯
 
 === Settings / validation ===
@@ -91,16 +108,16 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  History characters    Preview    Usage    Settings   │
 │  Enter 0–100000 characters (whole numbers).           │
 │  ───────────────────────────────────────────────────  │
-│  › Value: -1                                          │
-│  Presets: 0 / 8000 / 16000 / 32000 / 64000 / 100000   │
-│  Either limit set to 0 turns off history. Counts      │
-│  role labels as well as message text.                 │
+│  › Value: -1                characters                │
 │                                                       │
+│    Presets                                            │
+│    ○ Off (0)    ○ 8,000    ○ 16,000    ○ 32,000       │
+│    ○ 64,000    ○ 100,000                              │
 │                                                       │
+│    Either limit set to 0 turns off history. Counts    │
+│    role labels as well as message text.               │
 │                                                       │
-│                                                       │
-│                                                       │
-│  Esc: Cancel  Ctrl+S: Save  ↑↓: Presets  ↵: Stage     │
+│  Esc: Cancel  Ctrl+S: Save  ↵: Stage  Tab: Presets    │
 ╰───────────────────────────────────────────────────────╯
 
 === Result details ===

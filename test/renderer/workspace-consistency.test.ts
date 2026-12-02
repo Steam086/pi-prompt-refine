@@ -110,7 +110,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(hintStrip, name).toContain(`${theme.fg("muted", `${action[0]}:`)} ${theme.fg("muted", action[1])}`);
         expect(bodyText(lines[divider + 1]!), name).not.toBe("");
         expect(strip(hintStrip), name).not.toMatch(/\s(?:Space|←|→|b|d|p|m|f): /);
-        if (active === "Settings") expect(strip(hintStrip), name).toMatch(/↑↓: (?:Move|Presets)/);
+        if (active === "Settings") expect(strip(hintStrip), name).toMatch(/↑↓: Move|Tab: Presets/);
         if (active === "Preview") expect(hintStrip).toContain(`${theme.fg("muted", "a:")} ${theme.fg("muted", "Editor only")}`);
         if (active !== "Settings") expect(strip(hintStrip)).toContain("?: Help");
         expect(divider, name).toBe(row + 2);
@@ -237,6 +237,12 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(strip(frameHints(number).join("\n"))).toMatch(/(?:Enter|↵): Stage/);
         const rule = number.findIndex((line, index) => index > 0 && /^─+$/u.test(strip(line).slice(1, -1).trim()));
         expect(strip(number[rule + 1])).toContain("› Value: 16000");
+        input("\t"); input("\x1b[C");
+        const presets = frame("Settings / preset focus").join("\n");
+        expect(strip(presets)).toMatch(/● 16,000\s+› ○ 32,000/);
+        expect(presets).toContain(theme.fg("accent", "●"));
+        expect(strip(presets)).toContain("Value: 16000");
+        input("\x1b");
         input("\x15"); input("-1"); input("\r");
         expect(frame("Settings / validation").join("\n")).toContain(theme.fg("warning", "Enter 0–100000 characters (whole numbers)."));
         Object.assign(terminal, { columns: 32, rows: 9 }); workspace.invalidate();
