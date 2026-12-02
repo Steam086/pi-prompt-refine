@@ -181,7 +181,7 @@ export class QuickReader {
   private offset = 0;
   private key = "";
   private wrapped?: { body: string | undefined; notes: readonly string[]; width: number; noteStart: number };
-  private compactSize?: { width: number; rows: number; height: number };
+  private compactSize?: { width: number; rows: number; height: number; comparison?: true };
 
   constructor(private readonly previewNotes = true, private readonly shortcutHelp: readonly string[] = []) {}
 
@@ -196,9 +196,26 @@ export class QuickReader {
     if (line) this.anchors.set(this.key, { paragraph: line.paragraph, line: line.line });
   }
 
+  private fitComparison(records: readonly TaskDisplayRecord[], wrapWidth: number, chrome: number, budget: number, theme: Theme): number | undefined {
+    let height: number | undefined;
+    for (const { status, candidate } of records) {
+      if (status !== "generated" || !candidate) continue;
+      let lines = 0;
+      for (const paragraph of sanitizeTerminalText(candidate.text).split("\n")) {
+        lines += wrapTextWithAnsi(paragraph, wrapWidth).length;
+        if (chrome + lines >= budget) return budget;
+      }
+      const notes = this.previewNotes ? compactNotePreview(candidate.additional, budget - chrome - lines, wrapWidth, theme).lines.length : 0;
+      height = Math.max(height ?? 0, chrome + Math.max(1, lines) + notes);
+    }
+    return height;
+  }
+
   render(width: number, rows: number, record: TaskDisplayRecord, runPosition: { current: number; total: number } | undefined,
     changed: boolean, elapsed: number, theme: Theme, placement?: PanelPlacement,
-    { question, hideKey, animateRun }: { question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun } = {}) {
+    { question, hideKey, animateRun, comparison }: {
+      question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun; comparison?: readonly TaskDisplayRecord[];
+    } = {}) {
     if (this.compactSize && (this.compactSize.width !== width || this.compactSize.rows !== rows)) this.compactSize = undefined;
     const { compactBudget, framed, inner, title, line, top, bottom } = quickFrame(width, rows, theme, this.focused);
     const budget = this.expanded ? Math.max(3, workspaceHeight(rows, "dock")) : compactBudget;
@@ -228,17 +245,24 @@ export class QuickReader {
       this.wrapped = { body, notes, width: wrapWidth, noteStart };
     }
     const questionLines = replacing ? wrapTextWithAnsi(question.text, wrapWidth) : [];
-    const chrome = (framed ? 5 : 2) + (progress ? 1 : 0);
+    const baseChrome = framed ? 5 : 2;
+    const chrome = baseChrome + (progress ? 1 : 0);
     const compact = !question && !this.expanded && !this.help;
+    if (compact && comparison && !this.compactSize?.comparison) {
+      const height = this.fitComparison(comparison, wrapWidth, baseChrome, budget, theme);
+      if (height !== undefined) this.compactSize = { width, rows, height: Math.max(height, this.compactSize?.height ?? 0), comparison: true };
+    }
+    const comparisonHeight = compact && this.compactSize?.comparison ? this.compactSize.height : undefined;
     const compactReady = compact && record.status === "generated" && !!record.candidate;
     const preview = compactReady && this.previewNotes
-      ? compactNotePreview(record.candidate?.additional, budget - chrome - this.lines.length, wrapWidth, theme)
+      ? compactNotePreview(record.candidate?.additional, (comparisonHeight ?? budget) - chrome - this.lines.length, wrapWidth, theme)
       : { lines: [], shown: 0 };
     let height = Math.min(budget, chrome + Math.max(progress ? 0 : 1, Math.min(5, this.lines.length)));
     if (question) {
       const bodyHeight = replacing ? Math.min(5, this.lines.length) : this.lines.length;
       height = this.expanded ? confirmationLimit : Math.min(confirmationLimit, chrome + questionLines.length + bodyHeight);
     } else if (this.expanded) height = budget;
+    else if (comparisonHeight !== undefined) height = comparisonHeight;
     else if (compactReady) {
       height = Math.max(this.compactSize?.height ?? 0, Math.min(budget, chrome + this.lines.length + preview.lines.length));
       this.compactSize = { width, rows, height };

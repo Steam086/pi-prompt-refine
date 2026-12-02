@@ -20,12 +20,11 @@ interface CommandDependencies {
   editor: Pick<ReturnType<typeof createEditorActions>, "restoreDraft">;
   rpcCommand(args: string, ctx: ExtensionContext): Promise<void>;
   clearHistory(ctx: ExtensionContext): Promise<void>;
-  showOptimizerQuota(): boolean;
   notify: Notify;
 }
 
 export function createCommands({ controller, taskPositions, useContext, host, requests,
-  models, editor, rpcCommand, clearHistory, showOptimizerQuota, notify }: CommandDependencies) {
+  models, editor, rpcCommand, clearHistory, notify }: CommandDependencies) {
   const { showPreview, isInteracting } = host;
   const { triggerOptimize } = requests;
   const { selectModel, cycleModel } = models;
@@ -44,11 +43,9 @@ export function createCommands({ controller, taskPositions, useContext, host, re
       let id = quickTarget(records, controller.getRoundId(), draft, position?.selectedId, remembered, position?.selectedTaskId)?.id;
       if (id === undefined) {
         if (!draft.trim()) return showPreview(ctx, undefined, false, { kind: "empty" });
-        const warnQuota = showOptimizerQuota();
         const result = triggerOptimize(ctx, false, draft, true, "shortcut");
         if (result?.kind !== "captured" && result?.kind !== "started") return;
         id = result.recordId;
-        if (result.kind === "started" && warnQuota) notify(ctx, "Refine may use optimizer quota or incur charges.");
       }
       return showPreview(ctx, undefined, false, { kind: "task", id, remembered });
     },

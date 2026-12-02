@@ -84,6 +84,11 @@ function formatThinkingStatus(status: string, width: number, theme: Theme, compa
   return room > 4 ? value + theme.fg("muted", truncateToWidth(note, room, "…")) : value;
 }
 
+function optimizerCost(width: number, theme: Theme): string {
+  const text = ["May use optimizer quota or incur charges.", "May incur charges", "Costs may apply"].find(line => line.length <= width);
+  return theme.fg("muted", truncateToWidth(text ?? "Costs may apply", width, "…"));
+}
+
 function renderSettingsModelPicker(options: ModelPickerOptions, layout: PanelLayout, theme: Theme): string[] {
   const { innerWidth: width } = layout;
   const primary: KeyHint[] = [["Esc", width >= 10 ? "Cancel" : ""]];
@@ -97,14 +102,19 @@ function renderSettingsModelPicker(options: ModelPickerOptions, layout: PanelLay
   const fullTitle = sanitizeTerminalText(options.title);
   const title = visibleWidth(fullTitle) <= width ? fullTitle : "Optimizer model";
   const scope = "Saves only optimizer settings";
-  const chrome = panelHeader(layout, [theme.fg("text", theme.bold(title)),
+  const makeChrome = (heading: string) => panelHeader(layout, [heading,
     visibleWidth(scope) <= width ? theme.fg("muted", scope) : ""], tabs, hints);
+  const initial = makeChrome(theme.fg("text", theme.bold(title)));
+  const inlineCost = options.items.length > 0 && width >= 23 && initial.layout.bodyHeight <= 2;
+  const chrome = inlineCost ? makeChrome(theme.fg("text", theme.bold("Model")) + "  " + optimizerCost(width - 7, theme)) : initial;
   const height = chrome.layout.bodyHeight;
   const body: string[] = [];
-  if (height >= 2 && width > 8) {
+  const cost = !inlineCost && options.items.length && height >= 2 ? [optimizerCost(width, theme)] : [];
+  if (height - cost.length >= 2 && width > 8) {
     const query = truncateToWidth(sanitizeTerminalText(options.query || "Type to filter"), width - 8, "…");
     body.push(theme.fg("muted", "Search: ") + theme.fg(options.query ? "text" : "muted", query));
   }
+  body.push(...cost);
   // Always leave space for the highlighted name and model ID before adding metadata.
   if (options.items.length && height - body.length >= 3) {
     const status = formatThinkingStatus(options.thinkingStatus, width, theme, true);
@@ -129,7 +139,8 @@ export function renderModelPicker(options: ModelPickerOptions, width: number, ro
   const chrome = panelHeader(layout, [theme.fg("text", theme.bold(sanitizeTerminalText(options.title))),
     theme.fg("muted", sanitizeTerminalText(options.subtitle))], [], hints);
   const h = chrome.layout.bodyHeight;
-  const search = (h >= 4 || h >= 2 && options.query) ? [theme.fg("muted", "Search: ") + theme.fg(options.query ? "text" : "muted",
+  const cost = options.items.length && h >= 2 ? [optimizerCost(w, theme)] : [];
+  const search = (h >= 4 || h - cost.length >= 2 && options.query) ? [theme.fg("muted", "Search: ") + theme.fg(options.query ? "text" : "muted",
     truncateToWidth(sanitizeTerminalText(options.query || "provider/model, name, or thinking"), Math.max(1, w - 8), "…"))] : [];
   const detailHeight = options.items.length && h >= 6 ? Math.min(3, Math.floor(h / 4)) : 0;
   const details = detailHeight ? wrapTextWithAnsi(formatThinkingStatus(options.thinkingStatus, w, theme), w) : [];
@@ -138,10 +149,9 @@ export function renderModelPicker(options: ModelPickerOptions, width: number, ro
   if (lastDetail !== undefined && details.length > detailHeight && visibleWidth(lastDetail) + 2 <= w) {
     detail[detail.length - 1] = lastDetail + theme.fg("muted", " …");
   }
-  const gap = detail.length ? 1 : 0;
-  const listHeight = Math.max(0, h - search.length - detail.length - gap);
+  const listHeight = Math.max(0, h - search.length - detail.length - cost.length);
   const list = renderModelChoices(options.items, options.selectedKey, w, listHeight, theme);
-  return chrome.render([...search, ...list, ...(gap ? [""] : []), ...detail],
+  return chrome.render([...search, ...list, ...cost, ...detail],
     (text) => theme.fg("borderMuted", text));
 }
 

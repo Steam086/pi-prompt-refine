@@ -1,6 +1,6 @@
 import { decodeKittyPrintable, getKeybindings, isKeyRelease, Input, parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { focusLabel, panelConfirmation, panelHeader, panelLayout, type PanelLayoutProvider } from "./panel-layout.js";
+import { focusLabel, panelConfirmation, panelHeader, panelLayout, type PanelLayout, type PanelLayoutProvider } from "./panel-layout.js";
 import { confirmationKeyHints, fittingKeyHints, keyHelpSections, type KeyHelpSection, type KeyHint } from "./key-hints.js";
 import { PromptInput } from "./prompt-input.js";
 import { sanitizeTerminalText } from "./presentation.js";
@@ -706,9 +706,10 @@ export class PreferencePanel {
     return rows.slice(form.top, form.top + height);
   }
 
-  render(width: number): string[] {
+  render(width: number, fitLayout?: PanelLayout): string[] {
     if (width < 1) return [];
-    const layout = this.layout(width);
+    const layout = fitLayout ?? this.layout(width);
+    const fit = fitLayout !== undefined;
     const { innerWidth: w } = layout;
     const clean = (text: string) => sanitizeTerminalText(text);
     const wrap = (text: string, columns = w) => wrapTextWithAnsi(clean(text), columns);
@@ -730,7 +731,7 @@ export class PreferencePanel {
     if (unavailable) {
       const hints = fittingKeyHints([["Esc", "Back"]], w, this.theme);
       const chrome = panelHeader(layout, [heading(visibleWidth(auditTitle) <= w ? auditTitle : shortAuditTitle)], [], hints);
-      return chrome.render(wrap(unavailable).map((line) => this.theme.fg("muted", line)), border);
+      return chrome.render(wrap(unavailable).map((line) => this.theme.fg("muted", line)), border, fit);
     }
     let subtitle = "";
     let subtitleColor: DocumentPart["color"] = "muted";
@@ -786,8 +787,8 @@ export class PreferencePanel {
         const shortSelection = !!toggle && !!project && h < 6;
         const contextHints = shortSelection ? fittingKeyHints([["Space", ""], ["g", ""], ...(global ? [["G", ""] as const] : [])], w, this.theme)
           : fittingKeyHints(context, w, this.theme);
-        const pinFeedback = !audit && h >= 7;
-        const statusRows = subtitle || pinFeedback ? [feedback] : [];
+        const pinFeedback = !fit && !audit && h >= 7;
+        const statusRows = !fit && (subtitle || pinFeedback) ? [feedback] : [];
         const footer = contextHints && (h >= statusRows.length + 5 || shortSelection) ? [contextHints] : [];
         const height = h - statusRows.length - footer.length;
         const before = pinFeedback ? [] : statusRows;
@@ -795,13 +796,13 @@ export class PreferencePanel {
         const room = height >= 3;
         const split = height >= 5 && w >= 76;
         const leftWidth = split ? Math.floor(w * 0.43) : w;
-        const managementRow = this.canManageEntries && height >= 4;
+        const managementRow = this.canManageEntries && height >= 4 && (!fit || !searching);
         const managementHints = managementRow && !searching
           ? fittingKeyHints(MANAGEMENT_HINTS.slice(0, !source ? 1 : source.scope === "builtin" ? 2 : 3), leftWidth, this.theme) : "";
         const available = Math.max(1, height - (room ? 2 + Number(managementRow) : 0));
         const search = [this.textField(this.search, "Search:", leftWidth, searching)];
         const window = selectionWindow(entries.length, this.index, available, this.top,
-          this.selectedOnly ? undefined : (index) => preferenceGroup(entries[index]!), available >= 10 ? 1 : 0, this.navigationDirection);
+          this.selectedOnly ? undefined : (index) => preferenceGroup(entries[index]!), !fit && available >= 10 ? 1 : 0, this.navigationDirection);
         this.top = window.start;
         const rows = window.rows;
         this.viewport = Math.max(1, rows.filter((row) => typeof row === "number").length);
@@ -825,7 +826,9 @@ export class PreferencePanel {
         });
         if (!entries.length && !errors.length) list.push(...wrap(status, leftWidth).map((line) => this.theme.fg("muted", line)));
         if (!room) {
-          return [...before, ...(searching ? search : list).slice(0, Math.max(1, height)), ...after];
+          const cramped = searching ? search : list;
+          if (fit && subtitle && (!cramped.length || height >= 2)) cramped.push(truncateToWidth(feedback, w, "…"));
+          return [...before, ...cramped.slice(0, Math.max(1, height)), ...after];
         }
         const rightWidth = split ? w - leftWidth - 3 : w;
         const detail = split && entries[this.index] ? this.document(this.description(entries[this.index]!, true), rightWidth) : [];
@@ -837,10 +840,14 @@ export class PreferencePanel {
           ? [count, compactCount].find((label) => visibleWidth(headingText + label) <= leftWidth) : undefined;
         const heading = truncateToWidth(suffix ? headingText + suffix
           : selectable ? this.theme.fg("muted", selectionLabel) : headingText, leftWidth, "");
-        const left = [...search, heading, ...(managementRow ? [managementHints] : []), ...list];
-        if (!split) return [...before, ...Array.from({ length: height }, (_, i) => left[i] ?? ""), ...after];
+        const showFeedback = fit && !!subtitle;
+        const left = [...search, showFeedback ? truncateToWidth(feedback, leftWidth, "…") : heading,
+          ...(managementRow ? [managementHints] : []), ...list];
+        const used = !fit ? height : Math.min(height, 2 + Number(managementRow) +
+          (entries.length ? entries.length + (this.selectedOnly ? 0 : new Set(entries.map(preferenceGroup)).size) : Math.max(1, list.length)));
+        if (!split) return [...before, ...Array.from({ length: used }, (_, i) => left[i] ?? ""), ...after];
         const divider = this.theme.fg("borderMuted", " │ ");
-        return [...before, ...Array.from({ length: height }, (_, i) => {
+        return [...before, ...Array.from({ length: used }, (_, i) => {
           const line = left[i] ?? "";
           return line + " ".repeat(Math.max(0, leftWidth - visibleWidth(line))) + divider + (detail[i] ?? "");
         }), ...after];
@@ -878,6 +885,6 @@ export class PreferencePanel {
       formFeedback ? feedback : ""], [], actions);
     const body = renderBody(chrome.layout.bodyHeight);
     if (formFeedback && layout.headerHeight === 0) body.unshift(feedback);
-    return chrome.render(body, border);
+    return chrome.render(body, border, fit);
   }
 }

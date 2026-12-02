@@ -5,7 +5,7 @@ import { fittingKeyHints, type KeyHint } from "../key-hints.js";
 import { panelHeader } from "../panel-layout.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import type { PreferenceRepository, SelectedPreference } from "../revision-preferences.js";
-import { workspaceFrame, workspaceLayout, type PanelPlacement } from "../workspace-overlay.js";
+import { quickPreferencesHeight, workspaceFrame, workspaceLayout, type PanelPlacement } from "../workspace-overlay.js";
 
 interface DraftPreferencesOptions {
   draft: string;
@@ -43,7 +43,8 @@ export function mountDraftPreferences({ draft, initial, repository, tui, theme, 
     },
     render(width) {
       const { rows } = tui.terminal;
-      const layout = workspaceLayout(width, rows, placement);
+      const cap = quickPreferencesHeight(rows);
+      const layout = workspaceLayout(width, rows, placement, cap);
       const cols = layout.innerWidth;
       const mode = picker.hints;
       const compact = cols < 40;
@@ -54,11 +55,17 @@ export function mountDraftPreferences({ draft, initial, repository, tui, theme, 
       const chrome = panelHeader({ ...layout, headerHeight: 0, separatorHeight: 0 }, [], [],
         fittingKeyHints(hints, cols, theme, compact ? " " : " · "));
       const height = chrome.layout.bodyHeight;
-      const detail = error ? theme.fg("warning", `⚠ ${sanitizeTerminalText(error)}`)
-        : mode !== "read" && height >= 6 ? theme.fg("muted", `Original: ${excerpt}`) : undefined;
-      const list = picker.render(cols, height - Number(!!detail && height > 1));
+      const showOriginal = mode !== "read" && height >= 6;
+      const feedback = error || (showOriginal ? picker.warning : "");
+      const detail = feedback ? theme.fg("warning", `⚠ ${sanitizeTerminalText(feedback)}`)
+        : showOriginal ? theme.fg("muted", `Original: ${excerpt}`) : undefined;
+      const listRoom = height - Number(!!detail && height > 1);
+      const listHeight = mode === "read" ? listRoom : Math.min(listRoom, picker.listHeight());
+      const list = picker.render(cols, listHeight, !feedback, false);
+      // A group boundary can leave one row unused in a full list viewport. Keep the frame stable.
+      if (mode !== "read") while (list.length < listHeight) list.push("");
       const body = detail ? height > 1 ? [list[0] ?? "", detail, ...list.slice(1)] : [detail] : list;
-      return workspaceFrame(width, rows, chrome.render(body, (line) => theme.fg("borderMuted", line)), theme, placement, focused);
+      return workspaceFrame(width, rows, chrome.render(body, (line) => theme.fg("borderMuted", line), true), theme, placement, focused, cap);
     },
   };
 }

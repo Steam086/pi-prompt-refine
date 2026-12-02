@@ -234,10 +234,7 @@ describe("project context injection", () => {
     await flushPromises();
     expect(harness.complete).not.toHaveBeenCalled();
     expect(harness.widgetLines()).toEqual([]);
-    expect(harness.notifications).toEqual([
-      "Prompt Refine: Use Ctrl + \\ to refine your prompt.",
-      "Refinement cancelled. Editor unchanged.",
-    ]);
+    expect(harness.notifications.slice(1)).toEqual(["Refinement cancelled. Editor unchanged."]);
   });
 
   it.each([false, true])("includes opted-in per-request instructions with followUp=%s, independent of history budget", async (followUp) => {
@@ -315,10 +312,7 @@ describe("project context injection", () => {
     expect(input).not.toContain("PRIVATE MAIN AGENT TOOLS");
     expect(input).not.toContain("Use bash to load skills");
     expect(request.tools).toEqual([]);
-    expect(harness.notifications).toEqual([
-      "Prompt Refine: Use Ctrl + \\ to refine your prompt.",
-      "Refine may use optimizer quota or incur charges.",
-    ]);
+    expect(harness.notifications).toHaveLength(1);
     expect(harness.getEditor()).toBe("Draft A");
     expect(harness.sent).toEqual([]);
     expect(harness.sessionWrites).toEqual([]);

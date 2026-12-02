@@ -219,6 +219,24 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(render(long).join("\n")).toContain("Lines 2–8/8");
   });
 
+  it("sizes the comparison from wrapped results and refits only when the terminal changes", () => {
+    const theme = getThemeByName(name)!;
+    const short = record(1), long = record(2);
+    short.candidate!.text = "Short result";
+    long.candidate!.text = "Wrapped result ".repeat(18).trim();
+    const reader = new QuickReader();
+    const render = (run: typeof short, width: number, rows: number) =>
+      reader.render(width, rows, run, { current: run.id, total: 2 }, false, 0, theme, "dock", { comparison: [short, long] });
+    const wide = render(short, 100, 40).length;
+    expect(wide).toBeGreaterThan(6);
+    expect(wide).toBeLessThan(12);
+    expect(render(long, 100, 40)).toHaveLength(wide);
+    expect(render(short, 100, 40)).toHaveLength(wide);
+    expect(render(short, 48, 30)).toHaveLength(9);
+    expect(render(long, 48, 30)).toHaveLength(9);
+    expect(render(short, 100, 40)).toHaveLength(wide);
+  });
+
   it("marks only the last Compact line when more prompt text is below it", () => {
     const theme = getThemeByName(name)!;
     const reader = new QuickReader();

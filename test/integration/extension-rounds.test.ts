@@ -104,7 +104,7 @@ describe("round workspace integration", () => {
     expect(h.panelLines(100).join("\n")).toMatch(/›\s+└─ fake-chat/);
     await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(1);
-    expect(h.notifications.at(-1)).toContain("may use optimizer quota or incur charges");
+    expect(h.notifications).toHaveLength(1);
     h.panelInput("d"); h.panelInput("y"); // Remove the only submitted run.
     h.panelInput("q"); await view;
 

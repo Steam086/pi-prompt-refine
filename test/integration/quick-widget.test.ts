@@ -1,7 +1,8 @@
 import { CURSOR_MARKER, Editor, stripTerminalSequences, Text } from "@earendil-works/pi-tui";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { PreferenceStore } from "../../src/preference-store.js";
 import { extensionHarnessEnvironment, refinement, shortcut } from "../support/extension-harness.js";
-import { flushPromises } from "../support/helpers.js";
+import { deferred, flushPromises } from "../support/helpers.js";
 import { getThemeByName } from "../support/pi-theme.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
@@ -104,6 +105,140 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.editorWrites).toEqual([]);
     expect(h.sent).toEqual([]);
+  });
+
+  it.each(["draft", "session"] as const)("fits quick %s preferences, caps reading and keeps the list stable", async kind => {
+    const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
+    const store = new PreferenceStore(h.agentDir, h.context.cwd);
+    const long = "Long instruction line.\n".repeat(50) + "End of custom instructions.";
+    await store.save("global", { name: "Dock choice A", body: long });
+    await store.save("global", { name: "Dock choice B", body: "Short instruction." });
+    for (let i = 0; i < 14; i++) await store.save("global", { name: `Other preference ${i}`, body: `Extra instruction ${i}.` });
+
+    const { input, terminal, tui } = h.renderer!;
+    const lines = () => h.widgetLines(terminal.columns).map(stripTerminalSequences);
+    const screen = () => lines().join("\n");
+    h.setEditorText("");
+    if (kind === "draft") {
+      for (const key of "Original draft") input(key);
+      expect(h.getEditor()).toBe("Original draft");
+      expect(lines()).toEqual([]);
+      expect(h.editorHintLines()).toEqual([]);
+      expect(h.notifications).toHaveLength(1);
+      expect(h.complete).not.toHaveBeenCalled();
+    }
+    const view = shortcut(h, kind === "draft" ? "alt+p" : "ctrl+\\")(h.context);
+    if (kind === "session") input("p");
+    await vi.waitFor(() => expect(screen()).toContain("Minimal Changes"));
+    expect(lines()).toHaveLength(16);
+
+    input("\x1b[H");
+    input("\x1b[F");
+    expect(lines()).toHaveLength(16);
+    expect(screen()).toContain("›");
+
+    Object.assign(terminal, { rows: 28 });
+    tui.renderNow();
+    expect(lines()).toHaveLength(12);
+    Object.assign(terminal, { rows: 40 });
+    tui.renderNow();
+    input("/");
+    for (const key of "Dock choice") input(key);
+    input("\r");
+    const compact = lines().length;
+    expect(compact).toBeLessThan(16);
+    expect(screen()).toContain("Dock choice A");
+    expect(screen()).toContain("Dock choice B");
+    expect(screen()).not.toContain("End of custom instructions.");
+    input("\x1b[H");
+    input(" ");
+    expect(screen()).toContain("[x] Dock choice A");
+    expect(lines()).toHaveLength(compact);
+    input("\x1b[B");
+    expect(lines()).toHaveLength(compact);
+    input("v");
+    expect(lines()).toHaveLength(compact);
+
+    input("\x1b[H");
+    input(kind === "draft" ? "o" : "\r");
+    expect(lines()).toHaveLength(16);
+    input("\x1b[F");
+    expect(screen()).toContain("End of custom instructions.");
+    input("\x1b");
+    expect(lines()).toHaveLength(compact);
+
+    Object.assign(terminal, { columns: 45, rows: 12 });
+    tui.renderNow();
+    expect(lines().length).toBeLessThanOrEqual(5);
+    input("\x1b");
+    if (kind === "session") input("\x1b");
+    await view;
+    expect(h.complete).not.toHaveBeenCalled();
+    expect(h.editorWrites).toEqual([]);
+    expect(h.sent).toEqual([]);
+  });
+
+  it("sizes model comparisons once without moving the editor as results finish or switch", async () => {
+    const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
+    const { input, tui } = h.renderer!;
+    const registry = h.context.modelRegistry;
+    const first = registry.getAvailable()[0]!;
+    const alternate = { ...first, id: "alternate", name: "Alternate optimizer" };
+    vi.mocked(registry.getAvailable).mockReturnValue([first, alternate]);
+    vi.mocked(registry.find).mockImplementation((provider, id) =>
+      [first, alternate].find(model => model.provider === provider && model.id === id));
+    const result = deferred<ReturnType<typeof refinement>>();
+    h.complete.mockResolvedValueOnce(refinement("Short result")).mockReturnValueOnce(result.promise);
+    const open = () => shortcut(h, "ctrl+\\")(h.context);
+    const lines = () => h.widgetLines(100).map(stripTerminalSequences);
+    const screen = () => lines().join("\n");
+    const editorRow = () => {
+      tui.renderNow();
+      const rendered = tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines;
+      return rendered.findIndex(line => line.includes("Draft A"));
+    };
+    let view = open();
+    await vi.waitFor(() => expect(screen()).toContain("Short result"));
+    const height = lines().length;
+    const row = editorRow();
+    expect(row).toBeGreaterThan(0);
+
+    input("m");
+    for (const key of "alternate") input(key);
+    input("\r");
+    await vi.waitFor(() => expect(screen()).toMatch(/alternate.*\n.*\n.*Refining/));
+    expect(lines()).toHaveLength(height);
+    expect(editorRow()).toBe(row);
+    result.resolve(refinement("Long result\nSecond line\nThird line\nEnd of longer result"));
+    await vi.waitFor(() => expect(screen()).toContain("Long result"));
+    expect(screen()).not.toContain("End of longer result");
+    expect(lines()).toHaveLength(height);
+    expect(editorRow()).toBe(row);
+    input("v");
+    expect(lines()).toHaveLength(24);
+    expect(screen()).toContain("End of longer result");
+    input("v");
+    expect(lines()).toHaveLength(height);
+    input("\x1b[D");
+    expect(screen()).toContain("Short result");
+    expect(lines()).toHaveLength(height);
+    input("\x1b"); await view;
+
+    view = open();
+    await vi.waitFor(() => expect(screen()).toContain("Short result"));
+    const comparisonHeight = lines().length;
+    const comparisonRow = editorRow();
+    expect(comparisonHeight).toBe(height + 3);
+    input("\x1b[C");
+    expect(screen()).toContain("End of longer result");
+    expect(lines()).toHaveLength(comparisonHeight);
+    expect(editorRow()).toBe(comparisonRow);
+    input("\x1b[D");
+    expect(lines()).toHaveLength(comparisonHeight);
+    expect(editorRow()).toBe(comparisonRow);
+    input("\x1b"); await view;
+    expect(h.complete).toHaveBeenCalledTimes(2);
+    expect(h.editorWrites).toEqual([]);
   });
 
   it("keeps quick actions above the editor, centers only the workspace, and restores focus", async () => {

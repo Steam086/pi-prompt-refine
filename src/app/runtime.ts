@@ -1,9 +1,8 @@
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getKeybindings, visibleWidth, type KeyId } from "@earendil-works/pi-tui";
+import { getKeybindings, type KeyId } from "@earendil-works/pi-tui";
 import { configPath, globalShortcutProblem, loadConfig, saveConfig } from "../config.js";
 import { REFINE_SYSTEM_PROMPT } from "../context.js";
 import { BackgroundStatus, renderBackgroundStatus } from "../background-status.js";
-import { fittingKeyHints, type KeyHint } from "../key-hints.js";
 import { piBindingOwner } from "../shortcut-bindings.js";
 import { RefineController } from "../controller.js";
 import type { ControllerState } from "../request-types.js";
@@ -28,7 +27,6 @@ import { createTuiOperations } from "../adapters/tui-operations.js";
 import { createRpcSlash } from "../adapters/rpc-slash.js";
 import type { ModelIdentity, Thinking } from "./api.js";
 
-const EDITOR_HINT_KEY = "prompt-refine-editor-hint";
 const keyLabel = (key: string) => key.replace(/(^|\+)[a-z]/g, (part) => part.toUpperCase());
 
 /** Composes bounded services; request execution, UI hosting and session state have separate owners. */
@@ -172,7 +170,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
     canNameSession: lifecycle.canNameSession,
     updatePresentation: presentation,
     acknowledge: (sessionId, id) => { backgroundStatus.update(sessionId, controller.getHistory(), true, openHint, id); },
-    workspaceActions, editor, models, requests, preferenceRepository, showOptimizerQuota, notify, notifyCurrent,
+    workspaceActions, editor, models, requests, preferenceRepository, notify, notifyCurrent,
   });
   const rpc = createRpcSlash({
     api: application.api, currentBinding: application.currentBinding,
@@ -183,7 +181,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
   });
   const commands = createCommands({
     controller, taskPositions, useContext, host, requests, models, editor,
-    rpcCommand: rpc.command, clearHistory: lifecycle.clearHistory, showOptimizerQuota, notify,
+    rpcCommand: rpc.command, clearHistory: lifecycle.clearHistory, notify,
   });
   function invalidateBinding(): void {
     rpc.clearTracking();
@@ -257,24 +255,17 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
       async start(event: { reason: string }, ctx: ExtensionContext, draftPreferencesKey: KeyId | null) {
         const sequence = ++lifecycleSequence;
         invalidateBinding();
-        await lifecycle.start(event, ctx);
+        await lifecycle.start(ctx);
         if (sequence !== lifecycleSequence) return;
         application.bind(ctx.sessionManager.getSessionId());
-        if (!draftPreferencesKey) return;
-        const choose: KeyHint = [keyLabel(draftPreferencesKey), "Refine with preferences"];
-        const direct: KeyHint[] = config.shortcuts.optimize ? [[keyLabel(config.shortcuts.optimize), "Refine"]] : [];
-        ctx.ui.setWidget(EDITOR_HINT_KEY, (_tui, theme) => {
-          const hints = (keys: KeyHint[], width: number) => fittingKeyHints(keys, width, theme, " · ", "secondary-compact");
-          const full = hints([...direct, choose], Infinity);
-          return {
-            render(width) {
-              if (host.isInteracting() || !ctx.ui.getEditorText().trim()) return [];
-              const line = visibleWidth(full) <= width ? full : hints([[choose[0], "Preferences"], ...direct], width);
-              return line ? [line] : [];
-            },
-            invalidate() {},
-          };
-        }, { placement: "belowEditor" });
+        if (ctx.mode !== "tui" || event.reason !== "startup") return;
+        const key = config.shortcuts.optimize;
+        const direct = key && !piBindingOwner(getKeybindings(), key) ? keyLabel(key) : "/refine optimize";
+        const setup = controller.getModel() ? "" : " · No optimizer model selected; use /refine model.";
+        const hints: [string, string][] = [[direct, `Refine${setup}`]];
+        if (draftPreferencesKey) hints.push([keyLabel(draftPreferencesKey), "Refine with preferences"]);
+        const width = Math.max(...hints.map(([key]) => key.length));
+        notify(ctx, hints.map(([key, label]) => `${key.padEnd(width)}  ${label}`).join("\n"));
       },
       beforeTransition(ctx: ExtensionContext) {
         lifecycleSequence++;
@@ -290,7 +281,6 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
       async shutdown(ctx: ExtensionContext) {
         lifecycleSequence++;
         invalidateBinding();
-        if (ctx.mode === "tui" && preferencesKey) ctx.ui.setWidget(EDITOR_HINT_KEY, undefined);
         await Promise.all([lifecycle.shutdown(ctx), configuration.flush()]);
         if (progressTimer) clearInterval(progressTimer);
         progressTimer = undefined;

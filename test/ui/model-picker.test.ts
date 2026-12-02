@@ -46,6 +46,7 @@ describe("model picker layout", () => {
         expect(output).toContain(formatKeyHint(["Enter", "Save"], theme));
         expect(output).toContain(theme.fg("text", "中文😀�[2J"));
         expect(output).toContain(theme.fg("text", theme.bold(item.description)));
+        expect(output).toContain(width >= 60 ? "May use optimizer quota or incur charges." : "May incur charges");
         // At 32×9 there is only one list row after the search field.
         if (rows >= 12) expect(output).toContain(theme.fg("muted", `  ${item.value}`));
         expect(output).not.toContain("\x1b[2J");
@@ -109,7 +110,8 @@ describe("model picker layout", () => {
         const more = plain.findIndex((line) => line.includes("More models"));
         const thinking = plain.findIndex((line) => line.includes("Thinking level:"));
         if (width >= 100) {
-          expect(thinking - more).toBe(2); // Only the intentional one-row gap remains.
+          expect(thinking - more).toBe(2);
+          expect(plain[more + 1]).toContain("May use optimizer quota or incur charges.");
           expect(lines[thinking]).toContain(theme.fg("muted", "Thinking level: ")
             + theme.fg("text", theme.bold("off")) + theme.fg("muted", " · Last used for this model"));
         }

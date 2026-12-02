@@ -8,8 +8,8 @@ import type { Notify } from "./contracts.js";
 
 interface LifecycleDependencies {
   controller: Pick<RefineController,
-    "getHistory" | "getModel" | "getSessionId" | "invalidateLifecycle" | "restoreHistory" | "setSession">;
-  config: Pick<RefineConfig, "historyPersistence" | "shortcuts">;
+    "getHistory" | "getSessionId" | "invalidateLifecycle" | "restoreHistory" | "setSession">;
+  config: Pick<RefineConfig, "historyPersistence">;
   loaded: Awaited<ReturnType<typeof loadConfig>>;
   getUiContext(): ExtensionContext | undefined;
   setUiContext(ctx: ExtensionContext | undefined): void;
@@ -77,7 +77,7 @@ export function createLifecycle({ controller, config, loaded, getUiContext, setU
       notify(ctx, "Saved Refine history cleared. Saving paused until reload; in-memory records and Pi conversation unchanged.", "info");
     } catch { if (epoch === historyEpoch) notify(ctx, "Could not delete saved Refine history. Saving is paused; check file permissions.", "warning"); }
   }
-  async function start(event: { reason: string }, ctx: ExtensionContext): Promise<void> {
+  async function start(ctx: ExtensionContext): Promise<void> {
     const epoch = ++historyEpoch;
     const previousStore = historyStore;
     historyStore = undefined;
@@ -110,11 +110,6 @@ export function createLifecycle({ controller, config, loaded, getUiContext, setU
     }
     for (const warning of loaded.warnings) notify(ctx, warning, "warning");
     if (loaded.shortcutsMigrated) notify(ctx, "Prompt Refine legacy default shortcuts were migrated to Control+\\; the original configuration file was not rewritten, and custom shortcuts are unchanged.", "info");
-    if (ctx.mode === "tui" && event.reason === "startup") {
-      const key = config.shortcuts.optimize?.replace(/ctrl/g, "Ctrl").replace(/\+/g, " + ");
-      const setup = controller.getModel() ? "" : " No optimizer model selected; use /refine model.";
-      notify(ctx, `Prompt Refine: Use ${key ?? "/refine optimize"} to refine your prompt.${setup}${config.historyPersistence && sessionFile ? " Minimal prompt/result history is saved beside this session; no full background. Disable with historyPersistence=false." : ""}`);
-    }
   }
   function beforeTransition(ctx: ExtensionContext): void {
     setUiContext(ctx);

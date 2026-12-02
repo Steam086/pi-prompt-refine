@@ -96,7 +96,7 @@ it("records only the Refine shortcut and preserves advanced bindings across relo
   await h.reload();
   expect([...h.shortcuts.keys()].sort()).toEqual(["alt+j", "alt+r", "alt+v"]);
   h.setEditorText("A new draft");
-  expect(h.editorHintLines()).toEqual(["Alt+R Refine · Alt+J Refine with preferences"]);
+  expect(h.editorHintLines()).toEqual([]);
   h.setEditorText("");
   h.holdPanel();
   const reloaded = shortcut(h, "alt+r")(h.context);

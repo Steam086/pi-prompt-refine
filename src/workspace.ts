@@ -2,7 +2,7 @@ import { matchesKey, parseKey, type Component, type Focusable, type KeybindingsM
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { PreviewPanel } from "./preview.js";
 import { panelHeader, WORKSPACE_PAGES, type WorkspacePage } from "./panel-layout.js";
-import { workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
+import { quickPreferencesHeight, workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
 import { fittingKeyHints } from "./key-hints.js";
 import { PromptInput } from "./prompt-input.js";
 import { sanitizeTerminalText } from "./presentation.js";
@@ -434,13 +434,17 @@ export class RefineWorkspace implements Component, Focusable {
     return panel.handleReadingMouse({ ...event, x: event.x - edge, y: event.y - edge }, this.copyReadingText);
   }
 
-  render(width: number, animateRun?: AnimateRun): string[] {
+  render(width: number, animateRun?: AnimateRun, quickPreferences = false): string[] {
     if (width < 1) return [];
     this.outerWidth = width;
     const rows = this.tui.terminal.rows;
     const placement = this.placement();
-    const viewport = workspaceViewport(width, rows, placement);
-    return workspaceFrame(width, rows, this.renderContent(viewport.width, animateRun), this.theme, placement, this.hasFocus);
+    const preferences = quickPreferences ? this.preferencePanel : undefined;
+    const cap = preferences ? quickPreferencesHeight(rows) : undefined;
+    const viewport = workspaceViewport(width, rows, placement, cap);
+    const content = preferences ? preferences.render(viewport.width, workspaceLayout(width, rows, placement, cap))
+      : this.renderContent(viewport.width, animateRun);
+    return workspaceFrame(width, rows, content, this.theme, placement, this.hasFocus, cap);
   }
 
   private renderContent(width: number, animateRun?: AnimateRun): string[] {

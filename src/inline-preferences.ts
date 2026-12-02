@@ -55,6 +55,14 @@ export class InlinePreferences {
     const groups = new Set(entries.map((entry) => entry.metadata?.kind ?? "unclassified"));
     return Math.min(7, 1 + (Object.keys(this.library.errors).length ? 1 : 0) + Math.max(1, entries.length + groups.size));
   }
+  listHeight(): number {
+    const position = this.id === undefined ? undefined : this.positions.get(this.id);
+    const target = this.id === undefined ? undefined : this.target(this.id);
+    if (!position || !target) return 1;
+    const entries = this.entries(target.selected, position);
+    const groups = new Set(entries.map(preferenceGroup));
+    return 1 + Number(position.searching || !!position.search.getValue()) + Math.max(1, entries.length + groups.size);
+  }
   set focused(value: boolean) { this.hostFocused = value; this.updateFocus(); }
   private updateFocus(): void {
     for (const [id, position] of this.positions) position.search.focused = this.hostFocused && this.active && id === this.id && position.searching && !this.document;

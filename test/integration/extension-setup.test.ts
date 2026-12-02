@@ -1,5 +1,6 @@
 import { createUnsent } from "../support/application-wire.js";
 import type { Api, Model } from "@earendil-works/pi-ai";
+import { getKeybindings } from "@earendil-works/pi-tui";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -11,19 +12,32 @@ const { makeHarness } = extensionHarnessEnvironment();
 
 describe("startup hint", () => {
   it.each([
-    ["ctrl+\\", "Ctrl + \\"],
-    ["alt+r", "alt + r"],
-    [null, "/refine optimize"],
-  ] as const)("uses the configured optimize binding %s", async (optimize, label) => {
-    const harness = await makeHarness({ config: { shortcuts: { ...DEFAULT_CONFIG.shortcuts, optimize } } });
-    expect(harness.notifications).toEqual([`Prompt Refine: Use ${label} to refine your prompt.`]);
+    ["ctrl+\\", "Ctrl+\\", "alt+p", "Alt+P"],
+    ["alt+r", "Alt+R", "alt+j", "Alt+J"],
+    [null, "/refine optimize", null, null],
+  ] as const)("prints available bindings once, using configured Refine key %s", async (optimize, label, preferencesKey, preferencesLabel) => {
+    const harness = await makeHarness({ config: { shortcuts: { ...DEFAULT_CONFIG.shortcuts, optimize }, preferencesKey } });
+    expect(harness.notifications).toHaveLength(1);
+    expect(harness.notifications[0]!.split("\n").map(line => line.replace(/ {2,}/g, " "))).toEqual([
+      `${label} Refine`, ...(preferencesLabel ? [`${preferencesLabel} Refine with preferences`] : []),
+    ]);
     for (const reason of ["new", "resume", "fork"]) {
-      harness.handlers.get("session_start")?.[0]?.({ reason }, harness.context);
+      await harness.handlers.get("session_start")?.[0]?.({ reason }, harness.context);
     }
     await harness.reload();
     expect(harness.notifications).toHaveLength(1);
     expect(harness.complete).not.toHaveBeenCalled();
     expect(harness.editorWrites).toEqual([]);
+  });
+
+  it("omits bindings that conflict with Pi", async () => {
+    vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({
+      "tui.editor.cursorUp": "alt+p", "app.exit": "alt+r",
+    });
+    const h = await makeHarness({ config: { shortcuts: { ...DEFAULT_CONFIG.shortcuts, optimize: "alt+r" } } });
+    expect(h.shortcuts.has("alt+p")).toBe(false);
+    expect(h.notifications.at(-1)).toBe("/refine optimize  Refine");
+    expect(h.notifications).toContainEqual(expect.stringContaining("Also bound to Pi: tui.editor.cursorUp."));
   });
 
   it.each(["rpc", "print"] as const)("stays silent in %s mode", async (mode) => {
@@ -83,8 +97,12 @@ describe("first optimizer model setup", () => {
 
   it("persists the first selection and gives a usable next step without auto-refining", async () => {
     const harness = await makeHarness({ freshInstall: true });
-    harness.setCustomAction("\r");
-    await harness.command("model", harness.context);
+    harness.holdPanel();
+    const picker = harness.command("model", harness.context);
+    expect(harness.panelLines(80).join("\n")).toContain("May use optimizer quota or incur charges.");
+    expect(harness.complete).not.toHaveBeenCalled();
+    harness.panelInput("\r");
+    await picker;
     const saved = JSON.parse(await readFile(join(harness.agentDir, "prompt-refine.json"), "utf8"));
     expect(saved.model).toEqual({ provider: "fake-provider", id: "fake-chat" });
     expect(harness.notifications.at(-1)).toContain("Use /refine <text> to start.");

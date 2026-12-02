@@ -55,14 +55,13 @@ interface WorkspaceHostDependencies {
   requests: Pick<ReturnType<typeof createRequestFlows>,
     "triggerOptimize" | "generateSameInput" | "contextLabel" | "checkOptimization" | "initialPreferences" | "startWithPreferences">;
   preferenceRepository(ctx: ExtensionContext): PreferenceRepository;
-  showOptimizerQuota(): boolean;
   notify: Notify;
   notifyCurrent: NotifyCurrent;
 }
 
 export function createWorkspaceHost({ controller, operations, shortcut, readConfig, openHint, taskPositions, usagePositions,
   useContext, canNameSession, updatePresentation, acknowledge, workspaceActions,
-  editor, models, requests, preferenceRepository, showOptimizerQuota, notify, notifyCurrent }: WorkspaceHostDependencies) {
+  editor, models, requests, preferenceRepository, notify, notifyCurrent }: WorkspaceHostDependencies) {
   const { acceptCandidate, editCandidate, restoreDraft, sendCandidate } = editor;
   const { selectModel, cycleModel, modelSwitchBlocked, registeredModels } = models;
   const { triggerOptimize, generateSameInput, contextLabel } = requests;
@@ -228,7 +227,6 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               if (!current() || ctx.ui.getEditorText() !== draft) {
                 return "The draft or conversation changed. Close and reopen Preferences.";
               }
-              const warnQuota = showOptimizerQuota();
               // Admission can synchronously refresh the view after rebasing the foreground.
               currentDraftContext = undefined;
               const result = requests.startWithPreferences(ctx, draft, selected);
@@ -238,7 +236,6 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               if (closed) return;
               openQuick({ kind: "task", id: result.id, remembered });
               acknowledge(sessionId, result.id);
-              if (warnQuota) notify(ctx, "Refine may use optimizer quota or incur charges.");
               refreshPreview?.();
             } });
         } else if (quickEntry) openQuick(quickEntry);
@@ -275,7 +272,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           render: (width) => {
             animatedRun = undefined;
             const lines = staged ? staged.render(width) : modelPicker ? modelPicker.render(width)
-              : quick?.reading ? quick.render(width, focused, watchRun) : workspace.render(width, watchRun);
+              : quick?.reading ? quick.render(width, focused, watchRun) : workspace.render(width, watchRun, quick?.inPreferences);
             if (!closed && focused && !choosingModel && isAnimating()) {
               animation ??= setTimeout(() => {
                 animation = undefined;

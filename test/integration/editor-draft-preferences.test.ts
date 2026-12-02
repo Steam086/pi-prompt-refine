@@ -13,7 +13,8 @@ describe("Preferences for the editor's current draft", () => {
     const h = await makeHarness({ useDefaultShortcuts: true });
     h.setEditorText(draft); h.holdPanel();
     const direct = shortcut(h, "ctrl+\\");
-    expect(h.editorHintLines()).toEqual(["Ctrl+\\ Refine · Alt+P Refine with preferences"]);
+    expect(h.editorHintLines()).toEqual([]);
+    expect(h.complete).not.toHaveBeenCalled();
     const view = direct(h.context);
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("Refined prompt"));
     expect(h.editorHintLines()).toEqual([]);
@@ -95,7 +96,7 @@ describe("Preferences for the editor's current draft", () => {
     h.panelInput(esc); await open;
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.getEditor()).toBe(draft);
-    expect(h.editorHintLines().join("\n")).toContain("Alt+P");
+    expect(h.editorHintLines()).toEqual([]);
 
     const view = shortcut(h, "ctrl+\\")(h.context);
     await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
@@ -106,13 +107,14 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
 
-  it("does not take over a Pi-bound Preferences key or advertise it in the editor", async () => {
+  it("does not take over a Pi-bound Preferences key or advertise it at startup", async () => {
     vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({ "tui.editor.cursorUp": "alt+p" });
     const h = await makeHarness({ useDefaultShortcuts: true });
     expect(h.shortcuts.has("alt+p")).toBe(false);
     expect(h.shortcuts.has("ctrl+\\")).toBe(true);
     expect(h.editorHintLines()).toEqual([]);
     expect(h.notifications).toContainEqual(expect.stringContaining("Also bound to Pi: tui.editor.cursorUp."));
+    expect(h.notifications.at(-1)).toBe("Ctrl+\\  Refine");
   });
 
   it("keeps the picker open when the optimizer is unavailable, without leaving an Unsent source", async () => {

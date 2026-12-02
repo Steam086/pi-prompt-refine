@@ -94,6 +94,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
   return {
     get reading() { return page === "reader"; },
     get inWorkspace() { return page === "workspace"; },
+    get inPreferences() { return page === "preferences"; },
     empty,
     get viewedId() { return page === "workspace" ? undefined : task?.id; },
     get returnsToEditor() {
@@ -133,9 +134,11 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       const runPosition = group.length > 1 ? { current: group.findIndex(r => r.id === id) + 1, total: group.length } : undefined;
       const text = ctx.ui.getEditorText();
       const { rows, columns } = tui.terminal;
+      // A revision still waiting for its first result isn't a comparison on its own.
+      const comparison = group.filter(run => run.candidate || !run.input.revision).length > 1 ? group : undefined;
       const lines = reader.render(width, rows, target, runPosition, editorChanged(target, text),
         (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0,
-        theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun });
+        theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun, comparison });
       frame = reader.acceptVisible || reader.confirmationVisible ? { rows, columns, lines, version: controller.getRunVersion(id) } : undefined;
       return lines;
     },
