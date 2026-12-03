@@ -358,14 +358,17 @@ export class PreferencePanel {
       ["Esc", "Go back; leave Search first"],
     ];
     if (this.purpose !== "audit") browse.push(["s", "Switch between All and Selected only"]);
-    const selection: KeyHint[] = this.selectable ? [["Space", "Toggle and save the highlighted selection"], ["c", "Clear selections"]] : [];
-    if (this.selectable && this.actions.session) selection.push(["r", "Follow the effective default for this item"]);
+    const session = this.actions.session;
+    const selection: KeyHint[] = this.selectable ? [["Space", session ? "Toggle the highlighted preference for this session" : "Toggle and save the highlighted selection"],
+      ["c", "Clear selections"]] : [];
+    if (this.selectable && session) selection.push(["r", "Reset the override and follow the effective default"],
+      ["", "S marks a session override in Library"]);
     const library: KeyHint[] = [];
     if (this.projectDefaultsEditable) library.push(["g", "Toggle the project default; matching global restores inheritance"]);
     if (this.canManageEntries && this.repository.setGlobalDefault) {
-      library.push(["G", "Toggle the global default across projects (built-in and global entries)"],
-        ["", "Library markers: G global on · * project on · − project off"]);
+      library.push(["G", "Toggle the global default across projects (built-in and global entries)"]);
     }
+    if (this.canManageEntries) library.push(["", "g+ Project on · g− Project off · G+ Global on"]);
     if (this.purpose !== "audit") library.push(["n / e / d", "Add, edit, or delete in Library (All)"]);
     return [{ title: "Browse", hints: browse }, { title: "Selection", hints: selection }, { title: "Library & defaults", hints: library }];
   }
@@ -763,19 +766,23 @@ export class PreferencePanel {
           ? "Library is empty" : !entries.length ? "No matches" : "";
       const source = entries[this.index] && this.source(entries[this.index]!);
       const toggle: KeyHint | undefined = !searching && selectable && entries.length
-        ? ["Space", this.selectedOnly ? "Deselect" : "Toggle"] : undefined;
+        ? ["Space", this.selectedOnly ? "Deselect" : session ? "Session" : "Toggle"] : undefined;
       const project: KeyHint | undefined = !searching && this.projectDefaultsEditable && entries.length ? ["g", "Project default"] : undefined;
       const global: KeyHint | undefined = !searching && this.canManageEntries && this.repository.setGlobalDefault &&
         entries[this.index] && entries[this.index]!.scope !== "project" ? ["G", "Global default"] : undefined;
+      const defaults = [project, global].filter((hint) => hint !== undefined);
+      const read: KeyHint[] = entries.length ? [["Enter", "Read"]] : [];
+      const actions: KeyHint[] = session && toggle ? [...defaults, ["r", "Reset override"], ...read] : [...read, ...defaults];
       renderBody = (h) => {
         const view = !audit && (selectable || this.selected.length) ? [viewHint] : [];
         const context: KeyHint[] = searching ? [["Enter", "Browse"]]
-          : [...(toggle ? [toggle] : []), ...(this.selectedOnly ? view : []), ...(entries.length ? [["Enter", "Read"] as const] : []),
-            ...(project ? [project] : []), ...(global ? [global] : []), ...(!this.selectedOnly ? view : []),
-            ...(selectable && this.selected.length ? [["c", "Clear all"] as const] : [])];
+          : [...(toggle ? [toggle] : []), ...(this.selectedOnly ? view : []), ...actions, ...(!this.selectedOnly ? view : [])];
+        const separator = session && !!toggle && visibleWidth(fittingKeyHints(context, Infinity, this.theme)) > w &&
+          visibleWidth(fittingKeyHints(context, Infinity, this.theme, " ")) <= w ? " " : " · ";
+        if (!searching && selectable && this.selected.length) context.push(["c", "Clear all"]);
         const shortSelection = !!toggle && !!project && h < 6;
         const contextHints = shortSelection ? fittingKeyHints([["Space", ""], ["g", ""], ...(global ? [["G", ""] as const] : [])], w, this.theme)
-          : fittingKeyHints(context, w, this.theme);
+          : fittingKeyHints(context, w, this.theme, separator);
         const pinFeedback = !fit && !audit && h >= 7;
         const statusRows = !fit && (subtitle || pinFeedback) ? [feedback] : [];
         const footer = contextHints && (h >= statusRows.length + 5 || shortSelection) ? [contextHints] : [];
@@ -809,6 +816,7 @@ export class PreferencePanel {
           const cursor = active ? "›" : current ? "·" : " ";
           return renderPreferenceRow({ width: leftWidth, name: entry.name, scope: entry.scope,
             selected: !!local, selectionEditable: selectable, focused: active, cursor, warning,
+            sessionOverride: !this.selectedOnly && this.actions.session?.override(preferenceKey(entry)) !== undefined,
             defaults: this.selectedOnly
               ? { global: local?.selectionSource === "global-default", project: local?.selectionSource === "project-default" ? true : undefined }
               : preferenceDefaultState(this.library, entry) }, this.theme);

@@ -1,10 +1,11 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it, vi } from "vitest";
+import { SessionPreferences } from "../../src/app/session-preferences.js";
 import { PreferencePanel } from "../../src/preference-panel.js";
 import { panelLayout } from "../../src/panel-layout.js";
 import { preferenceKey, selectPreference } from "../../src/revision-preferences.js";
 import { formatKeyHint } from "../../src/key-hints.js";
-import { a, b, enter, esc, loaded, setup, text } from "../support/preference-panel.js";
+import { a, b, enter, esc, highlightedRow, loaded, setup, tab, text } from "../support/preference-panel.js";
 
 describe.each(["dark", "light"])("project default controls (%s)", (themeName) => {
   it("styles defaults independently of selection, keeps only three management actions, and clears hidden selections", async () => {
@@ -18,7 +19,7 @@ describe.each(["dark", "light"])("project default controls (%s)", (themeName) =>
     f.panel.handleInput("g");
     await vi.waitFor(() => expect(text(f.panel)).toContain("Project default enabled"));
     let lines = f.panel.render(100);
-    expect(lines.join("\n")).toContain(f.theme.fg("text", "  *"));
+    expect(lines.join("\n")).toContain(f.theme.fg("text", "g+"));
     expect(lines.join("\n")).toContain(f.theme.fg("muted", "Project default: On"));
     f.panel.handleInput(enter);
     expect(f.panel.render(100).join("\n")).toContain(f.theme.fg("muted", "Project default: On · future drafts"));
@@ -28,9 +29,9 @@ describe.each(["dark", "light"])("project default controls (%s)", (themeName) =>
     for (const action of [["n", "Add"], ["e", "Edit"], ["d", "Delete"]] as const) {
       expect(lines.join("\n")).toContain(formatKeyHint(action, f.theme));
     }
-    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +\* +Global/);
+    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +g\+ +Global/);
     expect(f.updateSelection).not.toHaveBeenCalled();
-    f.panel.handleInput(" "); expect(text(f.panel)).toMatch(/\[ \] Concise 中文 +\* +Global/);
+    f.panel.handleInput(" "); expect(text(f.panel)).toMatch(/\[ \] Concise 中文 +g\+ +Global/);
     f.panel.handleInput("/"); f.panel.handleInput("Literal"); f.panel.handleInput(enter);
     f.panel.handleInput("c"); expect(text(f.panel)).toContain("Selection cleared");
     for (const [width, rows] of [[100, 40], [40, 16], [20, 8], [12, 6], [1, 6], [100, 40]]) {
@@ -44,6 +45,49 @@ describe.each(["dark", "light"])("project default controls (%s)", (themeName) =>
     expect(f.library.projectOverrides).toEqual([{ key: preferenceKey(a), enabled: true }]);
     expect(setProjectDefault).toHaveBeenCalledTimes(1);
     f.panel.dispose();
+  });
+
+  it("shows session overrides alongside saved defaults and keeps their styling independent of focus", async () => {
+    const f = setup([], "", themeName);
+    f.panel.dispose();
+    const key = preferenceKey(a);
+    f.library.globalDefaults = [key];
+    const setProjectDefault = vi.fn(async () => {
+      f.library.projectOverrides = [{ key, enabled: false }];
+      return structuredClone(f.library);
+    });
+    const session = new SessionPreferences().target("session", () => true, () => 16000);
+    const panel = new PreferencePanel(f.tui, f.theme, f.keys, { ...f.repo, setProjectDefault, setGlobalDefault: vi.fn() },
+      [], "", 16000, { back: f.close, session }, "session");
+    panel.focused = true;
+    const row = () => panel.render(100).find((line) => line.includes(a.name) && /\[[x ]\]/.test(line));
+
+    await loaded(panel);
+    expect(highlightedRow(panel)).toMatch(/\[x\] Concise 中文 +G\+ +Global/);
+    expect(row()).toContain(f.theme.fg("text", "[x]"));
+    expect(text(panel)).toContain("Space Session g Project default G Global default r Reset override Enter Read s Selected only");
+    panel.handleInput(" ");
+    expect(highlightedRow(panel)).toMatch(/\[ \] Concise 中文 +S G\+ +Global/);
+    expect(row()).toContain(f.theme.fg("muted", "[ ]"));
+    expect(row()).toContain(f.theme.fg("accent", "S"));
+
+    panel.handleInput("g"); await loaded(panel, "Project default disabled");
+    expect(highlightedRow(panel)).toMatch(/\[ \] Concise 中文 +S g− G\+ +Global/);
+    panel.handleInput("r");
+    expect(highlightedRow(panel)).toMatch(/\[ \] Concise 中文 +g− G\+ +Global/);
+    panel.handleInput(" ");
+    expect(highlightedRow(panel)).toMatch(/\[x\] Concise 中文 +S g− G\+ +Global/);
+    expect(row()).toContain(f.theme.fg("accent", "[x]"));
+    expect(row()).toContain(f.theme.fg("text", f.theme.bold(a.name)));
+    expect(row()).toContain(f.theme.getBgAnsi("selectedBg"));
+    panel.handleInput(tab);
+    expect(row()).toContain(f.theme.fg("accent", "[x]"));
+    expect(row()).toContain(f.theme.fg("text", a.name));
+    expect(row()).not.toContain(f.theme.getBgAnsi("selectedBg"));
+    panel.handleInput(tab); panel.handleInput("s");
+    expect(highlightedRow(panel)).toMatch(/\[x\] Concise 中文 +Global/);
+    expect(session.override(key)).toBe(true);
+    panel.dispose();
   });
 
   it("keeps save failure feedback semantic and visible at narrow/short sizes without changing selection", async () => {
@@ -108,15 +152,15 @@ describe("global default controls", () => {
     f.panel.handleInput("\x1b[103;2:3u"); expect(setGlobalDefault).not.toHaveBeenCalled();
     f.panel.handleInput("G"); await loaded(f.panel, "Global default enabled");
     expect(setGlobalDefault).toHaveBeenCalledExactlyOnceWith(a, true);
-    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +G +Global/); expect(text(f.panel)).toContain("Global default: On");
+    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +G\+ +Global/); expect(text(f.panel)).toContain("Global default: On");
     expect(text(f.panel)).toContain("Project default: On (inherited)");
     f.panel.handleInput("g"); await loaded(f.panel, "Project default disabled");
     expect(text(f.panel)).toContain("Project default: Off"); expect(text(f.panel)).toContain("Global default: On");
-    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +G− +Global/);
+    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +g− G\+ +Global/);
     f.panel.handleInput("G"); await loaded(f.panel, "Global default disabled");
-    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +− +Global/);
+    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +g− +Global/);
     f.panel.handleInput("G"); await loaded(f.panel, "Global default enabled");
-    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +G− +Global/);
+    expect(text(f.panel)).toMatch(/\[x\] Concise 中文 +g− G\+ +Global/);
     f.panel.handleInput("g"); await loaded(f.panel, "Project default enabled");
     expect(text(f.panel)).toContain("Project default: On (inherited)");
     f.panel.handleInput("\x1b[103:71;2u"); await loaded(f.panel, "Global default disabled"); expect(setGlobalDefault).toHaveBeenLastCalledWith(a, false);
@@ -130,7 +174,7 @@ describe("global default controls", () => {
     const setGlobalDefault = vi.fn(), setProjectDefault = vi.fn();
     const panel = new PreferencePanel(f.tui, f.theme, f.keys, { ...f.repo, setGlobalDefault, setProjectDefault },
       [{ ...selectPreference(a), selectionSource: "global-default" }], "", 16000, { back: f.close }, "audit");
-    await loaded(panel); expect(text(panel)).toMatch(/\[x\] Concise 中文 +G +Global/); expect(text(panel)).toContain("Global default");
+    await loaded(panel); expect(text(panel)).toMatch(/\[x\] Concise 中文 +G\+ +Global/); expect(text(panel)).toContain("Global default");
     panel.handleInput("G"); panel.handleInput("g"); panel.handleInput(enter);
     expect(text(panel)).toContain("Global default"); expect(text(panel)).toContain("Selected snapshot");
     expect(text(panel)).not.toContain("Global default: Off");

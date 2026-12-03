@@ -200,9 +200,9 @@ describe("Preferences for the editor's current draft", () => {
 
     press("G");
     await vi.waitFor(() => expect(screen()).toContain("Global default enabled; current selection unchanged."));
-    expect(screen()).toMatch(/\[ \] Baseline\s+G\s+Global/);
+    expect(screen()).toMatch(/\[ \] Baseline\s+G\+\s+Global/);
     press("g");
-    await vi.waitFor(() => expect(screen()).toMatch(/\[ \] Baseline\s+G−\s+Global/));
+    await vi.waitFor(() => expect(screen()).toMatch(/\[ \] Baseline\s+g− G\+\s+Global/));
     expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: false }]);
     press("g");
     await vi.waitFor(() => expect(screen()).toContain("Project default enabled; current selection unchanged."));
@@ -213,7 +213,7 @@ describe("Preferences for the editor's current draft", () => {
     expect((await store.load()).globalDefaults).toEqual([preferenceKey(entry)]);
 
     const next = open();
-    await vi.waitFor(() => expect(screen()).toMatch(/\[x\] Baseline\s+G\s+Global/));
+    await vi.waitFor(() => expect(screen()).toMatch(/\[x\] Baseline\s+G\+\s+Global/));
     press("/", "Baseline", enter, "\x1b[103:71;2u");
     await vi.waitFor(() => expect(screen()).toContain("Global default disabled; current selection unchanged."));
     expect(screen()).toMatch(/\[x\] Baseline\s+Global/);
@@ -250,9 +250,9 @@ describe("Preferences for the editor's current draft", () => {
     await vi.waitFor(() => expect(screen()).toContain("Global default not saved: Disk unavailable"));
     expect(screen(40)).toContain("Global default not saved");
     expect(screen()).not.toContain("\x1b[999C");
-    expect(screen()).not.toMatch(/In Your Own Words\s+G\s+Built-in/);
+    expect(screen()).not.toMatch(/In Your Own Words\s+G\+\s+Built-in/);
     press("G");
-    await vi.waitFor(() => expect(screen()).toMatch(/\[ \] In Your Own Words\s+G\s+Built-in/));
+    await vi.waitFor(() => expect(screen()).toMatch(/\[ \] In Your Own Words\s+G\+\s+Built-in/));
     press(esc); await view;
     expect(save).toHaveBeenCalledTimes(2);
     expect(h.complete).not.toHaveBeenCalled();
