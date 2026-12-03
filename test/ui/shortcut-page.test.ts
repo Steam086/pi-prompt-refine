@@ -8,7 +8,7 @@ import { ShortcutPage, type ShortcutSettings } from "../../src/ui/shortcut-page.
 import { getThemeByName } from "../support/pi-theme.js";
 
 it.each(["dark", "light"])("keeps both selectable shortcut rows within the frame (%s)", (name) => {
-  const active = { ...bindingsFrom(DEFAULT_CONFIG), view: "alt+v" as const };
+  const active = { ...bindingsFrom(DEFAULT_CONFIG), view: "alt+v" as const, preferencesKey: "alt+p" as const };
   const page = new ShortcutPage({ active, saved: () => active, save: vi.fn() }, getKeybindings(), vi.fn(), vi.fn());
   const theme = getThemeByName(name)!;
   const selectedBg = theme.bg("selectedBg", "marker").split("marker")[0]!;

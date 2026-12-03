@@ -150,15 +150,17 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.shortcuts.has("ctrl+q")).toBe(platform === "darwin");
     expect(h.shortcuts.has("ctrl+\\")).toBe(true);
     expect(h.editorHintLines()).toEqual([]);
-    expect(h.notifications).toContainEqual(expect.stringContaining("Also bound to Pi: tui.editor.cursorUp."));
+    if (platform === "linux") expect(h.notifications).toContainEqual(expect.stringContaining("Also bound to Pi: tui.editor.cursorUp."));
     expect(h.notifications.at(-1)).toBe(platform === "darwin" ? "Ctrl+\\  Refine\nCtrl+Q  Refine with preferences" : "Ctrl+\\  Refine");
   });
 
   it("opens the one-time picker on macOS without requiring Option or changing the draft", async () => {
     vi.spyOn(os, "platform").mockReturnValue("darwin");
     const h = await makeHarness({ useDefaultShortcuts: true });
-    expect(h.shortcuts.get("ctrl+q")).toBe(h.shortcuts.get("alt+p"));
-    expect(h.notifications.at(-1)).toContain("Alt+P / Ctrl+Q  Refine with preferences");
+    expect(h.shortcuts.has("ctrl+q")).toBe(true);
+    expect(h.shortcuts.has("alt+p")).toBe(false);
+    expect(h.notifications.at(-1)).toContain("Ctrl+Q  Refine with preferences");
+    expect(h.notifications.at(-1)).not.toContain("Alt+P");
     await h.reload();
     h.setEditorText(draft + "π"); h.holdPanel();
     const view = shortcut(h, "ctrl+q")(h.context);
@@ -179,11 +181,19 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.notifications.at(-1)).not.toContain("Ctrl+Q");
   });
 
-  it.each([null, "alt+j"] as const)("does not add the macOS fallback when preferencesKey is %s", async (preferencesKey) => {
+  it("leaves Preferences unbound when both macOS default candidates are taken", async () => {
+    vi.spyOn(os, "platform").mockReturnValue("darwin");
+    vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({ "app.message.followUp": "ctrl+q", "tui.editor.cursorUp": "alt+p" });
+    const h = await makeHarness({ useDefaultShortcuts: true });
+    expect([...h.shortcuts.keys()]).toEqual(["ctrl+\\"]);
+    expect(h.notifications).toContainEqual(expect.stringContaining("Refine with preferences shortcut disabled"));
+  });
+
+  it.each([null, "alt+j", "alt+p"] as const)("preserves an explicit macOS preferencesKey of %s", async (preferencesKey) => {
     vi.spyOn(os, "platform").mockReturnValue("darwin");
     const h = await makeHarness({ config: { preferencesKey } });
     expect(h.shortcuts.has("ctrl+q")).toBe(false);
-    expect(h.shortcuts.has("alt+p")).toBe(false);
+    expect(h.shortcuts.has("alt+p")).toBe(preferencesKey === "alt+p");
     if (preferencesKey) expect(h.shortcuts.has(preferencesKey)).toBe(true);
   });
 

@@ -19,17 +19,20 @@ describe("Prompt Refine configuration", () => {
   it("validates the local Preferences key separately from global shortcuts", () => {
     expect(parseConfig({ version: 1, preferencesKey: null }).config.preferencesKey).toBeNull();
     expect(parseConfig({ version: 1, preferencesKey: "alt+p" }).config.preferencesKey).toBe("alt+p");
-    for (const key of ["p", "tab", "shift+tab", "ctrl+s", "ctrl+e", "ctrl+\\", "ctrl+c", "invalid", "f1", "f3", "alt+f2", "ctrl+shift+f12"]) {
+    for (const key of ["p", "tab", "shift+tab", "ctrl+i", "ctrl+s", "ctrl+e", "ctrl+\\", "ctrl+c", "invalid", "f1", "f3", "alt+f2", "ctrl+shift+f12"]) {
       const parsed = parseConfig({ version: 1, preferencesKey: key });
       expect(parsed.warnings.join(" ")).toContain("preferencesKey");
-      expect(parsed.config.preferencesKey).toBe("alt+p");
+      expect(parsed.config.preferencesKey).toBeUndefined();
     }
     const migrated = parseConfig({ version: 1, preferencesKey: "f2" });
-    expect(migrated.config.preferencesKey).toBe("alt+p");
+    expect(migrated.config.preferencesKey).toBeUndefined();
     expect(migrated.warnings).toEqual([]); // The previous default must not block later settings saves.
-    const conflict = parseConfig({ version: 1, shortcuts: { view: "alt+p" } });
-    expect(conflict.config.preferencesKey).toBeNull();
-    expect(conflict.warnings.join(" ")).toContain("conflicts");
+    const automatic = parseConfig({ version: 1, shortcuts: { view: "alt+p" } });
+    expect(automatic.config.preferencesKey).toBeUndefined();
+    expect(automatic.warnings).toEqual([]); // Platform defaults resolve against active bindings at startup.
+    const conflict = parseConfig({ version: 1, shortcuts: { view: "alt+p" }, preferencesKey: "alt+p" });
+    expect(conflict.config.preferencesKey).toBeUndefined();
+    expect(conflict.warnings.join(" ")).toContain("conflict");
   });
   it("uses documented defaults and leaves the model unconfigured", () => {
     const result = parseConfig({ version: 1 });

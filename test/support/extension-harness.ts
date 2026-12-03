@@ -4,7 +4,7 @@ import { Container, Editor, matchesKey, TuiAltScreen, TuiMainScreen, type Compon
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { EventEmitter } from "node:events";
 import type { SessionBus } from "../../src/adapters/session-events.js";
-import { tmpdir } from "node:os";
+import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
 import { DEFAULT_CONFIG, type RefineConfig } from "../../src/config.js";
@@ -71,7 +71,10 @@ export function extensionHarnessEnvironment() {
   const agentDirs: string[] = [];
   const activeHarnesses: Harness[] = [];
   let originalAgentDir: string | undefined;
-  beforeEach(() => { originalAgentDir = process.env.PI_CODING_AGENT_DIR; });
+  beforeEach(() => {
+    originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+    vi.spyOn(os, "platform").mockReturnValue("linux");
+  });
   const dispose = async () => {
     try {
       const failures: unknown[] = [];

@@ -49,8 +49,8 @@ export interface RefineConfig {
   systemPrompt?: string;
   favorites: ModelRef[];
   shortcuts: ShortcutConfig;
-  /** Opens the current draft's picker from the editor, or Preferences inside Refine. */
-  preferencesKey: KeyId | null;
+  /** Omit for the platform default; null disables the editor and Refine binding. */
+  preferencesKey?: KeyId | null;
   quickPreviewNotes: QuickPreviewNotes;
   generateSessionTitle: boolean;
   desktopNotifications: boolean;
@@ -105,7 +105,6 @@ export const DEFAULT_CONFIG: RefineConfig = {
   modelThinkingLevels: {},
   favorites: [],
   shortcuts: { ...DEFAULT_SHORTCUTS },
-  preferencesKey: "alt+p",
   quickPreviewNotes: "compact",
   generateSessionTitle: true,
   desktopNotifications: false,
@@ -374,18 +373,14 @@ export function parseConfig(value: unknown): LoadedConfig {
   if (value.preferencesKey === null) config.preferencesKey = null;
   else if (value.preferencesKey !== undefined) {
     const key = typeof value.preferencesKey === "string" ? canonicalShortcut(value.preferencesKey) : undefined;
-    // Migrate the previous shipped default without making every existing
-    // configuration invalid (warnings intentionally disable settings writes).
-    if (key === "f2") config.preferencesKey = DEFAULT_CONFIG.preferencesKey;
-    else if (key && !/(^|\+)f\d+$/.test(key) && (key.includes("ctrl+") || key.includes("alt+")) &&
-      !["ctrl+s", "ctrl+e", "ctrl+c", "ctrl+\\", "tab", "shift+tab", "escape", "enter"].includes(key) &&
-      !Object.values(config.shortcuts).some((shortcut) => shortcut && canonicalShortcut(shortcut) === key)) {
-      config.preferencesKey = key as KeyId;
-    } else warnings.push("preferencesKey must be a non-function modified key without a reserved Revise or extension conflict; using Alt+P.");
-  }
-  if (config.preferencesKey && Object.values(config.shortcuts).some((shortcut) => shortcut && canonicalShortcut(shortcut) === canonicalShortcut(config.preferencesKey!))) {
-    config.preferencesKey = null;
-    warnings.push("preferencesKey conflicts with an extension shortcut; disabled. Use p on an Unsent original, or Tab then Enter inside Revise.");
+    // The previous shipped F2 default now follows the platform.
+    if (key !== "f2") {
+      if (key && !globalShortcutProblem(key) && !/(^|\+)f\d+$/.test(key) && (key.includes("ctrl+") || key.includes("alt+")) &&
+        !["ctrl+s", "ctrl+e", "ctrl+c", "ctrl+\\", "tab", "shift+tab", "escape", "enter"].includes(key) &&
+        !Object.values(config.shortcuts).some((shortcut) => shortcut && canonicalShortcut(shortcut) === key)) {
+        config.preferencesKey = key as KeyId;
+      } else warnings.push("preferencesKey must be a non-function modified key without a reserved Revise or extension conflict; using the platform default.");
+    }
   }
   config.timeoutMs = boundedInteger(value.timeoutMs, DEFAULT_CONFIG.timeoutMs, 1_000, 300_000, "timeoutMs", warnings);
   config.maxDraftChars = boundedInteger(value.maxDraftChars, DEFAULT_CONFIG.maxDraftChars, 1, 100_000, "maxDraftChars", warnings);

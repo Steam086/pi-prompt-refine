@@ -5,7 +5,7 @@ import { DEFAULT_CONFIG } from "../config.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import { discardKeyHints, fittingKeyHints, type KeyHint } from "../key-hints.js";
 import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
-import { bindingLabels, bindingsFrom, piBindingOwner, shortcutBindingProblem,
+import { bindingLabels, bindingsFrom, piBindingOwner, resolvePreferenceShortcut, shortcutBindingProblem,
   type EditableShortcutAction, type ShortcutBindings } from "../shortcut-bindings.js";
 import { DelayedProgress } from "./delayed-progress.js";
 
@@ -35,6 +35,10 @@ export class ShortcutPage {
     this.draft = settings.saved();
   }
   private get action() { return actions[this.cursor]!; }
+  private key(bindings: ShortcutBindings, action: EditableShortcutAction) {
+    return action === "preferencesKey" && bindings.preferencesKey === undefined
+      ? resolvePreferenceShortcut(bindings, this.keys).key : bindings[action] ?? null;
+  }
   private dirty(saved: ShortcutBindings) { return actions.some(action => this.draft[action] !== saved[action]); }
   dispose() { this.disposed = true; this.saveProgress.stop(); }
 
@@ -98,7 +102,7 @@ export class ShortcutPage {
     const saved = this.savedBeforeWrite ?? this.settings.saved();
     const active = this.settings.active;
     const action = this.action;
-    const activeKey = active[action];
+    const activeKey = this.key(active, action);
     const width = layout.innerWidth;
     const border = (line: string) => theme.fg("borderMuted", line);
     if (this.mode.kind === "discard") return panelConfirmation(layout, theme.fg("text", theme.bold("Discard unsaved shortcuts?")),
@@ -118,7 +122,7 @@ export class ShortcutPage {
     const hints: KeyHint[] = recording
       ? [["Esc", "Cancel"], ...(recording.candidate ? [["Enter", "Use key"] as const] : [])]
       : [["Esc", "Back"], ...(dirty ? [["Ctrl+S", "Save"] as const] : []), ["Enter", "Change"],
-        ["↑↓", "Select"], ...(this.draft[action] ? [["d", "Disable"] as const] : []),
+        ["↑↓", "Select"], ...(this.draft[action] !== null ? [["d", "Disable"] as const] : []),
         ...(this.draft[action] !== defaults[action] ? [["r", "Default"] as const] : [])];
     const narrow = width < 32;
     const compact = hints.map(([key, label]): KeyHint => [key === "Ctrl+S" ? "^S" : key === "Enter" ? "↵" : key,
@@ -132,7 +136,7 @@ export class ShortcutPage {
       const selected = entry === action;
       const name = width < 32 && entry === "optimize" ? "Refine" : bindingLabels[entry];
       const gap = width >= 40 ? " ".repeat(24 - visibleWidth(name) - 2) : "  ";
-      const key = sanitizeTerminalText(keyLabel((selected ? recording?.candidate : undefined) ?? this.draft[entry]));
+      const key = sanitizeTerminalText(keyLabel((selected ? recording?.candidate : undefined) ?? this.key(this.draft, entry)));
       const nameRoom = width - gap.length - Math.min(8, visibleWidth(key));
       const label = clip(`${selected ? "›" : " "} ${name}`, Math.max(1, nameRoom));
       const valueRoom = width - visibleWidth(label) - gap.length;
@@ -141,7 +145,7 @@ export class ShortcutPage {
       return selected ? theme.bg("selectedBg", row + " ".repeat(width - visibleWidth(row))) : row;
     });
     const feedback = wrapTextWithAnsi(sanitizeTerminalText(notice.text), width).map(line => theme.fg(notice.error ? "warning" : "muted", line));
-    if (saved[action] !== activeKey && !recording && !this.saveProgress.visible) {
+    if (saved[action] !== active[action] && !recording && !this.saveProgress.visible) {
       feedback.push(...wrapTextWithAnsi(sanitizeTerminalText(`Current until /reload: ${keyLabel(activeKey)}`), width)
         .map(line => theme.fg("muted", line)));
     }

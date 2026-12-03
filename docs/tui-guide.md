@@ -49,9 +49,9 @@ From the **Library** list, press `n` to add an entry or use `e` and `d` to edit 
 
 On **Type** or **Scope**, press `Enter` or `Space` to cycle through the options in display order. The filled dot marks the current value. **Scope** is editable when adding an entry. Press `Esc` from the form to return to the library without saving. In the library, press `?` for shortcuts.
 
-With text in the Pi editor, press `Alt+P` (`Option+P` on macOS) to open **Preferences · This draft**. On macOS, the default binding also enables `Ctrl+Q` in the editor if Pi and Refine aren't already using it. The list starts with the effective defaults checked. Use Space to toggle, `o` to read, and Enter from the list to refine. Esc leaves the editor untouched and discards the temporary choices without creating an Unsent draft. This does not change session or saved defaults. Set `preferencesKey` in `prompt-refine.json` to change or disable the shortcut.
+With text in the Pi editor, press the Preferences shortcut to open **Preferences · This draft**. The default is `Ctrl+Q` on macOS (`Alt+P` if Pi or Refine already uses it) and `Alt+P` elsewhere. The list starts with the effective defaults checked. Use Space to toggle, `o` to read, and Enter from the list to refine. Esc leaves the editor untouched and discards the temporary choices without creating an Unsent draft. This does not change session or saved defaults. Use **Settings → Keyboard shortcuts → Preferences** to change or disable the shortcut.
 
-For an existing result, press `f` to open **Revise**, then `Alt+P` (or `Tab`, then `Enter`) to choose preferences for the revision draft. `Ctrl+S` in Revise or `Enter` on an Unsent original starts a rewrite; `Space` in a chooser never does.
+For an existing result, press `f` to open **Revise**, then use the Preferences shortcut (or `Tab`, then `Enter`) to choose preferences for the revision draft. `Ctrl+S` in Revise or `Enter` on an Unsent original starts a rewrite; `Space` in a chooser never does.
 
 The built-ins appear when the library loads. An upgrade does not enable new preferences for you.
 
@@ -102,6 +102,6 @@ Config and preferences are separate from history. The Pi agent directory can con
 
 ## If the shortcut does not work
 
-In [Rex for macOS](https://www.superlogical.com/rex/docs/reference/mac-settings), **Settings → Terminal → Keyboard → Option key** controls whether Option sends Alt or types special characters. Set the Option key you use to send Alt. If it types `π`, Pi receives text, not a shortcut. To keep Option for typing special characters, use `Ctrl+Q` in the Pi editor instead. If the fallback isn't listed in Refine's startup hint or Pi's `/hotkeys`, choose an unused Ctrl shortcut via `preferencesKey` and run `/reload`.
+In [Rex for macOS](https://www.superlogical.com/rex/docs/reference/mac-settings), **Settings → Terminal → Keyboard → Option key** controls whether Option sends Alt or types special characters. Set the Option key you use to send Alt. If it types `π`, Pi receives text, not a shortcut. To use the macOS default `Ctrl+Q` instead, restore the **Preferences** default with `r` in **Settings → Keyboard shortcuts**, save, and run `/reload`. If your terminal or multiplexer intercepts it, choose a different unused shortcut there.
 
 Use `/refine` to open the workspace without a model call, or `/refine optimize <text>` to request a rewrite without the shortcut. If your draft is itself a reserved command name, use the explicit form, for example `/refine optimize model`. Check `/hotkeys` in Pi to see the loaded binding. Avoid testing `Ctrl+\` at a shell prompt: it may send `SIGQUIT`.

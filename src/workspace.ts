@@ -15,7 +15,7 @@ import { PreferencePanel, type PreferenceAudit } from "./preference-panel.js";
 import { InlinePreferences } from "./inline-preferences.js";
 import type { PreferenceRepository, RevisionDraft, SelectedPreference } from "./revision-preferences.js";
 import { DEFAULT_SHORTCUTS } from "./config.js";
-import { bindingHelp, piBindingOwner } from "./shortcut-bindings.js";
+import { bindingHelp, piBindingOwner, resolvePreferenceShortcut } from "./shortcut-bindings.js";
 import type { ContextSettings, SettingsResult } from "./settings.js";
 import { SettingsPage, type SettingsOptimizer, type SettingsPageActions } from "./ui/settings-page.js";
 import { RevisePage, type RevisionTarget } from "./ui/revise-page.js";
@@ -23,7 +23,7 @@ import type { SessionPreferenceTarget } from "./app/session-preferences.js";
 export type { ContextSettings, SettingsResult } from "./settings.js";
 
 interface WorkspaceActions {
-  preferences?: { repository: PreferenceRepository; key: KeyId | null; maxChars: number };
+  preferences?: { repository: PreferenceRepository; key?: KeyId | null; maxChars: number };
   sessionPreferences?: SessionPreferenceTarget;
   /** No save capability means this record is an adopted snapshot, never a selection target. */
   draftPreferences?(id?: number, original?: boolean): {
@@ -98,6 +98,9 @@ export class RefineWorkspace implements Component, Focusable {
     this.usageContent = new TaskContent(theme);
     this.panel.setLayoutProvider(this.layout);
     this.preferencesKey = actions.preferences?.key;
+    if (actions.preferences && this.preferencesKey === undefined && actions.shortcutSettings) {
+      this.preferencesKey = resolvePreferenceShortcut(actions.shortcutSettings.active, keys).key;
+    }
     if (this.preferencesKey && piBindingOwner(keys, this.preferencesKey)) {
       this.preferencesKey = null;
       this.preferencesKeyNotice = "Preferences key conflicts with Pi bindings; use p in Tasks or Tab then Enter in Revise. ";

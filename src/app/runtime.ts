@@ -1,10 +1,9 @@
-import os from "node:os";
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { getKeybindings, type KeyId } from "@earendil-works/pi-tui";
-import { canonicalShortcut, configPath, DEFAULT_CONFIG, globalShortcutProblem, loadConfig, saveConfig } from "../config.js";
+import { configPath, loadConfig, saveConfig } from "../config.js";
 import { REFINE_SYSTEM_PROMPT } from "../context.js";
 import { BackgroundStatus, renderBackgroundStatus } from "../background-status.js";
-import { piBindingOwner } from "../shortcut-bindings.js";
+import { bindingsFrom, piBindingOwner, resolvePreferenceShortcut } from "../shortcut-bindings.js";
 import { RefineController } from "../controller.js";
 import type { ControllerState } from "../request-types.js";
 import type { TaskPanelPosition } from "../task-panel.js";
@@ -29,7 +28,6 @@ import { createRpcSlash } from "../adapters/rpc-slash.js";
 import type { ModelIdentity, Thinking } from "./api.js";
 
 const keyLabel = (key: string) => key.replace(/(^|\+)[a-z]/g, (part) => part.toUpperCase());
-const macPreferencesFallback = "ctrl+q" satisfies KeyId;
 
 /** Composes bounded services; request execution, UI hosting and session state have separate owners. */
 export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMessage" | "getSessionName" | "setSessionName">) {
@@ -54,22 +52,13 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
   });
   const readConfig = configuration.read;
   const config = readConfig();
-  function draftPreferenceBindings(ctx: ExtensionContext): KeyId[] {
-    const { preferencesKey, shortcuts } = config;
-    if (ctx.mode !== "tui" || !preferencesKey) return [];
-    const keys = getKeybindings();
-    const bindings: KeyId[] = [];
-    const owner = piBindingOwner(keys, preferencesKey);
-    const problem = globalShortcutProblem(preferencesKey) ?? (owner ? `Also bound to Pi: ${owner}.` : undefined);
+  function draftPreferenceBinding(ctx: ExtensionContext): KeyId | null {
+    if (ctx.mode !== "tui") return null;
+    const { key, problem } = resolvePreferenceShortcut(bindingsFrom(config), getKeybindings());
     if (problem) {
-      notify(ctx, `Refine with preferences shortcut ${keyLabel(preferencesKey)} disabled. ${problem} Change preferencesKey in prompt-refine.json and /reload.`, "warning");
-    } else bindings.push(preferencesKey);
-    if (preferencesKey === DEFAULT_CONFIG.preferencesKey && os.platform() === "darwin" &&
-      !piBindingOwner(keys, macPreferencesFallback) &&
-      !Object.values(shortcuts).some(key => key && canonicalShortcut(key) === macPreferencesFallback)) {
-      bindings.push(macPreferencesFallback);
+      notify(ctx, `Refine with preferences shortcut disabled. ${problem} Change it in Settings → Keyboard shortcuts and /reload.`, "warning");
     }
-    return bindings;
+    return key;
   }
   let generatingRequestId: number | undefined;
   let progressTimer: ReturnType<typeof setInterval> | undefined;
@@ -247,7 +236,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
 
   return {
     shortcuts: config.shortcuts,
-    draftPreferenceBindings,
+    draftPreferenceBinding,
     ...commands,
     setRpcPromptActive: rpc.setHostPromptActive,
     rpcHostSettled: rpc.hostSettled,
@@ -263,7 +252,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
     api: application.api,
     lifecycle: {
       ...lifecycle,
-      async start(event: { reason: string }, ctx: ExtensionContext, draftPreferencesKeys: readonly KeyId[]) {
+      async start(event: { reason: string }, ctx: ExtensionContext, draftPreferencesKey: KeyId | null) {
         const sequence = ++lifecycleSequence;
         invalidateBinding();
         await lifecycle.start(ctx);
@@ -274,7 +263,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
         const direct = key && !piBindingOwner(getKeybindings(), key) ? keyLabel(key) : "/refine optimize";
         const setup = controller.getModel() ? "" : " · No optimizer model selected; use /refine model.";
         const hints: [string, string][] = [[direct, `Refine${setup}`]];
-        if (draftPreferencesKeys.length) hints.push([draftPreferencesKeys.map(keyLabel).join(" / "), "Refine with preferences"]);
+        if (draftPreferencesKey) hints.push([keyLabel(draftPreferencesKey), "Refine with preferences"]);
         const width = Math.max(...hints.map(([key]) => key.length));
         notify(ctx, hints.map(([key, label]) => `${key.padEnd(width)}  ${label}`).join("\n"));
       },

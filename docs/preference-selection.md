@@ -4,11 +4,11 @@
 
 | 入口 | 操作对象 |
 | --- | --- |
-| Pi 编辑器有草稿时按 Alt+P | **This draft**：临时选择。Space 切换，列表中 Enter 启动改写，Esc 放弃临时选择。不影响后续新草稿。 |
+| Pi 编辑器有草稿时按 Preferences 快捷键（macOS 默认 Ctrl+Q，其他平台 Alt+P） | **This draft**：临时选择。Space 切换，列表中 Enter 启动改写，Esc 放弃临时选择。不影响后续新草稿。 |
 | Preview 或 Usage 高亮可编辑 Unsent 原稿，按 `p` | 只修改该原稿。Preview 也可按 Tab 使用内联选择。 |
 | Preview 未高亮可编辑的 Unsent 原稿，按 `p` | **This session**：修改本 Pi 会话后续新建 prompt 的选择，包括空工作区或高亮运行时。 |
 | Usage 高亮一次运行或它的原稿，按 `p` | **Adopted preferences**：只读审计。选中 **Revised** 查看本次修订提交的偏好；选中原稿查看初始偏好。 |
-| Revise 中按 Alt+P（或 Tab 到 Preferences 后按 Enter） | 只修改这份修订草稿。 |
+| Revise 中按 Preferences 快捷键（或 Tab 到 Preferences 后按 Enter） | 只修改这份修订草稿。 |
 
 在按 `p` 等方式打开的完整可编辑面板中，Space 立即保存并更新 `[ ]`／`[x]` 和已选计数；Enter 只阅读，Esc 只返回。`c` 清除当前选择（包括被筛选隐藏的项）。这些操作不提交请求、不写 Pi 编辑器。
 

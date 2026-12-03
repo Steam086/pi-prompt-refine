@@ -1,9 +1,10 @@
+import os from "node:os";
 import type { KeybindingsManager, KeyId } from "@earendil-works/pi-tui";
 import { canonicalShortcut, globalShortcutProblem, parseConfig, type RefineConfig, type ShortcutAction } from "./config.js";
 
 type BindingAction = ShortcutAction | "preferencesKey";
 export type EditableShortcutAction = "optimize" | "preferencesKey";
-export type ShortcutBindings = Readonly<Record<BindingAction, KeyId | null>>;
+export type ShortcutBindings = Readonly<Record<ShortcutAction, KeyId | null> & { preferencesKey?: KeyId | null }>;
 export const bindingLabels = {
   optimize: "Refine / Open", view: "View Refine", preferencesKey: "Preferences",
   selectModel: "Choose optimizer model", cycleModel: "Cycle optimizer model",
@@ -23,6 +24,23 @@ export function piBindingOwner(keys: KeybindingsManager, key: KeyId): string | u
   const canonical = canonicalShortcut(key);
   return Object.entries(keys.getResolvedBindings()).find(([, value]) => (Array.isArray(value) ? value : [value])
     .some(bound => bound && canonicalShortcut(bound) === canonical))?.[0];
+}
+
+export function resolvePreferenceShortcut(bindings: ShortcutBindings, keys: KeybindingsManager): { key: KeyId | null; problem?: string } {
+  const { preferencesKey, ...shortcuts } = bindings;
+  if (preferencesKey === null) return { key: null };
+  const candidates: KeyId[] = preferencesKey ? [preferencesKey] : os.platform() === "darwin" ? ["ctrl+q", "alt+p"] : ["alt+p"];
+  const problems: string[] = [];
+  for (const key of candidates) {
+    const identity = canonicalShortcut(key) ?? "";
+    const duplicate = Object.entries(shortcuts).find(([, bound]) => bound && canonicalShortcut(bound) === identity)?.[0] as ShortcutAction | undefined;
+    const owner = piBindingOwner(keys, key);
+    const problem = globalShortcutProblem(identity) ?? (duplicate ? `Also bound to ${bindingLabels[duplicate]}.` :
+      owner ? `Also bound to Pi: ${owner}.` : undefined);
+    if (!problem) return { key };
+    problems.push(`${key}: ${problem}`);
+  }
+  return { key: null, problem: problems.join(" ") };
 }
 
 export function shortcutBindingProblem(bindings: ShortcutBindings, action: EditableShortcutAction, key: KeyId, keys: KeybindingsManager): string | undefined {

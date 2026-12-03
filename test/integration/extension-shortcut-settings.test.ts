@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import os from "node:os";
 import { expect, it, vi } from "vitest";
 import { DEFAULT_SHORTCUTS } from "../../src/config.js";
 import { extensionHarnessEnvironment, shortcut } from "../support/extension-harness.js";
@@ -119,4 +120,32 @@ it("records Refine and Preferences shortcuts and preserves advanced bindings acr
   await reloaded;
   expect(h.complete).not.toHaveBeenCalled();
   expect(h.editorWrites).toEqual([]);
+});
+
+it("restores the macOS Preferences default in Settings and uses it inside Workspace", async () => {
+  vi.spyOn(os, "platform").mockReturnValue("darwin");
+  const h = await makeHarness({ config: { preferencesKey: "alt+p" } });
+  h.holdPanel();
+  const frame = () => h.panelLines(110).join("\n");
+  const press = (...keys: string[]) => keys.forEach(h.panelInput);
+  const settings = h.command("", h.context);
+  press(left, "\t", "\t", enter, "\x1b[B");
+  expect(frame()).toMatch(/› Preferences\s+alt\+p/);
+  press("r", save);
+  await vi.waitFor(() => expect(frame()).toContain("Current until /reload: alt+p"));
+  expect(frame()).toMatch(/› Preferences\s+ctrl\+q/);
+  expect(h.shortcuts.has("ctrl+q")).toBe(false);
+  expect(JSON.parse(await readFile(join(h.agentDir, "prompt-refine.json"), "utf8"))).not.toHaveProperty("preferencesKey");
+  press(esc, esc);
+  await settings;
+
+  await h.reload();
+  const workspace = h.command("", h.context);
+  press("\x11");
+  expect(frame()).toContain("Preferences · This session");
+  press(esc, esc);
+  await workspace;
+  expect(h.shortcuts.has("alt+p")).toBe(false);
+  expect(h.shortcuts.has("ctrl+q")).toBe(true);
+  expect(h.complete).not.toHaveBeenCalled();
 });
