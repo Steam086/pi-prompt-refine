@@ -4,7 +4,7 @@
 
 | 入口 | 操作对象 |
 | --- | --- |
-| Pi 编辑器有草稿时按 Preferences 快捷键（macOS 默认 Ctrl+Q，其他平台 Alt+P） | **This draft**：临时选择。Space 切换，列表中 Enter 启动改写，Esc 放弃临时选择。不影响后续新草稿。 |
+| Pi 编辑器有草稿时按 Preferences 快捷键（macOS 默认 Ctrl+Q，其他平台 Alt+P） | **This draft**：临时选择。Space 切换，列表中 Enter 启动改写，Esc 放弃临时选择。列表内也可用 `g` / `G` 保存项目／全局默认；只影响未来草稿，不改本次勾选。 |
 | Preview 或 Usage 高亮可编辑 Unsent 原稿，按 `p` | 只修改该原稿。Preview 也可按 Tab 使用内联选择。 |
 | Preview 选中已结束的原稿或运行，按 `p` | **Next run**：更新该原稿之后的新运行；Esc 返回后按 `m` 选择模型并提交。沿用原稿和背景，不改已提交的快照或原样重试。 |
 | Preview 按 `P`，或在没有选中项／选中排队或运行中的条目时按 `p` | **This session**：修改本 Pi 会话后续新建或复制的 prompt 的选择。 |

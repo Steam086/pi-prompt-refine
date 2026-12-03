@@ -28,7 +28,7 @@ export function mountDraftPreferences({ draft, initial, repository, tui, theme, 
   let focused = false;
   const excerpt = sanitizeTerminalText(draft).replace(/\s+/gu, " ").trim();
   const picker = new InlinePreferences(repository, () => ({ selected, save: (next) => { selected = next; error = undefined; return undefined; } }),
-    theme, keys, () => tui.requestRender(), { manage: false, heading: "Preferences · This draft" });
+    theme, keys, () => tui.requestRender(), { manage: false, heading: "Preferences · This draft", editDefaults: true });
   picker.setTarget(0, true);
   return {
     get focused() { return focused; },
@@ -50,16 +50,20 @@ export function mountDraftPreferences({ draft, initial, repository, tui, theme, 
       const cols = layout.innerWidth;
       const mode = picker.hints;
       const compact = cols < 40;
+      const defaultKeys = picker.defaultShortcuts;
+      const defaultHints: KeyHint[] = defaultKeys.length ? [[defaultKeys.join("/"), compact ? "Defaults"
+        : defaultKeys.length === 2 ? "Project/global defaults" : defaultKeys[0] === "g" ? "Project default" : "Global default"]] : [];
       const hints: KeyHint[] = mode === "select"
-        ? compact ? [["Esc", ""], ["↵", "Refine"], ["Space", "✓"]]
-          : [["Esc", "Cancel"], ["Enter", "Refine"], ["Space", "Toggle"], ["/", "Search"], ["o", "Read"], ["c", "Clear"]]
+        ? compact ? [["Esc", ""], ["↵", "Refine"], ["Space", "✓"], ...defaultHints]
+          : [["Esc", "Cancel"], ["Enter", "Refine"], ["Space", "Toggle"], ...defaultHints, ["/", "Search"], ["o", "Read"], ["c", "Clear"]]
         : mode === "search" ? [["Esc", "Back"], ["Enter", "Results"]] : [["Esc", "Back"], ["↑↓", "Scroll"]];
       const chrome = panelHeader({ ...layout, headerHeight: 0, separatorHeight: 0 }, [], [],
         fittingKeyHints(hints, cols, theme, compact ? " " : " · "));
       const height = chrome.layout.bodyHeight;
       const showOriginal = mode !== "read" && height >= 6;
-      const feedback = error || (showOriginal ? picker.warning : "");
-      const detail = feedback ? theme.fg("warning", `⚠ ${sanitizeTerminalText(feedback)}`)
+      const warning = error || (showOriginal ? picker.warning : "");
+      const feedback = picker.defaultFeedback ?? (warning ? { text: warning, color: "warning" as const } : undefined);
+      const detail = feedback ? theme.fg(feedback.color, sanitizeTerminalText((feedback.color === "muted" ? "" : "⚠ ") + feedback.text))
         : showOriginal ? theme.fg("muted", `Original: ${excerpt}`) : undefined;
       const listRoom = height - Number(!!detail && height > 1);
       const listHeight = mode === "read" ? listRoom : Math.min(listRoom, picker.listHeight());

@@ -3,7 +3,9 @@ import { getKeybindings, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SHORTCUTS } from "../../src/config.js";
 import { PreferenceStore } from "../../src/preference-store.js";
+import { preferenceKey, type PreferenceLibrary } from "../../src/revision-preferences.js";
 import { extensionHarnessEnvironment, shortcut } from "../support/extension-harness.js";
+import { deferred } from "../support/helpers.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
 const esc = "\x1b", enter = "\r";
@@ -169,6 +171,93 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.getEditor()).toBe(draft + "π");
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
+  });
+
+  it("saves project and global defaults from Ctrl+Q without changing the open draft's choices", async () => {
+    vi.spyOn(os, "platform").mockReturnValue("darwin");
+    const h = await makeHarness({ useDefaultShortcuts: true });
+    const store = new PreferenceStore(h.agentDir, h.context.cwd);
+    const entry = await store.save("global", { name: "Baseline", body: "Use a neutral tone." });
+    await store.save("project", { name: "Project note", body: "Use project wording." });
+    await h.reload();
+    h.setEditorText(draft); h.holdPanel();
+    const open = () => shortcut(h, "ctrl+q")(h.context);
+    const press = (...keys: string[]) => keys.forEach(h.panelInput);
+    const screen = (width = 100) => h.panelLines(width).join("\n");
+    const view = open();
+    await vi.waitFor(() => expect(screen()).toContain("[ ] Baseline"));
+    press("/", "g", "G"); expect(screen()).toContain("Search: gG");
+    press("\x15", "Project note", enter);
+    expect(screen()).toContain("g Project default");
+    expect(screen()).not.toContain("g/G");
+    press("G"); expect(screen()).toContain("Global defaults apply only to built-in and global entries.");
+    press("/", "\x15", "Baseline", enter);
+    expect(screen()).toContain("g/G Project/global defaults");
+    expect(screen(38)).toContain("g/G Defaults");
+    press("o", "g", "G", esc, "\x1b[103;2:3u");
+    expect(await store.load()).not.toHaveProperty("globalDefaults");
+    expect(await store.load()).not.toHaveProperty("projectOverrides");
+
+    press("G");
+    await vi.waitFor(() => expect(screen()).toContain("Global default enabled; current selection unchanged."));
+    expect(screen()).toMatch(/\[ \] Baseline\s+G\s+Global/);
+    press("g");
+    await vi.waitFor(() => expect(screen()).toMatch(/\[ \] Baseline\s+G−\s+Global/));
+    expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: false }]);
+    press("g");
+    await vi.waitFor(() => expect(screen()).toContain("Project default enabled; current selection unchanged."));
+    expect((await store.load()).projectOverrides ?? []).toEqual([]);
+    press(esc); await view;
+    expect(h.complete).not.toHaveBeenCalled();
+    expect(h.getEditor()).toBe(draft);
+    expect((await store.load()).globalDefaults).toEqual([preferenceKey(entry)]);
+
+    const next = open();
+    await vi.waitFor(() => expect(screen()).toMatch(/\[x\] Baseline\s+G\s+Global/));
+    press("/", "Baseline", enter, "\x1b[103:71;2u");
+    await vi.waitFor(() => expect(screen()).toContain("Global default disabled; current selection unchanged."));
+    expect(screen()).toMatch(/\[x\] Baseline\s+Global/);
+    press(enter);
+    await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
+    expect(request(h.complete.mock.calls[0]!)).toMatchObject({ draft, editing_instruction: expect.stringContaining(entry.body) });
+    press(esc); await next;
+
+    h.setEditorText("A different draft");
+    const later = open();
+    await vi.waitFor(() => expect(screen()).toMatch(/\[ \] Baseline\s+Global/));
+    press(esc); await later;
+    expect((await store.load()).globalDefaults ?? []).toEqual([]);
+    expect(h.complete).toHaveBeenCalledOnce();
+    expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
+  });
+
+  it("reports a failed default write and blocks repeat writes and submission while it is pending", async () => {
+    vi.spyOn(os, "platform").mockReturnValue("darwin");
+    const h = await makeHarness({ useDefaultShortcuts: true });
+    const pending = deferred<PreferenceLibrary>();
+    const save = vi.spyOn(PreferenceStore.prototype, "setGlobalDefault").mockReturnValueOnce(pending.promise);
+    h.setEditorText(draft); h.holdPanel();
+    const view = shortcut(h, "ctrl+q")(h.context);
+    const screen = (width = 100) => h.panelLines(width).join("\n");
+    const press = (...keys: string[]) => keys.forEach(h.panelInput);
+    await vi.waitFor(() => expect(screen()).toContain("[ ] In Your Own Words"));
+    press("/", "In Your Own Words", enter, "G");
+    press("G", "g", enter, esc);
+    await vi.waitFor(() => expect(screen()).toContain("Saving default…"));
+    expect(save).toHaveBeenCalledOnce();
+    expect(h.complete).not.toHaveBeenCalled();
+    pending.reject(new Error("Disk unavailable\x1b[999C"));
+    await vi.waitFor(() => expect(screen()).toContain("Global default not saved: Disk unavailable"));
+    expect(screen(40)).toContain("Global default not saved");
+    expect(screen()).not.toContain("\x1b[999C");
+    expect(screen()).not.toMatch(/In Your Own Words\s+G\s+Built-in/);
+    press("G");
+    await vi.waitFor(() => expect(screen()).toMatch(/\[ \] In Your Own Words\s+G\s+Built-in/));
+    press(esc); await view;
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(h.complete).not.toHaveBeenCalled();
+    expect(h.getEditor()).toBe(draft);
+    expect(h.editorWrites).toEqual([]);
   });
 
   it.each(["Pi", "Refine"])("does not claim or advertise Ctrl+Q when %s already uses it", async (owner) => {
