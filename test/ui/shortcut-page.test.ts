@@ -7,7 +7,7 @@ import { bindingsFrom } from "../../src/shortcut-bindings.js";
 import { ShortcutPage, type ShortcutSettings } from "../../src/ui/shortcut-page.js";
 import { getThemeByName } from "../support/pi-theme.js";
 
-it.each(["dark", "light"])("shows one Settings-style shortcut row at wide and narrow widths (%s)", (name) => {
+it.each(["dark", "light"])("keeps both selectable shortcut rows within the frame (%s)", (name) => {
   const active = { ...bindingsFrom(DEFAULT_CONFIG), view: "alt+v" as const };
   const page = new ShortcutPage({ active, saved: () => active, save: vi.fn() }, getKeybindings(), vi.fn(), vi.fn());
   const theme = getThemeByName(name)!;
@@ -21,8 +21,13 @@ it.each(["dark", "light"])("shows one Settings-style shortcut row at wide and na
     expect(text[row]).toContain("ctrl+\\");
     expect(lines[row]).toContain(selectedBg);
     expect(visibleWidth(lines[row]!)).toBe(layout.inset + layout.innerWidth);
-    expect(text.join("\n")).not.toMatch(/Unbound|alt\+v|Preferences|Current until \/reload|Ctrl\+S|↑↓/);
+    expect(text.join("\n")).not.toMatch(/Unbound|alt\+v|Current until \/reload|Ctrl\+S/);
     expect(lines.every(line => visibleWidth(line) <= width)).toBe(true);
+    page.input("\x1b[B", false);
+    const preferences = page.render(layout, theme).find(line => stripVTControlCharacters(line).includes("› Pref"));
+    expect(preferences).toContain(selectedBg);
+    expect(preferences).toContain("alt+p");
+    page.input("\x1b[A", false);
   }
   page.dispose();
 });

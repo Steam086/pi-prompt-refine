@@ -42,7 +42,7 @@ it("warns without registering a configured Ctrl+I shortcut or rewriting the file
   expect(config.shortcuts.optimize).toBe("ctrl+i");
 });
 
-it("records only the Refine shortcut and preserves advanced bindings across reload", async () => {
+it("records Refine and Preferences shortcuts and preserves advanced bindings across reload", async () => {
   const h = await makeHarness({ useDefaultShortcuts: true, configureModel: false, config: {
     shortcuts: { ...DEFAULT_SHORTCUTS, view: "alt+v" }, preferencesKey: "alt+j",
   } });
@@ -55,7 +55,8 @@ it("records only the Refine shortcut and preserves advanced bindings across relo
   const height = h.panelLines().length;
   press(left, "\t", "\t", enter);
   expect(frame()).toContain("› Refine / Open");
-  expect(frame()).not.toMatch(/Unbound|View Refine|Preferences|Cancel refinement/);
+  expect(frame()).toMatch(/Preferences\s+alt\+j/);
+  expect(frame()).not.toMatch(/Unbound|View Refine|Cancel refinement/);
   expect(h.panelLines()).toHaveLength(height);
   press(enter, main);
   expect(frame()).toContain("Received ctrl+\\");
@@ -70,17 +71,28 @@ it("records only the Refine shortcut and preserves advanced bindings across relo
   expect(frame()).toContain("bound to Pi: app.thinking.cycle");
   press(esc, "d", "r");
   expect(frame()).not.toContain("Unsaved shortcut change");
-  press(enter, "\x1br", enter, esc);
+  press(enter, "\x1br", enter, "\x1b[B");
+  expect(frame()).toContain("› Preferences");
+  press(enter, "\x1br");
+  expect(frame()).toContain("bound to Refine / Open");
+  press("\x1b[Z");
+  expect(frame()).toContain("bound to Pi: app.thinking.cycle");
+  press(esc, "d");
+  expect(frame()).toMatch(/› Preferences\s+Disabled/);
+  press("r");
+  expect(frame()).toMatch(/› Preferences\s+alt\+p/);
+  press(enter, "\x1bk", enter, esc);
   expect(frame()).toContain("Discard unsaved shortcuts?");
   expect(await readFile(file, "utf8")).toBe(before);
   press("n", save);
   await vi.waitFor(() => expect(frame()).toContain("Saved. Run /reload to apply."));
-  expect(frame()).toContain("Current until /reload: ctrl+\\");
+  expect(frame()).toContain("Current until /reload: alt+j");
+  expect(h.shortcuts.has("alt+k")).toBe(false);
   expect(h.shortcuts.has("alt+r")).toBe(false);
   expect(h.shortcuts.has("ctrl+\\")).toBe(true);
   const config = JSON.parse(await readFile(file, "utf8"));
   expect(config.shortcuts.view).toBe("alt+v");
-  expect(config.preferencesKey).toBe("alt+j");
+  expect(config.preferencesKey).toBe("alt+k");
   press(esc, esc);
   await view;
 
@@ -94,7 +106,7 @@ it("records only the Refine shortcut and preserves advanced bindings across relo
   await reopened;
 
   await h.reload();
-  expect([...h.shortcuts.keys()].sort()).toEqual(["alt+j", "alt+r", "alt+v"]);
+  expect([...h.shortcuts.keys()].sort()).toEqual(["alt+k", "alt+r", "alt+v"]);
   h.setEditorText("A new draft");
   expect(h.editorHintLines()).toEqual([]);
   h.setEditorText("");
@@ -102,7 +114,7 @@ it("records only the Refine shortcut and preserves advanced bindings across relo
   const reloaded = shortcut(h, "alt+r")(h.context);
   press("w", main, "?", "\x1b[6~");
   expect(frame()).toContain("alt+r · Refine / Open");
-  expect(frame()).toContain("alt+j · Preferences");
+  expect(frame()).toContain("alt+k · Preferences");
   press(esc, "\x1br");
   await reloaded;
   expect(h.complete).not.toHaveBeenCalled();

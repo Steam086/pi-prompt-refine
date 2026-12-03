@@ -59,7 +59,7 @@ pi install npm:pi-prompt-refine
 | `/refine settings` | 直接打开 Refine 设置。 |
 | 编辑器中的 `Alt+P`（macOS 可用 `Ctrl+Q`） | 为当前草稿临时选择偏好。Space 勾选，Enter 改写，Esc 取消。 |
 | `/refine optimize <文本>` | 快捷键不可用时，直接请求改写。 |
-| Refine 中的 `?` | 查看当前选中项可用的快捷键。在 **Settings → Keyboard shortcuts** 中修改 `Refine / Open`。 |
+| Refine 中的 `?` | 查看当前选中项可用的快捷键。在 **Settings → Keyboard shortcuts** 中修改 **Refine / Open** 或 **Preferences**。 |
 
 ## 使用须知
 

@@ -59,7 +59,7 @@ The expanded preview lays out the baseline comparison, the public API constraint
 | `/refine settings` | Open Refine settings directly. |
 | `Alt+P` in the editor (`Ctrl+Q` alternative on macOS) | Choose preferences for this draft. Toggle with Space, refine with Enter, or cancel with Esc. |
 | `/refine optimize <text>` | Request a rewrite if the editor shortcut is unavailable. |
-| `?` in Refine | See the shortcuts for your current selection. Change `Refine / Open` in **Settings → Keyboard shortcuts**. |
+| `?` in Refine | See the shortcuts for your current selection. Change **Refine / Open** or **Preferences** in **Settings → Keyboard shortcuts**. |
 
 ## Important notes
 

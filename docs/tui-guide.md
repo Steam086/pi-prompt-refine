@@ -29,7 +29,7 @@ With Pi's mouse support enabled, wheel over a document to scroll its pane. Drag 
 | Use a result | Press `a` to put it in the Pi editor **without sending**. Review and submit it yourself, or press `s` in result details to send directly. The first direct send after loading asks for confirmation. |
 | Stop a rewrite | Select its queued or running entry and press `x`. Closing the workspace does not stop it. |
 
-To change **Refine / Open**, open **Settings → Keyboard shortcuts**. Press Enter, type the combination, and confirm with Enter. Use `d` to disable the shortcut or `r` to restore `Ctrl+\`. Save with `Ctrl+S`, then run `/reload` in Pi. Until reload, help shows the active shortcut.
+In **Settings → Keyboard shortcuts**, use ↑/↓ to select **Refine / Open** or **Preferences**. Press Enter, type the combination, and confirm with Enter. Use `d` to disable the selected shortcut or `r` to restore its default. Save with `Ctrl+S`, then run `/reload` in Pi. Until reload, help shows the active shortcut.
 
 Keep optional bindings in `prompt-refine.json` in your Pi agent directory. Refine rejects a global `Ctrl+I` binding because some terminals send the same input for Tab. If your configuration already uses `Ctrl+I`, change the conflicting entry in the file and run `/reload`.
 

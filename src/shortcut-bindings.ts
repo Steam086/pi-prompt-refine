@@ -2,6 +2,7 @@ import type { KeybindingsManager, KeyId } from "@earendil-works/pi-tui";
 import { canonicalShortcut, globalShortcutProblem, parseConfig, type RefineConfig, type ShortcutAction } from "./config.js";
 
 type BindingAction = ShortcutAction | "preferencesKey";
+export type EditableShortcutAction = "optimize" | "preferencesKey";
 export type ShortcutBindings = Readonly<Record<BindingAction, KeyId | null>>;
 export const bindingLabels = {
   optimize: "Refine / Open", view: "View Refine", preferencesKey: "Preferences",
@@ -24,18 +25,18 @@ export function piBindingOwner(keys: KeybindingsManager, key: KeyId): string | u
     .some(bound => bound && canonicalShortcut(bound) === canonical))?.[0];
 }
 
-export function refineBindingProblem(bindings: ShortcutBindings, key: KeyId, keys: KeybindingsManager): string | undefined {
+export function shortcutBindingProblem(bindings: ShortcutBindings, action: EditableShortcutAction, key: KeyId, keys: KeybindingsManager): string | undefined {
   const identity = canonicalShortcut(key) ?? "";
   const problem = globalShortcutProblem(identity);
   if (problem) return problem;
-  const duplicate = bindingActions.find(other => other !== "optimize" && bindings[other] && canonicalShortcut(bindings[other]!) === identity);
+  const duplicate = bindingActions.find(other => other !== action && bindings[other] && canonicalShortcut(bindings[other]!) === identity);
   if (duplicate) return `${key} is bound to ${bindingLabels[duplicate]}.`;
   const owner = piBindingOwner(keys, key);
   if (owner) return `${key} is bound to Pi: ${owner}.`;
   if (!/(?:^|\+)(?:ctrl|alt|super)\+/.test(identity))
     return "Use Ctrl, Alt or Super so the shortcut does not take over ordinary editor input.";
   if (identity === "ctrl+s") return "ctrl+s is used to save in Refine.";
-  const parsed = parseConfig({ version: 1, ...bindingConfig({ ...bindings, optimize: key }) });
-  if (parsed.warnings.length || parsed.shortcutsMigrated || canonicalShortcut(parsed.config.shortcuts.optimize ?? "") !== identity)
-    return `${key} is not supported for ${bindingLabels.optimize}. Try a modified non-function key.`;
+  const parsed = parseConfig({ version: 1, ...bindingConfig({ ...bindings, [action]: key }) });
+  if (parsed.warnings.length || parsed.shortcutsMigrated || canonicalShortcut(bindingsFrom(parsed.config)[action] ?? "") !== identity)
+    return `${key} is not supported for ${bindingLabels[action]}. Try a modified non-function key.`;
 }
