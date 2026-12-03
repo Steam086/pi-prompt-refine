@@ -36,20 +36,24 @@ describe.each(["regular", "fullscreen"] as const)("preference selection terminal
     };
     try {
       tui.addChild(panel); tui.setFocus(panel); tui.start(); await settle(); render();
-      input("G"); await settle(); expect(render()).toMatch(/\[x\] Default.* G\+ +Global/);
-      input("\x1b[103;2u"); await settle(); expect(render()).toContain("Global default disabled");
-      input("g"); await settle(); expect(render()).toContain("Project default enabled");
-      expect(render()).toMatch(/\[x\] Default.* g\+ +Global/);
-      input("G"); await settle(); expect(render()).toMatch(/\[x\] Default.* g\+ G\+ +Global/);
-      expect(updateSelection).not.toHaveBeenCalled();
-      input(" "); expect(render()).toMatch(/\[ \] Default.* g\+ G\+ +Global/);
-      input("\r"); input("\x1b[6~"); render(); input("\x1b[5~"); input("\x1b");
+      const selection = render();
+      expect(selection).toMatch(/\[x\] Default.* +Global/);
+      input("\x1b[C"); input("\t"); input(" "); await settle();
+      expect(render()).toMatch(/Default.* Inherit +›On/);
+      input(" "); await settle(); expect(render()).toContain("Global default saved: Off");
+      input("\x1b[Z"); input(" "); await settle(); expect(render()).toContain("Project default saved: On");
+      expect(render()).toMatch(/Default.* ›On +Off/);
+      input("\t"); input(" "); await settle(); expect(render()).toMatch(/Default.* On +›On/);
       for (const [columns, rows] of [[100, 40], [40, 16], [20, 8], [12, 6], [100, 40]]) {
         Object.assign(terminal, { columns, rows }); panel.invalidate();
         const frame = render();
-        if (columns! >= 40) expect(frame).toMatch(/g\+ G\+ +Global/);
-        input("\t"); render(); input("\x1b[Z"); render();
+        if (columns! >= 40) expect(frame).toMatch(/Default.* On +›On/);
       }
+      input("\x1b");
+      expect(updateSelection).not.toHaveBeenCalled();
+      input(" "); expect(render()).toMatch(/\[ \] Default.* +Global/);
+      input("\r"); input("\x1b[6~"); render(); input("\x1b[5~"); input("\x1b");
+      input("\t"); render(); input("\x1b[Z"); render();
       input(" "); input("c");
       expect(updateSelection).toHaveBeenLastCalledWith([]);
       input("\x1b"); expect(close).toHaveBeenCalledExactlyOnceWith(); expect(enabled).toBe(true);
@@ -74,38 +78,40 @@ describe.each(["regular", "fullscreen"] as const)("preference selection terminal
       back() {}, session: { read: () => [], override: () => undefined, change: () => undefined },
     }, "session");
     const frame = () => { tui.renderNow(); return panel.render(100).map(stripVTControlCharacters); };
-    const row = (lines: string[]) => lines.findIndex((line) => line.includes("Search:"));
+    const row = (lines: string[]) => lines.findIndex((line) => line.includes("›Off") || /^\s*› Default/.test(line));
     try {
       tui.addChild(panel); tui.setFocus(panel); tui.start(); await flushPromises();
+      const list = frame();
+      input("\x1b[C"); input("\t"); input(" "); await flushPromises();
       const listRow = row(frame());
       expect(listRow).toBeGreaterThan(0);
-      input("G"); await flushPromises();
       const prior = frame();
-      expect(prior.join("\n")).toContain("Global default disabled; session overrides kept.");
+      expect(prior.join("\n")).toContain("Global default saved: Off");
       writes.length = 0;
-      input("g");
+      input("\x1b[Z"); input(" ");
       await vi.advanceTimersByTimeAsync(100);
-      expect(frame().join("\n")).toContain("Global default disabled; session overrides kept.");
+      expect(frame().join("\n")).toContain("Global default saved: Off");
       expect(row(prior)).toBe(listRow);
       project.resolve({ entries: [entry], errors: {}, projectOverrides: [{ key: "global:default", enabled: true }] });
       await flushPromises();
       const saved = frame();
-      expect(saved.join("\n")).toContain("Project default enabled; session overrides kept.");
+      expect(saved.join("\n")).toContain("Project default saved: On");
       expect(row(saved)).toBe(listRow);
-      expect(writes.join("")).not.toContain("Working…");
+      expect(writes.join("")).not.toContain("Saving default…");
 
-      input("G"); input("G");
+      input("\t"); input(" "); input(" ");
       await vi.advanceTimersByTimeAsync(200);
       const pending = frame();
-      expect(pending.join("\n")).toContain("Working…");
+      expect(pending.join("\n")).toContain("Saving default…");
       expect(row(pending)).toBe(listRow);
       expect(setGlobalDefault).toHaveBeenCalledTimes(2);
       retry.reject(new Error("Permission denied"));
       await flushPromises();
       const failed = frame();
       expect(failed.join("\n")).toContain("Global default not saved: Permission denied");
-      expect(failed.join("\n")).not.toContain("Working…");
+      expect(failed.join("\n")).not.toContain("Saving default…");
       expect(row(failed)).toBe(listRow);
+      input("\x1b"); expect(frame()).toEqual(list);
     } finally { panel.dispose(); tui.stop(); vi.useRealTimers(); }
   });
 
@@ -295,9 +301,9 @@ describe.each(["regular", "fullscreen"] as const)("preference selection terminal
       }
       expect(render()).toContain("Unsaved");
       input("\x1b"); input("\x1b"); input("y"); // Explicitly discard only the failed form.
-      input("d"); expect(render()).toContain("Delete library entry?");
+      input("x"); expect(render()).toContain("Delete library entry?");
       input("n"); expect(current).toHaveLength(1);
-      input("d"); input("y"); for (let i = 0; i < 4; i++) await Promise.resolve();
+      input("x"); input("y"); for (let i = 0; i < 4; i++) await Promise.resolve();
       input("\r"); expect(render()).toContain("Source deleted"); expect(render()).toContain(first.body);
       input("\x1b"); input("\x1b"); expect(manageClose.mock.calls).toEqual([[]]);
       expect(writes.length).toBeGreaterThan(0);

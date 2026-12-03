@@ -150,6 +150,12 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(screen()).toContain("Dock choice A");
     expect(screen()).toContain("Dock choice B");
     expect(screen()).not.toContain("End of custom instructions.");
+    input("\x1b[C");
+    expect(screen()).toContain("Inherit");
+    expect(lines()).toHaveLength(compact);
+    input("\x1b[D");
+    expect(lines()).toHaveLength(compact);
+    expect(screen()).toContain("Search: Dock choice");
     input("\x1b[H");
     input(" ");
     expect(screen()).toContain("[x] Dock choice A");

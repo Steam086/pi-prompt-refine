@@ -18,7 +18,7 @@
 
 按 `Esc` 退出当前层级。正在改写时，取消当前请求并返回编辑器；正在生成修订时，只取消本轮修订并回到上一版。若想隐藏预览但让请求继续，重新按一次 Refine 快捷键。按 `w` 打开工作台，按 `?` 查看其他快捷键。按 `n` 并确认可返回编辑器写新草稿；未捕获的文字会先保留为内存中的 Unsent 草稿。
 
-要为当前草稿临时选择 Preferences，在 Pi 编辑器按 [Preferences 快捷键](configuration.md#模型策略与快捷键)：macOS 默认 `Ctrl+Q`，其他平台默认 `Alt+P`。列表预先勾选会话及继承的默认项；用 Space 切换勾选，`o` 阅读，`/` 搜索。列表中的 Enter 才启动改写。按 Esc 退出列表会丢弃临时勾选，不留下 Unsent 草稿，也不改变编辑器。这个入口不修改会话、项目或全局选择。空编辑器时，仍可通过空预览中的 `p` 打开会话偏好。
+要为当前草稿临时选择 Preferences，在 Pi 编辑器按 [Preferences 快捷键](configuration.md#模型策略与快捷键)：macOS 默认 `Ctrl+Q`，其他平台默认 `Alt+P`。**This Draft** 按会话的有效选择预先勾选；用 Space 切换勾选，`o` 阅读，`/` 搜索。列表中的 Enter 才启动改写。按 Esc 退出列表会丢弃临时勾选，不留下 Unsent 草稿，也不改变编辑器。按 → 可在同一面板打开 **Defaults**，修改项目或全局默认值，不影响当前草稿。空编辑器时，仍可通过空预览中的 `p` 打开会话偏好。
 
 ## Round：发送后自动归档
 
@@ -59,7 +59,7 @@
 
 ## 保存与复用编辑要求（Preferences）
 
-在 Preview 按 `p`。高亮可编辑 Unsent 时只修改该原稿，否则修改本会话后续新 prompt 的选择。`Space` 即时保存勾选，`g` 改项目默认，`G`（Shift+G）改全局默认，Esc 只返回。在 **Library** 列表用 `n`、`e`、`d` 管理库条目，已捕获的快照会保留。在 Usage 的运行上按 `p` 打开只读审计。返回 Unsent 按 Enter，或返回 Revise 按 Ctrl+S，才会提交请求。[全局默认、项目例外与选择详情](preference-selection.md)
+在 Preview 按 `p`。高亮可编辑 Unsent 时只修改该原稿；已完成的原稿或运行可修改 **Next run**；未选中条目时可修改 **This session**。Space 即时保存勾选，Esc 只返回。按 → 打开 **Defaults** 管理项目／全局默认。在 **Library** 用 `n` 新建、`e` 编辑、`x` 删除，已捕获的快照会保留。在 Usage 的运行上按 `p` 打开只读审计。返回 Unsent 按 Enter，或返回 Revise 按 Ctrl+S，才会提交请求。[全局默认、项目例外与选择详情](preference-selection.md)
 
 **In Your Own Words** 可显示模型对原稿的理解。可在 Preferences 中选择该内置项，或通过 **Add** 创建自定义附注。[Result notes 使用方式](preference-selection.md#result-notes)
 

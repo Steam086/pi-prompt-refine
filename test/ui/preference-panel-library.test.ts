@@ -162,7 +162,7 @@ describe("Preferences management without selection", () => {
     f.panel.handleInput(backTab);
     f.panel.handleInput("\x05"); f.panel.handleInput("\x15"); f.panel.handleInput("Changed name"); save(f.panel); await loaded(f.panel, "Saved to library");
     expect(f.repo.save.mock.calls[0]![2]).toMatchObject({ version: 2, body: "Current library body 中文😀" });
-    f.panel.handleInput("d"); f.panel.handleInput("y"); await loaded(f.panel, "Deleted from library");
+    f.panel.handleInput("x"); f.panel.handleInput("y"); await loaded(f.panel, "Deleted from library");
     expect(f.repo.remove).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ version: 3, name: "Changed name" }));
     f.panel.handleInput(enter);
     expect(text(f.panel)).toContain("Source deleted"); expect(text(f.panel)).toContain(a.body);
@@ -294,7 +294,7 @@ describe("three-action preference library", () => {
     const heading = lines.findIndex((line) => /Library 1\/2.*│ /.test(line));
     expect(heading).toBeGreaterThan(0);
     expect(lines[heading - 1]).toMatch(/Search:.*│ Concise 中文/);
-    expect(lines[heading + 1]!.split("│")[0]!.trim()).toBe("n Add · e Edit · d Delete");
+    expect(lines[heading + 1]!.split("│")[0]!.trim()).toBe("n Add · e Edit · x Delete");
     expect(lines.join("\n")).toContain("Esc Back");
     expect(lines.join("\n")).toContain("Space Toggle · Enter Read");
     expect(lines.join("\n").match(/s Selected(?: only)?/g)).toHaveLength(1);
@@ -302,7 +302,7 @@ describe("three-action preference library", () => {
     for (const removed of ["Show all selected", "Refresh library", "Save highlighted", "Current actual", "Preview after", "Edit selected for", "Clear search"]) {
       expect(text(f.panel)).not.toContain(removed);
     }
-    expect(lines[0]).not.toMatch(/n Add|e Edit|d Delete/);
+    expect(lines[0]).not.toMatch(/n Add|e Edit|x Delete/);
     for (const key of [tab, backTab]) {
       f.panel.handleInput(key);
       const searching = text(f.panel).split("\n");
@@ -314,7 +314,7 @@ describe("three-action preference library", () => {
       expect(text(f.panel).split("\n")[heading + 1]).toBe(lines[heading + 1]);
     }
     f.panel.handleInput("?");
-    expect(text(f.panel)).toMatch(/n \/ e \/ d +Add, edit, or delete in Library \(All\)/);
+    expect(text(f.panel)).toMatch(/n \/ e \/ x +Add, edit, or delete in Library \(All\)/);
     expect(text(f.panel)).not.toContain("Manage library");
     f.panel.handleInput(esc);
     expect(highlightedRow(f.panel)).toContain(a.name);
@@ -341,7 +341,7 @@ describe("three-action preference library", () => {
     expect(text(f.panel)).toContain(b.body);
     f.panel.handleInput(esc);
     expect(highlightedRow(f.panel)).toContain(b.name);
-    f.panel.handleInput("d");
+    f.panel.handleInput("x");
     expect(text(f.panel)).toContain("Delete library entry?");
     expect(text(f.panel)).toContain(b.name);
     f.panel.handleInput("n");
@@ -349,16 +349,16 @@ describe("three-action preference library", () => {
     expect(f.repo.remove).not.toHaveBeenCalled();
   });
 
-  it("keeps search and form typing isolated from n/e/d shortcuts", async () => {
+  it("keeps search and form typing isolated from n/e/x shortcuts", async () => {
     const f = setup(); await loaded(f.panel);
     f.panel.handleInput("/");
-    for (const key of "ned") f.panel.handleInput(key);
-    expect(text(f.panel)).toContain("Search: ned");
+    for (const key of "nexd") f.panel.handleInput(key);
+    expect(text(f.panel)).toContain("Search: nexd");
     expect(text(f.panel)).toContain("No matches");
     expect(text(f.panel)).not.toContain("Save new preference");
     f.panel.handleInput("\x15"); f.panel.handleInput(enter); f.panel.handleInput("n");
-    f.panel.handleInput("ned"); f.panel.handleInput(tab); f.panel.handleInput("ned");
-    expect(text(f.panel)).toContain("Name: ned");
+    f.panel.handleInput("nexd"); f.panel.handleInput(tab); f.panel.handleInput("nexd");
+    expect(text(f.panel)).toContain("Name: nexd");
     expect(f.repo.save).not.toHaveBeenCalled(); expect(f.repo.remove).not.toHaveBeenCalled();
   });
 
@@ -377,7 +377,7 @@ describe("three-action preference library", () => {
 
   it("keeps deleted selected snapshots visible and removable; delete still requires y", async () => {
     const f = setup([selectPreference(a)]); await loaded(f.panel);
-    f.panel.handleInput("d"); f.panel.handleInput(enter);
+    f.panel.handleInput("x"); f.panel.handleInput(enter);
     expect(f.repo.remove).not.toHaveBeenCalled();
     f.panel.handleInput("y"); await loaded(f.panel, "Deleted from library");
     expect(f.repo.remove).toHaveBeenCalledWith(a);
@@ -441,7 +441,7 @@ describe("three-action preference library", () => {
     const f = setup([], "Extra", "dark", []); await loaded(f.panel);
     expect(text(f.panel)).toContain("Library is empty");
     f.panel.handleInput("e"); expect(text(f.panel)).toContain("Select a saved preference");
-    f.panel.handleInput("d"); expect(f.repo.remove).not.toHaveBeenCalled();
+    f.panel.handleInput("x"); expect(f.repo.remove).not.toHaveBeenCalled();
     for (const key of ["\x1bOP", "\x1bOQ", "\x1bOR", "\x1b[1;3Q"]) f.panel.handleInput(key);
     expect(text(f.panel)).toContain("Preferences");
     expect(f.close).not.toHaveBeenCalled();

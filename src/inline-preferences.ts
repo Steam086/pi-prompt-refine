@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { decodeKittyPrintable, Input, parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
+import { Input, parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { sanitizeTerminalText } from "./presentation.js";
 import { selectionWindow } from "./selection-window.js";
@@ -7,12 +7,10 @@ import { renderPreferenceRow } from "./preference-row.js";
 import { formatKeyHint } from "./key-hints.js";
 import { DelayedProgress } from "./ui/delayed-progress.js";
 import { preferenceGroup, preferenceGroupOrder, RESULT_NOTE_HINT, preferenceContentKey, preferenceKey, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
-  planPreferenceDefaultToggle, preferenceDefaultState,
-  type PreferenceLibrary, type PreferenceRepository, type PreferenceScope, type RevisionPreference, type SelectedPreference } from "./revision-preferences.js";
+  type PreferenceLibrary, type PreferenceRepository, type RevisionPreference, type SelectedPreference } from "./revision-preferences.js";
 
 export interface InlinePreferenceTarget {
   selected: SelectedPreference[];
-  sessionOverride?(key: string): boolean | undefined;
   save?(selected: SelectedPreference[]): string | undefined;
 }
 interface Document { text: string; scroll: number; renderedScroll?: number; width?: number; lines?: string[] }
@@ -23,8 +21,6 @@ export class InlinePreferences {
   private library: PreferenceLibrary = { entries: [], errors: {} };
   private loaded = false;
   private readonly progress = new DelayedProgress(() => this.redraw());
-  private readonly defaultProgress = new DelayedProgress(() => this.redraw());
-  private defaultNotice?: { text: string; color: "muted" | "warning" | "error" };
   private disposed = false;
   private epoch = 0;
   private id?: number;
@@ -47,7 +43,7 @@ export class InlinePreferences {
   constructor(private readonly repository: PreferenceRepository,
     private readonly target: (id: number) => InlinePreferenceTarget | undefined,
     private readonly theme: Theme, private readonly keys: KeybindingsManager, private readonly redraw: () => void,
-    private readonly options: { manage?: false; heading?: string; editDefaults?: true } = {}) {}
+    private readonly options: { manage?: false; simple?: true } = {}) {}
 
   available(id: number): boolean { return !this.disposed && !!this.target(id)?.save; }
   /** Unfiltered preview demand; no I/O, target/focus changes or selection movement. */
@@ -59,13 +55,20 @@ export class InlinePreferences {
     const groups = new Set(entries.map((entry) => entry.metadata?.kind ?? "unclassified"));
     return Math.min(7, 1 + (Object.keys(this.library.errors).length ? 1 : 0) + Math.max(1, entries.length + groups.size));
   }
+  get preferenceLibrary(): PreferenceLibrary { return this.library; }
+  get loading(): boolean { return this.progress.active; }
   listHeight(): number {
     const position = this.id === undefined ? undefined : this.positions.get(this.id);
     const target = this.id === undefined ? undefined : this.target(this.id);
     if (!position || !target) return 1;
     const entries = this.entries(target.selected, position);
-    const groups = new Set(entries.map(preferenceGroup));
-    return 1 + Number(position.searching || !!position.search.getValue()) + Math.max(1, entries.length + groups.size);
+    return 1 + Number(position.searching || !!position.search.getValue()) + Math.max(1, entries.length);
+  }
+  get highlightedKey(): string | undefined {
+    const position = this.id === undefined ? undefined : this.positions.get(this.id);
+    const target = this.id === undefined ? undefined : this.target(this.id);
+    const entry = position && target && this.highlighted(target.selected, position);
+    return entry && preferenceKey(entry);
   }
   set focused(value: boolean) { this.hostFocused = value; this.updateFocus(); }
   private updateFocus(): void {
@@ -84,7 +87,7 @@ export class InlinePreferences {
   }
   dispose(): void {
     this.disposed = true; this.focused = false; this.epoch++;
-    this.progress.stop(); this.defaultProgress.stop();
+    this.progress.stop();
   }
   invalidate(): void {
     this.previewCache = undefined;
@@ -93,12 +96,12 @@ export class InlinePreferences {
       if (position.document) position.document.lines = undefined;
     }
   }
-  private setLibrary(library: PreferenceLibrary): void {
+  setLibrary(library: PreferenceLibrary): void {
     this.library = { ...library, entries: library.entries.filter((entry) => !library.errors[entry.scope]) };
     this.cache = undefined;
   }
   async refresh(): Promise<void> {
-    if (this.disposed || this.defaultProgress.active) return;
+    if (this.disposed) return;
     const epoch = ++this.epoch;
     this.progress.start();
     // A cached comparison must not keep advertising old source text as the current library.
@@ -151,37 +154,32 @@ export class InlinePreferences {
     }
     return undefined;
   }
-  get defaultShortcuts(): ("g" | "G")[] {
-    if (!this.options.editDefaults || !this.active || this.progress.active || this.hints !== "select" || this.id === undefined) return [];
+  private toggle(entry: RevisionPreference, target: InlinePreferenceTarget): void {
+    const key = preferenceKey(entry);
+    const selected = target.selected;
+    const existing = selected.some((item) => preferenceKey(item) === key);
+    if (!existing && this.progress.active) return;
+    this.notice = "";
+    if (!existing && selected.some((item) => preferenceContentKey(item) === preferenceContentKey(entry))) this.notice = "Same requirements already selected.";
+    else if (!existing && selected.length >= PREFERENCE_SELECTION_LIMIT) this.notice = `Select at most ${PREFERENCE_SELECTION_LIMIT} preferences.`;
+    else {
+      const next = existing ? selected.filter((item) => preferenceKey(item) !== key) : [...selected, selectPreference(entry)];
+      this.notice = target.save?.(structuredClone(next)) ?? "";
+    }
+  }
+  toggleRow(key: string): void {
+    if (this.disposed || !this.active || this.document || this.id === undefined) return;
     const position = this.positions.get(this.id);
     const target = this.target(this.id);
-    const entry = position && target?.save && this.highlighted(target.selected, position);
-    if (!entry) return [];
-    const keys: ("g" | "G")[] = [];
-    if (this.repository.setProjectDefault) keys.push("g");
-    if (this.repository.setGlobalDefault && entry.scope !== "project") keys.push("G");
-    return keys;
-  }
-  get defaultFeedback() {
-    return this.defaultProgress.visible ? { text: "Saving default…", color: "muted" as const } : this.defaultNotice;
-  }
-  private async toggleDefault(scope: PreferenceScope, entry: RevisionPreference): Promise<void> {
-    const change = planPreferenceDefaultToggle(this.library, entry, scope);
-    if (typeof change === "string") { this.defaultNotice = { text: change, color: "warning" }; return; }
-    const label = scope === "global" ? "Global" : "Project";
-    this.defaultProgress.start();
-    try {
-      const library = scope === "global" ? await this.repository.setGlobalDefault!(entry, change.enabled)
-        : await this.repository.setProjectDefault!(entry, change.projectOverride);
-      if (this.disposed) return;
-      this.setLibrary(library);
-      this.defaultNotice = { text: `${label} default ${change.status}; current selection unchanged.`, color: "muted" };
-    } catch (error) {
-      if (!this.disposed) this.defaultNotice = { text: `${label} default not saved: ${error instanceof Error ? error.message : "Could not access preference library."}`, color: "error" };
-    } finally {
-      this.defaultProgress.stop();
-      if (!this.disposed) this.redraw();
-    }
+    if (!position || !target?.save) return;
+    const entries = this.entries(target.selected, position);
+    const index = entries.findIndex((item) => preferenceKey(item) === key);
+    const entry = entries[index];
+    if (!entry) return;
+    Object.assign(position, { key, index, searching: false });
+    this.toggle(entry, target);
+    this.updateFocus();
+    this.redraw();
   }
   /** Submission is an explicit intent for the host; search/read never return it. */
   handleInput(data: string, refineKey = false): "back" | "manage" | "submit" | undefined {
@@ -189,10 +187,7 @@ export class InlinePreferences {
     const position = this.id === undefined ? undefined : this.positions.get(this.id);
     const target = this.id === undefined ? undefined : this.target(this.id);
     if (!position || !target?.save) { this.notice = "Original changed or already started; no selection applied."; return "back"; }
-    if (this.defaultProgress.active) return;
-    this.defaultNotice = undefined;
-    const parsed = parseKey(data);
-    const key = parsed?.toLowerCase();
+    const key = parseKey(data)?.toLowerCase();
     const cancel = this.keys.matches(data, "tui.select.cancel") || refineKey;
     if (this.document) {
       if (cancel || key === "q") this.document = undefined;
@@ -213,27 +208,12 @@ export class InlinePreferences {
       const entry = this.highlighted(target.selected, position);
       const entries = this.entries(target.selected, position);
       const delta = key === "up" ? -1 : key === "down" ? 1 : key === "pageup" ? -this.viewport : key === "pagedown" ? this.viewport : 0;
-      const defaultScope = !this.options.editDefaults || !this.active || this.progress.active ? undefined
-        : parsed === "G" || key === "shift+g" || (!parsed && decodeKittyPrintable(data) === "G") ? "global"
-        : key === "g" ? "project" : undefined;
-      if (entry && defaultScope === "global" && this.repository.setGlobalDefault) void this.toggleDefault(defaultScope, entry);
-      else if (entry && defaultScope === "project" && this.repository.setProjectDefault) void this.toggleDefault(defaultScope, entry);
-      else if (delta || key === "home" || key === "end") {
+      if (delta || key === "home" || key === "end") {
         position.direction = key === "home" ? -1 : key === "end" ? 1 : Math.sign(delta);
         position.index = key === "home" ? 0 : key === "end" ? Math.max(0, entries.length - 1) : Math.max(0, Math.min(entries.length - 1, position.index + delta));
         position.key = entries[position.index] && preferenceKey(entries[position.index]!);
-      } else if (entry && key === "space") {
-        const selected = target.selected;
-        const existing = selected.find((item) => preferenceKey(item) === preferenceKey(entry));
-        if (!existing && this.progress.active) return;
-        this.notice = "";
-        if (!existing && selected.some((item) => preferenceContentKey(item) === preferenceContentKey(entry))) this.notice = "Same requirements already selected.";
-        else if (!existing && selected.length >= PREFERENCE_SELECTION_LIMIT) this.notice = `Select at most ${PREFERENCE_SELECTION_LIMIT} preferences.`;
-        else {
-          const next = existing ? selected.filter((item) => preferenceKey(item) !== preferenceKey(entry)) : [...selected, selectPreference(entry)];
-          this.notice = target.save(structuredClone(next)) ?? "";
-        }
-      } else if (entry && key === "o") {
+      } else if (entry && key === "space") this.toggle(entry, target);
+      else if (entry && key === "o") {
         const local = target.selected.find((item) => preferenceKey(item) === preferenceKey(entry));
         if (this.progress.active && !local) return;
         const warning = !this.progress.active && local ? this.snapshotWarning(local) : undefined;
@@ -303,16 +283,19 @@ export class InlinePreferences {
     return result;
   }
   /** A wide host owns the description; narrow selection keeps it below the choices. */
-  render(width: number, height: number, showWarning = true, showDescription = true): string[] {
+  render(width: number, height: number, showWarning = true, showDescription = true,
+    onRow?: (key: string, row: number) => void): string[] {
     if (this.disposed || width < 1 || height < 1 || this.id === undefined) return [];
     const target = this.target(this.id), position = this.positions.get(this.id);
     if (!target || !position) return [];
     const clean = sanitizeTerminalText;
     const muted = (text: string) => this.theme.fg("muted", clean(text));
-    const heading = this.theme.fg("text", this.theme.bold(`${this.active ? "› " : ""}${this.options.heading ?? "Preferences"}`));
+    const { simple } = this.options;
+    const heading = simple ? "" : this.theme.fg("text", this.theme.bold(`${this.active ? "› " : ""}Preferences`)) + muted(" · ");
     const initialLoad = !this.loaded && this.progress.active;
     const showLoading = this.loaded ? this.progress.visible : initialLoad && target.selected.length > 0;
-    const result = [truncateToWidth(heading + muted(` · ${target.selected.length} selected${showLoading ? " · Loading…" : ""}`), width, "…")];
+    const selectionCount = truncateToWidth(heading + muted(`${target.selected.length} selected${showLoading ? " · Loading…" : ""}`), width, "…");
+    const result = simple && height === 1 && !this.document ? [] : [selectionCount];
     const errors = [...new Set(Object.values(this.library.errors))];
     const warning = showWarning ? this.warning : "";
     if (warning && result.length < height) result.push(truncateToWidth(this.theme.fg("warning", `⚠ ${clean(warning)}`), width, "…"));
@@ -340,13 +323,14 @@ export class InlinePreferences {
     // Use spare rows for larger cells only when every choice still fits. Dense
     // libraries and short panes keep the compact, neighbour-preserving window.
     const groups = new Set(entries.map(preferenceGroup)).size;
-    const spacious = width >= 36 && height >= 24 && entries.length * 2 + groups <= available;
+    const spacious = !simple && width >= 36 && height >= 24 && entries.length * 2 + groups <= available;
     // A wide host already owns descriptions in its reference column. Its larger
     // cells use whitespace instead of duplicating that reference content.
     const description = showDescription && !spacious
       ? this.renderDescription(width, Math.max(0, Math.min(4, Math.floor(available / 2), available - 4)), false) : [];
     const count = Math.max(0, available - description.length - (spacious ? entries.length : 0));
-    const window = selectionWindow(entries.length, position.index, count, position.top, (index) => preferenceGroup(entries[index]!), 0, position.direction);
+    const window = selectionWindow(entries.length, position.index, count, position.top,
+      simple ? undefined : (index) => preferenceGroup(entries[index]!), 0, position.direction);
     position.top = window.start;
     this.viewport = Math.max(1, window.end - window.start);
     const groupHeading = (label: string) => this.theme.fg("text", this.theme.bold(clean(label)));
@@ -357,10 +341,10 @@ export class InlinePreferences {
       const local = target.selected.find((selected) => preferenceKey(selected) === key);
       const active = this.active && key === position.key;
       const warning = local && this.snapshotWarning(local);
+      if (result.length < height) onRow?.(key, result.length);
       result.push(renderPreferenceRow({ width, name: local?.name ?? item.name, scope: item.scope,
         selected: !!local, focused: active, cursor: active ? "›" : " ", warning: warning || undefined,
-        showStatus: false, prefixColor: "text", sessionOverride: target.sessionOverride?.(key),
-        defaults: this.options.editDefaults ? preferenceDefaultState(this.library, item) : undefined }, this.theme));
+        showStatus: false, prefixColor: "text", hideSource: simple }, this.theme));
       if (spacious) {
         const summary = showDescription ? (local ?? item).metadata?.description : undefined;
         const detail = summary ? truncateToWidth(`      ${muted(summary.replace(/\s+/gu, " "))}`, width, "…") : "";

@@ -223,8 +223,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           const current = () => ctx.sessionManager.getSessionId() === sessionId && controller.getSessionId() === sessionId &&
             controller.getGeneration() === generation && ctx.sessionManager.getLeafId() === leaf;
           currentDraftContext = current;
-          staged = mountDraftPreferences({ draft, initial: requests.initialPreferences(ctx), repository: preferenceRepository(ctx),
-            sessionOverride: (key) => actions.sessionPreferences?.override(key),
+          staged = mountDraftPreferences({ initial: requests.initialPreferences(ctx), repository: preferenceRepository(ctx),
             tui, theme, keys: keybindings, placement, cancel: () => finish(),
             submit: (selected) => {
               if (!current() || ctx.ui.getEditorText() !== draft) {
@@ -287,7 +286,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             } else stopAnimation();
             return lines;
           },
-          handleMouse: (event) => !closed && !staged && !choosingModel && !quick?.reading ? workspace.handleMouse(event) : undefined,
+          handleMouse: (event) => closed || choosingModel ? undefined : staged ? staged.handleMouse?.(event)
+            : !quick?.reading ? workspace.handleMouse(event) : undefined,
           invalidate: () => { workspace.invalidate(); modelPicker?.invalidate(); staged?.invalidate(); },
           handleInput(data) {
             if (closed || !focused) return;
@@ -402,6 +402,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             render: width => overlay ? [] : content.render(width),
             invalidate: () => content.invalidate(),
             handleInput: data => { content.handleInput?.(data); sync(); },
+            handleMouse: event => content.handleMouse?.(event),
           };
           // Pi retargets overlay focus ancestry when this empty anchor is removed.
           const focusAnchor: Component & { focused?: boolean } = {

@@ -157,7 +157,7 @@ describe("defaults shared through the agent directory", () => {
     expect(captured.map(preferenceKey)).toEqual([preferenceKey(builtin), preferenceKey(shared), preferenceKey(local)]);
   });
 
-  it.each([true, false])("preserves a project %s exception across global changes until g restores inheritance", async (initial) => {
+  it.each([true, false])("preserves a project %s exception across global changes until a matching value restores inheritance", async (initial) => {
     const f = await setup(); const store = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
     const entry = BUILTIN_PREFERENCES[0]!;
     await store.setGlobalDefault(entry, !initial);
@@ -173,11 +173,23 @@ describe("defaults shared through the agent directory", () => {
     expect(store.getDefaultPreferences().length).toBe(initial ? 0 : 1);
   });
 
+  it.each([true, false])("preserves explicit Project %s even when it matches Global", async (enabled) => {
+    const f = await setup(); const store = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
+    const entry = BUILTIN_PREFERENCES[0]!;
+    await store.setGlobalDefault(entry, enabled);
+    const saved = await store.setProjectDefault(entry, enabled, { explicit: true });
+    expect(saved.projectOverrides).toEqual([{ key: preferenceKey(entry), enabled }]);
+    await store.setGlobalDefault(entry, !enabled);
+    expect(store.getDefaultPreferences().map((item) => item.selectionSource)).toEqual(enabled ? ["project-default"] : []);
+    await store.setProjectDefault(entry, undefined, { explicit: true });
+    expect(store.getDefaultPreferences().map((item) => item.selectionSource)).toEqual(enabled ? [] : ["global-default"]);
+  });
+
   it("reports and removes missing references separately, including an explicit Off", async () => {
     const f = await setup(); const entry = await f.store.save("global", { name: "Gone", body: "Original" });
     await f.store.setGlobalDefault(entry, true); await f.store.setProjectDefault(entry, false);
     await f.store.remove(entry);
-    expect((await f.store.load()).errors).toMatchObject({ globalDefaults: expect.stringContaining("Remove with G"), projectDefaults: expect.stringContaining("Remove with g") });
+    expect((await f.store.load()).errors).toMatchObject({ globalDefaults: expect.stringContaining("Remove in Preferences → Defaults"), projectDefaults: expect.stringContaining("Remove in Preferences → Defaults") });
     expect(f.store.getDefaultPreferences()).toEqual([]);
     await expect(f.store.setGlobalDefault(entry, true)).rejects.toThrow("unavailable or deleted");
     expect((await f.store.setProjectDefault(entry, undefined)).errors).toEqual({ globalDefaults: expect.stringContaining("unavailable or deleted") });

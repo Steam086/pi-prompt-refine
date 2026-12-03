@@ -194,7 +194,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  ───────────────────────────────────────────────────  │
 │  Search:                                              │
 │  Library 1/1 · 0 selected                             │
-│  n Add · e Edit · d Delete                            │
+│  n Add · e Edit · x Delete                            │
 │  Unclassified                                         │
 │  › [ ] Preserve 中文😀                        Global  │
 │                                                       │

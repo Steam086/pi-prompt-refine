@@ -302,8 +302,8 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         });
         const preferences = frame("Preferences").join("\n");
         operationHint(preferences, "Space", "Toggle");
-        for (const [key, label] of [["n", "Add"], ["e", "Edit"], ["d", "Delete"]] as const) operationHint(preferences, key, label);
-        expect(strip(preferences)).toContain("n Add · e Edit · d Delete");
+        for (const [key, label] of [["n", "Add"], ["e", "Edit"], ["x", "Delete"]] as const) operationHint(preferences, key, label);
+        expect(strip(preferences)).toContain("n Add · e Edit · x Delete");
         expect(preferences).toContain(theme.fg("text", theme.bold("Preserve 中文😀")));
         input("\r");
         const reading = frame("Preferences / read").join("\n");

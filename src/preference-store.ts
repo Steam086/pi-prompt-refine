@@ -120,7 +120,7 @@ export class PreferenceStore implements PreferenceRepository {
         if (scope === "project") result.projectOverrides = [...defaults].map(([key, enabled]) => ({ key, enabled }));
         else result.globalDefaults = [...defaults.keys()];
         const missing = [...defaults.keys()].filter((key) => !result.entries.some((entry) => preferenceKey(entry) === key));
-        if (missing.length) result.errors[field] = `${missing.length} ${scope} default(s) unavailable or deleted; skipped. Remove with ${scope === "project" ? "g" : "G"} in Preferences.`;
+        if (missing.length) result.errors[field] = `${missing.length} ${scope} default(s) unavailable or deleted; skipped. Remove in Preferences → Defaults.`;
       } catch (error) { result.errors[field] = `${scope} defaults: ${message(error)}`; }
     }
     this.catalog = structuredClone(result);
@@ -132,14 +132,14 @@ export class PreferenceStore implements PreferenceRepository {
     return resolvePreferenceSelection(this.catalog, overrides);
   }
 
-  async setProjectDefault(entry: RevisionPreference, enabled: boolean | undefined): Promise<PreferenceLibrary> {
+  async setProjectDefault(entry: RevisionPreference, enabled: boolean | undefined, { explicit = false } = {}): Promise<PreferenceLibrary> {
     const key = preferenceKey(entry);
     const library = await this.load();
     const available = library.entries.some((source) => preferenceKey(source) === key);
     if (enabled && !available) throw new Error("Library entry unavailable or deleted; default not enabled.");
     const globalEnabled = library.globalDefaults?.includes(key) ?? false;
     const globalKnown = entry.scope === "project" || !library.errors.globalDefaults || library.globalDefaults !== undefined;
-    const inherit = !available || (globalKnown && enabled === globalEnabled);
+    const inherit = !available || (!explicit && globalKnown && enabled === globalEnabled);
     await (await this.defaultsFile("project")).set(key, inherit ? undefined : enabled);
     return this.load();
   }

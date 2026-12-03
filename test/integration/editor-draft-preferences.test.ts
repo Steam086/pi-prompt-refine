@@ -1,5 +1,5 @@
 import os from "node:os";
-import { getKeybindings, stripTerminalSequences } from "@earendil-works/pi-tui";
+import { getKeybindings, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SHORTCUTS } from "../../src/config.js";
 import { PreferenceStore } from "../../src/preference-store.js";
@@ -9,7 +9,7 @@ import { deferred } from "../support/helpers.js";
 import { getThemeByName } from "../support/pi-theme.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
-const esc = "\x1b", enter = "\r";
+const esc = "\x1b", enter = "\r", left = "\x1b[D", right = "\x1b[C", tab = "\t", backTab = "\x1b[Z";
 const draft = "  Review this scheduling plan.\n  Keep 中文 intact.\n";
 const request = (call: unknown[]) => JSON.parse((call[1] as { messages: [{ content: [{ text: string }] }] }).messages[0].content[0].text);
 
@@ -47,7 +47,7 @@ describe("Preferences for the editor's current draft", () => {
     const screen = () => (h.renderer ? h.widgetLines(88) : h.panelLines(88)).map(stripTerminalSequences).join("\n");
     const view = shortcut(h, "alt+p")(h.context);
     await vi.waitFor(() => {
-      expect(screen()).toContain("Preferences · This draft");
+      expect(screen()).toContain("This Draft");
       expect(screen()).toContain("[x] Baseline");
       expect(screen()).toContain("[ ] One-time wording");
       expect(screen()).toContain("Enter Refine");
@@ -88,7 +88,7 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
 
-  it.each([["regular", "dark"], ["fullscreen", "light"]] as const)("keeps sources near names without narrowing the dock (%s, %s)", async (mode, theme) => {
+  it.each([["regular", "dark"], ["fullscreen", "light"]] as const)("keeps the dock frame and hides source labels (%s, %s)", async (mode, theme) => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme } });
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     const name = "Clarify Prompt Intent 中文";
@@ -103,7 +103,7 @@ describe("Preferences for the editor's current draft", () => {
     const view = shortcut(h, "alt+p")(h.context);
     try {
       await vi.waitFor(() => expect(screen().some(line => line.includes(name))).toBe(true));
-      for (const [columns, gap] of [[64, 20], [168, 42], [240, 42]] as const) {
+      for (const columns of [64, 168, 240]) {
         Object.assign(terminal, { columns });
         const lines = screen();
         const top = lines.findIndex(line => line.startsWith("╭"));
@@ -113,7 +113,13 @@ describe("Preferences for the editor's current draft", () => {
         expect(lines[top]).toBe(`╭${"─".repeat(columns - 2)}╮`);
         expect(bottom).toBeGreaterThan(top);
         expect(editor).toBeGreaterThan(bottom);
-        expect(row?.split(name)[1]?.match(/^( +)Global/u)?.[1]?.length).toBe(gap);
+        expect(row).not.toContain("Global");
+        input(right);
+        const defaults = screen();
+        expect(defaults[top]).toBe(lines[top]); expect(defaults[bottom]).toBe(lines[bottom]);
+        expect(defaults[editor]).toBe(lines[editor]);
+        expect(defaults.join("\n")).toContain("Inherit");
+        input(esc);
       }
     } finally {
       input(esc);
@@ -167,14 +173,14 @@ describe("Preferences for the editor's current draft", () => {
     await h.reload();
     h.setEditorText(draft + "π"); h.holdPanel();
     const view = shortcut(h, "ctrl+q")(h.context);
-    await vi.waitFor(() => expect(h.panelLines(88).join("\n")).toContain("Preferences · This draft"));
+    await vi.waitFor(() => expect(h.panelLines(88).join("\n")).toContain("This Draft"));
     h.panelInput(esc); await view;
     expect(h.getEditor()).toBe(draft + "π");
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
 
-  it.each([["regular", "dark"], ["fullscreen", "light"]] as const)("shows session overrides from Workspace p in Ctrl+Q while staging draft choices separately (%s, %s)", async (mode, themeName) => {
+  it.each([["regular", "dark"], ["fullscreen", "light"]] as const)("starts from the effective session selection without displaying its provenance (%s, %s)", async (mode, themeName) => {
     vi.spyOn(os, "platform").mockReturnValue("darwin");
     const h = await makeHarness({ useDefaultShortcuts: true, widgetHost: true, renderer: { mode, theme: themeName } });
     const theme = getThemeByName(themeName)!;
@@ -193,81 +199,92 @@ describe("Preferences for the editor's current draft", () => {
     const workspace = h.command("", h.context);
     await vi.waitFor(() => expect(workspaceScreen()).toContain("Prompt refine · Tasks"));
     press("p");
-    await vi.waitFor(() => expect(workspaceScreen()).toMatch(/\[x\] Baseline +G\+ +Global/));
+    await vi.waitFor(() => expect(workspaceScreen()).toMatch(/\[x\] Baseline +Global/));
     expect(workspaceScreen()).toContain("Space Session");
     expect(workspaceScreen()).toContain("r Reset override");
     findPreference("Baseline"); press(" ");
-    expect(workspaceScreen()).toMatch(/\[ \] Baseline +S G\+ +Global/);
+    expect(workspaceScreen()).toMatch(/\[ \] Baseline +S +Global/);
     findPreference("Session wording"); press(" ");
     expect(workspaceScreen()).toMatch(/\[x\] Session wording +S +Project/);
     press(esc, "q"); await workspace;
 
     h.setEditorText(draft);
     const view = shortcut(h, "ctrl+q")(h.context);
-    await vi.waitFor(() => expect(draftScreen()).toMatch(/\[ \] Baseline +S G\+ +Global/));
-    expect(draftScreen()).toMatch(/\[x\] Session wording +S +Project/);
-    expect(draftScreen()).toContain("Space Draft");
+    await vi.waitFor(() => expect(draftScreen()).toContain("[ ] Baseline"));
+    expect(draftScreen()).toContain("[x] Session wording");
+    expect(draftScreen()).toContain("Space Toggle");
     expect(draftScreen()).not.toContain("r Reset override");
-    expect(draftRow("Baseline")).toContain(theme.fg("accent", "S"));
-    expect(draftRow("Session wording")).toContain(theme.fg("accent", "[x]"));
+    expect(draftRow("Baseline")).not.toMatch(/\bS\b|Global/);
+    expect(draftRow("Session wording")).toContain(theme.fg("text", "[x]"));
+    expect(draftRow("Session wording")).not.toContain("Project");
     findPreference("Baseline"); press(" ");
-    expect(draftScreen()).toMatch(/\[x\] Baseline +S G\+ +Global/);
+    expect(draftScreen()).toContain("[x] Baseline");
     expect(draftRow("Baseline")).toContain(theme.fg("text", "[x]"));
     press(esc); await view;
 
     const reopened = h.command("", h.context);
     await vi.waitFor(() => expect(workspaceScreen()).toContain("Prompt refine · Tasks"));
     press("p");
-    await vi.waitFor(() => expect(workspaceScreen()).toMatch(/\[ \] Baseline +S G\+ +Global/));
+    await vi.waitFor(() => expect(workspaceScreen()).toMatch(/\[ \] Baseline +S +Global/));
     press(esc, "q"); await reopened;
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.getEditor()).toBe(draft);
   });
 
-  it("saves project and global defaults from Ctrl+Q without changing the open draft's choices", async () => {
+  it("saves Defaults from Ctrl+Q without changing the open draft's choices", async () => {
     vi.spyOn(os, "platform").mockReturnValue("darwin");
     const h = await makeHarness({ useDefaultShortcuts: true });
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
-    const entry = await store.save("global", { name: "Baseline", body: "Use a neutral tone." });
-    await store.save("project", { name: "Project note", body: "Use project wording." });
+    const entry = await store.save("global", { name: "Baseline", body: "Keep the existing tone." });
     await h.reload();
-    h.setEditorText(draft); h.holdPanel();
-    const open = () => shortcut(h, "ctrl+q")(h.context);
-    const press = (...keys: string[]) => keys.forEach(h.panelInput);
+    const open = () => { h.holdPanel(); return shortcut(h, "ctrl+q")(h.context); };
     const screen = (width = 100) => h.panelLines(width).join("\n");
+    const press = (...keys: string[]) => keys.forEach(h.panelInput);
+    h.setEditorText(draft);
+
     const view = open();
     await vi.waitFor(() => expect(screen()).toContain("[ ] Baseline"));
-    press("/", "g", "G"); expect(screen()).toContain("Search: gG");
-    press("\x15", "Project note", enter);
-    expect(screen()).toContain("g Project default");
-    expect(screen()).not.toContain("g/G");
-    press("G"); expect(screen()).toContain("Global defaults apply only to built-in and global entries.");
-    press("/", "\x15", "Baseline", enter);
-    expect(screen()).toContain("g/G Project/global defaults");
-    expect(screen(38)).toContain("g/G Defaults");
-    press("o", "g", "G", esc, "\x1b[103;2:3u");
+    press("/", "dG", left, "g", right); expect(screen()).toContain("Search: dgG");
+    press("\x15", "Baseline", enter, "o", right, "G", "g");
+    expect(screen()).toContain(entry.body);
+    press(esc, "d", "g", "G", left);
+    expect(screen()).toContain("[ ] Baseline");
     expect(await store.load()).not.toHaveProperty("globalDefaults");
     expect(await store.load()).not.toHaveProperty("projectOverrides");
+    const height = h.panelLines(100).length;
+    expect(stripTerminalSequences(screen()).split("\n").find((line) => line.includes("[ ] Baseline"))).toMatch(/Baseline\s*│$/);
+    expect(screen(38)).toContain("→ Defaults");
 
-    press("G");
-    await vi.waitFor(() => expect(screen()).toContain("Global default enabled; current selection unchanged."));
-    expect(screen()).toMatch(/\[ \] Baseline\s+G\+\s+Global/);
-    press("g");
-    await vi.waitFor(() => expect(screen()).toMatch(/\[ \] Baseline\s+g− G\+\s+Global/));
+    press(right, tab, " ");
+    await vi.waitFor(() => expect(screen()).toContain("Global default saved: On"));
+    expect(h.panelLines(100)).toHaveLength(height);
+    expect(screen()).toMatch(/Baseline +Inherit +›On/);
+    expect(screen()).not.toContain("[ ]");
+    press(backTab, " ");
+    await vi.waitFor(() => expect(screen()).toContain("Project default saved: On"));
+    expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: true }]);
+    press(enter);
+    await vi.waitFor(() => expect(screen()).toContain("Project default saved: Off"));
     expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: false }]);
-    press("g");
-    await vi.waitFor(() => expect(screen()).toContain("Project default enabled; current selection unchanged."));
+    press(enter);
+    await vi.waitFor(() => expect(screen()).toContain("Project default saved: Inherit"));
     expect((await store.load()).projectOverrides ?? []).toEqual([]);
+    press(esc);
+    expect(h.panelLines(100)).toHaveLength(height);
+    expect(screen()).toContain("Search: Baseline");
+    expect(screen()).toContain("[ ] Baseline");
     press(esc); await view;
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.getEditor()).toBe(draft);
     expect((await store.load()).globalDefaults).toEqual([preferenceKey(entry)]);
 
     const next = open();
-    await vi.waitFor(() => expect(screen()).toMatch(/\[x\] Baseline\s+G\+\s+Global/));
-    press("/", "Baseline", enter, "\x1b[103:71;2u");
-    await vi.waitFor(() => expect(screen()).toContain("Global default disabled; current selection unchanged."));
-    expect(screen()).toMatch(/\[x\] Baseline\s+Global/);
+    await vi.waitFor(() => {
+      expect(screen()).toContain("[x] Baseline"); expect(screen()).not.toContain("Loading…");
+    });
+    press("/", "Baseline", enter, right, tab, " ");
+    await vi.waitFor(() => expect(screen()).toContain("Global default saved: Off"));
+    press(left); expect(screen()).toContain("[x] Baseline");
     press(enter);
     await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
     expect(request(h.complete.mock.calls[0]!)).toMatchObject({ draft, editing_instruction: expect.stringContaining(entry.body) });
@@ -275,11 +292,62 @@ describe("Preferences for the editor's current draft", () => {
 
     h.setEditorText("A different draft");
     const later = open();
-    await vi.waitFor(() => expect(screen()).toMatch(/\[ \] Baseline\s+Global/));
+    await vi.waitFor(() => expect(screen()).toContain("[ ] Baseline"));
     press(esc); await later;
     expect((await store.load()).globalDefaults ?? []).toEqual([]);
     expect(h.complete).toHaveBeenCalledOnce();
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
+  });
+
+  it("clicks between the docked tabs, toggles a draft checkbox, and changes only the clicked default", async () => {
+    const h = await makeHarness({ widgetHost: true, renderer: { mode: "fullscreen", theme: "dark" } });
+    const store = new PreferenceStore(h.agentDir, h.context.cwd);
+    const entry = await store.save("global", { name: "Mouse preference 中文", body: "Keep the first paragraph." });
+    await h.reload();
+    h.setEditorText(draft);
+    const { tui, input } = h.renderer!;
+    const lines = () => {
+      tui.renderNow();
+      return (tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines).map(stripTerminalSequences);
+    };
+    const click = (label: string, within = label, drag = false) => {
+      const screen = lines();
+      const y = screen.findIndex((line) => line.includes(within));
+      expect(y).toBeGreaterThanOrEqual(0);
+      const row = screen[y]!;
+      const match = row.indexOf(label);
+      expect(match).toBeGreaterThanOrEqual(0);
+      const x = visibleWidth(row.slice(0, match)) + 1;
+      input(`\x1b[<0;${x};${y + 1}M`);
+      if (drag) input(`\x1b[<32;${x + 2};${y + 1}M`);
+      input(`\x1b[<0;${drag ? x + 2 : x};${y + 1}m`);
+    };
+    const view = shortcut(h, "alt+p")(h.context);
+    try {
+      await vi.waitFor(() => expect(lines().join("\n")).toContain(`[ ] ${entry.name}`));
+      click("[ ]", entry.name, true);
+      expect(lines().join("\n")).toContain(`[ ] ${entry.name}`);
+      click("[ ]", entry.name);
+      expect(lines().join("\n")).toContain(`[x] ${entry.name}`);
+      const frame = lines().findIndex((line) => line.startsWith("╰"));
+      click("Defaults", "This Draft");
+      expect(lines().findIndex((line) => line.startsWith("╰"))).toBe(frame);
+      click("Off", entry.name);
+      await vi.waitFor(() => expect(lines().join("\n")).toContain("Global default saved: On"));
+      click("This Draft");
+      expect(lines().join("\n")).toContain(`[x] ${entry.name}`);
+      click("[x]", entry.name);
+      expect(lines().join("\n")).toContain(`[ ] ${entry.name}`);
+      const library = await store.load();
+      expect(library.globalDefaults).toEqual([preferenceKey(entry)]);
+      expect(library.projectOverrides).toBeUndefined();
+    } finally {
+      input(esc);
+      if (lines().some((line) => line.includes("Prompt Preferences"))) input(esc);
+      await view;
+    }
+    expect(h.complete).not.toHaveBeenCalled();
+    expect(h.getEditor()).toBe(draft);
   });
 
   it("reports a failed default write and blocks repeat writes and submission while it is pending", async () => {
@@ -292,8 +360,8 @@ describe("Preferences for the editor's current draft", () => {
     const screen = (width = 100) => h.panelLines(width).join("\n");
     const press = (...keys: string[]) => keys.forEach(h.panelInput);
     await vi.waitFor(() => expect(screen()).toContain("[ ] In Your Own Words"));
-    press("/", "In Your Own Words", enter, "G");
-    press("G", "g", enter, esc);
+    press("/", "In Your Own Words", enter, right, tab, " ");
+    press(" ", enter, left, esc);
     await vi.waitFor(() => expect(screen()).toContain("Saving default…"));
     expect(save).toHaveBeenCalledOnce();
     expect(h.complete).not.toHaveBeenCalled();
@@ -301,10 +369,10 @@ describe("Preferences for the editor's current draft", () => {
     await vi.waitFor(() => expect(screen()).toContain("Global default not saved: Disk unavailable"));
     expect(screen(40)).toContain("Global default not saved");
     expect(screen()).not.toContain("\x1b[999C");
-    expect(screen()).not.toMatch(/In Your Own Words\s+G\+\s+Built-in/);
-    press("G");
-    await vi.waitFor(() => expect(screen()).toMatch(/\[ \] In Your Own Words\s+G\+\s+Built-in/));
-    press(esc); await view;
+    expect(screen()).toMatch(/In Your Own Words +Inherit +›Off/);
+    press(" ");
+    await vi.waitFor(() => expect(screen()).toMatch(/In Your Own Words +Inherit +›On/));
+    press(esc, esc); await view;
     expect(save).toHaveBeenCalledTimes(2);
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.getEditor()).toBe(draft);
@@ -344,7 +412,7 @@ describe("Preferences for the editor's current draft", () => {
     await vi.waitFor(() => expect(h.panelLines(45).join("\n")).toContain("[ ] In Your Own Words"));
     h.panelInput(enter);
     const screen = h.panelLines(100).join("\n");
-    expect(screen).toContain("Preferences · This draft");
+    expect(screen).toContain("This Draft");
     expect(screen).toContain("Optimizer model is missing or unavailable");
     expect(h.complete).not.toHaveBeenCalled();
     h.panelInput(esc); await view;

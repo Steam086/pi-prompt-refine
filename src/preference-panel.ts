@@ -1,4 +1,4 @@
-import { decodeKittyPrintable, getKeybindings, isKeyRelease, Input, parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
+import { decodeKittyPrintable, getKeybindings, isKeyRelease, Input, parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { focusLabel, panelConfirmation, panelHeader, panelLayout, type PanelLayout, type PanelLayoutProvider } from "./panel-layout.js";
 import { confirmationKeyHints, fittingKeyHints, keyHelpSections, type KeyHelpSection, type KeyHint } from "./key-hints.js";
@@ -8,8 +8,10 @@ import { selectionWindow } from "./selection-window.js";
 import { renderPreferenceRow } from "./preference-row.js";
 import type { SessionPreferenceChange, SessionPreferenceTarget } from "./app/session-preferences.js";
 import { DelayedProgress } from "./ui/delayed-progress.js";
+import { PreferenceDefaultsView } from "./ui/preference-defaults-view.js";
+import { PreferenceClicks, preferenceHeading, preferenceTabWidth } from "./ui/preference-navigation.js";
 import { preferenceGroup, preferenceGroupOrder, RESULT_NOTE_HINT, composeRevision, preferenceContentKey, preferenceKey, preferenceSelectionLabel,
-  preferenceDefaultState, planPreferenceDefaultToggle, preferenceValidationIssue, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
+  preferenceValidationIssue, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
   type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference, type SelectedPreference } from "./revision-preferences.js";
 
 type TextField = "name" | "instruction" | "description";
@@ -37,7 +39,7 @@ type Form = {
 
 type DocumentPart = { text: string; color: "text" | "muted" | "warning" | "error"; heading?: boolean };
 type PreferenceDocument = DocumentPart[];
-type Page = { kind: "list" } | { kind: "read"; title: string; document: PreferenceDocument; scroll: number }
+type Page = { kind: "list" | "defaults" } | { kind: "read"; title: string; document: PreferenceDocument; scroll: number }
   | { kind: "help"; sections: KeyHelpSection[]; scroll: number }
   | { kind: "form"; form: Form }
   | { kind: "delete"; entry: RevisionPreference; document: PreferenceDocument };
@@ -45,7 +47,7 @@ type Action = "new" | "edit" | "delete";
 const ACTIONS = [
   { id: "new", key: "n", label: "Add" },
   { id: "edit", key: "e", label: "Edit" },
-  { id: "delete", key: "d", label: "Delete" },
+  { id: "delete", key: "x", label: "Delete" },
 ] as const;
 const MANAGEMENT_HINTS: KeyHint[] = ACTIONS.map(({ key, label }) => [key, label]);
 const KINDS = ["rewrite", "task", "result"] as const;
@@ -93,9 +95,10 @@ export class PreferencePanel {
   private selected: SelectedPreference[];
   private get selectable(): boolean { return this.purpose !== "manage" && this.purpose !== "audit"; }
   private get canManageEntries(): boolean { return this.purpose !== "audit" && !this.selectedOnly; }
-  private get projectDefaultsEditable(): boolean {
-    return !!this.repository.setProjectDefault && this.canManageEntries;
-  }
+  private readonly defaults: PreferenceDefaultsView;
+  private readonly clicks = new PreferenceClicks();
+  private fittedListHeight = Infinity;
+  private get canOpenDefaults(): boolean { return this.purpose !== "audit" && this.defaults.supported; }
   private focus: "search" | "list" = "list";
   private index = 0;
   private top = 0;
@@ -123,6 +126,8 @@ export class PreferencePanel {
     private readonly purpose: "revise" | "refine" | "nextRun" | "session" | "manage" | "audit" = "revise",
     private readonly layout: PanelLayoutProvider = (width) => panelLayout(width, this.tui.terminal.rows),
   ) {
+    this.defaults = new PreferenceDefaultsView(repository, () => this.library, (library) => this.setLibrary(library),
+      () => this.loading, () => this.redraw());
     this.selected = structuredClone([...selected]);
     this.selectedOnly = purpose === "audit";
     this.requirementsChars = composeRevision(this.selected, freeText).length;
@@ -145,8 +150,9 @@ export class PreferencePanel {
       form.description.focused = editing && form.focus === "description";
     }
   }
-  dispose(): void { this.focused = false; this.disposed = true; this.progress.stop(); }
+  dispose(): void { this.focused = false; this.disposed = true; this.clicks.clear(); this.progress.stop(); this.defaults.dispose(); }
   invalidate(): void {
+    this.clicks.clear();
     this.allSearch.invalidate();
     this.selectedSearch.invalidate();
     this.documents = [];
@@ -158,14 +164,8 @@ export class PreferencePanel {
     if (this.entriesCache?.query === query && this.entriesCache.version === this.contentVersion) return this.entriesCache.entries;
     // Keep deleted sources visible until their snapshots are explicitly deselected.
     const keys = new Set(this.library.entries.map(preferenceKey));
-    const defaultKeys = new Set([...(this.library.globalDefaults ?? []), ...(this.library.projectOverrides ?? []).map(({ key }) => key)]);
-    const missingDefaults: RevisionPreference[] = [...defaultKeys].filter((key) => !keys.has(key) &&
-      !this.selected.some((entry) => preferenceKey(entry) === key)).map((key) => {
-        const [scope, id] = key.split(":") as [RevisionPreference["scope"], string];
-        return { scope, id, version: 1, name: `Unavailable default · ${id}`, body: "" };
-      });
     const candidates = this.selectedOnly ? this.selected
-      : [...this.library.entries, ...this.selected.filter((entry) => !keys.has(preferenceKey(entry))), ...missingDefaults];
+      : [...this.library.entries, ...this.selected.filter((entry) => !keys.has(preferenceKey(entry)))];
     const matches = searchPreferences(candidates, query);
     // Selected snapshots are audited in composeRevision order, never search rank.
     const matchedKeys = new Set(matches.map(preferenceKey));
@@ -267,21 +267,16 @@ export class PreferencePanel {
     else if (this.selected.length >= PREFERENCE_SELECTION_LIMIT) this.setNotice(`Select at most ${PREFERENCE_SELECTION_LIMIT} preferences for one ${this.choosingRefinement ? "refinement" : "revision"}.`, "warning");
     else this.updateSelection([...this.selected, selectPreference(entry)]);
   }
-  private async toggleDefault(scope: PreferenceScope): Promise<void> {
-    const entry = this.highlighted();
-    if (!entry) { this.setNotice(""); return; }
-    const change = planPreferenceDefaultToggle(this.library, entry, scope);
-    if (typeof change === "string") { this.setNotice(change, "warning"); return; }
-    this.progress.start();
-    try {
-      const library = scope === "global" ? await this.repository.setGlobalDefault!(entry, change.enabled)
-        : await this.repository.setProjectDefault!(entry, change.projectOverride);
-      if (this.disposed) return;
-      this.setLibrary(library);
-      this.setNotice(`${scopeLabel(scope)} default ${change.status}; ${this.actions.session ? "session overrides kept." : "current selection unchanged."}`);
-    } catch (error) {
-      if (!this.disposed) this.setNotice(`${scopeLabel(scope)} default not saved: ${this.error(error)}`, "error");
-    } finally { this.progress.stop(); this.redraw(); }
+  private switchDefaults(): void {
+    if (!this.canOpenDefaults || this.loading || this.progress.active || this.defaults.saving) return;
+    this.clicks.clear();
+    if (this.page.kind === "defaults") this.page = { kind: "list" };
+    else if (this.page.kind === "list") {
+      const entry = this.highlighted();
+      this.defaults.open(entry && preferenceKey(entry));
+      this.page = { kind: "defaults" };
+    }
+    this.redraw();
   }
   private source(entry: RevisionPreference): RevisionPreference | undefined {
     return this.library.entries.find((item) => preferenceKey(item) === preferenceKey(entry));
@@ -300,13 +295,7 @@ export class PreferencePanel {
     const details = (value: RevisionPreference, state: PreferenceDocument): PreferenceDocument => {
       const adoption = value === local && local.selectionSource ? preferenceSelectionLabel(local).toLowerCase() : "manual";
       const group = value.metadata ? `${preferenceGroup(value)}${compact ? "" : ` · ${adoption}`}` : "";
-      const { global, project } = preferenceDefaultState(this.library, value);
-      const defaults = this.selectedOnly ? [] : [
-        ...(this.repository.setGlobalDefault && value.scope !== "project" ? [`Global default: ${global ? "On" : "Off"}`] : []),
-        ...(this.repository.setProjectDefault ? [`Project default: ${(project ?? global) ? "On" : "Off"}${
-          project === undefined && value.scope !== "project" ? " (inherited)" : ""}`] : []),
-      ];
-      const metadata = compact ? [group, ...defaults] : [`${value.scope} · ${value.id}`, ...defaults.map((label) => `${label} · future drafts`), group];
+      const metadata = compact ? [group] : [`${value.scope} · ${value.id}`, group];
       const description = [
         compact && value.metadata?.description === value.name ? "" : value.metadata?.description,
         value.metadata?.kind === "result" ? RESULT_NOTE_HINT : "",
@@ -364,12 +353,8 @@ export class PreferencePanel {
     if (this.selectable && session) selection.push(["r", "Reset the override and follow the effective default"],
       ["", "S marks a session override in Library"]);
     const library: KeyHint[] = [];
-    if (this.projectDefaultsEditable) library.push(["g", "Toggle the project default; matching global restores inheritance"]);
-    if (this.canManageEntries && this.repository.setGlobalDefault) {
-      library.push(["G", "Toggle the global default across projects (built-in and global entries)"]);
-    }
-    if (this.canManageEntries) library.push(["", "g+ Project on · g− Project off · G+ Global on"]);
-    if (this.purpose !== "audit") library.push(["n / e / d", "Add, edit, or delete in Library (All)"]);
+    if (this.canOpenDefaults) library.push(["→", "Open Defaults for future drafts"]);
+    if (this.purpose !== "audit") library.push(["n / e / x", "Add, edit, or delete in Library (All)"]);
     return [{ title: "Browse", hints: browse }, { title: "Selection", hints: selection }, { title: "Library & defaults", hints: library }];
   }
   private bodyText(form: Form): string {
@@ -418,7 +403,7 @@ export class PreferencePanel {
         if (action === "edit") {
           this.openForm("new", source);
           this.setNotice("Editing a new copy of this built-in preference.");
-        } else this.setNotice("Built-in preference. Use g or G to change its defaults.", "warning");
+        } else this.setNotice("Built-in preferences cannot be deleted.", "warning");
         return;
       }
       if (action === "edit") this.openForm("library", source);
@@ -526,10 +511,14 @@ export class PreferencePanel {
     }
   }
 
+  handleMouse(event: TuiMouseEvent) {
+    if (!this.disposed && this.hasFocus) return this.clicks.handle(event);
+  }
+
   handleInput(data: string, refineKey = false): void {
     if (this.disposed || isKeyRelease(data)) return;
-    const parsed = parseKey(data);
-    const key = parsed?.toLowerCase();
+    this.clicks.clear();
+    const key = parseKey(data)?.toLowerCase();
     if (key && /(^|\+)f\d+$/.test(key)) return;
     const cancel = this.keys.matches(data, "tui.select.cancel") || refineKey;
     if (this.actions.audit?.unavailable) {
@@ -538,6 +527,11 @@ export class PreferencePanel {
     }
     if (this.loading || this.progress.active) {
       if (cancel && this.page.kind === "list") { this.actions.back(); this.redraw(); }
+      return;
+    }
+    if (this.page.kind === "defaults") {
+      if (cancel || key === "left") this.switchDefaults();
+      else { this.defaults.handleInput(data, this.keys); this.redraw(); }
       return;
     }
     if (key === "ctrl+s") {
@@ -550,14 +544,7 @@ export class PreferencePanel {
       this.redraw(); return;
     }
     const enter = this.keys.matches(data, "tui.input.submit");
-    const globalDefaultKey = parsed === "G" || key === "shift+g" || (!parsed && decodeKittyPrintable(data) === "G");
-    let defaultScope: PreferenceScope | undefined;
-    if (this.page.kind === "list" && this.focus === "list" && !cancel) {
-      if (globalDefaultKey) {
-        if (this.canManageEntries && this.repository.setGlobalDefault) defaultScope = "global";
-      } else if (key === "g" && this.projectDefaultsEditable) defaultScope = "project";
-    }
-    if (this.page.kind === "list" && key && !defaultScope) this.setNotice("");
+    if (this.page.kind === "list" && key) this.setNotice("");
     if (this.page.kind === "read" || this.page.kind === "help") {
       if (cancel) this.page = { kind: "list" };
       else if (key === "up" || key === "pageup") this.page.scroll = Math.max(0, this.page.scroll - (key === "up" ? 1 : this.viewport));
@@ -584,7 +571,7 @@ export class PreferencePanel {
     else if (key === "c" && this.selectable) {
       const cleared = this.actions.session ? this.changeSessionSelection({ kind: "clear" }) : this.selected.length && this.updateSelection([]);
       if (cleared) this.setNotice("Selection cleared; defaults unchanged.");
-    } else if (defaultScope) void this.toggleDefault(defaultScope);
+    } else if (key === "right" && this.canOpenDefaults) { this.switchDefaults(); return; }
     else if (key === "r" && this.selectable && this.actions.session) {
       const entry = this.highlighted();
       if (entry && this.changeSessionSelection({ kind: "inherit", key: preferenceKey(entry) })) this.setNotice("Session now follows the effective default for this item.");
@@ -698,6 +685,7 @@ export class PreferencePanel {
   }
 
   render(width: number, fitLayout?: PanelLayout): string[] {
+    this.clicks.clear();
     if (width < 1) return [];
     const layout = fitLayout ?? this.layout(width);
     const fit = fitLayout !== undefined;
@@ -720,6 +708,16 @@ export class PreferencePanel {
     const unavailable = this.actions.audit?.unavailable;
     const border = (line: string) => this.theme.fg("borderMuted", line);
     const heading = (text: string) => this.theme.fg("text", this.theme.bold(text));
+    if (this.page.kind === "defaults") {
+      const height = fit ? Math.min(layout.height, this.fittedListHeight) : layout.height;
+      const frame = { ...layout, height, headerHeight: height >= 3 ? 1 : 0,
+        separatorHeight: height >= 5 ? layout.separatorHeight : 0, topSeparatorHeight: height >= 5 ? layout.topSeparatorHeight : 0 };
+      const headline = preferenceHeading(frame, this.theme, heading(title), "Library", true, this.clicks, () => this.switchDefaults());
+      const chrome = panelHeader(frame, [headline], [], this.defaults.hints(w, this.theme));
+      const { bodyHeight, inset, topSeparatorHeight, headerHeight, separatorHeight } = chrome.layout;
+      return chrome.render(this.defaults.render(w, bodyHeight, this.theme, this.clicks, inset,
+        topSeparatorHeight + headerHeight + separatorHeight), border);
+    }
     if (unavailable) {
       const hints = fittingKeyHints([["Esc", "Back"]], w, this.theme);
       const chrome = panelHeader(layout, [heading(visibleWidth(auditTitle) <= w ? auditTitle : shortAuditTitle)], [], hints);
@@ -767,12 +765,9 @@ export class PreferencePanel {
       const source = entries[this.index] && this.source(entries[this.index]!);
       const toggle: KeyHint | undefined = !searching && selectable && entries.length
         ? ["Space", this.selectedOnly ? "Deselect" : session ? "Session" : "Toggle"] : undefined;
-      const project: KeyHint | undefined = !searching && this.projectDefaultsEditable && entries.length ? ["g", "Project default"] : undefined;
-      const global: KeyHint | undefined = !searching && this.canManageEntries && this.repository.setGlobalDefault &&
-        entries[this.index] && entries[this.index]!.scope !== "project" ? ["G", "Global default"] : undefined;
-      const defaults = [project, global].filter((hint) => hint !== undefined);
+      const defaults: KeyHint[] = this.canOpenDefaults ? [["→", "Defaults"]] : [];
       const read: KeyHint[] = entries.length ? [["Enter", "Read"]] : [];
-      const actions: KeyHint[] = session && toggle ? [...defaults, ["r", "Reset override"], ...read] : [...read, ...defaults];
+      const actions: KeyHint[] = session && toggle ? [...defaults, ["r", "Reset override"], ...read] : [...defaults, ...read];
       renderBody = (h) => {
         const view = !audit && (selectable || this.selected.length) ? [viewHint] : [];
         const context: KeyHint[] = searching ? [["Enter", "Browse"]]
@@ -780,8 +775,9 @@ export class PreferencePanel {
         const separator = session && !!toggle && visibleWidth(fittingKeyHints(context, Infinity, this.theme)) > w &&
           visibleWidth(fittingKeyHints(context, Infinity, this.theme, " ")) <= w ? " " : " · ";
         if (!searching && selectable && this.selected.length) context.push(["c", "Clear all"]);
-        const shortSelection = !!toggle && !!project && h < 6;
-        const contextHints = shortSelection ? fittingKeyHints([["Space", ""], ["g", ""], ...(global ? [["G", ""] as const] : [])], w, this.theme)
+        const shortSelection = !searching && !!defaults.length && h >= 2 && (h < 6 || w < 28);
+        const contextHints = shortSelection ? fittingKeyHints([...(toggle ? [["Space", ""] as const] : []),
+          ["→", w < 18 ? "" : "Defaults"]], w, this.theme)
           : fittingKeyHints(context, w, this.theme, separator);
         const pinFeedback = !fit && !audit && h >= 7;
         const statusRows = !fit && (subtitle || pinFeedback) ? [feedback] : [];
@@ -802,7 +798,9 @@ export class PreferencePanel {
         this.top = window.start;
         const rows = window.rows;
         this.viewport = Math.max(1, rows.filter((row) => typeof row === "number").length);
-        const list = rows.map((row) => {
+        const listY = chrome.layout.topSeparatorHeight + chrome.layout.headerHeight + chrome.layout.separatorHeight
+          + before.length + (room ? 2 + Number(managementRow) : 0);
+        const list = rows.map((row, line) => {
           if (typeof row === "string") return this.theme.fg("text", this.theme.bold(truncateToWidth(row, leftWidth, "…")));
           const entry = entries[row]!;
           const current = row === this.index;
@@ -814,12 +812,17 @@ export class PreferencePanel {
             JSON.stringify(local.metadata) !== JSON.stringify(source.metadata));
           const warning = unavailable ? "unavailable" : !source ? "deleted" : changed ? "snapshot kept" : "";
           const cursor = active ? "›" : current ? "·" : " ";
+          if (!this.loading && !this.progress.active && (room || !searching)) {
+            const toggleOnClick = selectable && !searching;
+            this.clicks.add(layout.inset, listY + line, leftWidth, () => {
+              this.setNotice(""); this.focus = "list"; this.index = row;
+              if (toggleOnClick) this.toggle();
+              this.redraw();
+            });
+          }
           return renderPreferenceRow({ width: leftWidth, name: entry.name, scope: entry.scope,
             selected: !!local, selectionEditable: selectable, focused: active, cursor, warning,
-            sessionOverride: this.selectedOnly ? undefined : this.actions.session?.override(preferenceKey(entry)),
-            defaults: this.selectedOnly
-              ? { global: local?.selectionSource === "global-default", project: local?.selectionSource === "project-default" ? true : undefined }
-              : preferenceDefaultState(this.library, entry) }, this.theme);
+            sessionOverride: this.selectedOnly ? undefined : this.actions.session?.override(preferenceKey(entry)) }, this.theme);
         });
         if (!entries.length && !errors.length) list.push(...wrap(status, leftWidth).map((line) => this.theme.fg("muted", line)));
         if (!room) {
@@ -867,14 +870,17 @@ export class PreferencePanel {
     let actions = fittingKeyHints(hints, w, this.theme, w < 30 && page.kind === "form" ? " " : " · ");
     if (page.kind === "list" && layout.headerHeight > 0) {
       const shortTitle = managing ? "Library" : audit ? shortAuditTitle : shortTarget;
-      const shownTitle = visibleWidth(title) + 3 + visibleWidth("Esc Tab ?") <= w ? title : shortTitle;
-      const hintWidth = w - visibleWidth(shownTitle) - 3;
+      const tabWidth = this.canOpenDefaults && w >= 42 ? preferenceTabWidth("Library") + 2 : 0;
+      const available = w - tabWidth;
+      const shownTitle = visibleWidth(title) + 3 + visibleWidth("Esc Tab ?") <= available ? title : shortTitle;
+      const hintWidth = available - visibleWidth(shownTitle) - 3;
       const compact: KeyHint[] = [back, ["Tab", ""], ["?", "Keys"]];
       const bare: KeyHint[] = [["Esc", ""], ["Tab", ""], ["?", ""]];
       const [controls, separator] = visibleWidth(fittingKeyHints(hints, Infinity, this.theme)) <= hintWidth ? [hints, " · "]
         : visibleWidth(fittingKeyHints(compact, Infinity, this.theme, " ")) <= hintWidth ? [compact, " "] : [bare, " "];
       const shownHints = fittingKeyHints(searching ? controls.slice(0, 2) : controls, hintWidth, this.theme, separator);
       headline = heading(shownTitle) + (shownHints ? "   " + shownHints : "");
+      if (tabWidth) headline = preferenceHeading(layout, this.theme, headline, "Library", false, this.clicks, () => this.switchDefaults());
       actions = "";
     }
     const formFeedback = page.kind === "form" && !!subtitle;
@@ -882,6 +888,8 @@ export class PreferencePanel {
       formFeedback ? feedback : ""], [], actions);
     const body = renderBody(chrome.layout.bodyHeight);
     if (formFeedback && layout.headerHeight === 0) body.unshift(feedback);
-    return chrome.render(body, border, fit);
+    const lines = chrome.render(body, border, fit);
+    if (fit && page.kind === "list") this.fittedListHeight = lines.length === layout.height ? Infinity : lines.length;
+    return lines;
   }
 }

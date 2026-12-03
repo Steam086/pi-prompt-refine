@@ -50,9 +50,9 @@ describe("explicit candidate revision", () => {
     h.panelInput("n"); h.panelInput("First draft"); h.panelInput("\r"); h.panelInput("p");
     await vi.waitFor(() => expect(output()).toContain("[ ] In Your Own Words"));
     findPreference(h, "In Your Own Words");
-    h.panelInput("G");
-    await vi.waitFor(() => expect(output()).toMatch(/Global default enabled/i));
-    h.panelInput("\x1b");
+    h.panelInput("\x1b[C"); h.panelInput("\t"); h.panelInput(" ");
+    await vi.waitFor(() => expect(output()).toContain("Global default saved: On"));
+    h.panelInput("\x1b"); h.panelInput("\x1b");
     expect(output()).toContain("Preferences · 0 selected");
     expect(h.complete).not.toHaveBeenCalled();
 
@@ -131,8 +131,8 @@ describe("explicit candidate revision", () => {
     h.panelInput("e"); h.panelInput("\x1b[Z"); h.panelInput("Renamed "); h.panelInput("\x13");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("Saved to library"));
     expect((await store.load()).entries).toEqual([expect.objectContaining({ name: "Renamed First 中文😀", body: "Keep literal commands." })]);
-    h.panelInput("d"); h.panelInput("n"); expect((await store.load()).entries).toHaveLength(1);
-    h.panelInput("d"); h.panelInput("y");
+    h.panelInput("x"); h.panelInput("n"); expect((await store.load()).entries).toHaveLength(1);
+    h.panelInput("x"); h.panelInput("y");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("Deleted from library"));
     expect((await store.load()).entries).toEqual([]);
     h.panelInput("\x1b"); h.panelInput("q"); await view;
@@ -253,7 +253,7 @@ describe("explicit candidate revision", () => {
     h.panelInput("e"); h.panelInput("\x1b[Z"); h.panelInput("Changed "); h.panelInput("\x13");
     await vi.waitFor(() => expect(output()).toContain("Saved to library"));
     expect(output()).toContain("Changed Frozen 中文😀");
-    h.panelInput("d"); h.panelInput("y");
+    h.panelInput("x"); h.panelInput("y");
     await vi.waitFor(() => expect(output()).toContain("Deleted from library"));
     expect((await store.load()).entries).toEqual([]);
     finishes[0]!(refinement("Done")); await flushPromises();
@@ -263,9 +263,9 @@ describe("explicit candidate revision", () => {
       expect(output()).toContain("1 selected (read-only)");
       expect(output()).not.toContain("Working…");
     });
-    expect(output()).toContain("Adopted preferences"); expect(output()).not.toContain("g Project default");
-    expect(output()).not.toMatch(/n Add|e Edit|d Delete/);
-    for (const key of ["n", "e", "d", "y"]) h.panelInput(key);
+    expect(output()).toContain("Adopted preferences"); expect(output()).not.toContain("→ Defaults");
+    expect(output()).not.toMatch(/n Add|e Edit|x Delete/);
+    for (const key of ["n", "e", "x", "\x1b[C", "y"]) h.panelInput(key);
     expect(output()).toContain("Adopted preferences");
     expect((await store.load()).entries).toEqual([]);
     h.panelInput(" "); expect(output()).toContain("Read-only snapshot");
@@ -479,7 +479,7 @@ describe("explicit candidate revision", () => {
     findPreference(h, entry.name);
     if (selectBefore) h.panelInput(" ");
     if (change === "delete") {
-      h.panelInput("d"); h.panelInput("y");
+      h.panelInput("x"); h.panelInput("y");
       await vi.waitFor(() => expect(output()).toContain("Deleted from library"));
     } else {
       h.panelInput(change === "add" ? "n" : "e");

@@ -99,9 +99,9 @@ describe("selected-only preference audit", () => {
     const current = { ...a, version: 2, name: "Current source", body: "Current instruction" };
     const selected = selectPreference(a);
     const f = setup([selected], "", "dark", [current]); await loaded(f.panel); f.panel.handleInput("s");
-    for (const key of ["n", "e", "d"]) f.panel.handleInput(key);
+    for (const key of ["n", "e", "x", "d"]) f.panel.handleInput(key);
     expect(text(f.panel)).toContain("Selected only");
-    expect(text(f.panel)).not.toMatch(/n Add|e Edit|d Delete/);
+    expect(text(f.panel)).not.toMatch(/n Add|e Edit|x Delete/);
     expect(f.repo.save).not.toHaveBeenCalled();
     expect(f.repo.remove).not.toHaveBeenCalled();
     f.panel.handleInput("s");
@@ -110,7 +110,7 @@ describe("selected-only preference audit", () => {
     expect(text(f.panel)).toContain(current.body);
     save(f.panel); await loaded(f.panel, "Saved to library");
     expect(f.repo.save).toHaveBeenCalledWith(current.scope, { name: current.name, body: current.body }, current);
-    f.panel.handleInput("d");
+    f.panel.handleInput("x");
     const confirmation = text(f.panel);
     expect(confirmation.indexOf(current.body)).toBeLessThan(confirmation.indexOf("Selected snapshot"));
     expect(confirmation).toContain("Delete library entry?");

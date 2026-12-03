@@ -38,7 +38,8 @@ export interface PreferenceRepository {
   load(): Promise<PreferenceLibrary>;
   save(scope: PreferenceScope, value: PreferenceValue, expected?: RevisionPreference): Promise<RevisionPreference>;
   remove(expected: RevisionPreference): Promise<void>;
-  setProjectDefault?(entry: RevisionPreference, enabled: boolean | undefined): Promise<PreferenceLibrary>;
+  /** Explicit On/Off persists even when it matches Global; undefined always restores inheritance. */
+  setProjectDefault?(entry: RevisionPreference, enabled: boolean | undefined, options?: { explicit?: boolean }): Promise<PreferenceLibrary>;
   setGlobalDefault?(entry: RevisionPreference, enabled: boolean): Promise<PreferenceLibrary>;
 }
 export const PREFERENCE_NAME_LIMIT = 120;
@@ -89,18 +90,6 @@ export function preferenceDefaultState(library: PreferenceLibrary, entry: Revisi
   const key = preferenceKey(entry);
   return { global: library.globalDefaults?.includes(key) ?? false,
     project: library.projectOverrides?.find((override) => override.key === key)?.enabled };
-}
-
-export function planPreferenceDefaultToggle(library: PreferenceLibrary, entry: RevisionPreference, scope: PreferenceScope) {
-  if (scope === "global" && entry.scope === "project") return "Global defaults apply only to built-in and global entries.";
-  const available = !library.errors[entry.scope] && library.entries.some(source => source.scope === entry.scope && source.id === entry.id);
-  const { global, project } = preferenceDefaultState(library, entry);
-  if (!available && !(scope === "global" ? global : project !== undefined)) {
-    return `No ${scope} default to remove for this unavailable entry.`;
-  }
-  const enabled = available && !(scope === "global" ? global : project ?? global);
-  return { enabled, projectOverride: available ? enabled : undefined,
-    status: !available ? "removed" : enabled ? "enabled" : "disabled" };
 }
 
 export function effectivePreferenceDefaults(library: PreferenceLibrary) {

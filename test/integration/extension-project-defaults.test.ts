@@ -5,6 +5,17 @@ import { extensionHarnessEnvironment, findPreference, refinement, shortcut } fro
 import { flushPromises } from "../support/helpers.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
+const esc = "\x1b";
+
+async function cycleProject(h: Parameters<typeof findPreference>[0], name: string, ...states: string[]) {
+  findPreference(h, name);
+  h.panelInput("\x1b[C");
+  for (const state of states) {
+    h.panelInput(" ");
+    await vi.waitFor(() => expect(h.panelLines(100).join("\n")).toContain(`Project default saved: ${state}`));
+  }
+  h.panelInput(esc);
+}
 
 describe("project defaults through the extension", () => {
   it("keeps changed defaults out of revisions and same-input retries, but uses them for an explicit copy", async () => {
@@ -17,8 +28,8 @@ describe("project defaults through the extension", () => {
     const output = () => h.panelLines(100).join("\n");
     const packet = (index: number) => JSON.parse((h.complete.mock.calls[index] as any[])[1].messages[0].content[0].text);
     h.panelInput("p"); await vi.waitFor(() => expect(output()).not.toContain("Working…"));
-    findPreference(h, initial.name); h.panelInput("g"); await vi.waitFor(() => expect(output()).toContain("Project default disabled"));
-    findPreference(h, future.name); h.panelInput("g"); await vi.waitFor(() => expect(output()).toContain("Project default enabled"));
+    await cycleProject(h, initial.name, "Off");
+    await cycleProject(h, future.name, "On");
     h.panelInput("\x1b");
     h.panelInput("f"); h.panelInput("Remove the initial requirement.");
     h.complete.mockResolvedValueOnce(refinement("Task without initial requirement."));
@@ -51,10 +62,9 @@ describe("project defaults through the extension", () => {
     h.panelInput("n"); h.panelInput("Existing draft"); h.panelInput("\r");
     const output = () => h.panelLines(100).join("\n");
     h.panelInput("p"); await vi.waitFor(() => expect(output()).not.toContain("Working…"));
-    expect(output()).toContain("Space Toggle · Enter Read · g Project default");
-    findPreference(h, entry.name);
-    h.panelInput("g"); await vi.waitFor(() => expect(output()).toContain("Project default enabled"));
-    expect(output()).toMatch(/\[ \] Default 中文😀 +g\+ +(?:Project|Global)/);
+    expect(output()).toContain("Space Toggle · → Defaults · Enter Read");
+    await cycleProject(h, entry.name, "On");
+    expect(output()).toMatch(/\[ \] Default 中文😀 +(?:Project|Global)/);
     expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: true }]);
     h.panelInput("\x1b"); expect(output()).toContain("Preferences · 0 selected");
     expect(h.complete).not.toHaveBeenCalled(); expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
@@ -89,16 +99,15 @@ describe("project defaults through the extension", () => {
     await store.setProjectDefault(inherited, true);
     h.holdPanel(); let view = h.command("", h.context);
     const output = (width = 100) => h.panelLines(width).join("\n");
-    h.panelInput("p"); await vi.waitFor(() => expect(output()).toMatch(/\[x\] Inherited item +g\+ +(?:Project|Global)/));
+    h.panelInput("p"); await vi.waitFor(() => expect(output()).toMatch(/\[x\] Inherited item +(?:Project|Global)/));
     findPreference(h, inherited.name); h.panelInput(" ");
-    expect(output()).toMatch(/\[ \] Inherited item +S g\+ +(?:Project|Global)/); expect(output()).toContain("0 selected");
-    h.panelInput("g"); await vi.waitFor(() => expect(output()).toContain("Project default disabled"));
-    h.panelInput("g"); await vi.waitFor(() => expect(output()).toContain("Project default enabled"));
-    expect(output()).toMatch(/\[ \] Inherited item +S g\+ +(?:Project|Global)/); expect(output()).toContain("This session: Off");
-    h.panelInput("r"); expect(output()).toMatch(/\[x\] Inherited item +g\+ +(?:Project|Global)/);
+    expect(output()).toMatch(/\[ \] Inherited item +S +(?:Project|Global)/); expect(output()).toContain("0 selected");
+    await cycleProject(h, inherited.name, "Off", "Inherit", "On");
+    expect(output()).toMatch(/\[ \] Inherited item +S +(?:Project|Global)/); expect(output()).toContain("This session: Off");
+    h.panelInput("r"); expect(output()).toMatch(/\[x\] Inherited item +(?:Project|Global)/);
     h.panelInput(" "); findPreference(h, manual.name);
     h.resize(10);
-    expect(output(24)).toMatch(/Esc[\s\S]*Space.*g/);
+    expect(output(24)).toMatch(/Esc[\s\S]*Space.*→/);
     h.panelInput(" ");
     expect(output(24)).toContain("1 selected"); expect(output(24)).toContain("[x]");
     h.resize(40);
@@ -155,13 +164,13 @@ describe("project defaults through the extension", () => {
 
     view = h.command("", h.context);
     const output = () => h.panelLines(100).join("\n");
-    h.panelInput("p"); await vi.waitFor(() => expect(output()).toMatch(/\[x\] Adopted item +g\+ +(?:Project|Global)/));
+    h.panelInput("p"); await vi.waitFor(() => expect(output()).toMatch(/\[x\] Adopted item +(?:Project|Global)/));
     expect(output()).toContain("Preferences · This session");
-    findPreference(h, old.name); h.panelInput(" "); expect(output()).toMatch(/\[ \] Adopted item +S g\+ +(?:Project|Global)/);
+    findPreference(h, old.name); h.panelInput(" "); expect(output()).toMatch(/\[ \] Adopted item +S +(?:Project|Global)/);
     h.panelInput("\x1b"); h.panelInput("\x1b[C"); h.panelInput("p");
-    await vi.waitFor(() => expect(output()).toMatch(/\[x\] Adopted item +g\+ +(?:Project|Global)/));
+    await vi.waitFor(() => expect(output()).toMatch(/\[x\] Adopted item +(?:Project|Global)/));
     expect(output()).toContain("Adopted preferences");
-    h.panelInput(" "); expect(output()).toMatch(/\[x\] Adopted item +g\+ +(?:Project|Global)/);
+    h.panelInput(" "); expect(output()).toMatch(/\[x\] Adopted item +(?:Project|Global)/);
     h.panelInput("\r"); expect(output()).toContain(old.body);
     expect(h.complete).toHaveBeenCalledTimes(1); expect(h.sent).toHaveLength(1);
     h.panelInput("\x1b"); h.panelInput("\x1b"); h.panelInput("q"); await view;
@@ -228,7 +237,7 @@ describe("project defaults through the extension", () => {
     h.panelInput("n"); h.panelInput("Captured with default"); h.panelInput("\r");
     const output = () => h.panelLines(100).join("\n");
     h.panelInput("p"); await vi.waitFor(() => expect(output()).not.toContain("Working…"));
-    findPreference(h, entry.name); h.panelInput("g"); await vi.waitFor(() => expect(output()).toContain("Project default disabled"));
+    await cycleProject(h, entry.name, "Off");
     h.panelInput("\x1b"); expect(output()).toContain("Preferences · 1 selected");
     h.panelInput("\r"); await flushPromises();
     const frozen = JSON.parse((h.complete.mock.calls[0] as any[])[1].messages[0].content[0].text);
