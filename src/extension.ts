@@ -55,12 +55,12 @@ export default async function promptRefineExtension(pi: ExtensionAPI): Promise<v
     apiCommandAvailable = pi.getCommands().filter((command) => command.name === "refine-api").length === 1;
     if (!apiCommandAvailable) ctx.ui.notify(collisionNotice, "warning");
     // Pi exposes its resolved editor bindings at session start, before installing extension shortcuts.
-    const draftPreferencesKey = app.draftPreferenceBinding(ctx);
-    if (draftPreferencesKey) pi.registerShortcut(draftPreferencesKey, {
+    const draftPreferencesKeys = app.draftPreferenceBindings(ctx);
+    for (const key of draftPreferencesKeys) pi.registerShortcut(key, {
       description: "Prompt Refine: Refine with preferences",
       handler: app.draftPreferences,
     });
-    await app.lifecycle.start(event, ctx, draftPreferencesKey);
+    await app.lifecycle.start(event, ctx, draftPreferencesKeys);
   });
   pi.on("session_before_tree", (_event, ctx) => app.lifecycle.beforeTransition(ctx));
   pi.on("session_tree", (_event, ctx) => app.lifecycle.tree(ctx));

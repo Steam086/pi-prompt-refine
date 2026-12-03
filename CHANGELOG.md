@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On macOS, `Ctrl+Q` can also open **Preferences · This draft** when a terminal does not forward `Option+P`. The fallback keeps `Alt+P` and is skipped if Pi or Refine already uses `Ctrl+Q`.
+
 - When the Pi editor is blank and there’s no task to resume, the Refine shortcut opens a small preview instead of the workspace. Press `p` for session preferences or `w` for the workspace. No draft or request is created.
 
 - Keep Tab available to Pi by rejecting `Ctrl+I` as a global Refine shortcut. **Settings → Keyboard shortcuts** now edits only **Refine / Open**. Other configured bindings still work.

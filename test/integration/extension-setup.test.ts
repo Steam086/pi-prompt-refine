@@ -2,6 +2,7 @@ import { createUnsent } from "../support/application-wire.js";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { getKeybindings } from "@earendil-works/pi-tui";
 import { mkdir, readFile, rm } from "node:fs/promises";
+import os from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG } from "../../src/config.js";
@@ -16,6 +17,7 @@ describe("startup hint", () => {
     ["alt+r", "Alt+R", "alt+j", "Alt+J"],
     [null, "/refine optimize", null, null],
   ] as const)("prints available bindings once, using configured Refine key %s", async (optimize, label, preferencesKey, preferencesLabel) => {
+    vi.spyOn(os, "platform").mockReturnValue("linux");
     const harness = await makeHarness({ config: { shortcuts: { ...DEFAULT_CONFIG.shortcuts, optimize }, preferencesKey } });
     expect(harness.notifications).toHaveLength(1);
     expect(harness.notifications[0]!.split("\n").map(line => line.replace(/ {2,}/g, " "))).toEqual([
@@ -31,6 +33,7 @@ describe("startup hint", () => {
   });
 
   it("omits bindings that conflict with Pi", async () => {
+    vi.spyOn(os, "platform").mockReturnValue("linux");
     vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({
       "tui.editor.cursorUp": "alt+p", "app.exit": "alt+r",
     });
@@ -41,8 +44,10 @@ describe("startup hint", () => {
   });
 
   it.each(["rpc", "print"] as const)("stays silent in %s mode", async (mode) => {
+    vi.spyOn(os, "platform").mockReturnValue("darwin");
     const harness = await makeHarness({ mode, freshInstall: true });
     expect(harness.notifications).toEqual([]);
+    expect(harness.shortcuts.has("ctrl+q")).toBe(false);
     await expect(readFile(join(harness.agentDir, "prompt-refine-preferences.json"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 });
