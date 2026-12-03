@@ -3,7 +3,7 @@ import type { AssistantMessage, UserMessage } from "@earendil-works/pi-ai";
 import type { ConfigReader } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { RefineRequest, RefineCompletion } from "../request-types.js";
-import { buildRefineInput, parseRefineOutput, runInstructions } from "../context.js";
+import { appendSessionTitleRule, buildRefineInput, parseRefineOutput, runInstructions } from "../context.js";
 import { preserveDroppedTuiReference } from "../reference-preservation.js";
 import { budgetRequest } from "../budget.js";
 import { assembleProjectContext, collectDirectoryContext, type TreeSnapshot } from "../project-context.js";
@@ -18,6 +18,7 @@ interface CompletionDependencies<Context extends CompletionContext> {
   readConfig: ConfigReader<"maxOutputTokens" | "projectContext">;
   getContext(): Context | undefined;
   getSessionId(): string | undefined;
+  canNameSession(ctx: Context): boolean;
   directorySnapshot: ReturnType<typeof createContextJobs>["directorySnapshot"];
   capturePreparedInput: RefineController["capturePreparedInput"];
   captureBudget: RefineController["captureBudget"];
@@ -27,7 +28,7 @@ interface CompletionDependencies<Context extends CompletionContext> {
   notifyIfSameSession(sessionId: string, message: string): void;
 }
 
-export function createCompletion<Context extends CompletionContext>({ readConfig, getContext, getSessionId, directorySnapshot,
+export function createCompletion<Context extends CompletionContext>({ readConfig, getContext, getSessionId, canNameSession, directorySnapshot,
   capturePreparedInput, captureBudget, onOptimizerRequest, reportProject, notify, notifyIfSameSession }: CompletionDependencies<Context>) {
   return async (request: RefineRequest, signal: AbortSignal): Promise<RefineCompletion> => {
     const ctx = getContext();
@@ -41,7 +42,6 @@ export function createCompletion<Context extends CompletionContext>({ readConfig
     }
     const { model } = selection;
 
-    const systemPrompt = request.systemPrompt;
     // Freeze runtime limits before asynchronous directory collection. Settings
     // changes must not alter a request that has already started.
     const { maxOutputTokens: outputLimit, projectContext } = readConfig();
@@ -78,6 +78,8 @@ export function createCompletion<Context extends CompletionContext>({ readConfig
     const preparedInput = request.preparedInput ?? buildRefineInput(request.draft, request.history, projectText, request.revision, request.editingInstruction, request.preferences);
     if (signal.aborted) throw new Error("Request cancelled");
     capturePreparedInput(request.requestId, request.generation, preparedInput, diagnostics);
+    const generateTitle = canNameSession(ctx);
+    const systemPrompt = generateTitle ? appendSessionTitleRule(request.systemPrompt) : request.systemPrompt;
     const budget = budgetRequest(systemPrompt, preparedInput, model, outputLimit, request.thinkingLevel);
     const blocked = budget.report.status === "blocked";
     captureBudget(request.requestId, request.generation, budget.report, blocked ? undefined : budget.input);
@@ -124,7 +126,7 @@ export function createCompletion<Context extends CompletionContext>({ readConfig
     return {
       text: parsed ? unchangedPrompt ?? guarded?.text ?? parsed.text : "",
       additional: guarded?.restored ? parsed?.additional?.map(({ text: _, ...note }) => note) : parsed?.additional,
-      title: request.generateTitle && !guarded?.restored ? parsed?.title : undefined,
+      title: generateTitle && !guarded?.restored ? parsed?.title : undefined,
       invalidOutput: stopReason === "stop" && !parsed,
       stopReason,
       usage: readRunUsage(response.usage, usageOptions),

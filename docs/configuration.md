@@ -4,11 +4,13 @@
 
 ## Settings 面板
 
-用 ↑／↓ 浏览 **Context** 和 **Optimizer** 的设置项，可用 Tab 跳到另一组。Enter／Space 操作高亮项，PgUp／PgDn 阅读详情。打开数值项后，可直接输入，也可按 Tab 切到预设，用方向键浏览，再按 Enter／Space 把高亮预设填入数值栏。实心圆表示数值栏当前的值，`›` 表示焦点；历史上限的 `Off (0)` 表示关闭历史正文。Esc 从预设返回数值，从数值取消编辑并返回列表。聚焦数值时，Enter 暂存。编辑页按 Ctrl+S 保存数值栏里的值和其他暂存修改，不会采用仅高亮的预设。设置列表有暂存修改时，Esc 会先询问是否放弃并关闭工作台。
+执行 `/refine settings` 打开设置。用 ↑／↓ 浏览 **Context** 和 **Optimizer** 的设置项，可用 Tab 跳到另一组。Enter／Space 操作高亮项，PgUp／PgDn 阅读详情。打开数值项后，可直接输入，也可按 Tab 切到预设，用方向键浏览，再按 Enter／Space 把高亮预设填入数值栏。实心圆表示数值栏当前的值，`›` 表示焦点；历史上限的 `Off (0)` 表示关闭历史正文。Esc 从预设返回数值，从数值取消编辑并返回列表。聚焦数值时，Enter 暂存。编辑页按 Ctrl+S 保存数值栏里的值和其他暂存修改，不会采用仅高亮的预设。设置列表有暂存修改时，Esc 会先询问是否放弃并关闭工作台。
 
 上下文和编辑策略从下一 round 生效。输出和超时设置用于之后实际启动的请求，包括届时启动的排队项。原稿长度限制用于新的输入及编辑校验，已有记录仍可阅读。保存失败时检查 `Not persisted`，已应用的设置可能只在当前进程有效。
 
 在 **Optimizer → Quick preview notes** 选择 **Hidden**（Compact 不显示附注）、**When they fit**（默认，正文完整显示后预览放得下的完整附注）或 **Expanded**（结果就绪时自动展开，按 `v` 返回 Compact）。按 Ctrl+S 保存，下次打开快速预览时生效。配置项 `quickPreviewNotes` 对应 `hidden`、`compact` 和 `expanded`；旧值 `intent-preview` 仍可读取，等同于 `compact`。此项只控制显示，不会增加附注或请求。
+
+在 **Optimizer → Generate session title** 控制自动命名，按 Ctrl+S 保存。配置项 `generateSessionTitle` 默认为 `true`。开启时，未命名会话可在同一次改写请求中生成标题。`/refine view` 将标题和正文分开预览；接受结果或确认发送成功后，只有会话仍未命名才写入。关闭后，后续请求不再要求标题，已生成或正在生成的候选标题也不会预览或写入，无需重载。
 
 在 **Optimizer → Desktop notifications** 开启通知，按 Ctrl+S 保存。配置项 `desktopNotifications` 默认为 `false`。开启后，新改写结果就绪时发送一次 OSC 777 通知，需终端支持。通知不含草稿或候选正文，编辑器上方的后台状态条照常显示。
 

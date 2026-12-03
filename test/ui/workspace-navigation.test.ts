@@ -240,6 +240,8 @@ describe("shared refine workspace", () => {
     workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Quick preview notes");
     workspace.handleInput("\x1b[B");
+    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Generate session title");
+    workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Desktop notifications");
     workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Project context");
@@ -255,7 +257,7 @@ describe("shared refine workspace", () => {
     const optimizer = vi.spyOn(actions, "optimizer");
     const paint = vi.spyOn(theme, "fg");
     workspace.openSettings();
-    const rows = 15;
+    const rows = 16;
     for (let i = 0; i < rows; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }
     paint.mockClear();
     for (let i = 0; i < rows * 2; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }

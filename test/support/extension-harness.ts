@@ -20,6 +20,7 @@ export interface Harness {
   shortcuts: Map<string, (ctx: ExtensionContext) => unknown>;
   command: (args: string, ctx: ExtensionContext) => unknown;
   commands: Map<string, (args: string, ctx: ExtensionContext) => unknown>;
+  getRefineCompletions: NonNullable<Parameters<ExtensionAPI["registerCommand"]>[1]["getArgumentCompletions"]>;
   events: SessionBus;
   complete: ReturnType<typeof vi.fn>;
   notifications: string[];
@@ -310,6 +311,7 @@ export function extensionHarnessEnvironment() {
     const shortcuts = new Map<string, (ctx: ExtensionContext) => unknown>();
     let command: (args: string, ctx: ExtensionContext) => unknown = (_args, _ctx) => undefined;
     const commands = new Map<string, (args: string, ctx: ExtensionContext) => unknown>();
+    let getRefineCompletions: Harness["getRefineCompletions"] | undefined;
     const emitter = new EventEmitter();
     const events: SessionBus = {
       on: (name, listener) => { emitter.on(name, listener); return () => { emitter.off(name, listener); }; },
@@ -326,10 +328,13 @@ export function extensionHarnessEnvironment() {
       registerShortcut: (shortcut: string, definition: { handler: (ctx: ExtensionContext) => unknown }) => {
         shortcuts.set(shortcut, definition.handler);
       },
-      registerCommand: (name: string, definition: { handler: (args: string, ctx: ExtensionContext) => unknown }) => {
+      registerCommand: (name: string, definition: { handler: Harness["command"]; getArgumentCompletions?: Harness["getRefineCompletions"] }) => {
         if (commands.has(name)) throw new Error(`Duplicate command: ${name}`);
         commands.set(name, definition.handler);
-        if (name === "refine") command = definition.handler;
+        if (name === "refine") {
+          command = definition.handler;
+          getRefineCompletions = definition.getArgumentCompletions;
+        }
       },
       getCommands: () => [...commands.keys()].map((name) => ({ name, source: "extension", sourceInfo: {} })),
       sendUserMessage,
@@ -355,6 +360,7 @@ export function extensionHarnessEnvironment() {
       shortcuts,
       command,
       commands,
+      getRefineCompletions: (prefix) => getRefineCompletions?.(prefix) ?? null,
       events,
       complete,
       notifications,

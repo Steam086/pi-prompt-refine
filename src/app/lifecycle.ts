@@ -1,5 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { RefineConfig, loadConfig } from "../config.js";
+import type { ConfigReader, loadConfig } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { Candidate } from "../request-types.js";
 import { HistoryStore, historyPath, type HistoryStorageStatus } from "../history-store.js";
@@ -9,7 +9,7 @@ import type { Notify } from "./contracts.js";
 interface LifecycleDependencies {
   controller: Pick<RefineController,
     "getHistory" | "getSessionId" | "invalidateLifecycle" | "restoreHistory" | "setSession">;
-  config: Pick<RefineConfig, "historyPersistence">;
+  readConfig: ConfigReader<"historyPersistence" | "generateSessionTitle">;
   loaded: Awaited<ReturnType<typeof loadConfig>>;
   getUiContext(): ExtensionContext | undefined;
   setUiContext(ctx: ExtensionContext | undefined): void;
@@ -23,7 +23,7 @@ interface LifecycleDependencies {
   notify: Notify;
 }
 
-export function createLifecycle({ controller, config, loaded, getUiContext, setUiContext,
+export function createLifecycle({ controller, readConfig, loaded, getUiContext, setUiContext,
   clearCompletionContext, closePreview, refreshPreview, clearContextJobs, preferenceRepository,
   getSessionName, setSessionName, notify }: LifecycleDependencies) {
   let historyStore: HistoryStore | undefined;
@@ -33,7 +33,7 @@ export function createLifecycle({ controller, config, loaded, getUiContext, setU
   function canNameSession(ctx: ExtensionContext): boolean {
     const sessionId = ctx.sessionManager.getSessionId();
     if (getSessionName()?.trim()) namedSessions.add(sessionId);
-    return !namedSessions.has(sessionId);
+    return !namedSessions.has(sessionId) && readConfig().generateSessionTitle;
   }
 
   function applySessionTitle(candidate: Candidate): void {
@@ -50,13 +50,14 @@ export function createLifecycle({ controller, config, loaded, getUiContext, setU
   }
 
   function saveHistory(): void {
-    if (config.historyPersistence && historyStore && historyStore.sessionId === controller.getSessionId()) historyStore.save(controller.getHistory());
+    if (readConfig().historyPersistence && historyStore && historyStore.sessionId === controller.getSessionId()) historyStore.save(controller.getHistory());
   }
   function historyStorage(ctx: ExtensionContext, sessionId: string): HistoryStorageStatus {
     const file = ctx.sessionManager.getSessionFile();
     const records = controller.getHistory();
-    if (config.historyPersistence && historyStore?.sessionId === sessionId) return historyStore.getStatus(records);
-    return { state: !config.historyPersistence ? "disabled" : !file ? "no-session-file" : "unavailable",
+    const { historyPersistence } = readConfig();
+    if (historyPersistence && historyStore?.sessionId === sessionId) return historyStore.getStatus(records);
+    return { state: !historyPersistence ? "disabled" : !file ? "no-session-file" : "unavailable",
       path: file ? historyPath(file) : undefined, savedIds: [], omittedIds: [],
       memoryOnlyIds: records.filter((record) => record.input.sessionId === sessionId && record.status !== "unsent").map((record) => record.id) };
   }
@@ -95,7 +96,7 @@ export function createLifecycle({ controller, config, loaded, getUiContext, setU
     if (epoch !== historyEpoch) return;
     for (const warning of Object.values(preferences.errors)) notify(ctx, `Preferences: ${warning}`, "warning");
     const sessionFile = ctx.sessionManager.getSessionFile();
-    if (config.historyPersistence && sessionFile) {
+    if (readConfig().historyPersistence && sessionFile) {
       const store = new HistoryStore(historyPath(sessionFile), ctx.sessionManager.getSessionId(), (message) => {
         if (store.sessionId === controller.getSessionId()) notify(ctx, message, "warning");
       }, () => {

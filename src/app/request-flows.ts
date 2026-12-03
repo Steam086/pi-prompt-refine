@@ -16,7 +16,6 @@ interface RequestFlowDependencies {
   readConfig: ConfigReader<"maxDraftChars" | "context" | "projectContext" | "systemPrompt" | "thinkingLevel">;
   useContext(ctx: ExtensionContext): void;
   setCompletionContext(ctx: ExtensionContext): void;
-  canNameSession(ctx: ExtensionContext): boolean;
   modelSwitchBlocked(ctx: ExtensionContext): boolean;
   showPreview(ctx: ExtensionContext): Promise<void>;
   updatePresentation(): void;
@@ -26,7 +25,7 @@ interface RequestFlowDependencies {
 }
 
 export function createRequestFlows({ controller, readConfig, useContext, setCompletionContext,
-  canNameSession, modelSwitchBlocked, showPreview, updatePresentation, notify, notifyCurrent, initialPreferences }: RequestFlowDependencies) {
+  modelSwitchBlocked, showPreview, updatePresentation, notify, notifyCurrent, initialPreferences }: RequestFlowDependencies) {
   let historySnapshot: HistorySnapshot | undefined;
   let projectLabel = "";
   let projectWarnings: string[] = [];
@@ -72,12 +71,11 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
       cwd: ctx.cwd, snapshot: captureProjectContext(ctx, projectConfig, draft),
       revisionSnapshot: captureProjectContext(ctx, projectConfig, draft, true), config: structuredClone(projectConfig),
     } : undefined;
-    const generateTitle = canNameSession(ctx);
     return {
       draft, model: choice?.model ?? controller.getModel() ?? { provider: "", id: "" },
       ...(choice ? { thinkingLevel: choice.thinking } : {}),
       ...(preferences.length ? { preferences: [...preferences], editingInstruction: composeRevision(preferences, "") } : {}),
-      generateTitle, systemPrompt: buildRefineSystemPrompt(generateTitle, systemPrompt),
+      systemPrompt: buildRefineSystemPrompt(false, systemPrompt),
       sessionId: ctx.sessionManager.getSessionId(), branchLeafId: ctx.sessionManager.getLeafId(), history,
       ...(project ? { project } : {}),
     };
@@ -189,7 +187,6 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     if (source.contextUnavailable) return RESTORED_CONTEXT_HINT;
     const check = checkOptimization(ctx, source.draft, source.model);
     if ("error" in check) return check.error;
-    const generateTitle = source.generateTitle;
     const project = source.project?.revisionSnapshot ?? source.project?.snapshot;
     const previousContext = { historySnapshot, projectLabel, projectWarnings };
     historySnapshot = source.history;
@@ -205,7 +202,6 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
       revisionPreferences: uniquePreferences(selected),
       model: source.model,
       thinkingLevel: effectiveThinkingLevel(check.model, thinkingLevel, ctx.thinkingLevel),
-      generateTitle,
       systemPrompt: source.systemPrompt,
       roundId: source.roundId,
       sessionId: source.sessionId,

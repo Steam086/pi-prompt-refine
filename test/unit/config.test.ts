@@ -54,6 +54,14 @@ describe("Prompt Refine configuration", () => {
     }
   });
 
+  it("defaults session title generation on and accepts only booleans", () => {
+    expect(parseConfig({ version: 1 }).config.generateSessionTitle).toBe(true);
+    expect(parseConfig({ version: 1, generateSessionTitle: false })).toMatchObject({ config: { generateSessionTitle: false }, warnings: [] });
+    const invalid = parseConfig({ version: 1, generateSessionTitle: "false" });
+    expect(invalid.config.generateSessionTitle).toBe(true);
+    expect(invalid.warnings.join(" ")).toContain("generateSessionTitle");
+  });
+
   it("defaults desktop notifications off and accepts only booleans", () => {
     expect(parseConfig({ version: 1 }).config.desktopNotifications).toBe(false);
     for (const desktopNotifications of [true, false]) {

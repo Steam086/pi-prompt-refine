@@ -17,7 +17,8 @@ export default async function promptRefineExtension(pi: ExtensionAPI): Promise<v
     });
   }
   pi.registerCommand("refine", {
-    description: "Prompt Refine: /refine <text> or optimize [text], view, history, history clear, usage, cancel, model, cycle, restore",
+    description: "Prompt Refine: rewrite a draft, review results, or open settings",
+    getArgumentCompletions: app.getArgumentCompletions,
     handler: app.command,
   });
   let apiCommandAvailable = false;

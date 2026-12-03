@@ -142,7 +142,7 @@ describe("multi-model task history", () => {
 describe("RefineController explicit operations", () => {
   it.each(["accept", "idle-send", "follow-up"])("commits an independent metadata snapshot exactly once on %s", async (operation) => {
     const { controller, onAccepted, scheduler } = setup(async () => ({ ...success("Prompt"), title: "Task name" }));
-    controller.trigger(input("Draft", { generateTitle: true }));
+    controller.trigger(input("Draft"));
     await flushPromises();
     const token = controller.getCandidateToken()!;
     expect(onAccepted).not.toHaveBeenCalled();

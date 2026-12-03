@@ -52,6 +52,7 @@ export interface RefineConfig {
   /** Opens the current draft's picker from the editor, or Preferences inside Refine. */
   preferencesKey: KeyId | null;
   quickPreviewNotes: QuickPreviewNotes;
+  generateSessionTitle: boolean;
   desktopNotifications: boolean;
   timeoutMs: number;
   /** Save minimal per-session history; never full background or unsent input. */
@@ -80,6 +81,7 @@ export interface ContextSettings {
   timeoutMs?: number;
   maxDraftChars?: number;
   quickPreviewNotes?: QuickPreviewNotes;
+  generateSessionTitle?: boolean;
   desktopNotifications?: boolean;
 }
 
@@ -105,6 +107,7 @@ export const DEFAULT_CONFIG: RefineConfig = {
   shortcuts: { ...DEFAULT_SHORTCUTS },
   preferencesKey: "alt+p",
   quickPreviewNotes: "compact",
+  generateSessionTitle: true,
   desktopNotifications: false,
   timeoutMs: 60_000,
   historyPersistence: true,
@@ -314,6 +317,7 @@ export function parseConfig(value: unknown): LoadedConfig {
     if (mode) config.quickPreviewNotes = mode;
     else warnings.push("quickPreviewNotes must be hidden, compact, or expanded; using the default value.");
   }
+  config.generateSessionTitle = booleanOption(value.generateSessionTitle, config.generateSessionTitle, "generateSessionTitle", warnings);
   config.desktopNotifications = booleanOption(value.desktopNotifications, config.desktopNotifications, "desktopNotifications", warnings);
   config.historyPersistence = booleanOption(value.historyPersistence, config.historyPersistence, "historyPersistence", warnings);
   if (value.systemPrompt !== undefined) {

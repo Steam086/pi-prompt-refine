@@ -43,7 +43,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
   const configuration = createConfigService(loaded.config, {
     defaultSystemPrompt: REFINE_SYSTEM_PROMPT,
     write: loaded.warnings.length ? undefined : (snapshot) => saveConfig(filePath, snapshot),
-    changed: () => events.changed(),
+    changed: () => events.changed(true),
     unsaved: (reason) => {
       if (reason === "failed") {
         notifyCurrent("This setting is effective now, but writing prompt-refine.json failed; it was not persisted.", "warning");
@@ -109,6 +109,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
   const contextJobs = createContextJobs(() => controller.getHistory());
   const complete = createCompletion<ExtensionContext>({
     readConfig, getContext: () => completionContext, getSessionId: () => controller.getSessionId(),
+    canNameSession: (ctx) => lifecycle.canNameSession(ctx),
     directorySnapshot: contextJobs.directorySnapshot,
     capturePreparedInput: (...args) => controller.capturePreparedInput(...args),
     captureBudget: (...args) => controller.captureBudget(...args),
@@ -116,7 +117,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
     reportProject: (...args) => requests.reportProject(...args), notify, notifyIfSameSession,
   });
   const lifecycle = createLifecycle({
-    controller, config, loaded, getUiContext: () => currentUiContext,
+    controller, readConfig, loaded, getUiContext: () => currentUiContext,
     setUiContext: (ctx) => { currentUiContext = ctx; completionContext = ctx; },
     clearCompletionContext: () => { completionContext = undefined; },
     closePreview: () => host.close(), refreshPreview: () => { events.changed(); host.refresh(); },
@@ -134,7 +135,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
   });
   const requests = createRequestFlows({
     controller, readConfig, useContext, setCompletionContext,
-    canNameSession: lifecycle.canNameSession, modelSwitchBlocked: models.modelSwitchBlocked,
+    modelSwitchBlocked: models.modelSwitchBlocked,
     showPreview: (ctx) => host.showPreview(ctx), updatePresentation: presentation, notify, notifyCurrent,
     initialPreferences: (ctx) => preferenceRepository(ctx).getDefaultPreferences(sessionPreferences.overrides(ctx.sessionManager.getSessionId())),
   });

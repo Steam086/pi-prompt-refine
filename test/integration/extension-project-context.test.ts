@@ -78,7 +78,7 @@ describe("project context injection", () => {
     expect(input).not.toContain("PRIVATE SOURCE BODY");
     expect(input.includes("visible answer")).toBe(history);
     expect(input.includes("unrelated-root.txt")).toBe(!history && tree);
-    expect(request.systemPrompt).toContain("Do not generate a title");
+    expect(request.systemPrompt).not.toMatch(/\btitle\b/i);
     expect(request.tools).toEqual([]);
     expect(harness.sent).toEqual([]);
     expect(harness.editorWrites).toEqual([]);

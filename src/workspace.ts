@@ -322,7 +322,7 @@ export class RefineWorkspace implements Component, Focusable {
   choosingPreferences(): boolean { return !!this.preferencePanel; }
   inQuickChild(): boolean { return !!this.preferencePanel || this.mode === "input"; }
   isUsage(): boolean { return this.mode === "usage"; }
-  isEditingSettingsChild(): boolean { return this.mode === "context" && this.settings.editingChild; }
+  isSettings(): boolean { return this.mode === "context"; }
   openTasks(): void { this.taskPanel?.openList(); this.switchMode("main"); }
 
   openResult(fromTasks = false): void { this.returnToTasks = fromTasks; this.switchMode("result"); }

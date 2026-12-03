@@ -21,10 +21,10 @@ export interface RefineRequestInput {
   revisionPreferences?: SelectedPreference[];
   model: ModelRef;
   thinkingLevel?: ModelThinkingLevel;
-  generateTitle?: boolean;
   sessionId: string;
   branchLeafId: string | null;
   history: HistorySnapshot;
+  /** Frozen rewrite protocol and editing policy, without request-local title instructions. */
   systemPrompt: string;
   /** Full frozen input before per-model budget pruning (reusable by other models). */
   preparedInput?: string;
@@ -45,6 +45,7 @@ export interface RefineRequest extends RefineRequestInput {
 export interface RefineCompletion {
   additional?: ResultNote[];
   usage?: TokenUsage;
+  /** Validated title; present only if requested in this completion. */
   title?: string;
   invalidOutput?: boolean;
   text: string;

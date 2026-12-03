@@ -1,5 +1,6 @@
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { CombinedAutocompleteProvider } from "@earendil-works/pi-tui";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG } from "../../src/config.js";
 import { extensionHarnessEnvironment, projectConfig, refinement, resourcePrompt, trigger } from "../support/extension-harness.js";
@@ -7,11 +8,33 @@ import { flushPromises } from "../support/helpers.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
 
-describe("slash command drafts", () => {
+describe("/refine slash command", () => {
+  it("completes subcommands through Pi's autocomplete provider without touching the draft", async () => {
+    const harness = await makeHarness();
+    const provider = new CombinedAutocompleteProvider([
+      { name: "refine", getArgumentCompletions: harness.getRefineCompletions },
+    ], harness.context.cwd, null);
+    const suggest = (text: string) => provider.getSuggestions([text], 0, text.length, { signal: new AbortController().signal });
+    const list = await suggest("/refine ");
+    expect(list?.items.map(({ value }) => value)).toEqual(expect.arrayContaining(["optimize", "view", "model", "settings", "history", "history clear"]));
+    const prefix = "/refine SeT";
+    const matches = await suggest(prefix);
+    expect(matches?.items.map(({ value }) => value)).toEqual(["settings"]);
+    expect(provider.applyCompletion([prefix], 0, prefix.length, matches!.items[0]!, matches!.prefix).lines[0]?.trimEnd()).toBe("/refine settings");
+    expect((await suggest("/refine history "))?.items.map(({ value }) => value)).toEqual(["history clear"]);
+    expect(await suggest("/refine optimize settings")).toBeNull();
+    expect(await suggest("/refine 非命令草稿")).toBeNull();
+    expect(harness.getEditor()).toBe("Draft A");
+    expect(harness.complete).not.toHaveBeenCalled();
+    expect(harness.customCalls()).toBe(0);
+  });
+
   it.each([
     ["请改进 API\n保留 Case 和  两个空格", "请改进 API\n保留 Case 和  两个空格"],
     ["optimize 请改进 API\n保留 Case", "请改进 API\n保留 Case"],
     ["OPTIMIZE view", "view"],
+    ["optimize settings", "settings"],
+    ["settings for the build", "settings for the build"],
     ["constructor", "constructor"],
   ])("refines command text: %s", async (args, draft) => {
     const harness = await makeHarness({ config: { preferencesKey: null,
@@ -58,6 +81,20 @@ describe("slash command drafts", () => {
     await flushPromises();
     expect(harness.complete).not.toHaveBeenCalled();
     expect(harness.sent).toEqual([]);
+  });
+
+  it("opens Settings directly and can save without a model or existing runs", async () => {
+    const harness = await makeHarness({ configureModel: false });
+    harness.holdPanel();
+    const dialog = harness.command("  SETtings ", harness.context);
+    expect(harness.panelLines()[1]).toContain("Settings");
+    harness.panelInput("\x13");
+    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Settings saved"));
+    harness.panelInput("\x1b");
+    await dialog;
+    expect(harness.getEditor()).toBe("Draft A");
+    expect(harness.editorWrites).toEqual([]);
+    expect(harness.complete).not.toHaveBeenCalled();
   });
 
   it("still opens the panel for empty arguments and view", async () => {

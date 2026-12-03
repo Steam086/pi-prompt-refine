@@ -1,4 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { AutocompleteItem } from "@earendil-works/pi-tui";
 import { quickTarget } from "../quick-preview.js";
 import type { ShortcutAction } from "../config.js";
 import type { RefineController } from "../controller.js";
@@ -60,38 +61,38 @@ export function createCommands({ controller, taskPositions, useContext, host, re
     restore: (ctx) => restoreDraft(ctx),
   };
 
+  const subcommands: Record<string, { description: string; run(ctx: ExtensionContext): void | Promise<void> }> = {
+    optimize: { description: "Refine the editor or supplied text", run: (ctx) => { triggerOptimize(ctx, true); } },
+    view: { description: "Review the current result", run: actions.view },
+    settings: { description: "Open Refine settings", run: (ctx) => showPreview(ctx, "settings") },
+    model: { description: "Choose the optimizer model", run: actions.selectModel },
+    cycle: { description: "Cycle optimizer models", run: actions.cycleModel },
+    history: { description: "Browse run history", run: (ctx) => showPreview(ctx, "usage") },
+    "history clear": { description: "Clear saved Refine history", run: clearHistory },
+    usage: { description: "Review usage and run history", run: (ctx) => showPreview(ctx, "usage") },
+    cancel: { description: "Cancel the current refinement", run: actions.dismiss },
+    dismiss: { description: "Cancel the current refinement", run: actions.dismiss },
+    restore: { description: "Restore the draft before acceptance", run: actions.restore },
+  };
+
+  function getArgumentCompletions(prefix: string): AutocompleteItem[] | null {
+    const query = prefix.trimStart().toLowerCase();
+    const matches = Object.entries(subcommands).filter(([value]) => value.startsWith(query))
+      .map(([value, { description }]) => ({ value, label: value, description }));
+    return matches.length ? matches : null;
+  }
+
   async function command(args: string, ctx: ExtensionContext): Promise<void> {
     if (ctx.mode === "rpc") return rpcCommand(args, ctx);
     const text = args.trim();
-    const action = text.toLocaleLowerCase();
-    if (action === "history clear") { await clearHistory(ctx); return; }
-    if (action === "history" || action === "usage") {
-      await showPreview(ctx, "usage");
-      return;
-    }
-    const mapping: Record<string, ShortcutAction> = {
-      optimize: "optimize",
-      view: "view",
-      cancel: "dismiss",
-      dismiss: "dismiss",
-      model: "selectModel",
-      cycle: "cycleModel",
-      restore: "restore",
-    };
-    if (!action) {
-      await showPreview(ctx);
-      return;
-    }
+    const action = text.toLowerCase();
+    if (!action) return showPreview(ctx);
+    if (Object.hasOwn(subcommands, action)) return subcommands[action]!.run(ctx);
+
     // Only exact subcommands are reserved. Preserve prompt case and
     // internal whitespace; `optimize <text>` disambiguates reserved words.
     const explicitDraft = /^optimize\s+([\s\S]+)$/i.exec(text)?.[1];
-    const selectedAction = Object.hasOwn(mapping, action) ? mapping[action] : undefined;
-    if (explicitDraft !== undefined || !selectedAction) {
-      triggerOptimize(ctx, true, explicitDraft ?? text);
-      return;
-    }
-    if (selectedAction === "optimize") triggerOptimize(ctx, true);
-    else await actions[selectedAction](ctx);
+    triggerOptimize(ctx, true, explicitDraft ?? text);
   }
   function draftPreferences(ctx: ExtensionContext): void | Promise<void> {
     if (ctx.mode !== "tui" || isInteracting()) return;
@@ -100,5 +101,5 @@ export function createCommands({ controller, taskPositions, useContext, host, re
     if (!draft.trim()) { notify(ctx, "Type a draft first to choose preferences for one rewrite."); return; }
     return showPreview(ctx, undefined, false, { kind: "draft-preferences", draft, remembered });
   }
-  return { actions, command, draftPreferences };
+  return { actions, command, getArgumentCompletions, draftPreferences };
 }

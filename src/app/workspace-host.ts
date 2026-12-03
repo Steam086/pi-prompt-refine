@@ -35,6 +35,7 @@ function errorStatus(state: ControllerState): string {
   }
 }
 
+type InitialPage = "usage" | "settings";
 type QuickEntry = QuickSelection | { kind: "draft-preferences"; draft: string; remembered: Map<number, number> };
 
 interface WorkspaceHostDependencies {
@@ -69,9 +70,10 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
   let quick: ReturnType<typeof mountQuick> | undefined;
   let staged: ReturnType<typeof mountDraftPreferences> | undefined;
   let interacting = false;
+  let settingsOpen: (() => boolean) | undefined;
   let refreshPreview: (() => void) | undefined;
   let closePreview: ((reason?: "idle") => void) | undefined;
-  async function showPreview(ctx: ExtensionContext, initialPage?: "usage", resultView = false, quickEntry?: QuickEntry): Promise<void> {
+  async function showPreview(ctx: ExtensionContext, initialPage?: InitialPage, resultView = false, quickEntry?: QuickEntry): Promise<void> {
     if (interacting || ctx.mode !== "tui") return;
     interacting = true;
     try { await showPreviewContent(ctx, initialPage, resultView, quickEntry); }
@@ -81,7 +83,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     }
   }
 
-  async function showPreviewContent(ctx: ExtensionContext, initialPage?: "usage", resultView = false, quickEntry?: QuickEntry): Promise<void> {
+  async function showPreviewContent(ctx: ExtensionContext, initialPage?: InitialPage, resultView = false, quickEntry?: QuickEntry): Promise<void> {
     useContext(ctx);
     if (ctx.mode !== "tui") {
       notify(ctx, "Preview requires TUI mode.", "warning");
@@ -239,10 +241,12 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               refreshPreview?.();
             } });
         } else if (quickEntry) openQuick(quickEntry);
-        if (initialPage) workspace.openUsage();
+        if (initialPage === "settings") workspace.openSettings();
+        else if (initialPage === "usage") workspace.openUsage();
         else if (resultView) workspace.openResult();
+        settingsOpen = () => !quick?.reading && workspace.isSettings();
         closePreview = (reason) => {
-          if (reason === "idle" && (staged || quick?.empty || choosingModel || workspace.isEditingSettingsChild())) refreshPreview?.();
+          if (reason === "idle" && (staged || quick?.empty || choosingModel || workspace.isSettings())) refreshPreview?.();
           else finish();
         };
         refreshPreview = () => {
@@ -254,8 +258,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           workspace.refreshSettings();
           tui.requestRender();
         };
-        // Opening the workspace acknowledges completed requests and hides the background status.
-        if (!staged && !quick?.empty) acknowledge(sessionId, quick?.viewedId);
+        // A settings-only visit must not acknowledge an unread result.
+        if (!workspace.isSettings() && !staged && !quick?.empty) acknowledge(sessionId, quick?.viewedId);
         ctx.ui.setStatus(STATUS_KEY, undefined);
         ctx.ui.setWidget(STATUS_KEY, undefined);
         restoreEditorPresentation = muteInactiveEditor(tui, theme, () => focused && !choosingModel &&
@@ -420,6 +424,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
       staged?.dispose();
       staged = undefined;
       restoreEditorPresentation?.();
+      settingsOpen = undefined;
       refreshPreview = undefined;
       closePreview = undefined;
       updatePresentation();
@@ -449,7 +454,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     showPreview,
     viewedId: () => quick?.viewedId,
     isInteracting: () => interacting,
-    isViewingRecords: () => !!closePreview && !staged && (!quick?.empty || quick.inWorkspace),
+    isViewingRecords: () => !!closePreview && !settingsOpen?.() && !staged && (!quick?.empty || quick.inWorkspace),
     refresh: () => refreshPreview?.(),
     close: (reason?: "idle") => closePreview?.(reason),
   };

@@ -85,11 +85,12 @@ Pi 报告可识别的网络传输故障时，Usage 显示 `Error: network`。历
 
 ```text
 /refine model
+/refine settings
 /refine optimize 解释刚才的第二个方案，先别改代码。
 /refine view
 ```
 
-命令正文是显式请求，使用显式提供的草稿。原稿与子命令同名时用显式形式，例如 `/refine optimize model`。`/refine usage`（兼容 `/refine history`）打开用量页。独立的 `/refine-api` 语法、结果查询与重试见[应用接口](application-api.md#refine-api)。
+在 Pi 中输入 `/refine ` 可查看子命令补全。`/refine settings` 直接打开设置，不调用模型。命令正文是显式请求，使用显式提供的草稿。原稿与子命令同名时用显式形式，例如 `/refine optimize model`。`/refine usage`（兼容 `/refine history`）打开用量页。独立的 `/refine-api` 语法、结果查询与重试见[应用接口](application-api.md#refine-api)。
 
 ### 快捷键无响应
 
@@ -101,4 +102,4 @@ Pi 报告可识别的网络传输故障时，Usage 显示 `Error: network`。历
 
 ## 会话名称与兼容性
 
-未命名会话可随改写得到可选标题。接受或确认发送才可能设置会话名称，已有名称优先，恢复原稿不撤销标题。改写面向文本草稿。Pi 管理模型可用性和认证，Refine 的选择独立于主模型。
+默认情况下，未命名会话可随改写得到可选标题。接受或发送成功后才可能设置会话名称，已有名称优先，恢复原稿不撤销标题。可在 [Settings → Optimizer](configuration.md#settings-面板) 关闭自动命名。改写面向文本草稿。Pi 管理模型可用性和认证，Refine 的选择独立于主模型。

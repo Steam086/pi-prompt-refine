@@ -37,7 +37,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const view = harness.command("view", harness.context);
     harness.panelInput("\x1b[D");
     harness.panelInput("\t");
-    for (let i = 0; i < 7; i++) harness.panelInput("\x1b[B");
+    for (let i = 0; i < 8; i++) harness.panelInput("\x1b[B");
     expect(harness.panelLines().join("\n")).toMatch(/› Desktop notifications +Off/);
     expect(harness.panelLines().join("\n")).toContain("OSC 777 · Rewrite completion only");
     harness.panelInput(" ");

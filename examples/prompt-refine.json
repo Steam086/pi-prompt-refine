@@ -21,6 +21,7 @@
   "timeoutMs": 60000,
   "historyPersistence": true,
   "quickPreviewNotes": "compact",
+  "generateSessionTitle": true,
   "context": {
     "maxMessages": 12,
     "maxChars": 16000

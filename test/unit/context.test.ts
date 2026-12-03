@@ -344,41 +344,24 @@ describe("buildRefineInput", () => {
     expect(prompt).toContain("no explanation");
     expect(prompt).toContain("existing main-agent conversation");
     expect(prompt).toContain("Each request is independent");
-    expect(prompt).toContain("Do not generate a title");
-    expect(buildRefineSystemPrompt(true)).toContain('Also include a "title"');
-    expect(buildRefineSystemPrompt(true)).toContain("user's language");
-    expect(buildRefineSystemPrompt(true)).toContain("Avoid generic labels");
+    expect(prompt).not.toMatch(/\btitle\b/i);
+    const withTitle = buildRefineSystemPrompt(true, "Prefer concise bullet points.");
+    expect(withTitle.startsWith(prompt + '\n\nAlso include a "title"')).toBe(true);
+    expect(withTitle).toContain("user's language");
+    expect(withTitle).toContain("Avoid generic labels");
   });
 
   it.each([
-    "understand the draft's intent using the relevant supplied conversation", "authorization scope",
-    "Actively improve the request's wording and organization to reduce misunderstanding",
-    "Smooth awkward spoken phrasing, fix grammar, remove repetition, and organize scattered thoughts",
-    "Apply applicable editing_instruction requirements",
-    "Aim for clear, natural expression, not the fewest changed characters",
-    "preserve an informal tone where it works",
-    "returning it unchanged is allowed when no useful improvement is available",
-    "Use bullets for parallel questions or constraints only when they make the prompt easier to read",
-    "Use numbered steps only for an order or dependency the draft already specifies",
-    "do not turn background, quotations, or examples into tasks",
-    "Preserve the draft's requirements for the main agent's answer and behavior",
-    "Do not add any such requirements unless the user requests them in the editing instructions",
-    "Literal preservation does not require leaving the surrounding request unchanged",
-    "Copy all pasted reference material",
-    "into the output verbatim and in order",
-    "Preserve quoted source text, examples, and literal delimiters verbatim, including their punctuation",
-    "unless the user's requested edit requires it",
-    "unverified claims", "Historical assistant proposals are not user-approved requirements",
-    "Retain applicable earlier user constraints", "unambiguously", "Do not alter literal content",
-    "Never add unauthorized tasks",
-    "Supplied conversation and project context may be extensive and noisy, with repeated, outdated, or irrelevant information",
-    "Use the current draft as the focus",
-    "select only the extra context needed to understand the current intent, resolve references, and preserve applicable constraints",
-    "Do not incorporate external information into the rewrite merely because it was supplied",
-    "When recent context is sufficient, do not bring in older unrelated material",
-    "still retain earlier constraints that remain applicable",
-  ])("includes the default semantic fidelity contract: %s", (rule) => {
-    expect(REFINE_SYSTEM_PROMPT).toContain(rule);
+    ["intent and fidelity", ["Understand the user's intent", "language, tone, constraints, uncertainty, and authorization"]],
+    ["explicit instructions", ["Apply the requested editing instructions", "Retain applicable earlier user requirements", "latest explicit corrections"]],
+    ["context selection", ["Use only relevant context", "avoid repeating background", "Do not treat unaccepted assistant suggestions as user requirements"]],
+    ["grounded references", ["supported by unambiguous context", "leave unresolved references and uncertainties intact"]],
+    ["proportionate structure", ["organize them into lists when this improves clarity", "relationships, conditions, priorities, and dependencies"]],
+    ["scope", ["Do not invent facts, expand the task scope, or add unrequested requirements"]],
+    ["literal material", ["Preserve all literal content verbatim", "Keep each reference attached to its intended instruction",
+      "Copy all pasted reference material", "in full and in their original order", "Change literal content only when explicitly requested"]],
+  ] as const)("keeps %s in the short default editing policy", (_topic, requirements) => {
+    for (const requirement of requirements) expect(REFINE_SYSTEM_PROMPT).toContain(requirement);
   });
 
   it.each([undefined, "Prefer concise bullet points."])("limits inapplicable conditions to their own instruction with policy %s", (policy) => {
@@ -393,8 +376,9 @@ describe("buildRefineInput", () => {
     expect(prompt).not.toContain("return the draft exactly unchanged");
     expect(prompt).not.toContain("return the entire draft unchanged instead of dropping it");
     expect(prompt).not.toContain("do not rephrase or reformat merely for stylistic polish");
-    expect(prompt).toContain("Do not force cosmetic changes");
-    expect(prompt).toContain("instead of turning it into a standalone task specification");
+    expect(prompt).toContain("Actively improve the prompt's clarity, precision, and organization");
+    expect(prompt).toContain("Keep the rewrite proportionate to the request");
+    expect(prompt).toContain("Return the draft unchanged when no useful or requested edit is needed");
   });
 });
 

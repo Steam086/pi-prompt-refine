@@ -172,22 +172,9 @@ describe("RefineController request lifecycle", () => {
     expect(controller.trigger(changed).kind).toBe("started");
   });
 
-  it("freezes title eligibility per round and drops unsolicited titles in the next", async () => {
-    const { controller } = setup(async () => ({ ...success("Prompt"), title: "Project task" }));
-    controller.trigger(input("Draft", { generateTitle: true }));
-    await flushPromises();
-    expect(controller.getCandidate()?.title).toBe("Project task");
-    expect(controller.trigger(input("Draft", { generateTitle: true })).kind).toBe("ready");
-    expect(controller.trigger(input("Draft", { generateTitle: false })).kind).toBe("ready");
-    controller.onMessageStarted("Prompt");
-    expect(controller.trigger(input("Draft", { generateTitle: false })).kind).toBe("started");
-    await flushPromises();
-    expect(controller.getCandidate()?.title).toBeUndefined();
-  });
-
   it("rejects invalid structured output while retaining reported usage", async () => {
     const { controller, onAccepted } = setup(async () => ({ ...success(""), invalidOutput: true, usage: { totalTokens: 12 } }));
-    controller.trigger(input("Draft", { generateTitle: true }));
+    controller.trigger(input("Draft"));
     await flushPromises();
     expect(controller.getState()).toMatchObject({ phase: "error", error: "invalid-output", usage: { totalTokens: 12 } });
     expect(controller.getCandidate()).toBeUndefined();

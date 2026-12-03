@@ -1,9 +1,31 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG } from "../../src/config.js";
-import { extensionHarnessEnvironment, panelAction, refinement, trigger } from "../support/extension-harness.js";
-import { flushPromises } from "../support/helpers.js";
+import { buildRefineSystemPrompt } from "../../src/context.js";
+import { extensionHarnessEnvironment, panelAction, refinement, trigger, type Harness } from "../support/extension-harness.js";
+import { deferred, flushPromises } from "../support/helpers.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
+
+function lastSystemPrompt(harness: Harness): unknown {
+  return (harness.complete.mock.lastCall?.[1] as { systemPrompt: string } | undefined)?.systemPrompt;
+}
+
+async function toggleTitleSetting(harness: Harness, from: "On" | "Off") {
+  harness.holdPanel();
+  const settings = harness.command("settings", harness.context);
+  harness.panelInput("\t"); // Optimizer
+  for (let i = 0; i < 7; i++) harness.panelInput("\x1b[B");
+  const row = () => harness.panelLines(100).find((line) => line.includes("› Generate session title"));
+  expect(row()).toMatch(new RegExp(`title +${from}\\b`));
+  harness.panelInput(" ");
+  expect(row()).toMatch(new RegExp(`title +${from === "On" ? "Off" : "On"}\\b`));
+  harness.panelInput("\x13");
+  await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Settings saved"));
+  harness.panelInput("\x1b");
+  await settings;
+}
 
 describe("session naming", () => {
   it("generates a name in the same call, previews it separately, and applies it only on acceptance", async () => {
@@ -30,10 +52,76 @@ describe("session naming", () => {
     expect(harness.complete).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["pending", "ready"] as const)("hides titles and prevents naming when switched off with a %s result", async (state) => {
+    const harness = await makeHarness();
+    const response = deferred<ReturnType<typeof refinement>>();
+    if (state === "pending") harness.complete.mockImplementationOnce(() => response.promise);
+    await trigger(harness);
+    expect(lastSystemPrompt(harness)).toContain('Also include a "title"');
+    if (state === "ready") {
+      await panelAction(harness, "q");
+      expect(harness.panelLines().join("\n")).toContain("Title on accept:");
+    }
+    await toggleTitleSetting(harness, "On");
+    expect(JSON.parse(await readFile(join(harness.agentDir, "prompt-refine.json"), "utf8")).generateSessionTitle).toBe(false);
+    if (state === "pending") {
+      response.resolve(refinement("Refined prompt", "Generated name"));
+      await flushPromises();
+    }
+    const view = harness.command("view", harness.context);
+    expect(harness.panelLines().join("\n")).toContain("Refined prompt");
+    expect(harness.panelLines().join("\n")).not.toContain("Title on accept:");
+    harness.panelInput("a");
+    await view;
+    expect(harness.getEditor()).toBe("Refined prompt");
+    expect(harness.getSessionName()).toBeUndefined();
+    expect(harness.setSessionName).not.toHaveBeenCalled();
+    expect(harness.complete).toHaveBeenCalledTimes(1);
+
+    harness.setEditorText("Next draft, same round");
+    await trigger(harness);
+    expect(lastSystemPrompt(harness)).toBe(buildRefineSystemPrompt(false));
+    const next = harness.command("view", harness.context);
+    expect(harness.panelLines().join("\n")).not.toContain("Title on accept:");
+    harness.panelInput("q");
+    await next;
+
+    await toggleTitleSetting(harness, "Off");
+    harness.setEditorText("Another draft, same round");
+    await trigger(harness);
+    expect(lastSystemPrompt(harness)).toBe(buildRefineSystemPrompt(true));
+  });
+
+  it("uses the saved switch when a queued request actually starts", async () => {
+    const harness = await makeHarness();
+    const running = deferred<ReturnType<typeof refinement>>();
+    harness.complete.mockImplementation(() => running.promise);
+    for (let i = 0; i < 5; i++) {
+      await harness.command(`optimize Draft ${i}`, harness.context);
+    }
+    expect(harness.complete).toHaveBeenCalledTimes(4);
+    expect(lastSystemPrompt(harness)).toBe(buildRefineSystemPrompt(true));
+    await toggleTitleSetting(harness, "On");
+    running.resolve(refinement("Rewritten draft", "Generated name"));
+    await flushPromises();
+    expect(harness.complete).toHaveBeenCalledTimes(5);
+    expect(lastSystemPrompt(harness)).toBe(buildRefineSystemPrompt(false));
+  });
+
+  it("does not apply a pending Send title if the switch is off at acknowledgement", async () => {
+    const harness = await makeHarness({ busy: true });
+    await trigger(harness);
+    await panelAction(harness, "s");
+    expect(harness.sent[0]?.text).toBe("Refined prompt");
+    await toggleTitleSetting(harness, "On");
+    await harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Refined prompt" } }, harness.context);
+    expect(harness.setSessionName).not.toHaveBeenCalled();
+  });
+
   it("does not request or apply a title for an already named session, even if the model returns one", async () => {
     const harness = await makeHarness({ sessionName: "My chosen project" });
     await trigger(harness);
-    expect((harness.complete.mock.calls[0] as any[])[1].systemPrompt).toContain("Do not generate a title");
+    expect(lastSystemPrompt(harness)).toBe(buildRefineSystemPrompt(false));
     await panelAction(harness, "q");
     expect(harness.panelLines().join("\n")).not.toContain("Title on accept:");
     await panelAction(harness, "a");
@@ -81,12 +169,12 @@ describe("session naming", () => {
     harness.manualName("");
     harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Sent" } }, harness.context);
     await trigger(harness);
-    expect((harness.complete.mock.calls.at(-1) as any[])[1].systemPrompt).toContain("Do not generate a title");
+    expect(lastSystemPrompt(harness)).toBe(buildRefineSystemPrompt(false));
     await panelAction(harness, "a");
     harness.handlers.get("session_tree")?.[0]?.({ type: "session_tree" }, harness.context);
     await harness.reload();
     await trigger(harness);
-    expect((harness.complete.mock.calls.at(-1) as any[])[1].systemPrompt).toContain("Do not generate a title");
+    expect(lastSystemPrompt(harness)).toBe(buildRefineSystemPrompt(false));
     await panelAction(harness, "a");
     expect(harness.setSessionName).toHaveBeenCalledTimes(1);
     expect(harness.getSessionName()).toBe("");

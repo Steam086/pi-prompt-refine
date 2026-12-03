@@ -281,7 +281,7 @@ export class RefineController {
     if (!this.round) this.round = { id: ++this.roundSequence, input: structuredClone(input), hasSubmittedRun: false };
     const snapshot = this.round.input;
     return structuredClone({ ...input, roundId: this.round.id, history: snapshot.history, project: snapshot.project,
-      systemPrompt: snapshot.systemPrompt, generateTitle: snapshot.generateTitle, branchLeafId: snapshot.branchLeafId });
+      systemPrompt: snapshot.systemPrompt, branchLeafId: snapshot.branchLeafId });
   }
   private busy(): Extract<TriggerResult, { kind: "busy" }> {
     return { kind: "busy", reason: this.pendingSend ? "send-pending" : "journal-capacity" };
@@ -614,7 +614,7 @@ export class RefineController {
       const candidate: Candidate = { ...structuredClone(active.request), text: result.text, version: ++this.candidateSequence,
         elapsedSeconds: elapsed(active), usage: result.usage,
         ...(result.additional ? { additional: result.additional } : {}),
-        ...(active.request.generateTitle && result.title ? { title: result.title } : {}) };
+        ...(result.title ? { title: result.title } : {}) };
       this.journal.update(active.request.recordId, { status: "generated", candidate, usage: result.usage, elapsedSeconds: candidate.elapsedSeconds });
       if (this.foregroundId === active.request.requestId) {
         this.foregroundId = undefined;
