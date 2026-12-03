@@ -18,15 +18,15 @@ it.each(["dark", "light"])("keeps both selectable shortcut rows within the frame
     const text = lines.map(stripVTControlCharacters);
     const row = text.findIndex(line => line.includes("› Refine"));
     expect(row).toBeGreaterThanOrEqual(0);
-    expect(text[row]).toContain("ctrl+\\");
+    expect(text[row]).toContain("Ctrl+\\");
     expect(lines[row]).toContain(selectedBg);
     expect(visibleWidth(lines[row]!)).toBe(layout.inset + layout.innerWidth);
-    expect(text.join("\n")).not.toMatch(/Unbound|alt\+v|Current until \/reload|Ctrl\+S/);
+    expect(text.join("\n")).not.toMatch(/Unbound|Alt\+V|Current until \/reload|Ctrl\+S/);
     expect(lines.every(line => visibleWidth(line) <= width)).toBe(true);
     page.input("\x1b[B", false);
     const preferences = page.render(layout, theme).find(line => stripVTControlCharacters(line).includes("› Pref"));
     expect(preferences).toContain(selectedBg);
-    expect(preferences).toContain("alt+p");
+    expect(preferences).toContain("Alt+P");
     page.input("\x1b[A", false);
   }
   page.dispose();

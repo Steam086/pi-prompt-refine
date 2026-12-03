@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import type { ShortcutAction } from "./config.js";
+import { bindingLabels } from "./shortcut-bindings.js";
 import { createRefineApplication } from "./app/runtime.js";
 import { createSlashAdapter } from "./adapters/slash.js";
 import { createSessionEventsBridge } from "./adapters/session-events.js";
@@ -12,7 +13,7 @@ export default async function promptRefineExtension(pi: ExtensionAPI): Promise<v
   for (const [action, shortcut] of Object.entries(app.shortcuts) as [ShortcutAction, KeyId | null][]) {
     if (shortcut === null) continue;
     pi.registerShortcut(shortcut, {
-      description: `Prompt Refine: ${action}`,
+      description: `Prompt Refine: ${bindingLabels[action]}`,
       handler: (ctx) => app.actions[action](ctx),
     });
   }

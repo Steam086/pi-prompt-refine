@@ -4,6 +4,7 @@ import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
+import { formatBindingKey } from "../key-hints.js";
 import { canChooseQuickModel, isQuickRunning, QuickReader, quickRevisionPreview, quickTarget, renderEmptyQuick, type QuickQuestion } from "../quick-preview.js";
 import type { AnimateRun } from "../ui/run-spinner.js";
 import type { TaskPanelPosition } from "../task-panel.js";
@@ -82,7 +83,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     const token = controller.getCandidateToken();
     if (!token || !controller.acceptCandidate(token, text, true, value => ctx.ui.setEditorText(value))) return;
     close();
-    ctx.ui.notify(`Prompt refined. ${undoKey ? `${undoKey} to undo.` : "/refine restore to undo."}`, "info");
+    ctx.ui.notify(`Prompt refined. ${undoKey ? `${formatBindingKey(undoKey)} to undo.` : "/refine restore to undo."}`, "info");
   };
   const visibleFrame = (id: number) => {
     const { rows, columns } = tui.terminal;

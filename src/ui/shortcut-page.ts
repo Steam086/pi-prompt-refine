@@ -3,7 +3,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { stripVTControlCharacters } from "node:util";
 import { DEFAULT_CONFIG } from "../config.js";
 import { sanitizeTerminalText } from "../presentation.js";
-import { discardKeyHints, fittingKeyHints, type KeyHint } from "../key-hints.js";
+import { discardKeyHints, fittingKeyHints, formatBindingKey, type KeyHint } from "../key-hints.js";
 import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
 import { bindingLabels, bindingsFrom, piBindingOwner, resolvePreferenceShortcut, shortcutBindingProblem,
   type EditableShortcutAction, type ShortcutBindings } from "../shortcut-bindings.js";
@@ -19,7 +19,7 @@ type ShortcutMode = { kind: "browse" | "discard" } | { kind: "record"; candidate
 
 const actions = ["optimize", "preferencesKey"] as const satisfies readonly EditableShortcutAction[];
 const defaults = bindingsFrom(DEFAULT_CONFIG);
-const keyLabel = (key: KeyId | null) => key ?? "Disabled";
+const keyLabel = (key: KeyId | null) => key === null ? "Disabled" : formatBindingKey(key);
 
 export class ShortcutPage {
   private draft: ShortcutBindings;
@@ -113,7 +113,7 @@ export class ShortcutPage {
     const pending = actions.some(action => saved[action] !== active[action]);
     const owner = activeKey && !recording && !dirty && !pending ? piBindingOwner(this.keys, activeKey) : undefined;
     const notice = this.saveProgress.visible ? { text: "Saving…" } : this.notice ?? (recording
-      ? { text: recording.candidate ? `Received ${recording.candidate}. Press Enter to use it.` : "Press a new key combination." }
+      ? { text: recording.candidate ? `Received ${formatBindingKey(recording.candidate)}. Press Enter to use it.` : "Press a new key combination." }
       : dirty ? { text: "Unsaved shortcut change." }
       : pending ? { text: "Saved. Run /reload to apply." }
       : owner ? { text: `Also bound to Pi: ${owner}. Check /hotkeys.`, error: true }

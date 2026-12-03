@@ -40,7 +40,7 @@ describe("startup hint", () => {
     const h = await makeHarness({ config: { shortcuts: { ...DEFAULT_CONFIG.shortcuts, optimize: "alt+r" } } });
     expect(h.shortcuts.has("alt+p")).toBe(false);
     expect(h.notifications.at(-1)).toBe("/refine optimize  Refine");
-    expect(h.notifications).toContainEqual(expect.stringContaining("Also bound to Pi: tui.editor.cursorUp."));
+    expect(h.notifications).toContainEqual(expect.stringContaining("Alt+P: Also bound to Pi: tui.editor.cursorUp."));
   });
 
   it.each(["rpc", "print"] as const)("stays silent in %s mode", async (mode) => {

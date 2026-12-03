@@ -1,7 +1,7 @@
 import { matchesKey, parseKey, visibleWidth, wrapTextWithAnsi, type KeybindingsManager, type KeyId } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { focusLabel, panelHeader, type PanelLayoutProvider } from "../panel-layout.js";
-import { fittingKeyHints, type KeyHint } from "../key-hints.js";
+import { fittingKeyHints, formatBindingKey, type KeyHint } from "../key-hints.js";
 import type { PromptInput } from "../prompt-input.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import type { RevisionInput } from "../context.js";
@@ -191,7 +191,7 @@ export class RevisePage {
     const hints: KeyHint[] = [["Esc", layout.innerWidth < 11 ? "" : "Back"], [narrow ? "^S" : "Ctrl+S", layout.innerWidth >= 18 ? "Revise" : layout.innerWidth >= 15 ? "Run" : ""], ["Tab", "Focus"]];
     if (canInline) hints.push(["Ctrl+E", inline ? "Editor only" : "Show source"]);
     hints.push(["Enter", this.revisionFocus === "input" ? "Newline" : this.revisionFocus === "preferences" ? "Preferences" : "Review"]);
-    if (this.options.preferencesKey) hints.push([this.options.preferencesKey.toUpperCase(), "Preferences"]);
+    if (this.options.preferencesKey) hints.push([formatBindingKey(this.options.preferencesKey), "Preferences"]);
     const chrome = panelHeader(inline ? { ...layout, topSeparatorHeight: 0 } : layout, header, [], fittingKeyHints(hints, layout.innerWidth, theme, narrow ? " " : " · "));
     const { bodyHeight } = chrome.layout;
     const editorHeight = inline ? Math.min(10, Math.max(5, Math.floor(bodyHeight * 0.3))) : bodyHeight;

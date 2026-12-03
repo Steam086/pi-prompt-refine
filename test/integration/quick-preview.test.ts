@@ -386,7 +386,7 @@ describe("quick preview transactions", () => {
     h.setEditorText("B"); const b = open(h); await flushPromises();
     const [first, second] = h.complete.mock.calls;
     expect(screen(h)).toContain("Esc Cancel");
-    h.panelInput("?"); expect(screen(h)).toContain("Hide · keep running");
+    h.panelInput("?"); expect(screen(h)).toContain("Ctrl+\\ Hide · keep running");
     h.panelInput("\x1b");
     expect(second![2].signal.aborted).toBe(false);
     h.panelInput("\x1b"); await b;

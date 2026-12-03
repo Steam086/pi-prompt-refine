@@ -110,7 +110,7 @@ export function createLifecycle({ controller, readConfig, loaded, getUiContext, 
       if (records.length) notify(ctx, `Restored ${records.length} Refine runs · background not saved · /refine history`, "info");
     }
     for (const warning of loaded.warnings) notify(ctx, warning, "warning");
-    if (loaded.shortcutsMigrated) notify(ctx, "Prompt Refine legacy default shortcuts were migrated to Control+\\; the original configuration file was not rewritten, and custom shortcuts are unchanged.", "info");
+    if (loaded.shortcutsMigrated) notify(ctx, "Prompt Refine legacy default shortcuts were migrated to Ctrl+\\; the original configuration file was not rewritten, and custom shortcuts are unchanged.", "info");
   }
   function beforeTransition(ctx: ExtensionContext): void {
     setUiContext(ctx);

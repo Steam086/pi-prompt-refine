@@ -2,6 +2,7 @@ import { parseKey, SelectList, type SelectItem } from "@earendil-works/pi-tui";
 import { getSupportedThinkingLevels, type Api, type Model, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { modelKey, type ModelRef, type ConfigReader } from "../config.js";
+import { formatBindingKey } from "../key-hints.js";
 import { renderFramedModelPicker, type ModelChoice } from "../model-picker.js";
 import { REFINE_OVERLAY_OPTIONS } from "../workspace-overlay.js";
 import { muteInactiveEditor } from "../ui/inactive-editor.js";
@@ -109,9 +110,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
       const thinkingOverride = (model: ModelRef): ModelThinkingLevel | undefined =>
         thinkingEdits.get(modelKey(model)) ?? readConfig().modelThinkingLevels[modelKey(model)] ??
         baseline?.input.thinkingLevel ?? readConfig().thinkingLevel;
-      const cycleThinkingKeys = keybindings.getKeys("app.thinking.cycle")
-        .map((key) => key.split("+").map((part) => `${part[0]?.toUpperCase() ?? ""}${part.slice(1)}`).join("+"))
-        .join("/");
+      const cycleThinkingKeys = keybindings.getKeys("app.thinking.cycle").map(formatBindingKey).join("/");
       const highlightedModel = (key = list?.getSelectedItem()?.value): Model<Api> | undefined =>
         available.find((candidate) => displayModel(modelRef(candidate)) === key);
       const statusFor = (model: Model<Api> | undefined): string => {

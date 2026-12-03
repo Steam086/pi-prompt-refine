@@ -47,7 +47,7 @@ assert_reader_above_editor() {
   printf '%s is in the widget above the editor\n' "$title"
 }
 > "$out/geometry.txt"
-wait_for 'Use Ctrl'
+wait_for 'Ctrl+\  Refine'
 wait_for 'Ctrl+I conflicts with Tab'
 capture hidden
 key -l 'Keep this'
@@ -93,7 +93,7 @@ t send-keys -H 1b 5b 31 30 35 3b 35 75 # Explicit CSI-u Ctrl+I.
 wait_for 'Ctrl+I conflicts with Tab'
 capture shortcut-conflict
 key C-\\
-wait_for 'Received ctrl+'
+wait_for 'Received Ctrl+\'
 key Escape
 wait_for 'Enter Change'
 key Escape
@@ -191,7 +191,7 @@ sleep .2
 wait_for 'Review scheduling'
 wait_for 'a Accept'
 key a
-wait_for 'Prompt refined.'
+wait_for 'Prompt refined. Ctrl+- to undo.'
 capture accepted
 assert_cursor accepted 1
 ! rg -q 'a Accept|Esc to return' "$out/accepted.txt"

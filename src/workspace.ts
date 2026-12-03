@@ -3,7 +3,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { PreviewPanel } from "./preview.js";
 import { panelHeader, WORKSPACE_PAGES, type WorkspacePage } from "./panel-layout.js";
 import { quickPreferencesHeight, workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
-import { fittingKeyHints } from "./key-hints.js";
+import { fittingKeyHints, formatBindingKey } from "./key-hints.js";
 import { PromptInput } from "./prompt-input.js";
 import { sanitizeTerminalText } from "./presentation.js";
 import { TaskContent } from "./ui/task-content.js";
@@ -421,7 +421,7 @@ export class RefineWorkspace implements Component, Focusable {
         this.openDraftPreferences(this.actions.displayedRecordId?.());
         return true;
       }
-      this.panel.setNotice(`Press f to revise, then open Preferences with ${this.preferencesKey ? this.preferencesKey.toUpperCase() + " or " : ""}Tab.`);
+      this.panel.setNotice(`Press f to revise, then open Preferences with ${this.preferencesKey ? formatBindingKey(this.preferencesKey) + " or " : ""}Tab.`);
       this.tui.requestRender();
       return true;
     }

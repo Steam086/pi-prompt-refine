@@ -14,7 +14,7 @@ describe.each(["regular", "fullscreen"])("background banner terminal rendering (
     const tui = mode === "regular" ? new TuiMainScreen(terminal) : new TuiAltScreen(terminal);
     const colors = getThemeByName(name)!;
     const theme = { fg: colors.fg.bind(colors), bold: (value: string) => `\x1b[1m${value}\x1b[22m` };
-    let status: BackgroundSummary = { running: 3, queued: 2, newResults: 1, failed: 1, elapsedSeconds: 42, openHint: "ctrl+\\" };
+    let status: BackgroundSummary = { running: 3, queued: 2, newResults: 1, failed: 1, elapsedSeconds: 42, openHint: "Ctrl+\\" };
     const widget = { render: (width: number) => renderBackgroundStatus(status, width, theme), invalidate() {} };
     let draft = "Draft ";
     const editor = {
@@ -35,7 +35,7 @@ describe.each(["regular", "fullscreen"])("background banner terminal rendering (
       expect(output).toContain(theme.fg("muted", "2 queued"));
       expect(output).toContain(theme.fg("success", "1 new"));
       expect(output).toContain(theme.fg("error", "1 failed"));
-      expect(output).toContain(theme.fg("text", theme.bold("ctrl+\\")));
+      expect(output).toContain(theme.fg("text", theme.bold("Ctrl+\\")));
       input("中文😀");
       tui.renderNow();
       expect(draft).toBe("Draft 中文😀");
@@ -56,14 +56,14 @@ describe.each(["regular", "fullscreen"])("background banner terminal rendering (
       expect(writes.join("")).toContain(theme.fg("muted", " 7s"));
       expect(stripVTControlCharacters(widget.render(100)[0]!)).not.toMatch(/\d+s/);
 
-      status = { running: 3, queued: 2, newResults: 1, failed: 1, elapsedSeconds: 42, openHint: "ctrl+\\" };
+      status = { running: 3, queued: 2, newResults: 1, failed: 1, elapsedSeconds: 42, openHint: "Ctrl+\\" };
       for (const [columns, rows] of [[20, 3], [40, 6], [100, 10], [20, 3], [100, 8]] as const) {
         size.columns = columns; size.rows = rows;
         tui.requestRender(); tui.renderNow();
         const lines = widget.render(terminal.columns);
         expect(lines).toHaveLength(1);
         expect(visibleWidth(lines[0]!)).toBeLessThanOrEqual(terminal.columns);
-        expect(stripVTControlCharacters(lines[0]!)).toContain("ctrl+\\ Open");
+        expect(stripVTControlCharacters(lines[0]!)).toContain("Ctrl+\\ Open");
         expect(stripVTControlCharacters(lines[0]!)).toContain(terminal.columns === 100 ? "3 running 42s" : "3 run");
         const before = [...lines];
         tui.setFocus(widget); tui.renderNow();

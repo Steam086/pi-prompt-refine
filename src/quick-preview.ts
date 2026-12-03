@@ -1,7 +1,7 @@
 import { stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { TaskDisplayRecord } from "./history.js";
-import { fittingKeyHints, type KeyHint } from "./key-hints.js";
+import { fittingKeyHints, formatBindingKey, type KeyHint } from "./key-hints.js";
 import { fittingHints } from "./panel-layout.js";
 import { READING_WIDTH, resultNoteLines, sanitizeTerminalText } from "./presentation.js";
 import type { ResultNote } from "./revision-preferences.js";
@@ -50,7 +50,7 @@ function quickHints(record: TaskDisplayRecord, expanded: boolean, multiple: bool
   if (record.status === "unsent") hints.push(["Enter", "Start"]);
   if (["cancelled", "error", "interrupted"].includes(record.status)) hints.push(["r", "Retry"]);
   hints.push(["Esc", running ? (record.input.revision ? "Cancel revision" : "Cancel") : expanded ? "Back" : "Close"], ["?", "Help"]);
-  if (running && hideKey) hints.push([hideKey, "Hide · keep running"]);
+  if (running && hideKey) hints.push([formatBindingKey(hideKey), "Hide · keep running"]);
   if (multiple) hints.push(["←→", "Switch"]);
   if (canChooseQuickModel(record, expanded)) hints.push(["m", "Model"]);
   if (!expanded && (record.candidate || record.status === "unsent")) hints.push(["p", "Preferences"]);

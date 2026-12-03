@@ -7,6 +7,19 @@ export type KeyHint = readonly [key: string, label: string];
 type HintTheme = Pick<Theme, "fg" | "bold">;
 type HintStyle = "primary" | "secondary" | "secondary-compact";
 
+/** Format a binding for display only; literal input and stored key IDs keep their original spelling. */
+export function formatBindingKey(key: string): string {
+  return key.toLowerCase().split("+").map(part => {
+    switch (part) {
+      case "escape": return "Esc";
+      case "return": return "Enter";
+      case "pageup": return "PageUp";
+      case "pagedown": return "PageDown";
+      default: return part.charAt(0).toUpperCase() + part.slice(1);
+    }
+  }).join("+");
+}
+
 /** Shared chrome: emphasize keys, never their descriptions; secondary hints use punctuation instead of weight. */
 export function formatKeyHint([key, label]: KeyHint, theme: HintTheme, keyWidth = 1, style: HintStyle = "primary"): string {
   const prefix = !key ? "" : style === "primary" ? theme.fg("text", theme.bold(key))

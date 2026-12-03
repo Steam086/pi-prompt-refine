@@ -3,6 +3,7 @@ import { getKeybindings, type KeyId } from "@earendil-works/pi-tui";
 import { configPath, loadConfig, saveConfig } from "../config.js";
 import { REFINE_SYSTEM_PROMPT } from "../context.js";
 import { BackgroundStatus, renderBackgroundStatus } from "../background-status.js";
+import { formatBindingKey } from "../key-hints.js";
 import { bindingsFrom, piBindingOwner, resolvePreferenceShortcut } from "../shortcut-bindings.js";
 import { RefineController } from "../controller.js";
 import type { ControllerState } from "../request-types.js";
@@ -26,8 +27,6 @@ import { createConfigService } from "./config-service.js";
 import { createTuiOperations } from "../adapters/tui-operations.js";
 import { createRpcSlash } from "../adapters/rpc-slash.js";
 import type { ModelIdentity, Thinking } from "./api.js";
-
-const keyLabel = (key: string) => key.replace(/(^|\+)[a-z]/g, (part) => part.toUpperCase());
 
 /** Composes bounded services; request execution, UI hosting and session state have separate owners. */
 export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMessage" | "getSessionName" | "setSessionName">) {
@@ -72,7 +71,8 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
     if (!store) { store = new PreferenceStore(getAgentDir(), ctx.cwd, BUILTIN_PREFERENCES); preferenceStores.set(ctx.cwd, store); }
     return store;
   };
-  const openHint = config.shortcuts.view ?? config.shortcuts.optimize ?? "/refine view";
+  const openKey = config.shortcuts.view ?? config.shortcuts.optimize;
+  const openHint = openKey ? formatBindingKey(openKey) : "/refine view";
   const setCompletionContext = (ctx: ExtensionContext) => { completionContext = ctx; };
   const presentation = () => updatePresentation(controller.getState());
   const controller: RefineController = new RefineController({
@@ -260,10 +260,10 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
         application.bind(ctx.sessionManager.getSessionId());
         if (ctx.mode !== "tui" || event.reason !== "startup") return;
         const key = config.shortcuts.optimize;
-        const direct = key && !piBindingOwner(getKeybindings(), key) ? keyLabel(key) : "/refine optimize";
+        const direct = key && !piBindingOwner(getKeybindings(), key) ? formatBindingKey(key) : "/refine optimize";
         const setup = controller.getModel() ? "" : " · No optimizer model selected; use /refine model.";
         const hints: [string, string][] = [[direct, `Refine${setup}`]];
-        if (draftPreferencesKey) hints.push([keyLabel(draftPreferencesKey), "Refine with preferences"]);
+        if (draftPreferencesKey) hints.push([formatBindingKey(draftPreferencesKey), "Refine with preferences"]);
         const width = Math.max(...hints.map(([key]) => key.length));
         notify(ctx, hints.map(([key, label]) => `${key.padEnd(width)}  ${label}`).join("\n"));
       },

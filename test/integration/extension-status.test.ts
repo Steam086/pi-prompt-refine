@@ -96,6 +96,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     resolve({ content: [{ type: "text", text: JSON.stringify({ prompt: "Automatic visible result", title: "Background refinement" }) }], stopReason: "stop" });
     await flushPromises();
     expect(harness.widgetLines().join("\n")).toContain("1 ready");
+    expect(harness.widgetLines().join("\n")).toContain("Ctrl+\\ Refine · /refine Tasks");
     expect(harness.widgetLines()).toHaveLength(1);
     expect(harness.customCalls()).toBe(0);
     expect(harness.getEditor()).toBe("Draft B");
@@ -175,7 +176,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.widgetLines(100).join("\n")).toContain("4 running 8s · 1 queued");
     const narrow = harness.widgetLines(40).join("\n");
     expect(narrow).toContain("4 running · 1 queued");
-    expect(narrow).toContain("alt+v Open");
+    expect(narrow).toContain("Alt+V Open");
     expect(narrow).not.toContain("8s");
 
     finish[0]!(refinement("First result"));

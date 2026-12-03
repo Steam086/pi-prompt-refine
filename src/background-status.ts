@@ -57,8 +57,7 @@ export function renderBackgroundStatus(status: BackgroundSummary, width: number,
   const available = neutral ? width : Math.min(width, READING_WIDTH);
   const separator = theme.fg("muted", " · ");
   const brand = theme.fg("text", theme.bold("Refine"));
-  const binding = sanitizeTerminalText(status.openHint).replace(/\n/g, " ").trim();
-  const key = neutral ? binding.replace(/^ctrl\+/, "Ctrl+") : binding;
+  const key = sanitizeTerminalText(status.openHint).replace(/\n/g, " ").trim();
   const open = formatKeyHint([key, neutral ? "Refine · /refine Tasks" : "Open"], theme);
   const entries = ([
     { count: status.running, label: "running", compact: "run", color: "text", priority: 4 },

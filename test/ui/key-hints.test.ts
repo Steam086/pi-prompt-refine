@@ -1,10 +1,19 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
-import { confirmationKeyHints, fittingKeyHints, formatKeyHint, keyHelpSections, keyHintGrid, passiveHeaderHints, type KeyHint } from "../../src/key-hints.js";
+import { confirmationKeyHints, fittingKeyHints, formatBindingKey, formatKeyHint, keyHelpSections, keyHintGrid, passiveHeaderHints, type KeyHint } from "../../src/key-hints.js";
 
 const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
 const hints: KeyHint[] = [["r", "Refine"], ["m", "Model"], ["x", "Cancel"]];
+
+it.each([
+  ["ctrl+\\", "Ctrl+\\"], ["alt+p", "Alt+P"], ["shift+tab", "Shift+Tab"],
+  ["ALT+CTRL+pageDown", "Alt+Ctrl+PageDown"], ["super+left", "Super+Left"],
+  ["ctrl+esc", "Ctrl+Esc"], ["ctrl+escape", "Ctrl+Esc"], ["ctrl+return", "Ctrl+Enter"],
+  ["ctrl++", "Ctrl++"], ["+", "+"], ["alt+/", "Alt+/"],
+])("formats the key ID %s as %s without changing punctuation or modifier order", (key, label) => {
+  expect(formatBindingKey(key)).toBe(label);
+});
 
 describe("fixed-column key hints", () => {
   it("uses neutral bold keys and muted descriptions", () => {

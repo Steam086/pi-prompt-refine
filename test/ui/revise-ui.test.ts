@@ -54,6 +54,7 @@ describe("Revise visual hierarchy and feedback", () => {
     expect(before.split("\n").find((line) => line.includes("Preferences: None"))).toContain("Review full requirements");
     expect(before).toContain(f.theme.bg("selectedBg", f.theme.fg("text", f.theme.bold("› Additional requirements:"))));
     expect(before).toContain("Read-only reference");
+    expect(before).toContain(formatKeyHint(["Alt+P", "Preferences"], f.theme));
     expect(strip(before)).not.toMatch(/↑↓ scroll|o Reference|←.*Preview.*→/);
     const positions = strip(before).split("\n");
     expect(positions.findIndex((line) => line.includes("Revise current result · " + f.label)) - positions.findIndex((line) => line.includes("Read-only reference"))).toBeGreaterThan(1);
