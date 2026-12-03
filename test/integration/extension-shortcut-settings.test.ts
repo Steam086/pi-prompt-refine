@@ -8,13 +8,12 @@ import { extensionHarnessEnvironment, shortcut } from "../support/extension-harn
 const { makeHarness } = extensionHarnessEnvironment();
 const left = "\x1b[D", esc = "\x1b", enter = "\r", main = "\x1c", save = "\x13";
 
-it("opens an empty round without creating a draft, even before model setup", async () => {
+it("opens Workspace from a blank editor before model setup, even with an Unsent draft", async () => {
   const h = await makeHarness({ configureModel: false, useDefaultShortcuts: true });
   h.setEditorText("  "); h.holdPanel();
   const view = shortcut(h, "ctrl+\\")(h.context);
   const frame = () => h.panelLines(100).join("\n");
-  expect(frame()).toContain("No drafts to refine.");
-  h.panelInput("w");
+  expect(frame()).toContain("No current prompts.");
   expect(frame()).toContain("Optimizer: No model");
   h.panelInput("\x1b[C");
   expect(frame()).toContain("No records yet.");
@@ -27,12 +26,31 @@ it("opens an empty round without creating a draft, even before model setup", asy
   expect(h.notifications.at(-1)).toContain("/refine model");
   h.panelInput(esc);
   await view;
-  const resumed = shortcut(h, "ctrl+\\")(h.context);
+  const reopened = shortcut(h, "ctrl+\\")(h.context);
+  expect(frame()).toContain("Prompt refine · Tasks");
   expect(frame()).toContain("First draft");
   h.panelInput(esc);
-  await resumed;
+  await reopened;
   expect(h.complete).not.toHaveBeenCalled();
   expect(h.getEditor()).toBe("  ");
+});
+
+it("starts a rewrite from a Workspace draft only on explicit submission", async () => {
+  const h = await makeHarness();
+  h.setEditorText(""); h.holdPanel();
+  const view = shortcut(h, "ctrl+\\")(h.context);
+  const frame = () => h.panelLines(100).join("\n");
+  expect(frame()).toContain("No current prompts.");
+  h.panelInput("n"); h.panelInput("Workspace draft"); h.panelInput(enter);
+  expect(frame()).toContain("Workspace draft");
+  expect(h.complete).not.toHaveBeenCalled();
+  h.panelInput(enter);
+  await vi.waitFor(() => expect(frame()).toContain("Refined prompt"));
+  expect(h.complete).toHaveBeenCalledOnce();
+  h.panelInput(esc); await view;
+  expect(h.getEditor()).toBe("");
+  expect(h.editorWrites).toEqual([]);
+  expect(h.sent).toEqual([]);
 });
 
 it("warns without registering a configured Ctrl+I shortcut or rewriting the file", async () => {
@@ -119,7 +137,8 @@ it("records Refine and Preferences shortcuts and preserves advanced bindings acr
   h.setEditorText("");
   h.holdPanel();
   const reloaded = shortcut(h, "alt+r")(h.context);
-  press("w", main, "?", "\x1b[6~");
+  expect(frame()).toContain("No current prompts.");
+  press(main, "?", "\x1b[6~");
   expect(frame()).toContain("Alt+R · Refine / Open");
   expect(frame()).toContain("Alt+K · Preferences");
   press(esc, "\x1br");

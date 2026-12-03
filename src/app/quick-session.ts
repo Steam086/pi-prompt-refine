@@ -5,7 +5,7 @@ import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatBindingKey } from "../key-hints.js";
-import { canChooseQuickModel, isQuickRunning, QuickReader, quickRevisionPreview, quickTarget, renderEmptyQuick, type QuickQuestion } from "../quick-preview.js";
+import { canChooseQuickModel, isQuickRunning, QuickReader, quickRevisionPreview, type QuickQuestion } from "../quick-preview.js";
 import type { AnimateRun } from "../ui/run-spinner.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import type { RefineWorkspace } from "../workspace.js";
@@ -13,7 +13,7 @@ import type { PanelPlacement } from "../workspace-overlay.js";
 import type { TuiOperations } from "../adapters/tui-operations.js";
 import type { createRequestFlows } from "./request-flows.js";
 
-export type QuickSelection = { kind: "empty" } | { kind: "task"; id: number; remembered: Map<number, number> };
+export type QuickSelection = { kind: "task"; id: number; remembered: Map<number, number> };
 interface QuickMount {
   selection: QuickSelection;
   controller: RefineController;
@@ -52,20 +52,18 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
   const reader = new QuickReader(notesMode !== "hidden", workspace.shortcutHelp);
   let expandOnReady = notesMode === "expanded";
   let page: "reader" | "workspace" | "revision" | "preferences" = "reader";
-  const empty = selection.kind === "empty";
-  const task = selection.kind === "task" ? { ...selection } : undefined;
+  const task = { ...selection };
   let pendingWrite: { question: QuickQuestion; editor: string; version: number } | undefined;
   let frame: { version: number; rows: number; columns: number; lines: readonly string[] } | undefined;
   const currentSession = () => ctx.sessionManager.getSessionId() === session && controller.getSessionId() === session;
   const records = () => controller.getTaskDisplayRecords().filter(r => r.input.roundId === round && r.archivedAt === undefined);
-  const record = () => task && round !== undefined && currentSession() && controller.getRoundId() === round
+  const record = () => round !== undefined && currentSession() && controller.getRoundId() === round
     ? records().find(r => r.id === task.id) : undefined;
   const runGroup = (all: readonly TaskDisplayRecord[], target: TaskDisplayRecord) => all.filter(r =>
     r.taskId === target.taskId && (!reader.expanded || r.candidate || r.id === target.id || quickRevisionPreview(r) !== undefined));
   const editorChanged = (target: TaskDisplayRecord, text: string) => !!text && text !== target.input.draft &&
     !records().some(r => r.taskId === target.taskId && r.acceptedAt !== undefined && r.candidate?.text === text);
   const select = (id: number) => {
-    if (!task) return;
     task.id = id;
     const target = record();
     Object.assign(position, { selectedId: id, selectedTaskId: target?.status === "unsent" ? target.taskId : undefined, scroll: 0 });
@@ -73,7 +71,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     pendingWrite = undefined;
     frame = undefined;
   };
-  if (task) select(task.id);
+  select(task.id);
   const ask = (id: number, question: QuickQuestion, editor: string) => {
     pendingWrite = { question, editor, version: controller.getRunVersion(id) };
     frame = undefined;
@@ -96,24 +94,17 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     get reading() { return page === "reader"; },
     get inWorkspace() { return page === "workspace"; },
     get inPreferences() { return page === "preferences"; },
-    empty,
-    get viewedId() { return page === "workspace" ? undefined : task?.id; },
+    get viewedId() { return page === "workspace" ? undefined : task.id; },
     get returnsToEditor() {
       if (page !== "reader") return false;
-      if (empty) return currentSession();
       const target = record();
       return !reader.help && !pendingWrite && !!target &&
         (isQuickRunning(target) ? !target.input.revision : !reader.expanded);
     },
-    valid: () => empty ? currentSession() : !!record(),
+    valid: () => !!record(),
     back() {
-      if (empty && quickTarget(controller.getTaskDisplayRecords(), controller.getRoundId(), ctx.ui.getEditorText())) {
-        close();
-        return;
-      }
       page = "reader";
-      if (task) select(task.id);
-      else workspace.openTasks();
+      select(task.id);
     },
     followRun(next: number, source: "revision" | "model") {
       const target = record();
@@ -122,7 +113,6 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       if (source === "model") reader.expanded = false;
     },
     render(width: number, focused: boolean, animateRun: AnimateRun) {
-      if (empty) return currentSession() ? renderEmptyQuick(width, tui.terminal.rows, theme, focused) : [];
       const target = record();
       if (!target) return [];
       const { id } = target;
@@ -145,7 +135,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     },
     input(data: string): boolean {
       const target = record();
-      if (empty ? !currentSession() : !target) { close(); return true; }
+      if (!target) { close(); return true; }
       if (shortcut && matchesKey(data, shortcut) && page !== "workspace" && !workspace.choosingPreferences()) { close(); return true; }
       if (page === "workspace") return false;
       if (isKeyRelease(data)) return true;
@@ -155,15 +145,6 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         return true;
       }
       const key = parseKey(data) ?? (["home", "end"] as const).find(k => matchesKey(data, k));
-      if (!target) {
-        if (key === "escape" || key === "q") close();
-        else if (key === "w") { workspace.openTasks(); page = "workspace"; }
-        else if (key === "p") {
-          workspace.openDraftPreferences();
-          if (workspace.inQuickChild()) page = "preferences";
-        }
-        return true;
-      }
       const { id } = target;
       if (pendingWrite) {
         if (key !== "y" && key !== "escape" && key !== "q") return true;

@@ -37,13 +37,13 @@ export function createCommands({ controller, taskPositions, useContext, host, re
       if (isInteracting()) return;
       useContext(ctx);
       const draft = ctx.ui.getEditorText();
+      if (!draft.trim()) return showPreview(ctx);
       const position = taskPositions.get(ctx.sessionManager.getSessionId());
       const records = controller.getTaskDisplayRecords();
       const tasks = new Set(records.map(record => record.taskId));
       for (const task of remembered.keys()) if (!tasks.has(task)) remembered.delete(task);
       let id = quickTarget(records, controller.getRoundId(), draft, position?.selectedId, remembered, position?.selectedTaskId)?.id;
       if (id === undefined) {
-        if (!draft.trim()) return showPreview(ctx, undefined, false, { kind: "empty" });
         const result = triggerOptimize(ctx, false, draft, true, "shortcut");
         if (result?.kind !== "captured" && result?.kind !== "started") return;
         id = result.recordId;

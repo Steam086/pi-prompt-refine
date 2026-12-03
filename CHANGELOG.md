@@ -6,7 +6,7 @@
 
 - In Workspace Preview, press `p` on a finished original or run to change preferences for new runs of that original. Press `P` for session preferences instead. Earlier runs and exact retries keep their original selections.
 
-- When the Pi editor is blank and there’s no task to resume, the Refine shortcut opens a small preview instead of the workspace. Press `p` for session preferences or `w` for the workspace. No draft or request is created.
+- The Refine shortcut opens Workspace Preview when the Pi editor is blank, even if the current round has work in progress. Opening it creates no draft or model request.
 
 - Keep Tab available to Pi by rejecting `Ctrl+I` as a global Refine shortcut.
 

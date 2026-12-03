@@ -418,7 +418,7 @@ describe("Preferences for the editor's current draft", () => {
     h.panelInput(esc); await view;
     h.setEditorText("");
     const empty = shortcut(h, "ctrl+\\")(h.context);
-    expect(h.panelLines().join("\n")).toContain("No drafts to refine.");
+    expect(h.panelLines().join("\n")).toContain("No current prompts.");
     h.panelInput(esc); await empty;
   });
 

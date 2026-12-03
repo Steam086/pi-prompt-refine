@@ -217,8 +217,9 @@ describe("round workspace integration", () => {
     harness.panelInput("q"); await view;
     harness.setEditorText("");
     view = shortcut(harness, "ctrl+\\")(harness.context);
+    expect(harness.panelLines().join("\n")).toContain("Prompt refine · Tasks");
     expect(harness.panelLines().join("\n")).toContain("Refined prompt");
-    harness.panelInput("q"); await view;
+    harness.panelInput("\x1b"); await view;
     harness.setEditorText("Draft B");
     view = shortcut(harness, "ctrl+\\")(harness.context);
     expect(harness.panelLines().join("\n")).toContain("Draft B");

@@ -573,6 +573,6 @@ it("selects exact current-round snapshots and preserves whitespace and explicit 
   expect(quickTarget(rows, 2, " A\n")).toBeUndefined();
   expect(quickTarget(rows, 1, b.candidate!.text)?.id).toBe(2);
   expect(quickTarget(rows, 1, " A\n", undefined, new Map([[1,1]]))?.id).toBe(1);
-  expect(quickTarget(rows, 1, "", 3)?.id).toBe(1);
-  expect(quickTarget([b,c], 1, "")).toBeUndefined();
+  expect(quickTarget(rows, 1, "", 1)).toBeUndefined();
+  expect(quickTarget(rows, 1, " \t\n", 1)).toBeUndefined();
 });

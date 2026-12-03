@@ -62,7 +62,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.sent).toEqual([]);
   });
 
-  it.each(["", "  \t"])("opens an empty quick preview over a blank editor (%j)", async draft => {
+  it.each(["", "  \t"])("opens the centered Workspace directly from a blank editor (%j)", async draft => {
     const h = await makeHarness({ configureModel: false, widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, input } = h.renderer!;
     h.setEditorText(draft);
@@ -70,44 +70,25 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const editor = tui.getFocusedComponent();
     const view = shortcut(h, "ctrl+\\")(h.context);
     await flushPromises(); tui.renderNow();
-    const widget = tui.getFocusedComponent();
-    const dock = () => h.widgetLines(100).map(stripTerminalSequences).join("\n");
     const screen = () => (tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines)
       .map(stripTerminalSequences).join("\n");
-    const empty = "No drafts to refine.";
-    expect(widget).not.toBe(editor);
-    expect(dock()).toContain(empty);
-    expect(dock()).toMatch(/Esc Close.*p Preferences.*w Workspace/);
-    expect(screen()).toContain("Underlying Pi conversation");
-    expect(dock()).not.toContain("Usage");
-    input("\r"); input("a"); tui.renderNow();
-    expect(dock()).toContain(empty);
-
-    input("w"); tui.renderNow();
-    expect(tui.getFocusedComponent()).not.toBe(widget);
-    expect(dock()).toBe("");
+    expect(tui.getFocusedComponent()).not.toBe(editor);
+    expect(h.customOptions).toEqual([{ overlay: true, overlayOptions: expect.objectContaining({ anchor: "center" }) }]);
+    expect(h.context.ui.setWidget).not.toHaveBeenCalledWith(expect.stringMatching(/^pi-prompt-refine-quick-/), expect.any(Function), expect.anything());
+    expect(h.widgetLines(100)).toEqual([]);
     expect(screen()).toContain("No current prompts.");
     input("\x1b[C"); tui.renderNow();
     expect(screen()).toContain("No records yet.");
-    input("\x1b"); tui.renderNow();
-    expect(tui.getFocusedComponent()).toBe(widget);
-    expect(dock()).toContain(empty);
-
-    input("p"); tui.renderNow();
-    expect(dock()).toContain("Preferences · This session");
-    input("\x1b"); tui.renderNow();
-    expect(dock()).toContain(empty);
     input("\x1b"); await view; tui.renderNow();
     expect(tui.getFocusedComponent()).toBe(editor);
     expect(tui.hasOverlay()).toBe(false);
-    expect(dock()).toBe("");
     expect(h.getEditor()).toBe(original);
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.editorWrites).toEqual([]);
     expect(h.sent).toEqual([]);
   });
 
-  it.each(["draft", "session"] as const)("fits quick %s preferences, caps reading and keeps the list stable", async kind => {
+  it.each(["draft", "next run"] as const)("fits quick %s preferences, caps reading and keeps the list stable", async kind => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     const long = "Long instruction line.\n".repeat(50) + "End of custom instructions.";
@@ -118,8 +99,8 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const { input, terminal, tui } = h.renderer!;
     const lines = () => h.widgetLines(terminal.columns).map(stripTerminalSequences);
     const screen = () => lines().join("\n");
-    h.setEditorText("");
     if (kind === "draft") {
+      h.setEditorText("");
       for (const key of "Original draft") input(key);
       expect(h.getEditor()).toBe("Original draft");
       expect(lines()).toEqual([]);
@@ -128,7 +109,10 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
       expect(h.complete).not.toHaveBeenCalled();
     }
     const view = shortcut(h, kind === "draft" ? "alt+p" : "ctrl+\\")(h.context);
-    if (kind === "session") input("p");
+    if (kind === "next run") {
+      await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
+      input("p");
+    }
     await vi.waitFor(() => expect(screen()).toContain("Minimal Changes"));
     expect(lines()).toHaveLength(16);
 
@@ -177,9 +161,12 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     tui.renderNow();
     expect(lines().length).toBeLessThanOrEqual(5);
     input("\x1b");
-    if (kind === "session") input("\x1b");
+    if (kind === "next run") {
+      expect(screen()).toContain("Refine");
+      input("\x1b");
+    }
     await view;
-    expect(h.complete).not.toHaveBeenCalled();
+    expect(h.complete).toHaveBeenCalledTimes(kind === "draft" ? 0 : 1);
     expect(h.editorWrites).toEqual([]);
     expect(h.sent).toEqual([]);
   });

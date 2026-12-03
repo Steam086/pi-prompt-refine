@@ -33,7 +33,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.context.ui.confirm).toHaveBeenCalledExactlyOnceWith("Draft changed", expect.stringContaining("Current draft:\n---\nDraft B"));
   });
 
-  it.each(["Refined prompt", "Draft A", ""])("reuses the accepted task for matching nonempty input and leaves a cleared editor empty (%j)", async (draft) => {
+  it.each(["Refined prompt", "Draft A", ""])("reopens matching nonempty text in quick preview and a cleared editor in Workspace (%j)", async (draft) => {
     const harness = await makeHarness({ useDefaultShortcuts: true });
     await trigger(harness);
     harness.setCustomAction(["a", "y"]);
@@ -43,7 +43,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.holdPanel();
     for (let i = 0; i < 2; i++) {
       const view = shortcut(harness, "ctrl+\\")(harness.context);
-      expect(harness.panelLines().join("\n")).toContain(draft ? "Refined prompt" : "No drafts to refine.");
+      expect(harness.panelLines().join("\n")).toContain(draft ? "Refined prompt" : "Prompt refine · Tasks");
       harness.panelInput("q");
       await view;
     }

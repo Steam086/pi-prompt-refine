@@ -246,7 +246,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         else if (resultView) workspace.openResult();
         settingsOpen = () => !quick?.reading && workspace.isSettings();
         closePreview = (reason) => {
-          if (reason === "idle" && (staged || quick?.empty || choosingModel || workspace.isSettings())) refreshPreview?.();
+          if (reason === "idle" && (staged || choosingModel || workspace.isSettings())) refreshPreview?.();
           else finish();
         };
         refreshPreview = () => {
@@ -259,7 +259,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           tui.requestRender();
         };
         // A settings-only visit must not acknowledge an unread result.
-        if (!workspace.isSettings() && !staged && !quick?.empty) acknowledge(sessionId, quick?.viewedId);
+        if (!workspace.isSettings() && !staged) acknowledge(sessionId, quick?.viewedId);
         ctx.ui.setStatus(STATUS_KEY, undefined);
         ctx.ui.setWidget(STATUS_KEY, undefined);
         restoreEditorPresentation = muteInactiveEditor(tui, theme, () => focused && !choosingModel &&
@@ -456,7 +456,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     showPreview,
     viewedId: () => quick?.viewedId,
     isInteracting: () => interacting,
-    isViewingRecords: () => !!closePreview && !settingsOpen?.() && !staged && (!quick?.empty || quick.inWorkspace),
+    isViewingRecords: () => !!closePreview && !settingsOpen?.() && !staged,
     refresh: () => refreshPreview?.(),
     close: (reason?: "idle") => closePreview?.(reason),
   };

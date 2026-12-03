@@ -55,7 +55,8 @@ The expanded preview lays out the baseline comparison, the public API constraint
 
 | Command or key | Action |
 | --- | --- |
-| `/refine` | Open the Refine workspace without a model call. Type `/refine ` for subcommand suggestions. |
+| `Ctrl+\` in a blank editor | Open the workspace without a model call. Press `n` to write a draft. |
+| `/refine` | Open the workspace regardless of editor text. Type `/refine ` for subcommand suggestions. |
 | `/refine settings` | Open Refine settings directly. |
 | `Ctrl+Q` in the macOS editor (`Alt+P` elsewhere) | Choose preferences for this draft. Toggle with Space, refine with Enter, or cancel with Esc. |
 | `/refine optimize <text>` | Request a rewrite if the editor shortcut is unavailable. |

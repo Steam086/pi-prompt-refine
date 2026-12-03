@@ -10,12 +10,8 @@ import { runSpinnerFrame, type AnimateRun } from "./ui/run-spinner.js";
 
 export function quickTarget(records: readonly TaskDisplayRecord[], round: number | undefined, text: string,
   last?: number, remembered?: ReadonlyMap<number, number>, originalTask?: number) {
+  if (!text.trim()) return undefined;
   const current = records.filter(r => round !== undefined && r.input.roundId === round && r.archivedAt === undefined && !r.input.contextUnavailable);
-  if (!text.trim()) {
-    const open = current.filter(r => r.acceptedAt === undefined && r.sentAt === undefined);
-    return open.find(r => r.id === last) ?? open.findLast(r => r.status === "generated")
-      ?? open.findLast(r => ["generating", "queued"].includes(r.status)) ?? open.at(-1);
-  }
   const accepted = current.findLast(r => r.acceptedAt !== undefined && r.candidate?.text === text);
   if (accepted) return accepted;
   const matching = current.filter(r => r.input.draft === text);
@@ -129,13 +125,6 @@ function quickFrame(width: number, rows: number, theme: Theme, focused: boolean)
   return { compactBudget, framed, inner, title, line,
     top: framed ? [border("╭" + "─".repeat(width - 2) + "╮")] : [],
     bottom: framed ? [border("╰" + "─".repeat(width - 2) + "╯")] : [] };
-}
-
-export function renderEmptyQuick(width: number, rows: number, theme: Theme, focused: boolean): string[] {
-  if (width < 1) return [];
-  const { inner, title, line, top, bottom } = quickFrame(width, rows, theme, focused);
-  const actions = fittingKeyHints([["Esc", "Close"], ["p", "Preferences"], ["w", "Workspace"]], inner, theme, "  ", "secondary-compact");
-  return [...top, line(title), line(theme.fg(focused ? "text" : "muted", "No drafts to refine.")), line(actions), ...bottom];
 }
 
 const CONTINUATION_MARK = "…";

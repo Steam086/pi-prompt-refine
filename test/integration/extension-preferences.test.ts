@@ -103,15 +103,15 @@ describe("explicit candidate revision", () => {
     h.panelInput("q"); await view;
   });
 
-  it("opens session Preferences from the empty quick preview without a request", async () => {
+  it("opens session Preferences from Workspace without a draft or request", async () => {
     const h = await makeHarness({ config: { preferencesKey: null } });
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     h.setEditorText(""); h.holdPanel();
     const view = shortcut(h, "ctrl+\\")(h.context);
     await shortcut(h, "ctrl+\\")(h.context);
     expect(h.customCalls()).toBe(1);
-    expect(h.panelLines(100).join("\n")).toContain("No drafts to refine.");
-    expect(h.panelLines(100).join("\n")).toContain("p Preferences");
+    expect(h.panelLines(100).join("\n")).toContain("No current prompts.");
+    expect(h.panelLines(100).join("\n")).toMatch(/p:? Preferences/);
     h.panelInput("p");
     await vi.waitFor(() => {
       const screen = h.panelLines(100).join("\n");

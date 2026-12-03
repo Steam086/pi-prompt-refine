@@ -55,7 +55,8 @@ pi install npm:pi-prompt-refine
 
 | 命令或按键 | 用途 |
 | --- | --- |
-| `/refine` | 打开 Refine 工作台，无需调用模型。输入 `/refine ` 可查看子命令补全。 |
+| 输入框为空时按 `Ctrl+\` | 直接打开工作台，不调用模型。按 `n` 写新草稿。 |
+| `/refine` | 无论输入框里有没有草稿，都打开工作台。输入 `/refine ` 可查看子命令补全。 |
 | `/refine settings` | 直接打开 Refine 设置。 |
 | 编辑器中的 `Ctrl+Q`（macOS）或 `Alt+P`（其他平台） | 为当前草稿临时选择偏好。Space 勾选，Enter 改写，Esc 取消。 |
 | `/refine optimize <文本>` | 快捷键不可用时，直接请求改写。 |

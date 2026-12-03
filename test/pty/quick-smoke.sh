@@ -62,18 +62,16 @@ wait_for '@refine-tab-fixture.md'
 key C-u
 if rg -qx 'fixture stream' "$box/events"; then exit 1; fi
 key C-\\
-wait_for 'No drafts to refine.'
-wait_for 'Esc to return'
+wait_for 'No current prompts.'
 capture empty
 assert_cursor empty 0
+rg -Fq 'n: New draft' "$out/empty.txt"
 key p
 wait_for 'Preferences · This session'
 key Escape
-wait_for 'No drafts to refine.'
-key w
 wait_for 'No current prompts.'
-key Escape
-wait_for 'No drafts to refine.'
+key Right
+wait_for 'No records yet.'
 key Escape
 sleep .15
 key -l 'Focus returned'

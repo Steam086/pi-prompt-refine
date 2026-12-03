@@ -4,7 +4,7 @@ For installation and your first rewrite, start with the [README](../README.md). 
 
 ## Work with drafts and results
 
-Press `Ctrl+\` to open the quick preview above the Pi editor. Refine highlights its border and title while it owns the keyboard. The editor stays visible but muted, without its cursor. Compact uses up to about 30% of the terminal height. It gives the rewritten prompt first use of that space. If the full prompt fits, Compact previews any built-in or custom result notes that fit in full below it. An oversized note does not block a shorter one later in the list.
+With a draft in the Pi editor, press `Ctrl+\` to refine it or reopen its quick preview above the editor. Refine highlights its border and title while it owns the keyboard. The editor stays visible but muted, without its cursor. Compact uses up to about 30% of the terminal height. It gives the rewritten prompt first use of that space. If the full prompt fits, Compact previews any built-in or custom result notes that fit in full below it. An oversized note does not block a shorter one later in the list.
 
 Press `v` to expand the preview without losing your place. A footer hint like `v Expand [2 notes]` means two notes aren’t visible yet. If the expanded header says `Result notes below`, scroll down to `Result notes · preview only`.
 
@@ -33,7 +33,7 @@ In **Settings → Keyboard shortcuts**, use ↑/↓ to select **Refine / Open** 
 
 Keep optional bindings in `prompt-refine.json` in your Pi agent directory. Refine rejects a global `Ctrl+I` binding because some terminals send the same input for Tab. If your configuration already uses `Ctrl+I`, change the conflicting entry in the file and run `/reload`.
 
-When the editor is empty or contains only whitespace, the shortcut resumes an actionable task in the current round. If there is none, the quick preview shows **No drafts to refine**. It does not create a draft or call a model. Press `Esc` to return to the editor, `p` to choose session preferences, or `w` to open the workspace. `/refine` still opens the workspace directly.
+When the editor is empty or contains only whitespace, the shortcut opens **Preview** in the workspace, just like `/refine`. Opening it doesn't create a draft or call a model. Browse the current round, or press `n` to write a draft in the workspace. Press `Enter` to save it as **Unsent**, then `Enter` again to run it. Press `P` for session preferences or `Esc` to return to the Pi editor.
 
 An accepted result still in the editor reopens for reading. Use `n` in a task’s quick preview to start a fresh editor draft. Refine asks before clearing unrelated text and keeps a confirmed copy as an in-memory Unsent draft. A user message starting in Pi ends the round.
 
