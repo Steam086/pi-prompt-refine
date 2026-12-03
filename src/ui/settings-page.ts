@@ -10,6 +10,7 @@ import { NUMBER_SETTINGS, numberSettingValue, parseNumberSettingValue, settingsD
 import { DelayedProgress } from "./delayed-progress.js";
 import { renderNumberSetting, type NumberSettingDraft } from "./number-setting-view.js";
 import { OptimizationPromptPage, type OptimizationPromptTarget } from "./optimization-prompt-page.js";
+import { OptimizationPromptList } from "./optimization-prompt-list.js";
 import { ShortcutPage, type ShortcutSettings } from "./shortcut-page.js";
 
 const shortcutsRow = 14;
@@ -28,7 +29,7 @@ const quickPreviewNotesLabels: Record<QuickPreviewNotes, string> = {
   hidden: "Hidden", compact: "When they fit", expanded: "Expanded",
 };
 
-export interface SettingsOptimizer { model: string; thinking: string; thinkingEnabled: boolean; thinkingDetail?: string }
+export interface SettingsOptimizer { model: string; thinking: string; thinkingEnabled: boolean; thinkingDetail?: string; prompt?: string }
 
 export interface SettingsPageActions {
   shortcutSettings?: ShortcutSettings;
@@ -52,7 +53,7 @@ export class SettingsPage {
   private detailPage = 0;
   private detailPages = 1;
   private numberInput?: NumberSettingDraft;
-  private optimizationPrompt?: OptimizationPromptPage;
+  private optimizationPrompt?: OptimizationPromptPage | OptimizationPromptList;
   private confirmingDiscard = false;
   private settingsOptimizer?: SettingsOptimizer;
   private settingsContextEnabled = true;
@@ -261,14 +262,19 @@ export class SettingsPage {
   private openOptimizationPrompt(): void {
     const target = this.actions.editSystemPrompt?.();
     if (!target) return;
-    this.optimizationPrompt = new OptimizationPromptPage(this.theme, this.keys, this.makeInput(), target, (result) => {
+    const close = (result?: SettingsResult) => {
       this.optimizationPrompt?.dispose();
       this.optimizationPrompt = undefined;
       if (result) {
         this.settingsNotice = result.message;
         this.settingsFailed = !result.persisted;
+        this.refreshSettings();
       }
-    }, () => this.tui.requestRender());
+    };
+    const redraw = () => this.tui.requestRender();
+    this.optimizationPrompt = target.library
+      ? new OptimizationPromptList(this.theme, this.keys, this.makeInput, target, target.library, close, redraw)
+      : new OptimizationPromptPage(this.theme, this.keys, this.makeInput(), target, close, redraw);
     this.optimizationPrompt.focused = this.hasFocus;
     this.tui.requestRender();
   }
@@ -513,7 +519,7 @@ export class SettingsPage {
         detail: optimizer.model === "Not configured" ? "Choose a model. Refine does not use the main agent's model." : "" });
       add(4, "Thinking", optimizer.thinking, "", optimizer.thinkingEnabled ? "›" : "", !optimizer.thinkingEnabled,
         { detail: optimizer.thinkingDetail });
-      if (this.actions.editSystemPrompt) add(5, "Optimization prompt", "", "Applies next round", "›", false, {
+      if (this.actions.editSystemPrompt) add(5, "Optimization prompt", optimizer.prompt ?? "", "Applies next round", "›", false, {
         shortLabel: "Prompt", detail: "Refine's rewrite policy, not the main agent's prompt. Applies next round.",
       });
     };

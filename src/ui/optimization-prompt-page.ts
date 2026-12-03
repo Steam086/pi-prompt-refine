@@ -1,4 +1,4 @@
-import { parseKey, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
+import { Input, isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { confirmationKeyHints, discardKeyHints, fittingKeyHints, type KeyHint } from "../key-hints.js";
 import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
@@ -6,16 +6,25 @@ import { sanitizeTerminalText } from "../presentation.js";
 import type { PromptInput } from "../prompt-input.js";
 import type { SettingsResult } from "../settings.js";
 import { DelayedProgress } from "./delayed-progress.js";
+import type { OptimizationPromptConfig, OptimizationPromptPreset } from "../config.js";
 
 export interface OptimizationPromptTarget {
   text: string;
-  save(text: string): Promise<SettingsResult>;
+  save(text: string, name?: string): Promise<SettingsResult>;
+  name?: string;
+  validateName?(name: string): string | undefined;
+  library?: OptimizationPromptConfig & {
+    select(name: string | null | undefined): Promise<SettingsResult>;
+    savePreset(previousName: string | undefined, preset: OptimizationPromptPreset): Promise<SettingsResult>;
+  };
 }
 
 /** Settings owns the list draft; this child owns only the policy draft and its confirmation. */
 export class OptimizationPromptPage {
   private readonly initial: string;
-  private confirmation?: { kind: "save"; text: string } | { kind: "discard" };
+  private readonly name?: Input;
+  private editingName = false;
+  private confirmation?: { kind: "save"; text: string; name?: string } | { kind: "discard" };
   private readonly saveProgress = new DelayedProgress(() => this.redraw());
   private error = "";
   private hasFocus = false;
@@ -34,24 +43,31 @@ export class OptimizationPromptPage {
     input.editor.setText(sanitizeTerminalText(target.text.replace(/\r\n?/g, "\n")));
     this.initial = input.editor.getExpandedText();
     input.editor.disableSubmit = true;
+    if (target.name !== undefined) {
+      this.name = new Input({ prompt: "Name: " });
+      this.name.setValue(target.name);
+      this.editingName = !target.name;
+    }
   }
 
   set focused(value: boolean) {
     this.hasFocus = value;
-    this.input.editor.focused = value && this.confirmation === undefined;
+    const editing = value && this.confirmation === undefined;
+    this.input.editor.focused = editing && !this.editingName;
+    if (this.name) this.name.focused = editing && this.editingName;
   }
 
-  invalidate(): void { this.input.editor.invalidate(); }
+  invalidate(): void { this.input.editor.invalidate(); this.name?.invalidate(); }
   dispose(): void { this.disposed = true; this.saveProgress.stop(); this.focused = false; }
 
   handleInput(data: string, refineKey = false): void {
-    if (this.disposed || this.saveProgress.active) return;
+    if (this.disposed || this.saveProgress.active || isKeyRelease(data)) return;
     const key = parseKey(data);
     const cancel = key === "escape" || refineKey || this.keys.matches(data, "tui.select.cancel");
     if (this.confirmation) {
       if (key === "y") {
         if (this.confirmation.kind === "save") {
-          void this.save(this.confirmation.text);
+          void this.save(this.confirmation.text, this.confirmation.name);
           return;
         }
         this.close();
@@ -60,19 +76,36 @@ export class OptimizationPromptPage {
         this.focused = this.hasFocus;
       }
     } else if (cancel) {
-      if (this.input.editor.getExpandedText() === this.initial) this.close();
+      if (this.input.editor.getExpandedText() === this.initial && this.name?.getValue() === this.target.name) this.close();
       else {
         this.confirmation = { kind: "discard" };
         this.focused = this.hasFocus;
       }
     } else if (key === "ctrl+s") {
       const text = this.input.editor.getExpandedText();
-      if (!text.trim()) this.error = "Prompt cannot be empty.";
-      else if (text === this.initial) this.close();
+      const name = this.name?.getValue().trim();
+      const nameError = name !== undefined ? this.target.validateName?.(name) : undefined;
+      this.error = nameError ?? (!text.trim() ? "Prompt cannot be empty." : "");
+      if (this.error) {
+        if (this.name) {
+          this.editingName = !!nameError;
+          this.focused = this.hasFocus;
+        }
+      } else if (text === this.initial && name === this.target.name) this.close();
       else {
-        this.confirmation = { kind: "save", text };
+        this.confirmation = { kind: "save", text: text === this.initial ? this.target.text : text, name };
         this.focused = this.hasFocus;
       }
+    } else if (this.name && (key === "tab" || key === "shift+tab" || this.editingName && this.keys.matches(data, "tui.input.submit"))) {
+      this.editingName = !this.editingName;
+      this.focused = this.hasFocus;
+    } else if (this.name && this.editingName) {
+      const before = this.name.getValue();
+      this.name.handleInput(data);
+      const value = this.name.getValue();
+      const safe = sanitizeTerminalText(value).replace(/[\n\u2028\u2029]/g, " ");
+      if (safe !== value) this.name.setValue(safe);
+      if (safe !== before) this.error = "";
     } else {
       const before = this.input.editor.getExpandedText();
       if (this.keys.matches(data, "tui.input.submit")) this.input.editor.insertTextAtCursor("\n");
@@ -85,10 +118,10 @@ export class OptimizationPromptPage {
     this.redraw();
   }
 
-  private async save(text: string): Promise<void> {
+  private async save(text: string, name?: string): Promise<void> {
     this.saveProgress.start();
     let result: SettingsResult;
-    try { result = await this.target.save(text); }
+    try { result = await (name === undefined ? this.target.save(text) : this.target.save(text, name)); }
     catch { result = { message: "Not persisted · Could not save optimization prompt.", persisted: false }; }
     this.saveProgress.stop();
     if (!this.disposed) {
@@ -105,10 +138,11 @@ export class OptimizationPromptPage {
     const confirmTitle = discard ? "Discard unsaved prompt?" : "Save optimization prompt?";
     const saving = this.saveProgress.visible;
     const heading = saving ? "Saving prompt…" : confirming
-      ? (visibleWidth(confirmTitle) <= width ? confirmTitle : discard ? "Discard prompt?" : "Save prompt?") : "Optimization prompt";
+      ? (visibleWidth(confirmTitle) <= width ? confirmTitle : discard ? "Discard prompt?" : "Save prompt?")
+      : this.name ? this.target.name ? "Edit optimization prompt" : "New optimization prompt" : "Optimization prompt";
     const title = theme.fg("text", theme.bold(heading));
     const scope = width >= 34 ? "Refine only · Applies next round" : "Refine only · Next round";
-    const status = this.error && !confirming ? theme.fg("warning", visibleWidth(this.error) <= width ? this.error : "Empty prompt")
+    const status = this.error && !confirming ? theme.fg("warning", visibleWidth(this.error) <= width ? this.error : this.name ? "Invalid prompt" : "Empty prompt")
       : !confirming && visibleWidth(scope) <= width ? theme.fg("muted", scope) : "";
     const border = (text: string) => theme.fg("borderMuted", text);
     if (confirming) {
@@ -118,14 +152,17 @@ export class OptimizationPromptPage {
       return panelConfirmation(layout, title, hints, notes.map((line) => theme.fg("muted", line)), border);
     }
     const tabs = workspaceTabs(layout, "Settings", theme);
-    const primary: KeyHint[] = [["Esc", width >= 10 ? "Cancel" : ""], [width >= 34 ? "Ctrl+S" : "^S", "Save"], ["Enter", "Newline"]];
+    const primary: KeyHint[] = [["Esc", width >= 10 ? "Cancel" : ""], [width >= 34 ? "Ctrl+S" : "^S", "Save"]];
+    if (this.name) primary.push(["Tab", this.editingName ? "Requirements" : "Name"]);
+    if (!this.editingName) primary.push(["Enter", "Newline"]);
     const hints = fittingKeyHints(primary, layout.innerWidth, theme, width < 27 ? " " : " · ");
     const header = layout.headerHeight === 1 && this.error ? [status] : [title, status];
     const chrome = panelHeader(layout, header, tabs, hints);
     const height = chrome.layout.bodyHeight;
     const body: string[] = [];
     if (!layout.headerHeight && this.error && height > 1) body.push(status);
-    body.push(...this.input.render(width, height - body.length).map((line) => theme.fg("text", line)));
+    if (this.name && (height - body.length > 1 || this.editingName) && width > 7) body.push(...this.name.render(width));
+    if (height > body.length) body.push(...this.input.render(width, height - body.length).map((line) => theme.fg("text", line)));
     return chrome.render(body, border);
   }
 }

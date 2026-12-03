@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { canonicalShortcut, configPath, DEFAULT_CONFIG, DEFAULT_SHORTCUTS, loadConfig, parseConfig, saveConfig } from "../../src/config.js";
+import { canonicalShortcut, configPath, DEFAULT_CONFIG, DEFAULT_SHORTCUTS, loadConfig, parseConfig, saveConfig,
+  selectedOptimizationPrompt } from "../../src/config.js";
 
 const tempDirs: string[] = [];
 async function tempDirectory(): Promise<string> {
@@ -41,6 +42,27 @@ describe("Prompt Refine configuration", () => {
     expect(result.config.model).toBeUndefined();
     expect(result.config.timeoutMs).toBe(60_000);
     expect(result.config.context).toEqual({ maxMessages: 12, maxChars: 16_000 });
+  });
+
+  it("uses the named prompt, explicit built-in, or existing custom policy according to the saved selection", () => {
+    const source = {
+      version: 1, systemPrompt: "Legacy",
+      optimizationPrompts: [{ name: " 中文 ", instructions: "  Preserve wording.\n" }],
+    };
+    for (const [activeOptimizationPrompt, expected] of [[" 中文 ", "  Preserve wording.\n"], [null, undefined], [undefined, "Legacy"]] as const) {
+      const { config, warnings } = parseConfig({ ...source, activeOptimizationPrompt });
+      expect(warnings).toEqual([]);
+      expect(config.optimizationPrompts).toEqual([{ name: "中文", instructions: "  Preserve wording.\n" }]);
+      expect(selectedOptimizationPrompt(config)).toBe(expected);
+    }
+    const { config, warnings } = parseConfig({
+      ...source, activeOptimizationPrompt: "Missing",
+      optimizationPrompts: [...source.optimizationPrompts, { name: "中文", instructions: "Duplicate" },
+        { name: "Multi\nline", instructions: "Invalid" }, { name: "Empty", instructions: " " }],
+    });
+    expect(config.optimizationPrompts).toHaveLength(1);
+    expect(warnings).toHaveLength(4);
+    expect(selectedOptimizationPrompt(config)).toBe("Legacy");
   });
 
   it("defaults quick previews to Compact notes and reads the legacy mode without a warning", () => {

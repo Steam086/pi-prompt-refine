@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createConfigService } from "../../src/app/config-service.js";
-import { DEFAULT_CONFIG, modelKey, type ConfigReader } from "../../src/config.js";
+import { DEFAULT_CONFIG, modelKey, selectedOptimizationPrompt, type ConfigReader } from "../../src/config.js";
 import { deferred, flushPromises } from "../support/helpers.js";
 
 const optimizer = { provider: "local", id: "optimizer" };
@@ -16,6 +16,30 @@ function fixture() {
 }
 
 describe("configuration ownership", () => {
+  it("renames an active prompt in the same snapshot as its selection and rejects stale or duplicate edits", async () => {
+    const write = vi.fn(async (_snapshot: ReturnType<ConfigReader>) => {});
+    const initial = { ...DEFAULT_CONFIG, systemPrompt: "Legacy policy", activeOptimizationPrompt: "First",
+      optimizationPrompts: [{ name: "First", instructions: "First policy" }, { name: "Second", instructions: "Second policy" }] };
+    const config = createConfigService(initial, { defaultSystemPrompt: "Built-in", write, changed: () => {}, unsaved: () => {} });
+    const original = config.read();
+    expect(await config.updateOptimizationPrompt(original, {
+      kind: "save", previousName: "First", preset: { name: "Second", instructions: "Duplicate" },
+    })).toBe("invalid");
+    expect(await config.updateOptimizationPrompt(original, {
+      kind: "save", previousName: "First", preset: { name: "Renamed", instructions: "New policy" },
+    })).toBe("saved");
+    expect(write.mock.calls[0]![0]).toMatchObject({
+      systemPrompt: "Legacy policy", activeOptimizationPrompt: "Renamed",
+      optimizationPrompts: [{ name: "Renamed", instructions: "New policy" }, initial.optimizationPrompts[1]],
+    });
+    expect(await config.updateOptimizationPrompt(original, { kind: "select", name: "Second" })).toBe("stale");
+    expect(await config.updateOptimizationPrompt(config.read(), { kind: "select", name: null })).toBe("saved");
+    expect(selectedOptimizationPrompt(config.read())).toBeUndefined();
+    expect(await config.updateOptimizationPrompt(config.read(), { kind: "select", name: undefined })).toBe("saved");
+    expect(selectedOptimizationPrompt(config.read())).toBe("Legacy policy");
+    expect(write).toHaveBeenCalledTimes(3);
+  });
+
   it("serializes interleaved optimizer, comparison and Settings writes with their accepted snapshots", async () => {
     const { config, writes, write, unsaved } = fixture();
     const initial = config.read();

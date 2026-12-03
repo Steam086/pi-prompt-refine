@@ -1,5 +1,16 @@
 {
   "version": 1,
+  "optimizationPrompts": [
+    {
+      "name": "Concise",
+      "instructions": "Keep short follow-ups brief. Clarify the request and remove repetition while preserving its constraints and references."
+    },
+    {
+      "name": "Structured",
+      "instructions": "Organize distinct tasks and constraints into sections when it improves readability. Preserve the order of dependent steps."
+    }
+  ],
+  "activeOptimizationPrompt": null,
   "model": {
     "provider": "openai",
     "id": "gpt-4.1-mini"

@@ -1,6 +1,6 @@
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { ConfigReader } from "../config.js";
+import type { ConfigReader, OptimizationPromptConfig } from "../config.js";
 import { REFINE_SYSTEM_PROMPT } from "../context.js";
 import type { PreferenceStore } from "../preference-store.js";
 import type { RefineController } from "../controller.js";
@@ -11,7 +11,7 @@ import type { RefineWorkspace } from "../workspace.js";
 import type { RevisionDraft } from "../revision-preferences.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import type { createRequestFlows } from "./request-flows.js";
-import type { createConfigService } from "./config-service.js";
+import type { createConfigService, OptimizationPromptChange } from "./config-service.js";
 import type { SessionPreferences } from "./session-preferences.js";
 import { displayModel, effectiveThinkingLevel, modelRef, sameModel, thinkingSource } from "./model-utils.js";
 import { RESTORED_CONTEXT_HINT, type Notify, type WorkspaceSelection } from "./contracts.js";
@@ -23,8 +23,8 @@ interface WorkspaceActionsDependencies {
     "getCandidateToken" | "getGeneration" | "getTaskDisplayRecords" | "getModel" | "getOriginalRecord" | "getRecord" |
     "getRunElapsed" | "getSessionId" | "getState" | "hasWorkspaceContent" | "isCandidateCurrent" |
     "getNextRunPreferences" | "updateNextRunPreferences" | "updateDraftPreferences">;
-  readConfig: ConfigReader<"maxDraftChars" | "projectContext" | "thinkingLevel" | "systemPrompt">;
-  settings: Pick<ReturnType<typeof createConfigService>, "shortcutSettings" | "contextSettings" | "saveContext" | "saveSystemPrompt">;
+  readConfig: ConfigReader<"maxDraftChars" | "projectContext" | "thinkingLevel" | keyof OptimizationPromptConfig>;
+  settings: Pick<ReturnType<typeof createConfigService>, "shortcutSettings" | "contextSettings" | "saveContext" | "saveSystemPrompt" | "updateOptimizationPrompt">;
   setCompletionContext(ctx: ExtensionContext): void;
   saveOptimizer(model: RefineRequestInput["model"], thinking: NonNullable<RefineRequestInput["thinkingLevel"]> | "inherit"): Promise<boolean>;
   historyStorage(ctx: ExtensionContext, sessionId: string): HistoryStorageStatus;
@@ -186,7 +186,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
       context: settings.contextSettings,
       contextEnabled: () => readConfig().projectContext.enabled,
       optimizer: () => {
-        const { thinkingLevel } = readConfig();
+        const { thinkingLevel, activeOptimizationPrompt, systemPrompt } = readConfig();
         const ref = controller.getModel();
         const model = registeredModels(ctx).find((candidate) => ref && sameModel(candidate, ref));
         const thinkingEnabled = !!model && getSupportedThinkingLevels(model).length > 1;
@@ -198,26 +198,47 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
             : !thinkingEnabled ? "Thinking is fixed for this model."
             : `${thinkingSource(thinkingLevel, ctx.thinkingLevel)}. Changes save immediately.`,
           thinkingEnabled,
+          prompt: activeOptimizationPrompt ?? (activeOptimizationPrompt === null || !systemPrompt ? "Built-in" : "Custom (legacy)"),
         };
       },
       chooseModel: () => openModelPicker(undefined, "settings"),
       editSystemPrompt: () => {
         if (!currentSession()) return undefined;
         const generation = controller.getGeneration();
-        const original = readConfig().systemPrompt;
+        const { systemPrompt, optimizationPrompts, activeOptimizationPrompt } = readConfig();
+        const snapshot = { systemPrompt, optimizationPrompts, activeOptimizationPrompt };
+        const stale = { message: "Not persisted · Context or policy changed. Reopen to edit.", persisted: false };
+        const isCurrent = () => currentSession() && controller.getGeneration() === generation;
+        const update = async (change: OptimizationPromptChange) => {
+          if (!isCurrent()) return stale;
+          switch (await settings.updateOptimizationPrompt(snapshot, change)) {
+            case "stale": return stale;
+            case "invalid": return { message: "Not persisted · Invalid optimization prompt.", persisted: false };
+            case "unchanged": return { message: "No optimization prompt changes.", persisted: true };
+            case "saved": return {
+              message: change.kind === "select" ? "Optimization prompt selected · Applies next round"
+                : "Optimization prompt saved",
+              persisted: true,
+            };
+            case "memory-only": return { message: "Not persisted · Prompt settings updated in this process only", persisted: false };
+          }
+        };
         return {
-          text: original ?? REFINE_SYSTEM_PROMPT,
+          text: systemPrompt ?? REFINE_SYSTEM_PROMPT,
           save: async (text) => {
-            if (!currentSession() || controller.getGeneration() !== generation) {
-              return { message: "Not persisted · Context or policy changed. Reopen to edit.", persisted: false };
-            }
-            switch (await settings.saveSystemPrompt(original, text)) {
-              case "stale": return { message: "Not persisted · Context or policy changed. Reopen to edit.", persisted: false };
+            if (!isCurrent()) return stale;
+            switch (await settings.saveSystemPrompt(systemPrompt, text)) {
+              case "stale": return stale;
               case "empty": return { message: "Not persisted · Prompt cannot be empty.", persisted: false };
               case "unchanged": return { message: "No optimization prompt changes.", persisted: true };
               case "saved": return { message: "Optimization prompt saved · Applies next round", persisted: true };
               case "memory-only": return { message: "Not persisted · Policy applied in this process only", persisted: false };
             }
+          },
+          library: {
+            ...snapshot,
+            select: (name) => update({ kind: "select", name }),
+            savePreset: (previousName, preset) => update({ kind: "save", previousName, preset }),
           },
         };
       },

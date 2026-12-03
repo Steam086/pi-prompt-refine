@@ -226,7 +226,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     input("\t"); input("\x1b[B"); input("\x1b[B");
     expect(frame()).toContain("› Optimization prompt");
     expect(frame()).toContain("Enter/Space: Edit");
-    input("\r");
+    input("\r"); input("e");
     expect(frame()).toContain(original);
     expect(frame()).toContain("Refine only · Applies next round");
     if (choice !== "unchanged") {
@@ -265,6 +265,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
       expect(frame()).not.toContain("Discard unsaved prompt?");
       input("\x1b"); input("y");
     }
+    if (choice !== true) input("\x1b"); // Return from the prompt list to Settings.
     expect(frame()).toContain("› Optimization prompt");
     expect(frame()).toContain("Unsaved settings changes");
     input("\x1b[D");
@@ -302,7 +303,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.holdPanel();
     const view = harness.command("view", harness.context);
     const { panelInput: input } = harness;
-    input("\x1b[D"); input("\t"); input("\x1b[B"); input("\x1b[B"); input("\r");
+    input("\x1b[D"); input("\t"); input("\x1b[B"); input("\x1b[B"); input("\r"); input("e");
     const frame = () => harness.panelLines(120).join("\n");
     expect(frame()).toContain(REFINE_SYSTEM_PROMPT.split("\n").at(-1)!.slice(-37));
     input("\r"); input("Prefer direct phrasing."); input("\x13"); input("y");
@@ -328,7 +329,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.holdPanel();
     const view = harness.command("view", harness.context);
     const { panelInput: input } = harness;
-    input("\x1b[D"); input("\t"); input("\x1b[B"); input("\x1b[B"); input("\r");
+    input("\x1b[D"); input("\t"); input("\x1b[B"); input("\x1b[B"); input("\r"); input("e");
     input(" Updated"); input("\x13");
     const frame = () => harness.panelLines(120).join("\n");
     expect(frame()).toContain("Save optimization prompt?");
@@ -340,7 +341,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(frame()).toContain("› Optimization prompt");
     expect(harness.customCalls()).toBe(1);
     if (scenario === "stale generation") expect(await readFile(path, "utf8")).toBe(before);
-    input("\r");
+    input("\r"); input("e");
     expect(frame()).toContain(scenario === "write failure" ? `${original} Updated` : original);
     if (scenario === "stale generation") expect(frame()).not.toContain("Updated");
     input("\x1b"); input("\x1b"); input("q"); await view;
@@ -375,6 +376,83 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     if (origin === "settings") { harness.panelInput("\x1b"); harness.panelInput("y"); }
     else harness.panelInput("q");
     await view;
+  });
+
+  it("switches a configured prompt for the next round and keeps it across reload", async () => {
+    const first = { name: "Concise", instructions: "Keep the request concise." };
+    const second = { name: "保真", instructions: "Preserve exact wording when practical." };
+    const harness = await makeHarness({ config: {
+      systemPrompt: "Legacy instructions.",
+      optimizationPrompts: [first, second],
+      activeOptimizationPrompt: first.name,
+    } });
+    await trigger(harness);
+    harness.holdPanel();
+    const view = harness.command("view", harness.context);
+    const { panelInput: input } = harness;
+    const frame = () => stripVTControlCharacters(harness.panelLines(120).join("\n"));
+    const path = join(harness.agentDir, "prompt-refine.json");
+    input("\x1b[D"); input("\t"); input("\x1b[B"); input("\x1b[B"); input("\r");
+    expect(frame()).toContain("› ● Concise");
+    expect(frame()).toContain("○ 保真");
+    expect(frame()).toContain("Custom (legacy)");
+    input("\x1b[B"); input("\r");
+    expect(frame()).toContain("Switch optimization prompt?");
+    expect(JSON.parse(await readFile(path, "utf8")).activeOptimizationPrompt).toBe(first.name);
+    input("\x1b");
+    expect(frame()).toContain("› ○ 保真");
+    input("\r"); input("y");
+    await vi.waitFor(() => expect(frame()).toContain("Optimization prompt selected"));
+    expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({
+      optimizationPrompts: [first, second], activeOptimizationPrompt: second.name, systemPrompt: "Legacy instructions.",
+    });
+    expect(harness.complete).toHaveBeenCalledOnce();
+    input("\x1b"); input("q"); await view;
+    const policy = (index: number) => (harness.complete.mock.calls[index]?.[1] as { systemPrompt: string }).systemPrompt;
+    await harness.command("optimize Same-round draft", harness.context);
+    await vi.waitFor(() => expect(harness.complete).toHaveBeenCalledTimes(2));
+    expect(policy(1)).toBe(policy(0));
+    expect(policy(0)).toContain(first.instructions);
+    harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "New round" } }, harness.context);
+    await harness.command("optimize Next-round draft", harness.context);
+    await vi.waitFor(() => expect(harness.complete).toHaveBeenCalledTimes(3));
+    expect(policy(2)).toBe(policy(0).replace(first.instructions, second.instructions));
+    await harness.reload();
+    await harness.command("optimize After reload", harness.context);
+    await vi.waitFor(() => expect(harness.complete).toHaveBeenCalledTimes(4));
+    expect(policy(3)).toContain(second.instructions);
+  });
+
+  it("adds a named prompt and saves changes to both fields in Settings", async () => {
+    const harness = await makeHarness();
+    const path = join(harness.agentDir, "prompt-refine.json");
+    const frame = () => stripVTControlCharacters(harness.panelLines(120).join("\n"));
+    harness.holdPanel();
+    const view = harness.command("view", harness.context);
+    const { panelInput: input } = harness;
+    input("\x1b[D"); input("\t"); input("\x1b[B"); input("\x1b[B"); input("\r");
+    input("n");
+    expect(frame()).toContain("New optimization prompt");
+    input("Minimal 中文"); input("\t"); input("Keep the draft concise.");
+    input("\x13");
+    expect(frame()).toContain("Save optimization prompt?");
+    input("y");
+    await vi.waitFor(() => expect(frame()).toContain("Optimization prompt saved"));
+    let saved = JSON.parse(await readFile(path, "utf8"));
+    expect(saved.optimizationPrompts).toEqual([{ name: "Minimal 中文", instructions: "Keep the draft concise." }]);
+    expect(saved.activeOptimizationPrompt).toBeUndefined();
+    input("\r"); input("\x1b[B"); input("e");
+    expect(frame()).toContain("Edit optimization prompt");
+    expect(frame()).toContain("Keep the draft concise.");
+    input(" Preserve paths."); input("\t"); input("\x05"); input(" v2"); input("\x13"); input("y");
+    await vi.waitFor(async () => {
+      saved = JSON.parse(await readFile(path, "utf8"));
+      expect(saved.optimizationPrompts).toEqual([{
+        name: "Minimal 中文 v2", instructions: "Keep the draft concise. Preserve paths.",
+      }]);
+    });
+    expect(harness.complete).not.toHaveBeenCalled();
+    input("\x1b"); input("q"); await view;
   });
 
   it("opens the model picker from Settings and restores unsaved context on cancel", async () => {

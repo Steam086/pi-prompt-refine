@@ -1,8 +1,13 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
-import { modelKey, type ConfigReader, type ContextSettings, type ModelRef, type RefineConfig } from "../config.js";
+import { modelKey, validOptimizationPromptName, type ConfigReader, type ContextSettings, type ModelRef,
+  type OptimizationPromptConfig, type OptimizationPromptPreset, type RefineConfig } from "../config.js";
 import { bindingConfig, bindingsFrom, type ShortcutBindings } from "../shortcut-bindings.js";
 import { immutable } from "../immutable.js";
 import type { OptimizerDto } from "./api.js";
+
+export type OptimizationPromptChange =
+  | { kind: "select"; name: string | null | undefined }
+  | { kind: "save"; previousName?: string; preset: OptimizationPromptPreset };
 
 export function createConfigService(initial: RefineConfig, deps: {
   defaultSystemPrompt: string;
@@ -87,7 +92,33 @@ export function createConfigService(initial: RefineConfig, deps: {
       if (config.systemPrompt !== expected) return "stale";
       if (!text.trim()) return "empty";
       if (text === (expected ?? deps.defaultSystemPrompt)) return "unchanged";
-      return await apply({ ...config, systemPrompt: text }) ? "saved" : "memory-only";
+      const activeOptimizationPrompt = expected === undefined && config.activeOptimizationPrompt === null
+        ? undefined : config.activeOptimizationPrompt;
+      return await apply({ ...config, systemPrompt: text, activeOptimizationPrompt }) ? "saved" : "memory-only";
+    },
+    async updateOptimizationPrompt(expected: OptimizationPromptConfig, change: OptimizationPromptChange):
+      Promise<"stale" | "invalid" | "unchanged" | "saved" | "memory-only"> {
+      if (expected.optimizationPrompts !== config.optimizationPrompts || expected.systemPrompt !== config.systemPrompt
+        || expected.activeOptimizationPrompt !== config.activeOptimizationPrompt) return "stale";
+      const presets = config.optimizationPrompts ?? [];
+      const active = config.activeOptimizationPrompt;
+      if (change.kind === "select") {
+        const { name } = change;
+        if (typeof name === "string" && !presets.some((preset) => preset.name === name)) return "invalid";
+        if (name === active || active === undefined && !config.systemPrompt && name === null) return "unchanged";
+        return await apply({ ...config, activeOptimizationPrompt: name }) ? "saved" : "memory-only";
+      }
+      const { previousName, preset: { instructions } } = change;
+      const name = change.preset.name.trim();
+      if (!validOptimizationPromptName(name) || !instructions.trim()) return "invalid";
+      const previous = presets.find((preset) => preset.name === previousName);
+      if (previousName !== undefined && !previous) return "stale";
+      if (presets.some((preset) => preset !== previous && preset.name === name)) return "invalid";
+      if (previous?.name === name && previous.instructions === instructions) return "unchanged";
+      const preset = { name, instructions };
+      const optimizationPrompts = previous ? presets.map((entry) => entry === previous ? preset : entry) : [...presets, preset];
+      const activeOptimizationPrompt = previous && active === previous.name ? name : active;
+      return await apply({ ...config, optimizationPrompts, activeOptimizationPrompt }) ? "saved" : "memory-only";
     },
     saveContext(selected: ContextSettings): Promise<boolean> {
       const { projectContext, context } = config;

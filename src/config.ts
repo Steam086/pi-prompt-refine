@@ -38,6 +38,11 @@ export interface ProjectContextConfig {
 export const QUICK_PREVIEW_NOTES = ["hidden", "compact", "expanded"] as const;
 export type QuickPreviewNotes = typeof QUICK_PREVIEW_NOTES[number];
 
+export interface OptimizationPromptPreset {
+  name: string;
+  instructions: string;
+}
+
 export interface RefineConfig {
   version: 1;
   model?: ModelRef;
@@ -45,8 +50,11 @@ export interface RefineConfig {
   thinkingLevel?: ModelThinkingLevel;
   /** Last confirmed thinking level per provider/model, including comparison-only models. */
   modelThinkingLevels: Record<string, ModelThinkingLevel>;
-  /** Custom editing policy; the fixed refiner protocol is always added. */
+  /** Legacy custom policy. Used when no explicit preset or built-in selection is saved. */
   systemPrompt?: string;
+  optimizationPrompts?: OptimizationPromptPreset[];
+  /** A preset name, or null to explicitly use the built-in policy. */
+  activeOptimizationPrompt?: string | null;
   favorites: ModelRef[];
   shortcuts: ShortcutConfig;
   /** Omit for the platform default; null disables the editor and Refine binding. */
@@ -67,7 +75,18 @@ export interface RefineConfig {
 }
 
 export type ConfigReader<K extends keyof RefineConfig = keyof RefineConfig> = () => DeepReadonly<Pick<RefineConfig, K>>;
+export type OptimizationPromptConfig = ReturnType<ConfigReader<"systemPrompt" | "optimizationPrompts" | "activeOptimizationPrompt">>;
 export type ProjectContextPolicy = DeepReadonly<ProjectContextConfig>;
+
+export function validOptimizationPromptName(name: string): boolean {
+  return name.length > 0 && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name);
+}
+
+export function selectedOptimizationPrompt(config: OptimizationPromptConfig): string | undefined {
+  if (config.activeOptimizationPrompt === null) return undefined;
+  return config.optimizationPrompts?.find((entry) => entry.name === config.activeOptimizationPrompt)?.instructions
+    ?? config.systemPrompt;
+}
 
 export interface ContextSettings {
   instructions: "first" | "always" | "off";
@@ -302,6 +321,38 @@ function parseProjectContext(value: unknown, warnings: string[]): ProjectContext
   return config;
 }
 
+function parseOptimizationPrompts(value: Record<string, unknown>, config: RefineConfig, warnings: string[]): void {
+  if (value.systemPrompt !== undefined) {
+    if (typeof value.systemPrompt === "string" && value.systemPrompt.trim()) config.systemPrompt = value.systemPrompt;
+    else warnings.push("systemPrompt must be a non-empty string; using the built-in prompt if no preset is active.");
+  }
+  if (Array.isArray(value.optimizationPrompts)) {
+    const names = new Set<string>();
+    config.optimizationPrompts = value.optimizationPrompts.flatMap((entry: unknown, index: number) => {
+      const name = isRecord(entry) && typeof entry.name === "string" ? entry.name.trim() : "";
+      if (!validOptimizationPromptName(name) || !isRecord(entry) || typeof entry.instructions !== "string" || !entry.instructions.trim()) {
+        warnings.push(`optimizationPrompts[${index}] must have a one-line name and non-empty instructions; ignoring this entry.`);
+        return [];
+      }
+      if (names.has(name)) {
+        warnings.push(`optimizationPrompts[${index}] has a duplicate name; keeping its first occurrence.`);
+        return [];
+      }
+      names.add(name);
+      return [{ name, instructions: entry.instructions }];
+    });
+  } else if (value.optimizationPrompts !== undefined) {
+    warnings.push("optimizationPrompts must be an array; ignoring this value.");
+  }
+  const active = value.activeOptimizationPrompt;
+  if (active === null) config.activeOptimizationPrompt = null;
+  else if (typeof active === "string" && config.optimizationPrompts?.some((entry) => entry.name === active.trim())) {
+    config.activeOptimizationPrompt = active.trim();
+  } else if (active !== undefined) {
+    warnings.push("activeOptimizationPrompt must be a saved prompt name or null; using the custom or built-in prompt.");
+  }
+}
+
 export function parseConfig(value: unknown): LoadedConfig {
   const warnings: string[] = [];
   if (!isRecord(value) || value.version !== 1) {
@@ -319,10 +370,7 @@ export function parseConfig(value: unknown): LoadedConfig {
   config.generateSessionTitle = booleanOption(value.generateSessionTitle, config.generateSessionTitle, "generateSessionTitle", warnings);
   config.desktopNotifications = booleanOption(value.desktopNotifications, config.desktopNotifications, "desktopNotifications", warnings);
   config.historyPersistence = booleanOption(value.historyPersistence, config.historyPersistence, "historyPersistence", warnings);
-  if (value.systemPrompt !== undefined) {
-    if (typeof value.systemPrompt === "string" && value.systemPrompt.trim()) config.systemPrompt = value.systemPrompt;
-    else warnings.push("systemPrompt must be a non-empty string; using the built-in prompt.");
-  }
+  parseOptimizationPrompts(value, config, warnings);
   if (value.model !== undefined) {
     const selected = modelRef(value.model);
     if (selected) config.model = selected;

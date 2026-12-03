@@ -1,6 +1,6 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { ConfigReader } from "../config.js";
+import { selectedOptimizationPrompt, type ConfigReader, type OptimizationPromptConfig } from "../config.js";
 import { buildRefineSystemPrompt, selectHistory, type RevisionInput, type HistorySnapshot } from "../context.js";
 import { captureProjectContext } from "../project-context.js";
 import type { RefineController } from "../controller.js";
@@ -13,7 +13,7 @@ interface RequestFlowDependencies {
   controller: Pick<RefineController,
     "capture" | "createDraft" | "getCandidate" | "getGeneration" | "getModel" | "getState" | "getTaskInput" |
     "isCandidateCurrent" | "startNewOriginal" | "startRecord" | "trigger">;
-  readConfig: ConfigReader<"maxDraftChars" | "context" | "projectContext" | "systemPrompt" | "thinkingLevel">;
+  readConfig: ConfigReader<"maxDraftChars" | "context" | "projectContext" | keyof OptimizationPromptConfig | "thinkingLevel">;
   useContext(ctx: ExtensionContext): void;
   setCompletionContext(ctx: ExtensionContext): void;
   modelSwitchBlocked(ctx: ExtensionContext): boolean;
@@ -62,7 +62,8 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
 
   function captureOriginalInput(ctx: ExtensionContext, draft: string, choice?: RunModel,
     preferences: readonly SelectedPreference[] = initialPreferences(ctx)): RefineRequestInput {
-    const { context, projectContext: projectConfig, systemPrompt } = readConfig();
+    const config = readConfig();
+    const { context, projectContext: projectConfig } = config;
     // Read text only from projected messages. The source entry still holds the unedited original.
     const entries = ctx.sessionManager.buildSessionProjection().entries.flatMap(({ sourceEntry, messages }) =>
       sourceEntry.type === "message" ? messages.map((message) => ({ type: "message", id: sourceEntry.id, message })) : []);
@@ -75,7 +76,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
       draft, model: choice?.model ?? controller.getModel() ?? { provider: "", id: "" },
       ...(choice ? { thinkingLevel: choice.thinking } : {}),
       ...(preferences.length ? { preferences: [...preferences], editingInstruction: composeRevision(preferences, "") } : {}),
-      systemPrompt: buildRefineSystemPrompt(false, systemPrompt),
+      systemPrompt: buildRefineSystemPrompt(false, selectedOptimizationPrompt(config)),
       sessionId: ctx.sessionManager.getSessionId(), branchLeafId: ctx.sessionManager.getLeafId(), history,
       ...(project ? { project } : {}),
     };
