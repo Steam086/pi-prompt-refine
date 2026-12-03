@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { appendFile } from "node:fs/promises";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildRefineInput, buildRefineSystemPrompt, parseRefineOutput, selectHistory } from "../../src/context.js";
+import { checkHistoryRewrite, historyPolicyCases } from "./refine-policy-history.cases.js";
 
 // Explicit opt-in; sends only these synthetic fixtures, never workspace/history.
 // These are preservation/explicit-edit smoke tests, not downstream IFEval scores.
@@ -41,6 +42,10 @@ const cases = [
   { name: "inapplicable-condition-still-allows-useful-rewrite", draft: conversationalDraft,
     instruction: "Prompt rewriting instructions (manually selected):\nIf the draft compares multiple alternatives, organize the comparison as a table.",
     revision: undefined, history: conversationalHistory, check: checkConversationalRewrite },
+  ...Object.values(historyPolicyCases).map((testCase) => ({
+    name: testCase.name, draft: testCase.draft, history: testCase.history,
+    instruction: undefined, revision: undefined, check: (text: string) => checkHistoryRewrite(testCase, text),
+  })),
   { name: "explicit-translation-keeps-response-language",
     draft: `解释 \`${command}\` 的用途，不要执行。请用中文回答。`,
     instruction: "Prompt rewriting instructions (manually selected):\nTranslate the prompt into English.", revision: undefined,
