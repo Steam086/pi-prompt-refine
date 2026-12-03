@@ -423,67 +423,61 @@ export class SettingsPage {
     const chrome = panelHeader(layout, header, layout.headerHeight === 1 && notice ? [] : tabs, footer);
     const contentHeight = chrome.layout.bodyHeight;
     const rows: string[] = [];
-    const optimizerRows = groups.find((section) => section.label === "Optimizer")?.rows ?? [];
     let focusStart = 0;
     let focusEnd = 0;
     let focusedDetail = "";
-    const columns = innerWidth >= 56;
-    const descriptions = innerWidth >= 72;
     const labelWidth = 22;
-    const valueWidth = descriptions ? Math.min(32, Math.floor(innerWidth * 0.32)) : innerWidth - labelWidth - 4;
+    const noteValueWidth = 24;
+    const valueRoom = innerWidth - labelWidth - 4;
+    const noteRoom = valueRoom - noteValueWidth - 2;
     // Clip plain text before styling: ANSI resets from truncation would break the row background.
     const clip = (value: string, width: number) => stripVTControlCharacters(truncateToWidth(value, width, "…"));
-    const cell = (value: string, width: number) => {
-      const text = clip(value, width);
-      return text + " ".repeat(Math.max(0, width - visibleWidth(text)));
-    };
-    const add = (index: number, label: string, value: string, description: string, affordance = "", dimmed = false,
+    const pad = (value: string, width: number) => " ".repeat(Math.max(0, width - visibleWidth(value)));
+    const add = (index: number, label: string, value: string, note: string, affordance = "", dimmed = false,
       options: { detail?: string; shortLabel?: string; shortValue?: string } = {}) => {
       const active = index === this.cursor;
-      label = sanitizeTerminalText(label);
-      value = sanitizeTerminalText(value);
-      description = sanitizeTerminalText(description);
+      value = sanitizeTerminalText(value).replace(/\n/g, " ");
       const suffix = affordance && innerWidth >= 20 ? ` ${affordance}` : "";
-      const labelColor = dimmed ? "dim" : "text";
-      const valueColor = dimmed ? "dim" : active || index === 3 ? "text" : "muted";
-      const fitPriority = optimizerRows.includes(index) || index === 12;
       const suffixWidth = visibleWidth(suffix);
-      let content: string;
-      let valueClipped: boolean;
-      if (columns) {
-        const summaryWidth = innerWidth - labelWidth - valueWidth - 6;
-        const showSummary = descriptions && (!fitPriority || !!description && visibleWidth(description) <= summaryWidth);
-        const modelWidth = visibleWidth(value) + suffixWidth;
-        const nameWidth = index === 3 && modelWidth > innerWidth - labelWidth - 4 && modelWidth <= innerWidth - visibleWidth(label) - 4
-          ? visibleWidth(label) : labelWidth;
-        const width = fitPriority && !showSummary ? innerWidth - nameWidth - 4 : valueWidth;
-        const shownValue = clip(value, width - suffixWidth);
-        valueClipped = shownValue !== value;
-        content = theme.fg(labelColor, active ? theme.bold(cell(label, nameWidth)) : cell(label, nameWidth)) + "  "
-          + theme.fg(valueColor, cell(shownValue + suffix, width));
-        if (showSummary) content += "  " + theme.fg(dimmed ? "dim" : "muted", clip(description, summaryWidth));
+      const quiet = dimmed ? "dim" : "muted";
+      let shownLabel = label;
+      let shownValue = value;
+      let gap = "";
+      let notes = "";
+      if (valueRoom >= 19) {
+        shownLabel += pad(label, labelWidth);
+        gap = "  ";
+        const showNote = !!note && visibleWidth(note) <= noteRoom && visibleWidth(value) + suffixWidth <= noteValueWidth;
+        shownValue = clip(value, (showNote ? noteValueWidth : valueRoom) - suffixWidth);
+        if (showNote) notes = pad(shownValue + suffix, noteValueWidth) + "  " + theme.fg(quiet, note);
       } else {
-        const available = Math.max(1, innerWidth - 2 - suffixWidth);
-        const compactLabel = options.shortLabel ?? (index === 0 ? "Rules" : label);
-        const line = (name: string, val: string) => val ? `${name}: ${val}` : name;
-        const name = innerWidth < 32 || fitPriority && visibleWidth(line(label, value)) > available ? compactLabel : label;
-        let compactValue = index === 0 && this.selected.instructions === "first"
-          ? value.replace("First request only", innerWidth < 20 ? "First" : "First only") : value;
-        if (options.shortValue && visibleWidth(line(name, compactValue)) > available) compactValue = options.shortValue;
-        const text = clip(line(name, compactValue), available);
-        valueClipped = text !== line(name, value);
-        // Match wide rows: emphasize only the focused name, not its value or affordance.
-        const nameText = clip(name, available);
-        // Slice only at the end of the full, untruncated label; never inside a wide grapheme.
-        const tail = nameText === name ? text.slice(name.length) : "";
-        content = theme.fg(labelColor, active ? theme.bold(nameText) : nameText) + theme.fg(valueColor, tail + suffix);
+        const available = innerWidth - 2 - suffixWidth;
+        const fits = (name: string, val: string) => visibleWidth(name) + (val ? 2 + visibleWidth(val) : 0) <= available;
+        const shortValue = options.shortValue ?? value;
+        if (!fits(label, value)) {
+          if (fits(label, shortValue)) shownValue = shortValue;
+          else {
+            shownLabel = options.shortLabel ?? label;
+            if (!fits(shownLabel, value)) shownValue = shortValue;
+          }
+        }
+        if (shownValue && available >= 4) {
+          const reserve = Math.min(visibleWidth(shownValue), Math.max(1, Math.floor((available - 2) / 3)));
+          shownLabel = clip(shownLabel, available - 2 - reserve);
+          gap = ": ";
+          shownValue = clip(shownValue, available - 2 - visibleWidth(shownLabel));
+        } else {
+          shownLabel = clip(shownLabel, available);
+          shownValue = "";
+        }
       }
-      const rendered = innerWidth < 2 ? (active ? "›" : " ") : theme.fg("text", active ? "› " : "  ") + content;
+      const marker = active ? theme.fg("accent", innerWidth < 2 ? "›" : "› ") : "  ".slice(0, innerWidth);
+      const name = theme.fg(dimmed && !active ? "dim" : "text", active ? theme.bold(shownLabel) : shownLabel);
+      const current = shownValue ? theme.fg(active ? "accent" : quiet, shownValue) : "";
+      const rendered = marker + name + gap + current + (suffix ? theme.fg(quiet, suffix) : "") + notes;
       if (active) {
         focusStart = rows.length;
-        focusedDetail = fitPriority
-          ? [valueClipped ? value : "", options.detail ?? description].filter(Boolean).join("\n")
-          : description;
+        focusedDetail = [shownValue !== value ? value : "", options.detail ?? note].filter(Boolean).join("\n");
       }
       rows.push(active ? theme.bg("selectedBg", rendered + " ".repeat(Math.max(0, innerWidth - visibleWidth(rendered)))) : rendered);
       if (active) focusEnd = rows.length;
@@ -494,23 +488,28 @@ export class SettingsPage {
       // Inactive children remain editable; their choices take effect when project context is on.
       const projectValue = (value: string, on: boolean) => !enabled && on ? `${value} · inactive` : value;
       const projectCheckbox = (on: boolean) => !enabled && on ? "On · inactive" : checkbox(on);
-      add(6, "Project context", checkbox(enabled), "Rules, skills and directories");
-      if (this.cursor === 6) focusedDetail = enabled ? "Does not control conversation history." : "Child settings are kept but not applied.";
+      add(6, "Project context", checkbox(enabled), "Rules, skills and directories", "", false, {
+        detail: enabled ? "Controls whether Pi rules, skill metadata and directory listings can go to the optimizer. Does not control conversation history."
+          : "No project context is sent to the optimizer. Child settings are kept but not applied. Conversation history is unaffected.",
+      });
       const mode = this.selected.instructions;
       const ruleValue = mode === "first" && !enabled ? "First only" : instructionLabels[mode];
-      add(0, "Project instructions", projectValue(ruleValue, mode !== "off"), "AGENTS.md and other Pi rules", "›", !enabled);
-      if (this.cursor === 0) {
-        const detail = enabled || mode === "off" ? instructionDescriptions[mode]
-          : "Project context is off: no Pi-loaded rules (e.g. AGENTS.md) go to the optimizer.";
-        focusedDetail = `${detail} Main agent unchanged.`;
-      }
-      add(1, "Directory tree", projectCheckbox(this.selected.tree), "Default tree without history", "", !enabled);
-      if (this.cursor === 1) focusedDetail = "Only used if no history is included. @directory references are separate.";
-      add(2, "Skill metadata", projectCheckbox(this.selected.skills), "Skill names and descriptions", "", !enabled);
-      if (this.cursor === 2) focusedDetail = "Includes names and descriptions only; does not run skills.";
+      const ruleDetail = enabled || mode === "off" ? instructionDescriptions[mode]
+        : "Project context is off: no Pi-loaded rules (e.g. AGENTS.md) go to the optimizer.";
+      add(0, "Project instructions", projectValue(ruleValue, mode !== "off"), "AGENTS.md and Pi rules", "›", !enabled, {
+        shortLabel: "Rules", shortValue: mode === "first" && enabled ? (innerWidth < 20 ? "First" : "First only") : undefined,
+        detail: `${ruleDetail} Main agent unchanged.`,
+      });
+      add(1, "Directory tree", projectCheckbox(this.selected.tree), "Default tree without history", "", !enabled, {
+        shortLabel: "Tree", detail: "Sends the default directory tree to the optimizer only if no history is included. @directory references are separate.",
+      });
+      add(2, "Skill metadata", projectCheckbox(this.selected.skills), "Skill names and descriptions", "", !enabled, {
+        shortLabel: "Skills", detail: "Includes names and descriptions only; does not run skills.",
+      });
       const references = this.selected.referencedDirectories ?? DEFAULT_CONFIG.projectContext.referencedDirectories.enabled;
-      add(7, "Directory references", projectCheckbox(references), "Names from @directory refs", "", !enabled);
-      if (this.cursor === 7) focusedDetail = "Lists names only, not file contents. Separate from the default tree.";
+      add(7, "Directory references", projectCheckbox(references), "Names from @directory refs", "", !enabled, {
+        shortLabel: "Dir refs", detail: "Sends names from @directory references, not file contents. Separate from the default tree.",
+      });
       if (!enabled) rows.push(theme.fg("warning", "Project context is off. Conversation history is unaffected."));
     };
     const addOptimizer = () => {
@@ -527,12 +526,12 @@ export class SettingsPage {
       if (groups.length > 1) rows.push(theme.fg("text", theme.bold(section.label)));
       if (section.label === "Context") addContext();
       else if (section.label === "Optimizer") addOptimizer();
-      else add(shortcutsRow, "Keyboard shortcuts", "", "Change the Refine and Preferences shortcuts", "›");
+      else add(shortcutsRow, "Keyboard shortcuts", "", "", "›", false, { detail: "Change the Refine and Preferences shortcuts." });
       for (const index of section.rows) {
         if (index === quickPreviewNotesRow) {
           const mode = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;
           add(index, "Quick preview notes", quickPreviewNotesLabels[mode], "Next quick preview opening", "›", false,
-            { shortLabel: "Quick notes", detail: "Compact keeps the prompt first. Expanded opens when a result is ready; Hidden hides notes in Compact." });
+            { shortLabel: "Quick notes", detail: "Applies next time the quick preview opens. Compact keeps the prompt first. Expanded opens when a result is ready; Hidden hides notes in Compact." });
           continue;
         }
         if (index === generateSessionTitleRow) {
@@ -542,17 +541,17 @@ export class SettingsPage {
           continue;
         }
         if (index === desktopNotificationsRow) {
-          add(index, "Desktop notifications", this.selected.desktopNotifications ? "On" : "Off", "OSC 777 · Rewrite completion only", "", false,
-            { shortLabel: "Notifications" });
+          add(index, "Desktop notifications", this.selected.desktopNotifications ? "On" : "Off", "Rewrite completion only", "", false,
+            { shortLabel: "Notifications", detail: "Uses OSC 777 to notify on rewrite completion only." });
           continue;
         }
         const spec = NUMBER_SETTINGS[index];
         if (!spec) continue;
         const value = numberSettingValue(this.selected, spec.field) / spec.scale;
         add(index, spec.label, value === 0 ? "Off" : `${value} ${spec.unit}`, spec.summary ?? "", "›", false, {
-          detail: spec.description, shortLabel: spec.shortLabel, shortValue: spec.shortUnit ? `${value}${spec.shortUnit}` : undefined,
+          detail: spec.description, shortLabel: spec.shortLabel,
+          shortValue: value !== 0 && spec.shortUnit !== undefined ? `${value}${spec.shortUnit}` : undefined,
         });
-        if (this.cursor === index && index < 10) focusedDetail = spec.description;
       }
     }
     const details = focusedDetail ? wrapTextWithAnsi(sanitizeTerminalText(focusedDetail), innerWidth) : [];
@@ -562,8 +561,8 @@ export class SettingsPage {
     // detail or paging-hint row on its neighbors.
     const listReserve = contentHeight <= 3 ? 1 : Math.min(3, Math.ceil(contentHeight / 2));
     const detailCapacity = Math.max(0, contentHeight - listReserve);
-    const detailHeight = fitDetails ? Math.min(details.length, detailCapacity) : usualDetailHeight;
-    const paged = fitDetails && detailHeight > 0 && details.length > detailHeight;
+    const detailHeight = fitDetails || details.length > usualDetailHeight ? Math.min(details.length, detailCapacity) : usualDetailHeight;
+    const paged = detailHeight > 0 && details.length > detailHeight;
     const pageHint = paged && detailHeight >= 2 && innerWidth >= 13;
     const detailSize = detailHeight - Number(pageHint);
     this.detailPages = paged ? Math.ceil(details.length / detailSize) : 1;
@@ -577,8 +576,7 @@ export class SettingsPage {
     const body = rows.slice(this.settingsScrollTop, this.settingsScrollTop + listHeight);
     if (detailSize > 0 && details.length && body.length < listHeight) body.push("");
     const detailStart = this.detailPage * detailSize;
-    body.push(...details.slice(detailStart, detailStart + detailSize).map((line, i) => theme.fg("muted",
-      !fitDetails && i === detailSize - 1 && details.length > detailSize ? truncateToWidth(line + "…", innerWidth, "…") : line)));
+    body.push(...details.slice(detailStart, detailStart + detailSize).map((line) => theme.fg("muted", line)));
     if (pageHint) {
       const hint = `PgUp/PgDn · ${this.detailPage + 1}/${this.detailPages}`;
       body.push(theme.fg("muted", visibleWidth(hint) <= innerWidth ? hint : "PgUp/PgDn"));

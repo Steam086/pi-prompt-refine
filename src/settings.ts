@@ -20,10 +20,10 @@ export interface NumberSettingSpec {
 
 export const NUMBER_SETTINGS: Record<number, NumberSettingSpec> = {
   8: { field: "maxMessages", label: "History messages", min: 0, max: 50, unit: "messages", scale: 1,
-    presets: [0, 6, 12, 24, 50], summary: "Max messages to include",
+    presets: [0, 6, 12, 24, 50], shortLabel: "Messages", shortUnit: "",
     description: "Either limit set to 0 turns off history. Counts visible user and assistant messages only." },
   9: { field: "historyMaxChars", label: "History characters", min: 0, max: 100000, unit: "characters", scale: 1,
-    presets: [0, 8000, 16000, 32000, 64000, 100000], summary: "Max characters to include",
+    presets: [0, 8000, 16000, 32000, 64000, 100000], shortLabel: "Chars", shortUnit: "",
     description: "Either limit set to 0 turns off history. Counts role labels as well as message text." },
   10: { field: "maxOutputTokens", label: "Output token limit", min: 16, max: 65536, unit: "tokens", scale: 1,
     presets: [2048, 4096, 8192, 16384, 32768, 65536], shortLabel: "Output",

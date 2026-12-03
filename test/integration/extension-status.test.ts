@@ -39,7 +39,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.panelInput("\t");
     for (let i = 0; i < 8; i++) harness.panelInput("\x1b[B");
     expect(harness.panelLines().join("\n")).toMatch(/› Desktop notifications +Off/);
-    expect(harness.panelLines().join("\n")).toContain("OSC 777 · Rewrite completion only");
+    expect(harness.panelLines().join("\n")).toContain("Uses OSC 777 to notify on rewrite completion only.");
     harness.panelInput(" ");
     expect(harness.panelLines().join("\n")).toMatch(/› Desktop notifications +On/);
     expect(await readFile(file, "utf8")).toBe(before);

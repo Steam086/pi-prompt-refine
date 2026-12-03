@@ -52,7 +52,32 @@ describe("shared refine workspace", () => {
     }
   });
 
-  it.each(["dark", "light"])("keeps focused setting names bold without emphasizing values across resize in %s", (name) => {
+  it.each(["dark", "light"])("moves the accent and full-row highlight with Settings focus in %s", (name) => {
+    const { workspace, theme, actions } = create(40, name, true);
+    const row = (frame: string[], label: string) => frame.find((line) => stripVTControlCharacters(line).includes(label))!;
+    try {
+      workspace.openSettings({ ...actions.context(), instructions: "off" });
+      for (const width of [100, 60, 40, 100]) {
+        const before = workspace.render(width);
+        const selected = row(before, "Project instructions");
+        expect(stripVTControlCharacters(selected)).toMatch(/› Project instructions:? +Off ›/);
+        expect(selected).toContain(theme.getBgAnsi("selectedBg") + theme.fg("accent", "› "));
+        expect(selected).toContain(theme.fg("accent", "Off") + theme.fg("muted", " ›"));
+        expect(row(before, "Directory tree")).toContain(theme.fg("muted", "[x] On"));
+        workspace.handleInput("\x1b[B");
+        const after = workspace.render(width);
+        expect(row(after, "Directory tree")).toContain(theme.getBgAnsi("selectedBg") + theme.fg("accent", "› "));
+        expect(row(after, "Directory tree")).toContain(theme.fg("accent", "[x] On"));
+        expect(row(after, "Project instructions")).toContain(theme.fg("muted", "Off"));
+        expect(row(after, "Project instructions")).not.toContain(theme.getBgAnsi("selectedBg"));
+        workspace.handleInput("\x1b[A");
+        expect(row(workspace.render(width), "Project instructions")).toBe(selected);
+      }
+      expect(actions.saveContext).not.toHaveBeenCalled();
+    } finally { workspace.dispose(); }
+  });
+
+  it.each(["dark", "light"])("accents but does not bold focused values across resize in %s", (name) => {
     const { workspace, terminal, actions, theme } = create(40, name, true);
     const bold = vi.spyOn(theme, "bold").mockImplementation((text) => `\x1b[1m${text}\x1b[22m`);
     actions.optimizer = () => ({ model: "provider/中文😀\x1b[31m".repeat(8), thinking: "Unavailable", thinkingEnabled: false });
@@ -76,8 +101,8 @@ describe("shared refine workspace", () => {
         const frame = workspace.render(width);
         const current = frame.find((line) => stripVTControlCharacters(line).includes("› Thinking"))!;
         const previous = frame.find((line) => /(?:Model|Default model)(?::| {2})/.test(stripVTControlCharacters(line)))!;
-        expect(current).toContain(theme.bold(width >= 100 ? "Thinking".padEnd(22) : "Thinking"));
-        expect(current).toContain(theme.fg("dim", "X").split("X")[0]! + theme.bold(width >= 100 ? "Thinking".padEnd(22) : "Thinking"));
+        expect(current).toContain(theme.fg("text", theme.bold(width >= 100 ? "Thinking".padEnd(22) : "Thinking")));
+        expect(current).toContain(theme.fg("accent", width === 20 ? "Una…" : "Unavailable"));
         expect(previous).toBeDefined();
         expect(previous).not.toContain("\x1b[1m");
       }
@@ -163,6 +188,36 @@ describe("shared refine workspace", () => {
     expect(workspace.render(40).findIndex((line) => stripVTControlCharacters(line).includes("Model:"))).toBe(model);
   });
 
+  it("drops notes before values and retains their information in the selected detail", () => {
+    const { workspace, actions } = create(40, "dark", true);
+    const prompt = "workspace/" + "long-policy-name-".repeat(3) + "end";
+    const optimizer = actions.optimizer!();
+    actions.optimizer = () => ({ ...optimizer, prompt });
+    const lines = (width: number) => workspace.render(width).map((line) => stripVTControlCharacters(line).replace(/^│|│$/g, "").trim());
+    const row = (frame: string[], label: string) => frame.find((line) => line.includes(label))!;
+    try {
+      workspace.openSettings(undefined, 8);
+      const context = lines(100).join("\n");
+      expect(context).not.toMatch(/Max (messages|characters) to include/);
+      expect(context).toContain("Counts visible user and assistant messages only.");
+      workspace.openSettings(undefined, 7);
+      expect(row(lines(100), "Directory references")).toContain("Names from @directory refs");
+      const narrowContext = lines(40).join(" ");
+      expect(narrowContext).not.toContain("Names from @directory refs");
+      expect(narrowContext).toContain("Sends names from @directory references, not file contents.");
+      workspace.openSettings(undefined, 11);
+      expect(row(lines(100), "Request timeout")).toMatch(/60 seconds › +Excludes queue time/);
+      const narrowOptimizer = lines(60);
+      expect(row(narrowOptimizer, "Request timeout")).toMatch(/› Request timeout +60 seconds ›$/);
+      expect(narrowOptimizer.join(" ")).toContain("Starts when the request runs, not in queue.");
+      workspace.openSettings(undefined, 5);
+      const policy = lines(100);
+      expect(row(policy, "Optimization prompt")).toMatch(new RegExp(`${prompt} ›$`));
+      expect(policy.join(" ")).toContain("not the main agent's prompt. Applies next round.");
+      expect(lines(40).join("")).toContain(prompt);
+    } finally { workspace.dispose(); }
+  });
+
   it.each(["dark", "light"])("keeps Optimizer values and key details readable from 32 to 120 columns in %s", (name) => {
     const { workspace, actions, terminal } = create(16, name, true);
     const model = "provider/中文😀-long-model-with-a-distinctive-suffix";
@@ -184,7 +239,7 @@ describe("shared refine workspace", () => {
         const row = plain.find((line) => line.startsWith("› "))!;
         expect(row).toMatch(value);
         if (cursor !== 3) expect(row).not.toContain("…");
-        else if (width >= 80) expect(row).toContain(model);
+        else if (width === 120) expect(row).toContain(model);
         else expect(plain.slice(plain.indexOf(row) + 1).join("")).toContain(model);
         const detailText = (lines: string[]) => lines.slice(lines.findIndex((line) => line === row) + 1)
           .filter((line) => !line.startsWith("PgUp/PgDn") && !line.endsWith("›") && !line.startsWith("╰")).join(" ");
@@ -577,7 +632,8 @@ describe("shared refine workspace", () => {
     workspace.openSettings(undefined, 4);
     const output = textOf(workspace.render(100));
     expect(stripVTControlCharacters(output)).toContain("Unavailable — select model first");
-    expect(output).toContain(theme.fg("dim", "Thinking              "));
+    expect(output).toContain(theme.fg("text", theme.bold("Thinking".padEnd(22))));
+    expect(output).toContain(theme.fg("accent", "Unavailable — select model first"));
     expect(output).not.toContain("Enter");
     expect(output).not.toContain("Cycle");
     for (const key of ["\r", " ", "\x1b[Z"]) workspace.handleInput(key);

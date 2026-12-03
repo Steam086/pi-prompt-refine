@@ -171,8 +171,9 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         input("\x1b[C");
         const settings = passivePage("Settings", "Settings", ["Ctrl+S", "Save"]);
         const focusedSetting = settings.find((line) => strip(line).includes("› Project instructions"));
-        expect(focusedSetting).toContain(theme.getBgAnsi("selectedBg"));
+        expect(focusedSetting).toContain(theme.getBgAnsi("selectedBg") + theme.fg("accent", "› "));
         expect(focusedSetting).toMatch(/\x1b\[1mProject instructions *\x1b\[22m/);
+        expect(focusedSetting).toContain(theme.fg("accent", "Always"));
         for (let i = 0; i < 6; i++) input("\x1b[B");
         const model = frame("Settings / cross-group focus", false).map(strip).join("\n");
         expect(model).toMatch(/› Default model:? +provider\/rewrite-model/);
