@@ -85,6 +85,39 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
 
+  it.each([["regular", "dark"], ["fullscreen", "light"]] as const)("keeps sources near names without narrowing the dock (%s, %s)", async (mode, theme) => {
+    const h = await makeHarness({ widgetHost: true, renderer: { mode, theme } });
+    const store = new PreferenceStore(h.agentDir, h.context.cwd);
+    const name = "Clarify Prompt Intent 中文";
+    await store.save("global", { name, body: "State the main intent." });
+    await h.reload();
+    h.setEditorText("Original draft");
+    const { tui, terminal, input } = h.renderer!;
+    const screen = () => {
+      tui.renderNow();
+      return (tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines).map(stripTerminalSequences);
+    };
+    const view = shortcut(h, "alt+p")(h.context);
+    try {
+      await vi.waitFor(() => expect(screen().some(line => line.includes(name))).toBe(true));
+      for (const [columns, gap] of [[64, 20], [168, 42], [240, 42]] as const) {
+        Object.assign(terminal, { columns });
+        const lines = screen();
+        const top = lines.findIndex(line => line.startsWith("╭"));
+        const bottom = lines.findIndex(line => line.startsWith("╰"));
+        const editor = lines.findIndex(line => line.trim() === "Original draft");
+        const row = lines.find(line => line.includes(name));
+        expect(lines[top]).toBe(`╭${"─".repeat(columns - 2)}╮`);
+        expect(bottom).toBeGreaterThan(top);
+        expect(editor).toBeGreaterThan(bottom);
+        expect(row?.split(name)[1]?.match(/^( +)Global/u)?.[1]?.length).toBe(gap);
+      }
+    } finally {
+      input(esc);
+      await view;
+    }
+  });
+
   it.each([false, true])("Esc leaves no draft or choice behind before direct Refine (toggled: %s)", async (toggle) => {
     const h = await makeHarness();
     h.setEditorText(draft); h.holdPanel();

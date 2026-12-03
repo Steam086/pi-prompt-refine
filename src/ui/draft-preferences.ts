@@ -7,6 +7,8 @@ import { sanitizeTerminalText } from "../presentation.js";
 import type { PreferenceRepository, SelectedPreference } from "../revision-preferences.js";
 import { quickPreferencesHeight, workspaceFrame, workspaceLayout, type PanelPlacement } from "../workspace-overlay.js";
 
+const DRAFT_CHECKLIST_MAX_WIDTH = 80;
+
 interface DraftPreferencesOptions {
   draft: string;
   initial: SelectedPreference[];
@@ -61,7 +63,8 @@ export function mountDraftPreferences({ draft, initial, repository, tui, theme, 
         : showOriginal ? theme.fg("muted", `Original: ${excerpt}`) : undefined;
       const listRoom = height - Number(!!detail && height > 1);
       const listHeight = mode === "read" ? listRoom : Math.min(listRoom, picker.listHeight());
-      const list = picker.render(cols, listHeight, !feedback, false);
+      const listWidth = mode === "read" ? cols : Math.min(cols, DRAFT_CHECKLIST_MAX_WIDTH);
+      const list = picker.render(listWidth, listHeight, !feedback, false);
       // A group boundary can leave one row unused in a full list viewport. Keep the frame stable.
       if (mode !== "read") while (list.length < listHeight) list.push("");
       const body = detail ? height > 1 ? [list[0] ?? "", detail, ...list.slice(1)] : [detail] : list;
