@@ -1,4 +1,5 @@
 Source scripts/readme-demo/terminal.tape
+Set Height 864
 
 Hide
 Type@1ms "bash scripts/readme-demo/session.sh revise"
