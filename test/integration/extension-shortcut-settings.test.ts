@@ -167,7 +167,7 @@ it("restores the macOS Preferences default in Settings and uses it inside Worksp
   await h.reload();
   const workspace = h.command("", h.context);
   press("\x11");
-  expect(frame()).toContain("Preferences · This session");
+  expect(frame()).toMatch(/selected · (?:This session|Future prompts in this session)/);
   press(esc, esc);
   await workspace;
   expect(h.shortcuts.has("alt+p")).toBe(false);

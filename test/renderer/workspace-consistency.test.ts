@@ -300,11 +300,14 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
           tui.renderNow();
           expect(strip(screenLines(tui).join("\n"))).toContain("Preserve 中文😀");
         });
-        const preferences = frame("Preferences").join("\n");
-        operationHint(preferences, "Space", "Toggle");
-        for (const [key, label] of [["n", "Add"], ["e", "Edit"], ["x", "Delete"]] as const) operationHint(preferences, key, label);
-        expect(strip(preferences)).toContain("n Add · e Edit · x Delete");
-        expect(preferences).toContain(theme.fg("text", theme.bold("Preserve 中文😀")));
+        const preferences = frame("Preferences");
+        const shortcuts = frameHints(preferences);
+        expect(shortcuts).toEqual([preferences.at(-2)]);
+        expect(frameHeader(preferences)).toHaveLength(1);
+        for (const [key, label] of [["Esc", "Back"], ["?", "Keys"], ["Space", "Toggle"], ["Enter", "Read"]] as const) {
+          operationHint(shortcuts[0]!, key, label);
+        }
+        expect(preferences.join("\n")).toContain(theme.fg("text", theme.bold("Preserve 中文😀")));
         input("\r");
         const reading = frame("Preferences / read").join("\n");
         operationHint(reading, "Esc", "Back");

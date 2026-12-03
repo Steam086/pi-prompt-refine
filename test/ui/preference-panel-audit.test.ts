@@ -192,14 +192,13 @@ describe("selected-only preference audit", () => {
 
   it("keeps s as text in Search and forms and advertises only current-focus actions", async () => {
     const f = setup([selectPreference(a)]); await loaded(f.panel);
-    expect(f.panel.render(100).join("\n")).toContain(formatKeyHint(["s", "Selected only"], f.theme));
     f.panel.handleInput("s");
     expect(f.panel.render(100).join("\n")).toContain(formatKeyHint(["Space", "Deselect"], f.theme));
     f.panel.handleInput("/"); f.panel.handleInput("s");
     expect(text(f.panel)).toContain("Search: s");
     expect(text(f.panel)).not.toContain("Search: Search:");
     expect(text(f.panel)).toContain("Selected only ");
-    expect(f.panel.render(100).slice(-2).join("\n")).not.toContain(formatKeyHint(["s", "All"], f.theme));
+    expect(text(f.panel).split("\n").at(-1)?.trim()).toBe("Esc Back · Enter Browse");
     f.panel.handleInput(enter); f.panel.handleInput("s"); f.panel.handleInput("n"); f.panel.handleInput("s");
     expect(text(f.panel)).toContain("Name: s");
     f.panel.handleInput(tab); f.panel.handleInput("s");

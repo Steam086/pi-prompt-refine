@@ -67,7 +67,7 @@ capture empty
 assert_cursor empty 0
 rg -Fq 'n: New draft' "$out/empty.txt"
 key p
-wait_for 'Preferences · This session'
+wait_for 'selected · This session'
 key Escape
 wait_for 'No current prompts.'
 key Right

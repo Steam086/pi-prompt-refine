@@ -1,10 +1,10 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
+import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { SessionPreferences } from "../../src/app/session-preferences.js";
 import { PreferencePanel } from "../../src/preference-panel.js";
-import { panelLayout } from "../../src/panel-layout.js";
+import { panelGeometry, panelLayout } from "../../src/panel-layout.js";
 import { preferenceKey, selectPreference, type PreferenceRepository } from "../../src/revision-preferences.js";
-import { formatKeyHint } from "../../src/key-hints.js";
 import { a, b, backTab, down, enter, esc, highlightedRow, left, loaded, right, setup, tab, text, up } from "../support/preference-panel.js";
 
 function defaultsSetup(theme: string, purpose: "revise" | "session" | "audit" = "revise") {
@@ -35,9 +35,7 @@ function defaultsSetup(theme: string, purpose: "revise" | "session" | "audit" = 
 describe.each(["dark", "light"])("Defaults view (%s)", (themeName) => {
   it("shows explicit values in their own view, keeps the captured selection, and restores the library position", async () => {
     const f = defaultsSetup(themeName); await loaded(f.panel);
-    for (const hint of [["n", "Add"], ["e", "Edit"], ["x", "Delete"]] as const) {
-      expect(f.panel.render(100).join("\n")).toContain(formatKeyHint(hint, f.theme));
-    }
+    expect(text(f.panel).split("\n").at(-1)).toContain("→ Defaults");
     const before = highlightedRow(f.panel);
     expect(before).toMatch(/\[x\] Concise 中文 +Global/);
     f.panel.handleInput("g"); f.panel.handleInput("G"); f.panel.handleInput("\x1b[103:71;2u");
@@ -75,11 +73,22 @@ describe.each(["dark", "light"])("Defaults view (%s)", (themeName) => {
 
   it("keeps session overrides and their styling separate from saved defaults", async () => {
     const f = defaultsSetup(themeName, "session"); await loaded(f.panel);
+    const wide = f.panel.render(140, panelGeometry(140, 24, 160)).map(stripVTControlCharacters);
+    expect(wide[1]?.trim()).toMatch(/^Preferences +Library +Defaults$/);
+    expect(wide.join("\n")).toContain("1/2 · 1 selected · Future prompts in this session");
+    expect(wide.join("\n")).toContain("Inherits defaults");
+    expect(wide.join("\n")).not.toMatch(/Library 1\/2|This session:|Reset override/);
+    expect(text(f.panel)).toContain("1/2 · 1 selected · This session");
+    expect(text(f.panel, 38)).toContain("1/2 · 1 selected · This session");
+    f.panel.handleInput("?");
+    expect(text(f.panel)).toMatch(/r +Reset the override and follow the effective default/);
+    f.panel.handleInput(esc);
     const row = () => f.panel.render(100).find((line) => line.includes(a.name) && /\[[x ]\]/.test(line));
     expect(highlightedRow(f.panel)).toMatch(/\[x\] Concise 中文 +Global/);
     expect(row()).toContain(f.theme.fg("text", "[x]"));
     f.panel.handleInput(" ");
     expect(highlightedRow(f.panel)).toMatch(/\[ \] Concise 中文 +S +Global/);
+    expect(text(f.panel)).toContain("Override · Off");
     expect(row()).toContain(f.theme.fg("muted", "[ ]"));
     expect(row()).toContain(f.theme.fg("accent", "S"));
     f.panel.handleInput(right); f.panel.handleInput(" "); await loaded(f.panel, "Project default saved: On");

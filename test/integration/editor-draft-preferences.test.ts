@@ -200,8 +200,9 @@ describe("Preferences for the editor's current draft", () => {
     await vi.waitFor(() => expect(workspaceScreen()).toContain("Prompt refine · Tasks"));
     press("p");
     await vi.waitFor(() => expect(workspaceScreen()).toMatch(/\[x\] Baseline +Global/));
-    expect(workspaceScreen()).toContain("Space Session");
-    expect(workspaceScreen()).toContain("r Reset override");
+    expect(workspaceScreen()).toContain("Space Toggle");
+    expect(workspaceScreen()).toContain("selected · This session");
+    expect(workspaceScreen()).not.toContain("r Reset override");
     findPreference("Baseline"); press(" ");
     expect(workspaceScreen()).toMatch(/\[ \] Baseline +S +Global/);
     findPreference("Session wording"); press(" ");

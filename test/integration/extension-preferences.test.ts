@@ -115,7 +115,7 @@ describe("explicit candidate revision", () => {
     h.panelInput("p");
     await vi.waitFor(() => {
       const screen = h.panelLines(100).join("\n");
-      expect(screen).toContain("Preferences · This session");
+      expect(screen).toContain("selected · This session");
       expect(screen).toContain("[ ] In Your Own Words");
     });
     findPreference(h, "In Your Own Words");
@@ -175,7 +175,7 @@ describe("explicit candidate revision", () => {
     expect(h.complete).toHaveBeenCalledTimes(1);
 
     press("P");
-    await vi.waitFor(() => expect(output()).toContain("Preferences · This session"));
+    await vi.waitFor(() => expect(output()).toMatch(/selected · (?:This session|Future prompts in this session)/));
     expect(output()).toContain("0 selected");
     press("\x1b", "m");
     await vi.waitFor(() => expect(output()).toContain("Run original with another model"));
@@ -240,7 +240,7 @@ describe("explicit candidate revision", () => {
       for (const inspect of [false, true]) {
         if (inspect) h.panelInput("\r");
         h.panelInput("p"); await vi.waitFor(() => expect(output()).toContain("[ ] Frozen 中文😀"));
-        expect(output()).toContain("Preferences · This session");
+        expect(output()).toContain("selected · This session");
         expect(output()).not.toContain("(read-only)");
         h.panelInput(" "); expect(output()).toContain("[x] Frozen 中文😀");
         h.panelInput(" "); expect(output()).toContain("[ ] Frozen 中文😀");
@@ -394,7 +394,7 @@ describe("explicit candidate revision", () => {
     let view = h.command("view", h.context); h.panelInput("s"); await view;
     view = h.command("", h.context); h.panelInput("p");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("[ ] In Your Own Words"));
-    expect(h.panelLines().join("\n")).toContain("Preferences · This session");
+    expect(h.panelLines(100).join("\n")).toContain("selected · This session");
     h.panelInput("n"); h.panelInput("Unsaved form");
     h.handlers.get("session_before_switch")?.[0]?.({}, h.context); await view;
     h.panelInput("\x1b[Z"); h.panelInput("\r"); h.panelInput("\x1b[13;3u");

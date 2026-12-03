@@ -286,7 +286,7 @@ describe("three-action preference library", () => {
     expect(f.repo.save).toHaveBeenCalledOnce();
   });
 
-  it("keeps library hints below the heading and hides them while Search owns the keys", async () => {
+  it("keeps browsing shortcuts in one footer and exposes library actions in help", async () => {
     const f = setup(); await loaded(f.panel);
     expect(text(f.panel)).toContain("Preferences · This revision");
     expect(highlightedRow(f.panel)).toContain(a.name);
@@ -294,20 +294,18 @@ describe("three-action preference library", () => {
     const heading = lines.findIndex((line) => /Library 1\/2.*│ /.test(line));
     expect(heading).toBeGreaterThan(0);
     expect(lines[heading - 1]).toMatch(/Search:.*│ Concise 中文/);
-    expect(lines[heading + 1]!.split("│")[0]!.trim()).toBe("n Add · e Edit · x Delete");
-    expect(lines.join("\n")).toContain("Esc Back");
-    expect(lines.join("\n")).toContain("Space Toggle · Enter Read");
-    expect(lines.join("\n").match(/s Selected(?: only)?/g)).toHaveLength(1);
-    expect(lines.join("\n").match(/Enter Read/g)).toHaveLength(1);
+    expect(lines[heading + 1]!.split("│")[0]!.trim()).toBe("Unclassified");
+    expect(lines.at(-1)?.trim()).toBe("Esc Back · ? Keys · Space Toggle · Enter Read · / Search");
+    expect(lines.slice(0, -1).join("\n")).not.toMatch(/Esc Back|\? Keys|Space Toggle|Enter Read|\/ Search/);
     for (const removed of ["Show all selected", "Refresh library", "Save highlighted", "Current actual", "Preview after", "Edit selected for", "Clear search"]) {
       expect(text(f.panel)).not.toContain(removed);
     }
-    expect(lines[0]).not.toMatch(/n Add|e Edit|x Delete/);
+    expect(lines.join("\n")).not.toMatch(/n Add|e Edit|x Delete|s Selected|c Clear/);
     for (const key of [tab, backTab]) {
       f.panel.handleInput(key);
       const searching = text(f.panel).split("\n");
-      expect(searching[heading + 1]!.split("│")[0]!.trim()).toBe("");
-      expect(searching.at(-1)).toContain("Enter Browse");
+      expect(searching[heading + 1]!.split("│")[0]!.trim()).toBe("Unclassified");
+      expect(searching.at(-1)?.trim()).toBe("Esc Back · Enter Browse");
       expect(f.panel.render(100).join("\n")).toContain(CURSOR_MARKER);
       f.panel.handleInput(key);
       expect(highlightedRow(f.panel)).toContain(a.name);
@@ -315,6 +313,8 @@ describe("three-action preference library", () => {
     }
     f.panel.handleInput("?");
     expect(text(f.panel)).toMatch(/n \/ e \/ x +Add, edit, or delete in Library \(All\)/);
+    expect(text(f.panel)).toMatch(/s +Switch between All and Selected only/);
+    expect(text(f.panel)).toMatch(/c +Clear selections/);
     expect(text(f.panel)).not.toContain("Manage library");
     f.panel.handleInput(esc);
     expect(highlightedRow(f.panel)).toContain(a.name);

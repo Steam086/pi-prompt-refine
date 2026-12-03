@@ -62,7 +62,7 @@ describe("project defaults through the extension", () => {
     h.panelInput("n"); h.panelInput("Existing draft"); h.panelInput("\r");
     const output = () => h.panelLines(100).join("\n");
     h.panelInput("p"); await vi.waitFor(() => expect(output()).not.toContain("Working…"));
-    expect(output()).toContain("Space Toggle · → Defaults · Enter Read");
+    expect(output()).toContain("Space Toggle · Enter Read · → Defaults");
     await cycleProject(h, entry.name, "On");
     expect(output()).toMatch(/\[ \] Default 中文😀 +(?:Project|Global)/);
     expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: true }]);
@@ -103,7 +103,7 @@ describe("project defaults through the extension", () => {
     findPreference(h, inherited.name); h.panelInput(" ");
     expect(output()).toMatch(/\[ \] Inherited item +S +(?:Project|Global)/); expect(output()).toContain("0 selected");
     await cycleProject(h, inherited.name, "Off", "Inherit", "On");
-    expect(output()).toMatch(/\[ \] Inherited item +S +(?:Project|Global)/); expect(output()).toContain("This session: Off");
+    expect(output()).toMatch(/\[ \] Inherited item +S +(?:Project|Global)/); expect(output()).toContain("Override · Off");
     h.panelInput("r"); expect(output()).toMatch(/\[x\] Inherited item +(?:Project|Global)/);
     h.panelInput(" "); findPreference(h, manual.name);
     h.resize(10);
@@ -129,7 +129,7 @@ describe("project defaults through the extension", () => {
 
     view = h.command("view", h.context);
     h.panelInput("P"); await vi.waitFor(() => expect(output()).toContain("[x] Session item"));
-    expect(output()).toContain("Preferences · This session");
+    expect(output()).toContain("selected · This session");
     findPreference(h, manual.name); h.panelInput(" "); expect(output()).toContain("0 selected");
     h.panelInput("\x1b"); h.panelInput("q"); await view;
     await h.command("optimize Changed session selection", h.context); await flushPromises();
@@ -165,7 +165,7 @@ describe("project defaults through the extension", () => {
     view = h.command("", h.context);
     const output = () => h.panelLines(100).join("\n");
     h.panelInput("p"); await vi.waitFor(() => expect(output()).toMatch(/\[x\] Adopted item +(?:Project|Global)/));
-    expect(output()).toContain("Preferences · This session");
+    expect(output()).toContain("selected · This session");
     findPreference(h, old.name); h.panelInput(" "); expect(output()).toMatch(/\[ \] Adopted item +S +(?:Project|Global)/);
     h.panelInput("\x1b"); h.panelInput("\x1b[C"); h.panelInput("p");
     await vi.waitFor(() => expect(output()).toMatch(/\[x\] Adopted item +(?:Project|Global)/));

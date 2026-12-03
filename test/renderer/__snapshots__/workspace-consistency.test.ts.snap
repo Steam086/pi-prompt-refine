@@ -190,11 +190,10 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 
 === Preferences ===
 ╭───────────────────────────────────────────────────────╮
-│  Preferences · This revision   Esc Back Tab ? Keys    │
+│  Preferences · This revision                          │
 │  ───────────────────────────────────────────────────  │
 │  Search:                                              │
 │  Library 1/1 · 0 selected                             │
-│  n Add · e Edit · x Delete                            │
 │  Unclassified                                         │
 │  › [ ] Preserve 中文😀                        Global  │
 │                                                       │
@@ -202,7 +201,8 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │                                                       │
 │                                                       │
 │                                                       │
-│  Space Toggle · Enter Read · s Selected only          │
+│                                                       │
+│  Esc Back · ? Keys · Space Toggle · Enter Read        │
 ╰───────────────────────────────────────────────────────╯
 
 === Preferences / read ===

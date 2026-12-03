@@ -45,11 +45,10 @@ type Page = { kind: "list" | "defaults" } | { kind: "read"; title: string; docum
   | { kind: "delete"; entry: RevisionPreference; document: PreferenceDocument };
 type Action = "new" | "edit" | "delete";
 const ACTIONS = [
-  { id: "new", key: "n", label: "Add" },
-  { id: "edit", key: "e", label: "Edit" },
-  { id: "delete", key: "x", label: "Delete" },
+  { id: "new", key: "n" },
+  { id: "edit", key: "e" },
+  { id: "delete", key: "x" },
 ] as const;
-const MANAGEMENT_HINTS: KeyHint[] = ACTIONS.map(({ key, label }) => [key, label]);
 const KINDS = ["rewrite", "task", "result"] as const;
 const SCOPES = ["project", "global"] as const;
 const TYPE_LABELS = KINDS.map((kind) => preferenceGroup({ metadata: { kind, description: "", activation: "manual" } }));
@@ -311,7 +310,7 @@ export class PreferencePanel {
     let document: PreferenceDocument;
     if (this.actions.session) {
       const override = this.actions.session.override(preferenceKey(entry));
-      document = details(entry, [{ text: `This session: ${override === undefined ? "Inherits defaults" : override ? "On" : "Off"}`, color: "muted" },
+      document = details(entry, [{ text: override === undefined ? "Inherits defaults" : `Override · ${override ? "On" : "Off"}`, color: "muted" },
         ...(!source || unavailable ? [{ text: unavailable ? "Library unavailable" : "Deleted source", color: "warning" as const }] : [])]);
     } else if (this.selectedOnly && local) {
       document = [{ text: "Selected snapshot", color: "text", heading: true }, ...details(local, [
@@ -341,7 +340,7 @@ export class PreferencePanel {
   private listHelp(): KeyHelpSection[] {
     const browse: KeyHint[] = [
       ["Tab / Shift+Tab", "Switch between list and Search"],
-      ["/", "Search by name or instruction"],
+      ["/", "Search by name, description, or instruction"],
       ["↑↓ / PgUp / PgDn", "Browse entries"],
       ["Enter", "Read the highlighted entry; leave Search first"],
       ["Esc", "Go back; leave Search first"],
@@ -697,14 +696,19 @@ export class PreferencePanel {
     const audit = this.purpose === "audit";
     const session = this.purpose === "session";
     const searching = this.focus === "search";
-    const shortTarget = this.purpose === "refine" ? "Unsent" : this.purpose === "nextRun" ? "Next run" : session ? "Session" : "Revision";
+    const shortTarget = this.purpose === "refine" ? "Unsent" : this.purpose === "nextRun" ? "Next run" : "Revision";
     const target = this.purpose === "refine" ? "Unsent original" : this.purpose === "nextRun" ? shortTarget : `This ${shortTarget.toLowerCase()}`;
     const selectionLabel = `${this.selected.length} selected`;
-    const selectionScope = !selectable ? " (read-only)" : session ? " · Future prompts" : "";
+    const count = ` · ${selectionLabel}`;
+    const summarySuffixes = session ? [`${count} · Future prompts in this session`, `${count} · This session`,
+      ...(this.selectedOnly ? [" · This session"] : []), count]
+      : selectable ? [count] : [`${count} (read-only)`, count];
     const auditScope = this.actions.audit?.scope;
     const auditTitle = auditScope ? `Adopted preferences · ${auditScope}` : "Adopted preferences";
     const shortAuditTitle = auditScope ? `${auditScope} audit` : "Adopted";
-    let title = managing ? "Preferences library" : audit ? auditTitle : `Preferences · ${target}`;
+    let title = managing ? "Preferences library" : audit ? auditTitle : session ? "Preferences" : `Preferences · ${target}`;
+    const tabWidth = preferenceTabWidth("Library") + 2;
+    const showTabs = this.canOpenDefaults && w >= 42 && layout.headerHeight > 0;
     const unavailable = this.actions.audit?.unavailable;
     const border = (line: string) => this.theme.fg("borderMuted", line);
     const heading = (text: string) => this.theme.fg("text", this.theme.bold(text));
@@ -726,9 +730,9 @@ export class PreferencePanel {
     let subtitle = "";
     let subtitleColor: DocumentPart["color"] = "muted";
     let renderBody: (height: number) => string[];
-    const viewHint: KeyHint = ["s", this.selectedOnly ? "All" : "Selected only"];
     const back: KeyHint = ["Esc", "Back"];
-    let hints: KeyHint[] = [back, ["Tab", "Focus"], ["?", "Keys"]];
+    let hints: KeyHint[];
+    let hintSeparator = " · ";
     const page = this.page;
     if (page.kind === "read" || page.kind === "help") {
       title = page.kind === "read" ? page.title : "Preferences keys";
@@ -755,6 +759,7 @@ export class PreferencePanel {
           : form.focus === "scope" || form.focus === "type" ? w >= 72 ? "Next option" : "Next" : form.focus === "save" ? "Save" : "Edit"];
       hints = [["Esc", w < 20 ? "" : editing ? "Done" : "Back"], [w < 36 ? "^S" : "Ctrl+S", w >= 72 ? "Save to library" : w >= 11 ? "Save" : ""],
         ...(editing ? [] : [["↑↓", w >= 56 ? "Fields" : ""] as const]), action];
+      if (w < 30) hintSeparator = " ";
     } else {
       const entries = this.entries();
       this.index = Math.min(this.index, Math.max(0, entries.length - 1));
@@ -762,36 +767,31 @@ export class PreferencePanel {
       const status = this.selectedOnly && !this.selected.length
         ? audit ? "No adopted preferences" : "No selections" : !this.library.entries.length && !this.selected.length
           ? "Library is empty" : !entries.length ? "No matches" : "";
-      const source = entries[this.index] && this.source(entries[this.index]!);
-      const toggle: KeyHint | undefined = !searching && selectable && entries.length
-        ? ["Space", this.selectedOnly ? "Deselect" : session ? "Session" : "Toggle"] : undefined;
-      const defaults: KeyHint[] = this.canOpenDefaults ? [["→", "Defaults"]] : [];
-      const read: KeyHint[] = entries.length ? [["Enter", "Read"]] : [];
-      const actions: KeyHint[] = session && toggle ? [...defaults, ["r", "Reset override"], ...read] : [...defaults, ...read];
+      const compact = w < 36;
+      hintSeparator = compact ? " " : " · ";
+      hints = [compact ? ["Esc", ""] : back];
+      if (searching) hints.push(["Enter", compact ? "" : "Browse"]);
+      else {
+        hints.push(["?", compact ? "" : "Keys"]);
+        if (selectable && entries.length) hints.push(["Space", compact ? "" : this.selectedOnly ? "Deselect" : "Toggle"]);
+        if (entries.length) hints.push(compact ? ["↵", ""] : ["Enter", "Read"]);
+        if (this.canOpenDefaults) hints.push(["→", compact ? "" : "Defaults"]);
+        hints.push(["/", compact ? "" : "Search"]);
+      }
       renderBody = (h) => {
-        const view = !audit && (selectable || this.selected.length) ? [viewHint] : [];
-        const context: KeyHint[] = searching ? [["Enter", "Browse"]]
-          : [...(toggle ? [toggle] : []), ...(this.selectedOnly ? view : []), ...actions, ...(!this.selectedOnly ? view : [])];
-        const separator = session && !!toggle && visibleWidth(fittingKeyHints(context, Infinity, this.theme)) > w &&
-          visibleWidth(fittingKeyHints(context, Infinity, this.theme, " ")) <= w ? " " : " · ";
-        if (!searching && selectable && this.selected.length) context.push(["c", "Clear all"]);
-        const shortSelection = !searching && !!defaults.length && h >= 2 && (h < 6 || w < 28);
-        const contextHints = shortSelection ? fittingKeyHints([...(toggle ? [["Space", ""] as const] : []),
-          ["→", w < 18 ? "" : "Defaults"]], w, this.theme)
-          : fittingKeyHints(context, w, this.theme, separator);
-        const pinFeedback = !fit && !audit && h >= 7;
+        const pinFeedback = !fit && !audit && h >= 6;
         const statusRows = !fit && (subtitle || pinFeedback) ? [feedback] : [];
-        const footer = contextHints && (h >= statusRows.length + 5 || shortSelection) ? [contextHints] : [];
-        const height = h - statusRows.length - footer.length;
+        const height = h - statusRows.length;
         const before = pinFeedback ? [] : statusRows;
-        const after = pinFeedback ? [...statusRows, ...footer] : footer;
+        const after = pinFeedback ? statusRows : [];
         const room = height >= 3;
+        const showFeedback = fit && !!subtitle;
+        const showSearch = room && (height > 3 || searching || entries.length <= 1);
+        const showSummary = room && (height > 3 || !searching || entries.length <= 1 || showFeedback);
+        const listHeaderHeight = Number(showSearch) + Number(showSummary);
         const split = height >= 5 && w >= 76;
         const leftWidth = split ? Math.floor(w * 0.43) : w;
-        const managementRow = this.canManageEntries && height >= 4 && (!fit || !searching);
-        const managementHints = managementRow && !searching
-          ? fittingKeyHints(MANAGEMENT_HINTS.slice(0, !source ? 1 : source.scope === "builtin" ? 2 : 3), leftWidth, this.theme) : "";
-        const available = Math.max(1, height - (room ? 2 + Number(managementRow) : 0));
+        const available = Math.max(1, height - listHeaderHeight);
         const search = [this.textField(this.search, "Search:", leftWidth, searching)];
         const window = selectionWindow(entries.length, this.index, available, this.top,
           this.selectedOnly ? undefined : (index) => preferenceGroup(entries[index]!), !fit && available >= 10 ? 1 : 0, this.navigationDirection);
@@ -799,7 +799,7 @@ export class PreferencePanel {
         const rows = window.rows;
         this.viewport = Math.max(1, rows.filter((row) => typeof row === "number").length);
         const listY = chrome.layout.topSeparatorHeight + chrome.layout.headerHeight + chrome.layout.separatorHeight
-          + before.length + (room ? 2 + Number(managementRow) : 0);
+          + before.length + listHeaderHeight;
         const list = rows.map((row, line) => {
           if (typeof row === "string") return this.theme.fg("text", this.theme.bold(truncateToWidth(row, leftWidth, "…")));
           const entry = entries[row]!;
@@ -832,18 +832,14 @@ export class PreferencePanel {
         }
         const rightWidth = split ? w - leftWidth - 3 : w;
         const detail = split && entries[this.index] ? this.document(this.description(entries[this.index]!, true), rightWidth) : [];
-        const countLabel = ` ${entries.length ? this.index + 1 : 0}/${entries.length}`;
-        const headingText = this.theme.fg("text", this.theme.bold(`${audit ? "Adopted" : this.selectedOnly ? "Selected only" : "Library"}${countLabel}`));
-        const count = this.theme.fg("muted", ` · ${selectionLabel}${selectionScope}`);
-        const compactCount = this.theme.fg("muted", ` · ${selectionLabel}`);
-        const suffix = !managing || this.selected.length
-          ? [count, compactCount].find((label) => visibleWidth(headingText + label) <= leftWidth) : undefined;
-        const heading = truncateToWidth(suffix ? headingText + suffix
-          : selectable ? this.theme.fg("muted", selectionLabel) : headingText, leftWidth, "");
-        const showFeedback = fit && !!subtitle;
-        const left = [...search, showFeedback ? truncateToWidth(feedback, leftWidth, "…") : heading,
-          ...(managementRow ? [managementHints] : []), ...list];
-        const used = !fit ? height : Math.min(height, 2 + Number(managementRow) +
+        const listName = audit ? "Adopted " : this.selectedOnly ? "Selected only " : session || showTabs ? "" : "Library ";
+        const position = heading(`${listName}${entries.length ? this.index + 1 : 0}/${entries.length}`);
+        const summary = !managing || this.selected.length ? summarySuffixes.map((suffix) =>
+          position + this.theme.fg("muted", suffix)).find((line) => visibleWidth(line) <= leftWidth) : undefined;
+        const listHeading = truncateToWidth(summary ?? (selectable ? this.theme.fg("muted", selectionLabel) : position), leftWidth, "");
+        const left = [...(showSearch ? search : []),
+          ...(showSummary ? [showFeedback ? truncateToWidth(feedback, leftWidth, "…") : listHeading] : []), ...list];
+        const used = !fit ? height : Math.min(height, listHeaderHeight +
           (entries.length ? entries.length + (this.selectedOnly ? 0 : new Set(entries.map(preferenceGroup)).size) : Math.max(1, list.length)));
         if (!split) return [...before, ...Array.from({ length: used }, (_, i) => left[i] ?? ""), ...after];
         const divider = this.theme.fg("borderMuted", " │ ");
@@ -867,21 +863,13 @@ export class PreferencePanel {
     const severe = subtitleColor !== "muted";
     const feedback = this.theme.fg(subtitleColor, clean(`${severe ? "⚠ " : ""}${subtitle}`));
     let headline = heading(clean(title));
-    let actions = fittingKeyHints(hints, w, this.theme, w < 30 && page.kind === "form" ? " " : " · ");
-    if (page.kind === "list" && layout.headerHeight > 0) {
-      const shortTitle = managing ? "Library" : audit ? shortAuditTitle : shortTarget;
-      const tabWidth = this.canOpenDefaults && w >= 42 ? preferenceTabWidth("Library") + 2 : 0;
-      const available = w - tabWidth;
-      const shownTitle = visibleWidth(title) + 3 + visibleWidth("Esc Tab ?") <= available ? title : shortTitle;
-      const hintWidth = available - visibleWidth(shownTitle) - 3;
-      const compact: KeyHint[] = [back, ["Tab", ""], ["?", "Keys"]];
-      const bare: KeyHint[] = [["Esc", ""], ["Tab", ""], ["?", ""]];
-      const [controls, separator] = visibleWidth(fittingKeyHints(hints, Infinity, this.theme)) <= hintWidth ? [hints, " · "]
-        : visibleWidth(fittingKeyHints(compact, Infinity, this.theme, " ")) <= hintWidth ? [compact, " "] : [bare, " "];
-      const shownHints = fittingKeyHints(searching ? controls.slice(0, 2) : controls, hintWidth, this.theme, separator);
-      headline = heading(shownTitle) + (shownHints ? "   " + shownHints : "");
-      if (tabWidth) headline = preferenceHeading(layout, this.theme, headline, "Library", false, this.clicks, () => this.switchDefaults());
-      actions = "";
+    const bodyRoom = layout.height - layout.topSeparatorHeight - layout.separatorHeight - Number(layout.headerHeight > 0);
+    const actions = page.kind === "list" && severe && bodyRoom < 3 ? "" : fittingKeyHints(hints, w, this.theme, hintSeparator);
+    if (page.kind === "list") {
+      const available = w - (showTabs ? tabWidth : 0);
+      const shortTitle = managing ? "Library" : audit ? shortAuditTitle : session ? "Preferences" : shortTarget;
+      if (visibleWidth(title) > available) headline = heading(shortTitle);
+      if (showTabs) headline = preferenceHeading(layout, this.theme, headline, "Library", false, this.clicks, () => this.switchDefaults());
     }
     const formFeedback = page.kind === "form" && !!subtitle;
     const chrome = panelHeader(layout, [formFeedback && layout.headerHeight === 1 ? feedback : headline,

@@ -128,7 +128,7 @@ describe("preference rendering and responsiveness", () => {
       expect(lines).toHaveLength(panelLayout(width!, rows!).height);
       expect(lines.every((line) => visibleWidth(line) <= width!)).toBe(true);
       expect(lines.join("\n")).not.toContain("\u001b[2J");
-      if (width! >= 40 && rows! >= 16) expect(lines.join("\n")).toContain(formatKeyHint(["s", "All"], f.theme));
+      if (width! >= 40 && rows! >= 16) expect(lines.at(-1)).toContain(formatKeyHint(["?", "Keys"], f.theme));
       f.panel.handleInput("\x1b[6~"); f.panel.handleInput("\x1b[5~");
     }
     f.panel.handleInput("\x1b[H");
@@ -149,8 +149,7 @@ describe("preference rendering and responsiveness", () => {
       }
       expect(footer).toContain("\x1b[1m");
     };
-    check(["Enter", "Read"], ["Esc", "Back"], ["Space", "Toggle"], ["?", "Keys"]);
-    for (const hint of [["n", "Add"], ["e", "Edit"], ["x", "Delete"]] as KeyHint[]) expect(f.panel.render(100).join("\n")).toContain(formatKeyHint(hint, f.theme));
+    check(["Enter", "Read"], ["Esc", "Back"], ["Space", "Toggle"], ["?", "Keys"], ["/", "Search"]);
     f.panel.handleInput(enter); check(["↑↓ / PgUp / PgDn", "Scroll"], ["Esc", "Back"]); f.panel.handleInput(esc);
     f.panel.handleInput("n"); check(["Enter/Space", "Edit"], ["↑↓", "Fields"], ["Esc", "Back"], ["Ctrl+S", "Save to library"]);
     f.panel.handleInput("Name"); f.panel.handleInput(enter);
@@ -205,12 +204,12 @@ describe("preference rendering and responsiveness", () => {
     const f = setup([], "", theme, [a], "manage"); await loaded(f.panel);
     for (const width of [40, 58, 100]) {
       const header = () => frameHeader(f.panel.render(width)).map(stripVTControlCharacters);
-      const origin = () => ["Esc", "Tab"].map((key) => visibleWidth(header()[0]!.split(key)[0]!));
-      const initial = origin();
+      const initial = header();
+      expect(initial).toHaveLength(1);
+      expect(initial[0]?.trim()).toBe("Preferences library");
       for (const key of [tab, tab, backTab, backTab]) {
         f.panel.handleInput(key);
-        expect(header()).toHaveLength(1);
-        expect(origin()).toEqual(initial);
+        expect(header()).toEqual(initial);
       }
     }
     f.panel.handleInput("?"); expect(text(f.panel)).toContain("Preferences keys");
