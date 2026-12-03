@@ -25,11 +25,13 @@ export type { ContextSettings, SettingsResult } from "./settings.js";
 interface WorkspaceActions {
   preferences?: { repository: PreferenceRepository; key?: KeyId | null; maxChars: number };
   sessionPreferences?: SessionPreferenceTarget;
+  displayedRecordId?(): number | undefined;
   /** No save capability means this record is an adopted snapshot, never a selection target. */
   draftPreferences?(id?: number, original?: boolean): {
     selected: SelectedPreference[];
     save?(selected: SelectedPreference[]): string | undefined;
     audit?: PreferenceAudit;
+    nextRun?: boolean;
   } | undefined;
   original?(id?: number): { text: string; save(text: string): string | undefined; cancel(): void } | undefined;
   /** Session-owned text, independent of request snapshots and revision feedback. */
@@ -234,7 +236,7 @@ export class RefineWorkspace implements Component, Focusable {
           return error;
         }),
         back: () => this.closePreferences(),
-      }, save ? "refine" : session ? "session" : usage && id !== undefined ? "audit" : "manage", this.layout);
+      }, save ? target.nextRun ? "nextRun" : "refine" : session ? "session" : usage && id !== undefined ? "audit" : "manage", this.layout);
     this.focused = this.hasFocus;
     this.tui.requestRender();
   }
@@ -410,9 +412,13 @@ export class RefineWorkspace implements Component, Focusable {
       this.openRevision();
       return true;
     }
-    if (key?.toLowerCase() === "p") {
+    if (this.mode === "result" && this.actions.sessionPreferences && (key === "P" || key === "shift+p")) {
+      this.openDraftPreferences();
+      return true;
+    }
+    if (key?.toLowerCase() === "p" || (this.mode === "result" && this.preferencesKey && matchesKey(data, this.preferencesKey))) {
       if (this.mode === "result" && this.actions.sessionPreferences) {
-        this.openDraftPreferences();
+        this.openDraftPreferences(this.actions.displayedRecordId?.());
         return true;
       }
       this.panel.setNotice(`Press f to revise, then open Preferences with ${this.preferencesKey ? this.preferencesKey.toUpperCase() + " or " : ""}Tab.`);

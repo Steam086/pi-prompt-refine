@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { RefineController, type RefineCompletion, type RefineRequest } from "../../src/controller.js";
+import { buildRefineInput } from "../../src/context.js";
 import { BUILTIN_PREFERENCES } from "../../src/preference-store.js";
 import { composeRevision, resolvePreferenceSelection, resultNoteRequests, selectPreference, type RevisionPreference } from "../../src/revision-preferences.js";
 import { input, model, setup } from "../support/controller.js";
@@ -102,6 +103,38 @@ describe("manual-only preference lifecycle", () => {
     expect(controller.getRecord(capture.recordId)!.input.preferences).toBeUndefined();
     expect(jobs).toHaveLength(0);
   });
+});
+
+it("changes same-original runs without changing the original packet or exact retries", async () => {
+  const completed = vi.fn(async (_request: RefineRequest) => success("Result"));
+  const { controller } = setup(completed);
+  const selected = [selectPreference({ id: "literal", scope: "project", version: 1, name: "Commands", body: "Keep commands literal." })];
+  const original = input("Explain the command", { preferences: selected, editingInstruction: composeRevision(selected, "") });
+  const packet = buildRefineInput(original.draft, original.history, "Frozen directory listing", undefined, original.editingInstruction, selected);
+  const run = controller.trigger({ ...original, preparedInput: packet });
+  if (run.kind !== "started") throw new Error(run.kind);
+  await flushPromises();
+  const initial = controller.getTaskInput()!;
+  const version = controller.getNextRunPreferences(run.recordId)!.version;
+  expect(controller.updateNextRunPreferences(run.recordId, version, [])).toBeGreaterThan(version);
+  expect(controller.updateNextRunPreferences(run.recordId, version, selected)).toContain("changed");
+  expect(completed).toHaveBeenCalledTimes(1);
+
+  expect(controller.trigger(initial, { force: true, sameTask: true }).kind).toBe("started");
+  const request = completed.mock.calls[1]![0];
+  const { editing_instruction, ...background } = JSON.parse(packet);
+  expect(editing_instruction).toBe(original.editingInstruction);
+  expect(JSON.parse(request.preparedInput!)).toEqual(background);
+  expect(request.preferences).toEqual([]);
+  controller.capturePreparedInput(request.requestId, request.generation, request.preparedInput!);
+  await flushPromises();
+
+  expect(controller.getOriginalRecord(run.recordId)?.input).toMatchObject({ preferences: selected, preparedInput: packet });
+  expect(controller.rerunRecord(run.recordId, model).kind).toBe("started");
+  expect(completed.mock.calls[2]![0]).toMatchObject({ preferences: selected, preparedInput: packet });
+  const currentVersion = controller.getNextRunPreferences(run.recordId)!.version;
+  controller.onMessageStarted("End round");
+  expect(controller.updateNextRunPreferences(run.recordId, currentVersion, selected)).toContain("changed");
 });
 
 describe("Unsent preference requirements", () => {

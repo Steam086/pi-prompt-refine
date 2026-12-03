@@ -248,7 +248,8 @@ export class TaskPanel {
     }
   }
   handleInput(data: string, refineKey = false): boolean {
-    const key = parseKey(data)?.toLowerCase();
+    const parsed = parseKey(data);
+    const key = parsed?.toLowerCase();
     if (this.document) {
       if (key === "q" || refineKey || this.keys.matches(data, "tui.select.cancel")) this.document = undefined;
       else if (key === "up" || key === "pageup") this.document.scroll = Math.max(0, this.document.scroll - (key === "up" ? 1 : this.viewport));
@@ -382,6 +383,10 @@ export class TaskPanel {
       if (this.usage || this.compareId !== undefined) this.position.scroll = 0;
       return true;
     }
+    if (!this.usage && this.actions.sessionPreferences && (parsed === "P" || key === "shift+p")) {
+      this.actions.preferences?.();
+      return true;
+    }
     if (key === "p" || (this.actions.preferencesKey && matchesKey(data, this.actions.preferencesKey))) {
       if (this.canOpenPreferences()) this.actions.preferences!(row?.record.id, row?.original);
       else this.notice = "Preferences unavailable";
@@ -486,6 +491,7 @@ export class TaskPanel {
       row, storage: this.actions.historyStorage, notice: this.notice, noticeColor: this.noticeColor,
       inspecting: this.inspecting, reading: this.reading, retainedEarlier: this.retainedEarlier, usage: this.usage,
       compareId: this.compareId, inline: !!this.inline(row), preferences: this.canOpenPreferences(),
+      sessionPreferences: !this.usage && this.actions.sessionPreferences,
       revise: !!this.actions.revise, deleteRecords: !!this.actions.deleteRecords, expansion: this.document!.kind === "help" ? this.expansionHint?.() : undefined,
     }, this.theme, this.content);
     this.document!.scroll = result.scroll;

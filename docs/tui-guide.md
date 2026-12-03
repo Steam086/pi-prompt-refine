@@ -39,7 +39,9 @@ An accepted result still in the editor reopens for reading. Use `n` in a task’
 
 ### Preferences
 
-In **Preview**, press `p` on an editable **Unsent** original to choose preferences for that prompt. With any other selection, or with an empty workspace, `p` opens **This session**: choices for new prompts and explicit copies in this Pi session. `Space` toggles and saves immediately. The checkbox and selected count update without another key; `Esc` just returns. Neither action runs a rewrite or writes to the Pi editor.
+In **Preview**, press `p` on an editable **Unsent** original to choose preferences for its first run. On a finished original or run, `p` opens **Next run**: changes apply when you run the same original again with `m`. The original prompt and its frozen background stay the same. Earlier runs and exact retries keep their submitted preferences.
+
+Use `P` (Shift+P) in **Preview** to open **This session** for new prompts and explicit copies. With no selection or a queued or running item selected, `p` also opens **This session**. In an editable list, `Space` saves and updates the selection immediately; `Esc` just returns. Neither action starts a rewrite or writes to the Pi editor.
 
 To request **In Your Own Words** for new drafts in every project, highlight it in the Preferences list and press `G` (Shift+G). Press `G` again to turn the global default off. This works for **Built-in** and **Global** entries. **Project** entries stay local. If another Pi session is already open, reopen its Preferences list to load the change.
 

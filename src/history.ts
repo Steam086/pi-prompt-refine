@@ -36,16 +36,30 @@ export interface TaskDisplayRecord extends Omit<RefineRecord, "input" | "origina
   candidate?: Pick<Candidate, "text" | "additional">;
 }
 
+export interface TaskPreferences {
+  selected: readonly SelectedPreference[];
+  instruction: string;
+}
+
 /** Bounded runtime journal; history-store persists only a minimal projection. Never model context. */
 export class RefineHistory {
   private sequence = 0;
   private records: RefineRecord[] = [];
   private taskVersions = new Map<number, number>();
+  private nextRunPreferences = new Map<number, TaskPreferences>();
   private runVersions = new Map<number, number>();
   private displayRecords?: { sessionId: string; records: readonly TaskDisplayRecord[] };
   private readonly displayRows = new WeakMap<RefineRecord, TaskDisplayRecord>();
   taskVersion(id: number): number { return this.taskVersions.get(id) ?? 1; }
   runVersion(id: number): number { return this.runVersions.get(id) ?? 1; }
+  getNextRunPreferences(taskId: number): TaskPreferences | undefined {
+    const value = this.nextRunPreferences.get(taskId);
+    return value && structuredClone(value);
+  }
+  setNextRunPreferences(taskId: number, value: TaskPreferences): void {
+    this.nextRunPreferences.set(taskId, structuredClone(value));
+    this.touchTask(taskId);
+  }
   private touchTask(id: number): void { this.taskVersions.set(id, this.taskVersion(id) + 1); }
   private touchRun(record: RefineRecord): void {
     this.runVersions.set(record.id, this.runVersion(record.id) + 1);
@@ -58,7 +72,10 @@ export class RefineHistory {
   private pruneVersions(): void {
     const tasks = new Set(this.records.map((record) => record.taskId));
     const runs = new Set(this.records.map((record) => record.id));
-    for (const id of this.taskVersions.keys()) if (!tasks.has(id)) this.taskVersions.delete(id);
+    for (const id of this.taskVersions.keys()) if (!tasks.has(id)) {
+      this.taskVersions.delete(id);
+      this.nextRunPreferences.delete(id);
+    }
     for (const id of this.runVersions.keys()) if (!runs.has(id)) this.runVersions.delete(id);
   }
   constructor(private readonly limit = 100) {}
@@ -67,6 +84,7 @@ export class RefineHistory {
     this.records = structuredClone(records.slice(-this.limit));
     this.invalidateDisplay();
     this.taskVersions.clear();
+    this.nextRunPreferences.clear();
     this.runVersions.clear();
     this.sequence = Math.max(this.sequence, ...this.records.map((record) => record.id));
   }
@@ -193,8 +211,10 @@ export class RefineHistory {
         record.input.projectDiagnostics = structuredClone(diagnostics);
         this.invalidateDisplay(record);
       }
-      if (!record.input.revision) {
-        const originalInput = { ...record.originalInput ?? record.input, preparedInput,
+      const original = record.originalInput ?? record.input;
+      if (!record.input.revision && original.editingInstruction === record.input.editingInstruction &&
+        JSON.stringify(original.preferences ?? []) === JSON.stringify(record.input.preferences ?? [])) {
+        const originalInput = { ...original, preparedInput,
           ...(diagnostics ? { projectDiagnostics: structuredClone(diagnostics) } : {}) };
         for (const sibling of this.records) {
           if (sibling.taskId === record.taskId && sibling.input.sessionId === record.input.sessionId) {

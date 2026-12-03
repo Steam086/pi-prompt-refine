@@ -119,7 +119,8 @@ describe("project defaults through the extension", () => {
     expect(packet(0).editing_instruction).toBe(`Saved editing requirements (manually selected):\n${manual.body}`);
 
     view = h.command("view", h.context);
-    h.panelInput("p"); await vi.waitFor(() => expect(output()).toContain("[x] Session item"));
+    h.panelInput("P"); await vi.waitFor(() => expect(output()).toContain("[x] Session item"));
+    expect(output()).toContain("Preferences · This session");
     findPreference(h, manual.name); h.panelInput(" "); expect(output()).toContain("0 selected");
     h.panelInput("\x1b"); h.panelInput("q"); await view;
     await h.command("optimize Changed session selection", h.context); await flushPromises();

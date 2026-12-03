@@ -249,6 +249,20 @@ export function runInstructions(editingInstruction?: string, preferences?: reado
   return { notes, promptInstruction: notes.length ? promptInstructions(preferences ?? [], "") : editingInstruction };
 }
 
+export function reselectPreparedRefineInput(preparedInput: string, editingInstruction: string | undefined,
+  preferences: readonly SelectedPreference[]): string {
+  // This packet was built locally. Only its requirements change; keep the assembled background verbatim.
+  const packet = JSON.parse(preparedInput) as Record<string, unknown>;
+  const { notes, promptInstruction } = runInstructions(editingInstruction, preferences);
+  delete packet.editing_instruction;
+  delete packet.result_note_requests;
+  if (promptInstruction?.trim()) packet.editing_instruction = promptInstruction;
+  if (notes.length) packet.result_note_requests = notePackets(notes);
+  return JSON.stringify(packet);
+}
+
+const notePackets = (notes: readonly ResultNoteRequest[]) => notes.map(({ body }, i) => ({ id: `r${i + 1}`, instruction: body }));
+
 export function buildRefineInput(draft: string, history: HistorySnapshot, projectContext = "", revision?: RevisionInput, editingInstruction?: string,
   preferences?: readonly SelectedPreference[]): string {
   // Preserve evidence of explicitly selected prior edits. No library lookup.
@@ -262,7 +276,7 @@ export function buildRefineInput(draft: string, history: HistorySnapshot, projec
   return JSON.stringify({
     operation: revision ? "revise" : "refine",
     delivery_context: "existing_session",
-    ...(notes.length ? { result_note_requests: notes.map(({ body }, i) => ({ id: `r${i + 1}`, instruction: body })) } : {}),
+    ...(notes.length ? { result_note_requests: notePackets(notes) } : {}),
     project_context: projectContext || null,
     conversation: {
       scope: "current_branch_visible_user_assistant_text",

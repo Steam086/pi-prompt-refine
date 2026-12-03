@@ -119,7 +119,7 @@ export class PreferencePanel {
     private readonly repository: PreferenceRepository, selected: readonly SelectedPreference[],
     private readonly freeText: string, private readonly maxChars: number,
     private readonly actions: PreferencePanelActions,
-    private readonly purpose: "revise" | "refine" | "session" | "manage" | "audit" = "revise",
+    private readonly purpose: "revise" | "refine" | "nextRun" | "session" | "manage" | "audit" = "revise",
     private readonly layout: PanelLayoutProvider = (width) => panelLayout(width, this.tui.terminal.rows),
   ) {
     this.selected = structuredClone([...selected]);
@@ -252,6 +252,7 @@ export class PreferencePanel {
     this.setSelection(session.read(this.library));
     return true;
   }
+  private get choosingRefinement() { return this.purpose === "refine" || this.purpose === "nextRun"; }
   private toggle(): void {
     const entry = this.highlighted();
     if (!entry) return;
@@ -262,7 +263,7 @@ export class PreferencePanel {
       this.setNotice("Same requirements already selected. Use Selected only (s) to inspect or remove them.", "warning");
     } else if (this.actions.session) this.changeSessionSelection({ kind: "set", key: preferenceKey(entry), enabled: index < 0 });
     else if (index >= 0) this.updateSelection(this.selected.filter((_, i) => i !== index));
-    else if (this.selected.length >= PREFERENCE_SELECTION_LIMIT) this.setNotice(`Select at most ${PREFERENCE_SELECTION_LIMIT} preferences for one ${this.purpose === "refine" ? "refinement" : "revision"}.`, "warning");
+    else if (this.selected.length >= PREFERENCE_SELECTION_LIMIT) this.setNotice(`Select at most ${PREFERENCE_SELECTION_LIMIT} preferences for one ${this.choosingRefinement ? "refinement" : "revision"}.`, "warning");
     else this.updateSelection([...this.selected, selectPreference(entry)]);
   }
   private defaultsFor(entry: RevisionPreference) {
@@ -555,6 +556,7 @@ export class PreferencePanel {
       this.setNotice(this.purpose === "manage" ? "Library management only; no request sent."
         : this.purpose === "audit" ? "Read-only snapshot; no request sent."
         : this.purpose === "session" ? "Session choices are saved on Space; no request sent."
+        : this.purpose === "nextRun" ? "Choices saved on Space for the next run of this original."
         : this.purpose === "refine" ? "Return to the Unsent original and press Enter to refine." : "Return to Revise to request revision with Ctrl+S.");
       this.redraw(); return;
     }
@@ -617,7 +619,7 @@ export class PreferencePanel {
       } else if (enter) {
         const entry = this.highlighted();
         if (entry) this.read(this.purpose === "audit" ? "Adopted preference" : this.purpose === "manage" || this.purpose === "session" ? "Preference details"
-          : this.purpose === "refine" ? "Full editing instruction" : "Full revision instruction", this.description(entry));
+          : this.choosingRefinement ? "Full editing instruction" : "Full revision instruction", this.description(entry));
       }
     }
     this.redraw();
@@ -718,7 +720,8 @@ export class PreferencePanel {
     const audit = this.purpose === "audit";
     const session = this.purpose === "session";
     const searching = this.focus === "search";
-    const target = this.purpose === "refine" ? "Unsent original" : session ? "This session" : "This revision";
+    const shortTarget = this.purpose === "refine" ? "Unsent" : this.purpose === "nextRun" ? "Next run" : session ? "Session" : "Revision";
+    const target = this.purpose === "refine" ? "Unsent original" : this.purpose === "nextRun" ? shortTarget : `This ${shortTarget.toLowerCase()}`;
     const selectionLabel = `${this.selected.length} selected`;
     const selectionScope = !selectable ? " (read-only)" : session ? " · Future prompts" : "";
     const auditScope = this.actions.audit?.scope;
@@ -869,7 +872,7 @@ export class PreferencePanel {
     let headline = heading(clean(title));
     let actions = fittingKeyHints(hints, w, this.theme, w < 30 && page.kind === "form" ? " " : " · ");
     if (page.kind === "list" && layout.headerHeight > 0) {
-      const shortTitle = managing ? "Library" : audit ? shortAuditTitle : this.purpose === "refine" ? "Unsent" : session ? "Session" : "Revision";
+      const shortTitle = managing ? "Library" : audit ? shortAuditTitle : shortTarget;
       const shownTitle = visibleWidth(title) + 3 + visibleWidth("Esc Tab ?") <= w ? title : shortTitle;
       const hintWidth = w - visibleWidth(shownTitle) - 3;
       const compact: KeyHint[] = [back, ["Tab", ""], ["?", "Keys"]];

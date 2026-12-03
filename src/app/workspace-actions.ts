@@ -21,7 +21,8 @@ interface WorkspaceActionsDependencies {
   controller: Pick<RefineController,
     "applyResult" | "deleteRecords" | "getAppliedRecordId" | "getCandidate" |
     "getCandidateToken" | "getGeneration" | "getTaskDisplayRecords" | "getModel" | "getOriginalRecord" | "getRecord" |
-    "getRunElapsed" | "getSessionId" | "getState" | "hasWorkspaceContent" | "isCandidateCurrent" | "updateDraftPreferences">;
+    "getRunElapsed" | "getSessionId" | "getState" | "hasWorkspaceContent" | "isCandidateCurrent" |
+    "getNextRunPreferences" | "updateNextRunPreferences" | "updateDraftPreferences">;
   readConfig: ConfigReader<"maxDraftChars" | "projectContext" | "thinkingLevel" | "systemPrompt">;
   settings: Pick<ReturnType<typeof createConfigService>, "shortcutSettings" | "contextSettings" | "saveContext" | "saveSystemPrompt">;
   setCompletionContext(ctx: ExtensionContext): void;
@@ -74,11 +75,26 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
       shortcutSettings: { ...settings.shortcutSettings, save: async next => currentSession() && settings.shortcutSettings.save(next) },
       preferences: { repository: preferenceRepository(ctx), key: settings.shortcutSettings.active.preferencesKey, get maxChars() { return readConfig().maxDraftChars; } },
       sessionPreferences: sessionPreferences.target(sessionId, currentSession, () => readConfig().maxDraftChars),
+      displayedRecordId: () => controller.getAppliedRecordId() ?? controller.getState().recordId,
       draftPreferences: (id, original) => {
         if (!currentSession()) return undefined;
         const source = id === undefined ? undefined : original ? controller.getOriginalRecord(id) : controller.getRecord(id);
         if (id !== undefined && !source) return undefined;
         if (!source) return { selected: [] };
+        const next = isUsage() ? undefined : controller.getNextRunPreferences(source.id);
+        if (next) {
+          let version = next.version;
+          return {
+            selected: [...next.selected], nextRun: true,
+            save: (selected) => {
+              if (!currentSession()) return "Session changed; no selection applied.";
+              const result = controller.updateNextRunPreferences(source.id, version, selected);
+              if (typeof result === "string") return result;
+              version = result;
+              return undefined;
+            },
+          };
+        }
         const edit = !original && source.kind === "edit";
         const revision = !original && !edit && (source.kind === "revise" || !!source.input.revision);
         const selected = (revision ? source.input.revisionPreferences : source.input.preferences) ?? [];

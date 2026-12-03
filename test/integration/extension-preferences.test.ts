@@ -140,6 +140,83 @@ describe("explicit candidate revision", () => {
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
 
+  it.each(["original", "run"])("applies changes made on the completed %s only to future runs of the same original", async (row) => {
+    const h = await makeHarness();
+    const store = new PreferenceStore(h.agentDir, h.context.cwd);
+    const entry = await store.save("project", { name: "Literal commands", body: "Keep all commands literal." });
+    h.setEditorText("Unrelated editor draft"); h.holdPanel();
+    const view = h.command("", h.context);
+    const output = () => h.panelLines(120).join("\n");
+    const press = (...keys: string[]) => keys.forEach(h.panelInput);
+    const packet = (index: number) => JSON.parse((h.complete.mock.calls[index]![1] as any).messages[0].content[0].text);
+    const draft = "Explain this original prompt.";
+    press("n", draft, "\r", "p");
+    await vi.waitFor(() => expect(output()).toContain("[ ] Literal commands"));
+    findPreference(h, entry.name); press(" ", "\x1b", "\r");
+    await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(1));
+    await flushPromises();
+    const first = packet(0);
+    expect(first.editing_instruction).toContain(entry.body);
+    expect(first).not.toHaveProperty("result_note_requests");
+
+    press("\x1b[H");
+    if (row === "run") press("\x1b[B");
+    press("p");
+    await vi.waitFor(() => {
+      expect(output()).toContain("Preferences · Next run");
+      expect(output()).toContain("[x] Literal commands");
+      expect(output()).not.toContain("Working…");
+    });
+    press("c");
+    findPreference(h, "In Your Own Words"); press(" ", "\x1b", "p");
+    findPreference(h, "In Your Own Words");
+    await vi.waitFor(() => expect(output()).toContain("[x] In Your Own Words"));
+    press("\x1b");
+    expect(h.complete).toHaveBeenCalledTimes(1);
+
+    press("P");
+    await vi.waitFor(() => expect(output()).toContain("Preferences · This session"));
+    expect(output()).toContain("0 selected");
+    press("\x1b", "m");
+    await vi.waitFor(() => expect(output()).toContain("Run original with another model"));
+    press("\r");
+    await vi.waitFor(() => expect(output()).not.toContain("Run original with another model"));
+    expect(h.complete).toHaveBeenCalledTimes(2);
+    expect(packet(1)).toMatchObject({ draft, conversation: first.conversation, project_context: first.project_context,
+      result_note_requests: [{ id: "r1", instruction: expect.stringContaining("restate the goal") }] });
+    expect(packet(1)).not.toHaveProperty("editing_instruction");
+
+    press("\x1b[C", "\x1b[H", "p");
+    expect(output()).toContain("Adopted preferences");
+    expect(output()).toContain("1 selected (read-only)");
+    expect(output()).toContain("Literal commands");
+    press("\x1b", "\x1b[D", "n", draft, "\r", "\r");
+    await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(3));
+    expect(packet(2)).toMatchObject({ draft });
+    expect(packet(2)).not.toHaveProperty("result_note_requests");
+    expect(packet(2)).not.toHaveProperty("editing_instruction");
+    press("q"); await view;
+    expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
+  });
+
+  it("uses next-run choices when regenerating from the result view", async () => {
+    const h = await makeHarness(); await trigger(h);
+    h.holdPanel(); const view = h.command("view", h.context);
+    const output = () => h.panelLines(120).join("\n");
+    h.panelInput("p");
+    await vi.waitFor(() => {
+      expect(output()).toContain("Preferences · Next run");
+      expect(output()).toContain("[ ] In Your Own Words");
+    });
+    findPreference(h, "In Your Own Words");
+    h.panelInput(" "); h.panelInput("\x1b"); h.panelInput("g");
+    await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(2));
+    const context = h.complete.mock.calls[1]![1] as { messages: [{ content: [{ text: string }] }] };
+    expect(JSON.parse(context.messages[0].content[0].text)).toMatchObject({ draft: h.getEditor(),
+      result_note_requests: [{ id: "r1", instruction: expect.stringContaining("restate the goal") }] });
+    h.panelInput("q"); await view;
+  });
+
   it("opens session selection for running/queued originals and children without changing their adopted snapshots", async () => {
     const h = await makeHarness(); const store = new PreferenceStore(h.agentDir, h.context.cwd);
     const entry = await store.save("project", { name: "Frozen 中文😀", body: "Original frozen body.",

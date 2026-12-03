@@ -20,6 +20,7 @@ interface TaskDocumentOptions {
   compareId?: number;
   inline: boolean;
   preferences: boolean;
+  sessionPreferences?: boolean;
   revise: boolean;
   deleteRecords: boolean;
   expansion?: KeyHint;
@@ -81,7 +82,8 @@ export function renderTaskDocument(
     if (inline) hints.push(["Tab / Shift+Tab", "Enter preferences; return to tasks without changing selections"], ["Space", "Toggle at Preferences focus; saved immediately"], ["Enter", "Optimize this Unsent at Preferences focus; search/read never submit"], ["o", "Read original or full preference at its focus"], ["/", "Search at Preferences focus"]);
     if (options.preferences) hints.push(["p", inline ? "More preferences; l manages the library" : options.usage
       ? row ? "Preferences: Unsent choices or read-only adopted snapshots" : "Preferences library"
-      : "Preferences for the selected Unsent or future prompts in this session"]);
+      : "Preferences for this original or, without an editable target, this session"]);
+    if (options.sessionPreferences) hints.push(["P", "Session preferences for new prompts"]);
     if (row) {
       hints.push(["i", row.record.input.contextUnavailable ? "Copy to current" : "Edit original"]);
       if (!row.record.input.contextUnavailable) hints.push(["m", "Run model"]);
