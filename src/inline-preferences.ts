@@ -12,6 +12,7 @@ import { preferenceGroup, preferenceGroupOrder, RESULT_NOTE_HINT, preferenceCont
 
 export interface InlinePreferenceTarget {
   selected: SelectedPreference[];
+  sessionOverride?(key: string): boolean | undefined;
   save?(selected: SelectedPreference[]): string | undefined;
 }
 interface Document { text: string; scroll: number; renderedScroll?: number; width?: number; lines?: string[] }
@@ -352,12 +353,13 @@ export class InlinePreferences {
     for (const row of window.rows) {
       if (typeof row === "string") { result.push(groupHeading(row)); continue; }
       const item = entries[row]!;
-      const local = target.selected.find((selected) => preferenceKey(selected) === preferenceKey(item));
-      const active = this.active && preferenceKey(item) === position.key;
+      const key = preferenceKey(item);
+      const local = target.selected.find((selected) => preferenceKey(selected) === key);
+      const active = this.active && key === position.key;
       const warning = local && this.snapshotWarning(local);
       result.push(renderPreferenceRow({ width, name: local?.name ?? item.name, scope: item.scope,
         selected: !!local, focused: active, cursor: active ? "›" : " ", warning: warning || undefined,
-        showStatus: false, prefixColor: "text",
+        showStatus: false, prefixColor: "text", sessionOverride: target.sessionOverride?.(key),
         defaults: this.options.editDefaults ? preferenceDefaultState(this.library, item) : undefined }, this.theme));
       if (spacious) {
         const summary = showDescription ? (local ?? item).metadata?.description : undefined;

@@ -224,6 +224,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             controller.getGeneration() === generation && ctx.sessionManager.getLeafId() === leaf;
           currentDraftContext = current;
           staged = mountDraftPreferences({ draft, initial: requests.initialPreferences(ctx), repository: preferenceRepository(ctx),
+            sessionOverride: (key) => actions.sessionPreferences?.override(key),
             tui, theme, keys: keybindings, placement, cancel: () => finish(),
             submit: (selected) => {
               if (!current() || ctx.ui.getEditorText() !== draft) {

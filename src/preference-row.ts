@@ -48,7 +48,7 @@ export function renderPreferenceRow(row: PreferenceRow, theme: Pick<Theme, "fg" 
   const prefixWidth = visibleWidth(prefix);
   const project = row.defaults?.project;
   const markers = [
-    row.sessionOverride ? theme.fg("accent", "S") : "",
+    row.sessionOverride === undefined ? "" : theme.fg("accent", "S"),
     project === undefined ? "" : theme.fg("text", project ? "g+" : "g−"),
     row.defaults?.global ? theme.fg("text", "G+") : "",
   ].filter(Boolean);

@@ -13,6 +13,7 @@ interface DraftPreferencesOptions {
   draft: string;
   initial: SelectedPreference[];
   repository: PreferenceRepository;
+  sessionOverride?(key: string): boolean | undefined;
   tui: TUI;
   theme: Theme;
   keys: KeybindingsManager;
@@ -21,13 +22,13 @@ interface DraftPreferencesOptions {
   cancel(): void;
 }
 
-export function mountDraftPreferences({ draft, initial, repository, tui, theme, keys, placement, submit, cancel }: DraftPreferencesOptions):
+export function mountDraftPreferences({ draft, initial, repository, sessionOverride, tui, theme, keys, placement, submit, cancel }: DraftPreferencesOptions):
   Component & Focusable & { dispose(): void; returnsToEditor(): boolean } {
   let selected = initial;
   let error: string | undefined;
   let focused = false;
   const excerpt = sanitizeTerminalText(draft).replace(/\s+/gu, " ").trim();
-  const picker = new InlinePreferences(repository, () => ({ selected, save: (next) => { selected = next; error = undefined; return undefined; } }),
+  const picker = new InlinePreferences(repository, () => ({ selected, sessionOverride, save: (next) => { selected = next; error = undefined; return undefined; } }),
     theme, keys, () => tui.requestRender(), { manage: false, heading: "Preferences · This draft", editDefaults: true });
   picker.setTarget(0, true);
   return {
@@ -55,7 +56,7 @@ export function mountDraftPreferences({ draft, initial, repository, tui, theme, 
         : defaultKeys.length === 2 ? "Project/global defaults" : defaultKeys[0] === "g" ? "Project default" : "Global default"]] : [];
       const hints: KeyHint[] = mode === "select"
         ? compact ? [["Esc", ""], ["↵", "Refine"], ["Space", "✓"], ...defaultHints]
-          : [["Esc", "Cancel"], ["Enter", "Refine"], ["Space", "Toggle"], ...defaultHints, ["/", "Search"], ["o", "Read"], ["c", "Clear"]]
+          : [["Esc", "Cancel"], ["Enter", "Refine"], ["Space", "Draft"], ...defaultHints, ["/", "Search"], ["o", "Read"], ["c", "Clear"]]
         : mode === "search" ? [["Esc", "Back"], ["Enter", "Results"]] : [["Esc", "Back"], ["↑↓", "Scroll"]];
       const chrome = panelHeader({ ...layout, headerHeight: 0, separatorHeight: 0 }, [], [],
         fittingKeyHints(hints, cols, theme, compact ? " " : " · "));

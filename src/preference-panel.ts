@@ -816,7 +816,7 @@ export class PreferencePanel {
           const cursor = active ? "›" : current ? "·" : " ";
           return renderPreferenceRow({ width: leftWidth, name: entry.name, scope: entry.scope,
             selected: !!local, selectionEditable: selectable, focused: active, cursor, warning,
-            sessionOverride: !this.selectedOnly && this.actions.session?.override(preferenceKey(entry)) !== undefined,
+            sessionOverride: this.selectedOnly ? undefined : this.actions.session?.override(preferenceKey(entry)),
             defaults: this.selectedOnly
               ? { global: local?.selectionSource === "global-default", project: local?.selectionSource === "project-default" ? true : undefined }
               : preferenceDefaultState(this.library, entry) }, this.theme);

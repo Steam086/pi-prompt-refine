@@ -6,6 +6,7 @@ import { PreferenceStore } from "../../src/preference-store.js";
 import { preferenceKey, type PreferenceLibrary } from "../../src/revision-preferences.js";
 import { extensionHarnessEnvironment, shortcut } from "../support/extension-harness.js";
 import { deferred } from "../support/helpers.js";
+import { getThemeByName } from "../support/pi-theme.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
 const esc = "\x1b", enter = "\r";
@@ -171,6 +172,56 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.getEditor()).toBe(draft + "π");
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
+  });
+
+  it.each([["regular", "dark"], ["fullscreen", "light"]] as const)("shows session overrides from Workspace p in Ctrl+Q while staging draft choices separately (%s, %s)", async (mode, themeName) => {
+    vi.spyOn(os, "platform").mockReturnValue("darwin");
+    const h = await makeHarness({ useDefaultShortcuts: true, widgetHost: true, renderer: { mode, theme: themeName } });
+    const theme = getThemeByName(themeName)!;
+    const store = new PreferenceStore(h.agentDir, h.context.cwd);
+    const baseline = await store.save("global", { name: "Baseline", body: "Use a neutral tone." });
+    await store.setGlobalDefault(baseline, true);
+    await store.save("project", { name: "Session wording", body: "Use project wording." });
+    await h.reload();
+    h.holdPanel();
+    const press = (...keys: string[]) => keys.forEach(h.renderer!.input);
+    const findPreference = (name: string) => press("/", "\x15", name, enter);
+    const workspaceScreen = () => h.panelLines(100).map(stripTerminalSequences).join("\n");
+    const draftScreen = () => h.widgetLines(100).map(stripTerminalSequences).join("\n");
+    const draftRow = (name: string) => h.widgetLines(100).find((line) => line.includes(name) && /\[[x ]\]/.test(line));
+
+    const workspace = h.command("", h.context);
+    await vi.waitFor(() => expect(workspaceScreen()).toContain("Prompt refine · Tasks"));
+    press("p");
+    await vi.waitFor(() => expect(workspaceScreen()).toMatch(/\[x\] Baseline +G\+ +Global/));
+    expect(workspaceScreen()).toContain("Space Session");
+    expect(workspaceScreen()).toContain("r Reset override");
+    findPreference("Baseline"); press(" ");
+    expect(workspaceScreen()).toMatch(/\[ \] Baseline +S G\+ +Global/);
+    findPreference("Session wording"); press(" ");
+    expect(workspaceScreen()).toMatch(/\[x\] Session wording +S +Project/);
+    press(esc, "q"); await workspace;
+
+    h.setEditorText(draft);
+    const view = shortcut(h, "ctrl+q")(h.context);
+    await vi.waitFor(() => expect(draftScreen()).toMatch(/\[ \] Baseline +S G\+ +Global/));
+    expect(draftScreen()).toMatch(/\[x\] Session wording +S +Project/);
+    expect(draftScreen()).toContain("Space Draft");
+    expect(draftScreen()).not.toContain("r Reset override");
+    expect(draftRow("Baseline")).toContain(theme.fg("accent", "S"));
+    expect(draftRow("Session wording")).toContain(theme.fg("accent", "[x]"));
+    findPreference("Baseline"); press(" ");
+    expect(draftScreen()).toMatch(/\[x\] Baseline +S G\+ +Global/);
+    expect(draftRow("Baseline")).toContain(theme.fg("text", "[x]"));
+    press(esc); await view;
+
+    const reopened = h.command("", h.context);
+    await vi.waitFor(() => expect(workspaceScreen()).toContain("Prompt refine · Tasks"));
+    press("p");
+    await vi.waitFor(() => expect(workspaceScreen()).toMatch(/\[ \] Baseline +S G\+ +Global/));
+    press(esc, "q"); await reopened;
+    expect(h.complete).not.toHaveBeenCalled();
+    expect(h.getEditor()).toBe(draft);
   });
 
   it("saves project and global defaults from Ctrl+Q without changing the open draft's choices", async () => {
