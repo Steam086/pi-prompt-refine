@@ -14,7 +14,8 @@ it("opens Workspace from a blank editor before model setup, even with an Unsent 
   const view = shortcut(h, "ctrl+\\")(h.context);
   const frame = () => h.panelLines(100).join("\n");
   expect(frame()).toContain("No current prompts.");
-  expect(frame()).toContain("Optimizer: No model");
+  expect(frame()).toContain("New draft");
+  expect(frame()).not.toContain("Optimizer:");
   h.panelInput("\x1b[C");
   expect(frame()).toContain("No records yet.");
   h.panelInput(left);
@@ -27,7 +28,7 @@ it("opens Workspace from a blank editor before model setup, even with an Unsent 
   h.panelInput(esc);
   await view;
   const reopened = shortcut(h, "ctrl+\\")(h.context);
-  expect(frame()).toContain("Prompt refine · Tasks");
+  expect(frame()).toContain("Prompt refine");
   expect(frame()).toContain("First draft");
   h.panelInput(esc);
   await reopened;

@@ -65,7 +65,7 @@ key C-\\
 wait_for 'No current prompts.'
 capture empty
 assert_cursor empty 0
-rg -Fq 'n: New draft' "$out/empty.txt"
+rg -Fq 'n New draft' "$out/empty.txt"
 key p
 wait_for 'selected · This session'
 key Escape

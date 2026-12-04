@@ -3,7 +3,7 @@
 exports[`workspace consistency (regular) > dark theme > keeps shared chrome and action hierarchy at 60×20 > compact workspace flow 1`] = `
 "=== Preview ===
 ╭───────────────────────────────────────────────────────╮
-│  Prompt refine · Ta…   Preview    Usage    Settings   │
+│  Prompt refine         Preview    Usage    Settings   │
 │  1 prompt · 2 runs                                    │
 │  ───────────────────────────────────────────────────  │
 │    ▾ 本项目的原始要求                                 │
@@ -20,7 +20,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 
 === Usage ===
 ╭───────────────────────────────────────────────────────╮
-│  Usage · All rounds    Preview    Usage    Settings   │
+│  Usage                 Preview    Usage    Settings   │
 │  1 prompt · 2 runs                                    │
 │  ───────────────────────────────────────────────────  │
 │    ▾ 本项目的原始要求                                 │

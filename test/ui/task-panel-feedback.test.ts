@@ -183,7 +183,7 @@ describe("history storage details", () => {
     panel.handleInput("a"); panel.handleInput("m"); panel.handleInput("d");
     expect(actions.accept).not.toHaveBeenCalled(); expect(actions.chooseModel).not.toHaveBeenCalled();
     panel.handleInput("\x1b"); expect(position.selectedId).toBe(1);
-    expect(text()).toContain("Usage · All rounds");
+    expect(panel.render(100).join("\n")).toContain(theme.fg("text", theme.bold("Usage")));
   });
 });
 
@@ -192,30 +192,40 @@ describe("top action hints", () => {
     for (const usage of [false, true]) for (const archived of [false, true]) {
       if (usage && archived) continue;
       const f = create(name, usage, archived ? [{ ...record(), archivedAt: 1 }] : []);
-      f.actions.launchModel = () => "provider/模型😀\x1b[2J";
-      for (const [width, rows] of [[120, 40], [40, 24], [20, 12], [40, 8], [120, 40]] as const) {
+      const launchModel = f.actions.launchModel = vi.fn(() => "provider/模型😀\x1b[2J");
+      for (const [width, rows] of [[120, 40], [40, 24], [20, 12], [40, 8], [10, 8], [120, 40]] as const) {
         f.size.rows = rows;
         for (const key of ["\t", "\x1b[B", "\x1b[6~", "\t"]) f.panel.handleInput(key);
         const frame = f.panel.render(width);
         const plain = frame.map(stripVTControlCharacters);
         const text = plain.join("\n");
         const layout = panelLayout(width, rows);
-        const empty = frame.find((line) => line.includes(usage ? "No records" : "No current"))!;
-        expect(stripVTControlCharacters(empty).startsWith(" ".repeat(layout.inset) + "No ")).toBe(true);
-        if (width === 120) expect(empty).toContain(f.theme.fg("muted", usage ? "No records yet." : "No current prompts."));
+        const empty = frame.findIndex((line) => line.includes(usage ? "No records" : "No current"));
+        if (width === 120) expect(frame[empty]).toContain(f.theme.fg("muted", usage ? "No records yet." : "No current prompts."));
+        if (!usage) {
+          const action = formatKeyHint(["n", width < 11 ? "New" : "New draft"], f.theme);
+          const actionRow = frame.findIndex((line) => line.startsWith(" ".repeat(layout.inset) + action));
+          expect(actionRow).toBeGreaterThanOrEqual(0);
+          expect(frame.at(-1)).not.toContain(action);
+          if (rows === 8) expect(empty).toBe(-1);
+          if (width >= 40 && rows > 8) expect(actionRow).toBe(empty + 1);
+        } else if (width >= 20) {
+          expect(plain.at(-1)).toMatch(/n:? New/);
+        }
         expect(text).not.toContain("│");
         for (const unavailable of ["0 prompts", "0 runs", "↑↓ select", "↑↓ scroll", "Inspect", "i Edit", "m Model", "Tab Read"]) {
           expect(text).not.toContain(unavailable);
         }
-        expect(text).toMatch(/n:? New/);
         expect(text).toMatch(/Esc:? Close/);
         expect(text).not.toContain("p: Preferences");
+        expect(text).not.toContain("Optimizer:");
         expect(text).not.toContain("Refine model:");
         if (width === 120) expect(frame.join("\n")).toContain(formatKeyHint(["?", "Help"], f.theme, 1, "secondary"));
         expect(frame.join("\n")).not.toContain("\x1b[2J");
         expect(frame).toHaveLength(layout.height);
         expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
       }
+      expect(launchModel).not.toHaveBeenCalled();
       f.panel.handleInput("?");
       const help = f.text(120).replace(/ {2,}/g, " ");
       for (const unavailable of ["Focus:", "Enter Inspect", "Tab Read", "i Edit original", "m Run model"]) expect(help).not.toContain(unavailable);
@@ -238,7 +248,7 @@ describe("top action hints", () => {
         const layout = panelLayout(width, rows);
         const tabs = lines.findIndex((line) => line.includes(usage ? "Usage" : "Preview"));
         const back = lines.findIndex((line) => /Esc:? Close/.test(line));
-        const content = lines.findIndex((line) => line.includes(usage ? "No records" : "No current"));
+        const content = lines.findIndex((line) => line.includes(usage ? "No records" : "n New draft"));
         expect(back).toBeGreaterThanOrEqual(0);
         expect(content).toBeGreaterThan(0);
         if (workspaceTabs(layout, usage ? "Usage" : "Preview", theme).length) {

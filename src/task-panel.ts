@@ -6,7 +6,7 @@ import { selectTaskOriginal, taskGroups, type TaskDisplayRecord } from "./histor
 import { runId, taskId } from "./app/operation-contract.js";
 import type { HistoryStorageStatus } from "./history-store.js";
 import { fittingHints, focusLabel, panelConfirmation, panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
-import { confirmationKeyHints, fittingKeyHints, passiveHeaderHints, type KeyHint } from "./key-hints.js";
+import { confirmationKeyHints, fittingKeyHints, formatKeyHint, passiveHeaderHints, type KeyHint } from "./key-hints.js";
 import { sanitizeTerminalText } from "./presentation.js";
 import { selectionWindow } from "./selection-window.js";
 import type { InlinePreferences } from "./inline-preferences.js";
@@ -110,7 +110,7 @@ export class TaskPanel {
   preferredBodyHeight(innerWidth: number): number {
     const entries = this.entries();
     const row = this.rowAt(entries, this.selectionKey()) ?? this.defaultRow(entries);
-    if (!row) return 3;
+    if (!row) return this.renderEmptyBody(innerWidth, Infinity, !this.usage && !this.referenceOnly && !!this.actions.editOriginal).length;
     const rightWidth = innerWidth >= 72 ? innerWidth - Math.min(innerWidth >= 120 ? 48 : 36, Math.floor(innerWidth / 3)) - 3 : innerWidth;
     const inline = this.inline(row);
     const summary = row.original ? this.originalHeight(row, rightWidth) + (inline ? 1 + inline.preferredHeight(row.record.id) : 0)
@@ -595,6 +595,12 @@ export class TaskPanel {
       highlight(this.content.muted(continuation) + gap + this.theme.fg(row.original ? "text" : "muted", clipped)),
       this.content.muted(continuation.trimEnd())];
   }
+  private renderEmptyBody(width: number, height: number, showNewDraft: boolean): readonly string[] {
+    const status = this.content.wrapped(this.content.muted(this.usage ? "No records yet." : "No current prompts."), width);
+    if (!showNewDraft) return status;
+    const newDraft = formatKeyHint(["n", width >= 11 ? "New draft" : width >= 5 ? "New" : ""], this.theme);
+    return status.length < height ? [...status, newDraft] : [newDraft];
+  }
   render(width: number, animateRun?: AnimateRun): string[] {
     this.readingRegions = [];
     return this.readingMouse.render(this.renderPanel(width, animateRun), this.readingRegions, this.theme);
@@ -634,9 +640,11 @@ export class TaskPanel {
       : this.original && run?.candidate ? "Result to editor only" : "Editor only";
     const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [key === "Enter" ? "↵" : key, label === "Send to Pi" ? "Send" : label]);
     const actionWidth = layout.innerWidth;
+    const newDraftInBody = passiveHints && !selected && !this.usage && !!this.actions.editOriginal && layout.height >= 3;
     let footer: string;
     if (passiveHints) {
-      const primary: KeyHint[] = !selected ? [["n", actionWidth >= 44 ? "New draft" : "New"]] : [["Enter", action]];
+      const primary: KeyHint[] = selected ? [["Enter", action]]
+        : newDraftInBody || !this.actions.editOriginal ? [] : [["n", actionWidth >= 44 ? "New draft" : "New"]];
       if (stop) primary.unshift(["x", "Stop"]);
       if (run?.candidate && !this.usage) primary.push(["a", editorHint]);
       // Reserve both focus labels so a focus change never moves or hides other hints.
@@ -686,7 +694,7 @@ export class TaskPanel {
       footer = fittingKeyHints([...essential, ...contextual, help, ...remaining.filter((hint) => !contextual.includes(hint)),
         ...secondary], actionWidth, this.theme, actionWidth < 44 ? " " : " · ");
     }
-    const title = this.inspecting ? (other ? "Compare results" : "Prompt details") : this.usage ? "Usage · All rounds" : "Prompt refine · Tasks";
+    const title = this.inspecting ? (other ? "Compare results" : "Prompt details") : this.usage ? "Usage" : "Prompt refine";
     const feedback = this.notice ? this.theme.fg(this.noticeColor, sanitizeTerminalText(this.notice)) : "";
     const inspectionSubtitle = this.inspecting && run && !other
       ? this.theme.fg("text", stripVTControlCharacters(truncateToWidth(sanitizeTerminalText(`#${run.id} · ${run.input.model.id}`), layout.innerWidth, "…"))) : "";
@@ -796,17 +804,11 @@ export class TaskPanel {
         body = [caption, ...this.pane(selected, layout.innerWidth, height - 1, true, false, true, origin(0, 1))];
       }
     } else {
-      const empty = this.usage ? "No records yet." : "No current prompts.";
       const reading = this.inspecting || this.reading || this.preferenceFocus;
       const showSummary = split || reading || !rows.length;
       const right = !showSummary ? [] : selected ? this.pane(selected, rightWidth, height, true, false, true,
-        split ? origin(leftWidth + 3) : reading ? bodyOrigin : undefined, animateRun) : this.content.wrapped([
-          this.content.muted(empty),
-          ...(!this.usage ? [
-            this.content.muted(this.actions.sessionPreferences ? "Create a draft or choose preferences for this session." : "Press n to create a draft."),
-            this.content.muted(`Optimizer: ${this.actions.launchModel?.() ?? "Not configured"} · Choose in Settings → Default model`),
-          ] : []),
-        ].join("\n"), rightWidth);
+        split ? origin(leftWidth + 3) : reading ? bodyOrigin : undefined, animateRun)
+        : this.renderEmptyBody(rightWidth, height, newDraftInBody);
       body = Array.from({ length: height }, (_, i) => {
         if (!split) return (showSummary ? right : list)[i] ?? "";
         const line = list[i] ?? "";

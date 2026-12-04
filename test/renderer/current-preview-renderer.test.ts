@@ -112,8 +112,10 @@ describe.each(["regular", "fullscreen"] as const)("current-round Preview (%s)", 
           expect(text).not.toContain(unavailable);
         }
         expect(text).toContain("Usage");
-        expect(text).toMatch(/n:? New/);
+        expect(frame.filter((line) => stripVTControlCharacters(line).includes("n New draft"))).toHaveLength(1);
+        expect(stripVTControlCharacters(frame.at(-2)!)).not.toMatch(/n:? New/);
         expect(text).toMatch(/Esc:? Close/);
+        expect(text).not.toContain("Optimizer:");
         expect(text).not.toContain("Refine model:");
         if (columns === 120) {
           expect(frame.join("\n")).toContain(theme.fg("muted", "History → Usage · 1 earlier prompt"));
@@ -177,7 +179,7 @@ describe.each(["regular", "fullscreen"] as const)("current-round Preview (%s)", 
         expect(text).not.toContain("NEW RESULT");
       }
       expect(workspace.render(100).join("\n")).toContain(theme.fg("muted", "Earlier · kept open · Esc returns to current · History in Usage →"));
-      input("\x1b[C"); expect(render()).toContain("Usage · All rounds");
+      input("\x1b[C"); expect(render()).toMatch(/^│ +Usage +Preview +Usage +Settings +│$/m);
       expect(usagePosition.selectedId).toBe(1);
       expect(usagePosition.selectedTaskId).toBeUndefined();
       input("\x1b[D"); expect(render()).toContain("Earlier · kept open");

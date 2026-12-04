@@ -59,13 +59,13 @@ describe("native overlay workspace", () => {
       try {
         await vi.waitFor(() => expect(tui.hasOverlay()).toBe(true));
         if (page === "Usage") {
-          expect(text()).toContain("Usage · All rounds");
+          expect(text()).toMatch(/^│ +Usage +Preview +Usage +Settings +│$/m);
           for (const [key, title] of [["\r", "Prompt details"], ["b", "History storage"], ["?", "Available actions"]] as const) {
             input(key);
             expect(text()).toContain(title);
             input("\x1b");
             expect(tui.hasOverlay()).toBe(true);
-            expect(text()).toContain("Usage · All rounds");
+            expect(text()).toMatch(/^│ +Usage +Preview +Usage +Settings +│$/m);
           }
         } else if (page === "Settings") {
           input("\x1b[D");
@@ -77,7 +77,7 @@ describe("native overlay workspace", () => {
           expect(tui.hasOverlay()).toBe(true);
           expect(text()).toContain("Ctrl+S: Save");
         } else {
-          expect(text()).toContain("Prompt refine · Tasks");
+          expect(text()).toContain("Prompt refine");
         }
         expect(text()).toContain("Esc: Close");
         input("\x1b");
@@ -184,7 +184,7 @@ describe("native overlay workspace", () => {
           expect(h.complete).toHaveBeenCalledTimes(requests);
           expect(await readFile(join(h.agentDir, "prompt-refine.json"), "utf8")).toBe(before);
           if (origin === "settings") expect(h.panelLines(98).join("\n")).toContain("Unsaved settings changes");
-          if (origin === "usage") expect(h.panelLines(98).join("\n")).toContain("Usage · All rounds");
+          if (origin === "usage") expect(h.panelLines(98).join("\n")).toContain(theme.fg("text", theme.bold("Usage")));
           await input(open);
           expect(h.panelLines(98).join("\n")).toContain(title);
           await input("\r", "\r"); // Confirm once; consume input while persistence is pending.

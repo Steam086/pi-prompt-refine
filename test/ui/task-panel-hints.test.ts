@@ -43,7 +43,7 @@ describe("Tasks shortcut hierarchy", () => {
         if (width >= 120) expect(divider).toBe(tabs + 2);
         expect(frame).toHaveLength(layout.height);
         expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
-        expect(frame.join("\n")).toContain(f.theme.fg("text", f.theme.bold("Prompt refine · Tasks")));
+        expect(frame.join("\n")).toContain(f.theme.fg("text", f.theme.bold("Prompt refine")));
         expect(frame.join("\n")).toContain(workspaceTabs(layout, "Preview", f.theme).find((line) => strip(line).includes("Preview"))!);
         expect(frame.join("\n")).toContain(f.theme.fg("muted", "Refine model: ") + f.theme.fg("text", "provider/模型😀�[2J"));
         expect(frame.join("\n")).not.toContain("\x1b[2J");

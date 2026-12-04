@@ -197,7 +197,7 @@ describe("Preferences for the editor's current draft", () => {
     const draftRow = (name: string) => h.widgetLines(100).find((line) => line.includes(name) && /\[[x ]\]/.test(line));
 
     const workspace = h.command("", h.context);
-    await vi.waitFor(() => expect(workspaceScreen()).toContain("Prompt refine · Tasks"));
+    await vi.waitFor(() => expect(workspaceScreen()).toContain("Prompt refine"));
     press("p");
     await vi.waitFor(() => expect(workspaceScreen()).toMatch(/\[x\] Baseline +Global/));
     expect(workspaceScreen()).toContain("Space Toggle");
@@ -224,7 +224,7 @@ describe("Preferences for the editor's current draft", () => {
     press(esc); await view;
 
     const reopened = h.command("", h.context);
-    await vi.waitFor(() => expect(workspaceScreen()).toContain("Prompt refine · Tasks"));
+    await vi.waitFor(() => expect(workspaceScreen()).toContain("Prompt refine"));
     press("p");
     await vi.waitFor(() => expect(workspaceScreen()).toMatch(/\[ \] Baseline +S +Global/));
     press(esc, "q"); await reopened;

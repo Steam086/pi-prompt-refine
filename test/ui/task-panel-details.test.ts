@@ -71,7 +71,7 @@ describe("prompt tree and inspection", () => {
     expect(actions.activate).not.toHaveBeenCalled();
     for (const key of ["n", "g", "p", "r", "z", "v", "[", "]"]) expect(panel.handleInput(key)).toBe(true);
     expect(actions.editOriginal).not.toHaveBeenCalled(); expect(actions.run).not.toHaveBeenCalled();
-    panel.handleInput("\x1b"); expect(text()).toContain("Prompt refine · Tasks");
+    panel.handleInput("\x1b"); expect(text()).toContain("Prompt refine");
     records[1]!.input.contextUnavailable = true;
     panel.handleInput("f"); expect(text()).toContain("Background not saved");
     expect(actions.revise).toHaveBeenCalledTimes(1);
@@ -223,7 +223,7 @@ describe("prompt tree and inspection", () => {
     expect(panes.map((line) => line.split(" │ ")[0]).join("\n")).toContain("model-1");
     expect(panes.map((line) => line.split(" │ ")[1]).join("\n")).toContain("model-2");
     panel.handleInput("\x1b");
-    expect(text(width)).toContain("Prompt refine · Tasks");
+    expect(text(width)).toContain("Prompt refine");
     expect(columns().some((line) => /[├└]/.test(line))).toBe(true);
   });
 
@@ -264,7 +264,7 @@ describe("prompt tree and inspection", () => {
     expect(actions.accept).toHaveBeenCalledWith(2);
     expect(actions.activate).not.toHaveBeenCalled();
     panel.handleInput("o"); panel.handleInput("\x1b");
-    expect(text()).toContain("Prompt refine · Tasks");
+    expect(text()).toContain("Prompt refine");
     expect(text().split("\n").filter((line) => line.includes(" │ ")).map((line) => line.split(" │ ")[1]).join("\n")).not.toContain("Original line 0");
   });
 
@@ -382,7 +382,7 @@ describe("prompt tree and inspection", () => {
     panel.handleInput("\t");
     expect(text(40)).toContain("Result 1");
     panel.handleInput("\x1b");
-    expect(text()).toContain("Prompt refine · Tasks");
+    expect(text()).toContain("Prompt refine");
   });
 
   it("pins the summary and remembers scroll separately for each result", () => {

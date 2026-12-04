@@ -27,7 +27,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const frame = harness.panelLines().join("\n");
     expect(frame).toContain("No current prompts.");
     expect(frame).not.toContain("Refine model:");
-    expect(frame).toContain("n: New");
+    expect(stripVTControlCharacters(frame)).toContain("n New draft");
     expect(frame).not.toContain("m Model");
     expect(harness.complete).not.toHaveBeenCalled();
   });
@@ -269,7 +269,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(frame()).toContain("› Optimization prompt");
     expect(frame()).toContain("Unsaved settings changes");
     input("\x1b[D");
-    expect(frame()).toContain("Usage · All rounds");
+    expect(frame()).toMatch(/^│ +Usage +Preview +Usage +Settings +│$/m);
     input("\x1b[C");
     expect(frame()).toContain("› Optimization prompt");
     input("\t");

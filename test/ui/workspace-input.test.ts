@@ -235,7 +235,7 @@ describe("shared refine workspace", () => {
   });
 
   it("keeps history storage and help read-only, including page arrows and submission keys", () => {
-    const { workspace, actions } = create();
+    const { workspace, actions, theme } = create();
     Object.assign(actions, { historyStorage: () => ({ state: "no-session-file", savedIds: [], memoryOnlyIds: [], omittedIds: [] }) });
     workspace.openUsage(); workspace.handleInput("b");
     expect(textOf(workspace.render(100))).toContain("History storage");
@@ -244,10 +244,10 @@ describe("shared refine workspace", () => {
       workspace.handleInput(key);
       expect(textOf(workspace.render(100))).toContain("History storage");
     }
-    workspace.handleInput("\x1b"); expect(textOf(workspace.render(100))).toContain("Usage · All rounds");
+    workspace.handleInput("\x1b"); expect(textOf(workspace.render(100))).toContain(theme.fg("text", theme.bold("Usage")));
     workspace.handleInput("?");
     workspace.handleInput("\x1b[C"); expect(textOf(workspace.render(100))).toContain("Available actions");
-    workspace.handleInput("\x1b"); expect(textOf(workspace.render(100))).toContain("Usage · All rounds");
+    workspace.handleInput("\x1b"); expect(textOf(workspace.render(100))).toContain(theme.fg("text", theme.bold("Usage")));
     expect(actions.submit).not.toHaveBeenCalled(); expect(actions.saveContext).not.toHaveBeenCalled();
   });
 });

@@ -191,7 +191,7 @@ describe("shared refine workspace", () => {
       const settings = workspace.render(100);
       expect(stripVTControlCharacters(textOf(settings))).toContain(`› ${label}`);
       workspace.handleInput(left);
-      expect(stripVTControlCharacters(workspace.render(100)[1]!)).toContain("Usage · All rounds");
+      expect(stripVTControlCharacters(workspace.render(100)[1]!)).toMatch(/^│ +Usage +Preview +Usage +Settings +│$/m);
       workspace.handleInput(right);
       expect(workspace.render(100)).toEqual(settings);
       workspace.handleInput(right);

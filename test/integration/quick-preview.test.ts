@@ -388,7 +388,7 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1c"); await quick;
     h.setEditorText("");
     const workspace = open(h);
-    expect(screen(h)).toContain("Prompt refine · Tasks");
+    expect(screen(h)).toContain("Prompt refine");
     expect(screen(h)).toContain("Running");
     h.panelInput("\x1b"); await workspace;
     expect(h.complete.mock.calls[0]![2].signal.aborted).toBe(false);
@@ -396,7 +396,7 @@ describe("quick preview transactions", () => {
     result.resolve(refinement("Finished while hidden"));
     await flushPromises();
     const reopened = open(h);
-    expect(screen(h)).toContain("Prompt refine · Tasks");
+    expect(screen(h)).toContain("Prompt refine");
     expect(screen(h)).toContain("Finished while hidden");
     h.panelInput("\x1b"); await reopened;
     expect(h.complete).toHaveBeenCalledOnce();
