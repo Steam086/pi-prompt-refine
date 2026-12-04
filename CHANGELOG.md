@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## [0.5.0]
 
+- Choose **Compact** in **Settings → Interface → Workspace size** for a smaller workspace window. Save and reopen Refine to apply the change. **Max** remains the default, and the quick preview above the Pi editor is unchanged.
 - The Prompts tree uses single-line excerpts as titles instead of repeated `Earlier` and `Original prompt` labels. The reading pane still shows the full original.
 - The Workspace Preview tree shows each run’s recorded thinking level beside its model when space allows, without run numbers in the list.
 
@@ -18,6 +19,12 @@
 
 - Add three optional task requirements: Minimal Changes, Verify Results, and Plan Only. Review Points adds a preview-only note about decisions that could change the outcome. Upgrading leaves existing selections unchanged.
 - Compact quick previews give the rewritten prompt priority, then show whole built-in or custom result notes that fit. Press `v` to read the rest, or use **Quick preview notes** to hide notes in Compact or open results expanded.
+
+## [0.4.0]
+
+- Open the Refine workspace from an empty editor and customize key bindings in **Settings → Keyboard shortcuts**.
+- Choose a model while a quick preview run is in progress. The preview shows run numbers only when you can switch between runs.
+- The quick preview shows up to two lines of **In Your Own Words** when a run produced it and the full prompt leaves room. Switch between runs without resizing the Compact frame. Use **Quick preview notes** to hide the preview or open results expanded.
 
 ## [0.3.0]
 
