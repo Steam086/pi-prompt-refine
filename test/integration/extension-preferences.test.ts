@@ -128,7 +128,7 @@ describe("explicit candidate revision", () => {
     h.panelInput(" "); h.panelInput("\x1b[13;3u"); h.panelInput("\x13");
     expect(h.panelLines(100).join("\n")).toContain("[x] First 中文😀");
     expect(h.panelLines().join("\n")).toContain("Session choices are saved on Space");
-    h.panelInput("e"); h.panelInput("\x1b[Z"); h.panelInput("Renamed "); h.panelInput("\x13");
+    h.panelInput("e"); h.panelInput("\x1b[Z"); h.panelInput("\x1b[H"); h.panelInput("Renamed "); h.panelInput("\x13");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("Saved to library"));
     expect((await store.load()).entries).toEqual([expect.objectContaining({ name: "Renamed First 中文😀", body: "Keep literal commands." })]);
     h.panelInput("x"); h.panelInput("n"); expect((await store.load()).entries).toHaveLength(1);
@@ -250,7 +250,7 @@ describe("explicit candidate revision", () => {
       }
     }
     h.panelInput("p"); await vi.waitFor(() => expect(output()).toContain("[ ] Frozen 中文😀"));
-    h.panelInput("e"); h.panelInput("\x1b[Z"); h.panelInput("Changed "); h.panelInput("\x13");
+    h.panelInput("e"); h.panelInput("\x1b[Z"); h.panelInput("\x1b[H"); h.panelInput("Changed "); h.panelInput("\x13");
     await vi.waitFor(() => expect(output()).toContain("Saved to library"));
     expect(output()).toContain("Changed Frozen 中文😀");
     h.panelInput("x"); h.panelInput("y");

@@ -35,7 +35,7 @@ describe.each(["regular", "fullscreen"] as const)("native Refine overlay (%s)", 
       revision: () => ({ key: "s:1", label: "Run #1 · p/m", submit: () => "Rejected 中文😀" }),
       preferences: { key: "alt+p", maxChars: 16000, repository: { load: async () => ({ errors: {}, entries: [] }), save: vi.fn(), remove: vi.fn() } },
     });
-    const hostEditor = new Input(); hostEditor.setValue("Host draft 中文😀");
+    const hostEditor = new Input(); hostEditor.setValue("Host draft 中文😀"); hostEditor.handleInput("\x1b[H");
     tui.addChild(new Text("Earlier transcript 中文😀\n".repeat(65), 0, 0));
     tui.addChild(hostEditor); tui.setFocus(hostEditor);
     const overlay = tui.showOverlay(workspace, REFINE_OVERLAY_OPTIONS);
