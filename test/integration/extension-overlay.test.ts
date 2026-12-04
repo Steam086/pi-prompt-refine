@@ -142,8 +142,8 @@ describe("native overlay workspace", () => {
     expect(h.complete).not.toHaveBeenCalled();
   });
 
-  it("shows only the focused comparison result on terminal rows suitable for native selection", async () => {
-    const h = await makeHarness({ renderer: { mode: "regular", theme: "dark" } });
+  it.each(["max", "compact"] as const)("keeps the reading width and position in the native copy view (%s)", async (workspaceSize) => {
+    const h = await makeHarness({ config: { workspaceSize }, renderer: { mode: "regular", theme: "dark" } });
     await trigger(h);
     const lines = Array.from({ length: 70 }, (_, i) => `Candidate B line ${i} 中文😀`);
     h.complete.mockResolvedValueOnce(refinement(lines.join("\n")));
@@ -169,7 +169,10 @@ describe("native overlay workspace", () => {
       const compared = readScreen().filter(line => /Candidate B line \d/.test(line));
       expect(compared.length).toBeGreaterThan(2);
       input("v");
-      const single = readScreen().filter(line => /Candidate B line \d/.test(line));
+      const copied = readScreen();
+      const expectedWidth = workspaceSize === "compact" ? 80 : 96;
+      expect(copied.some(line => line.includes(`╭${"─".repeat(expectedWidth - 2)}╮`))).toBe(true);
+      const single = copied.filter(line => /Candidate B line \d/.test(line));
       expect(single.map(line => line.trim())).toEqual(compared.map(line => /Candidate B line \d+ 中文😀/.exec(line)?.[0]));
       expect(single.every(line => /^\s*Candidate B line \d+ 中文😀\s*$/.test(line))).toBe(true);
       input("\x1b");

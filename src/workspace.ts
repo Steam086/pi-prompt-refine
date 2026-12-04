@@ -418,11 +418,11 @@ export class RefineWorkspace implements Component, Focusable {
   render(width: number, animateRun?: AnimateRun, quickPanel = false): string[] {
     if (width < 1) return [];
     const copying = this.copyingSinglePane;
+    const placement = this.placement();
     // Keep the normal wrap width while the overlay covers the terminal's outer columns.
-    const contentWidth = copying ? Math.min(width, workspaceOverlayWidth(this.tui.terminal.columns)) : width;
+    const contentWidth = copying ? Math.min(width, workspaceOverlayWidth(this.tui.terminal.columns, placement)) : width;
     this.outerWidth = contentWidth;
     const rows = this.tui.terminal.rows;
-    const placement = this.placement();
     this.quickPanel = quickPanel;
     const preferences = quickPanel ? this.preferencePanel : undefined;
     const cap = this.heightLimit;

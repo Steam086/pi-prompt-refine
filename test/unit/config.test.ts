@@ -79,6 +79,17 @@ describe("Prompt Refine configuration", () => {
     }
   });
 
+  it("preserves the existing workspace size by default and validates the Compact setting", () => {
+    expect(parseConfig({ version: 1 }).config.workspaceSize).toBe("max");
+    expect(parseConfig({ version: 1, workspaceSize: "max" }).warnings).toEqual([]);
+    const compact = parseConfig({ version: 1, workspaceSize: "compact" });
+    expect(compact.config.workspaceSize).toBe("compact");
+    expect(compact.warnings).toEqual([]);
+    const invalid = parseConfig({ version: 1, workspaceSize: true });
+    expect(invalid.config.workspaceSize).toBe("max");
+    expect(invalid.warnings.join(" ")).toContain("workspaceSize");
+  });
+
   it("defaults session title generation on and accepts only booleans", () => {
     expect(parseConfig({ version: 1 }).config.generateSessionTitle).toBe(true);
     expect(parseConfig({ version: 1, generateSessionTitle: false })).toMatchObject({ config: { generateSessionTitle: false }, warnings: [] });

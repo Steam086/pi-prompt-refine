@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { panelGeometry, panelHeader, panelTabs, workspaceTabs, WORKSPACE_PAGES } from "../../src/panel-layout.js";
 import { getThemeByName } from "../support/pi-theme.js";
-import { workspaceHeight, workspaceLayout, workspaceViewport } from "../../src/workspace-overlay.js";
+import { workspaceHeight, workspaceLayout, workspaceOverlayWidth, workspaceViewport } from "../../src/workspace-overlay.js";
 
 describe("overlay geometry", () => {
   it("uses the terminal budget rather than initial content demand", () => {
@@ -14,6 +14,12 @@ describe("overlay geometry", () => {
     expect(workspaceLayout(100, 60).bodyHeight).toBe(38);
     expect(workspaceLayout(100, 80).bodyHeight).toBeGreaterThan(workspaceLayout(100, 60).bodyHeight);
   });
+
+  it.each([[80, 24, 72, 16], [100, 30, 80, 20], [120, 36, 96, 24], [160, 45, 96, 28], [40, 12, 38, 9], [1, 1, 1, 1]])(
+    "fits the Compact workspace at %i × %i", (columns, rows, width, height) => {
+      expect(workspaceOverlayWidth(columns, "compact-overlay")).toBe(width);
+      expect(workspaceHeight(rows, "compact-overlay")).toBe(height);
+    });
 
   it("reserves its border, centers a bounded canvas and never allocates negative body rows", () => {
     for (let rows = 1; rows <= 100; rows++) for (const width of [1, 2, 7, 8, 12, 20, 40, 100, 240]) {

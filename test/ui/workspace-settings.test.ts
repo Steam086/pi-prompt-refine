@@ -313,6 +313,7 @@ describe("shared refine workspace", () => {
     const { workspace, actions } = create(16, "light");
     workspace.openSettings(undefined, 6);
     workspace.handleInput("\x1b[A");
+    workspace.handleInput("\x1b[A");
     expect(stripVTControlCharacters(textOf(workspace.render(40)))).toContain("› Draft: 16000 characters");
     workspace.handleInput("\r");
     expect(stripVTControlCharacters(textOf(workspace.render(40)))).toMatch(/(?:Enter|↵) Stage/);
@@ -370,7 +371,7 @@ describe("shared refine workspace", () => {
           const back = dirty ? "Discard" : "Close";
           expect(hints).not.toContain("\t");
           if (width >= 100) expect(hints).toContain("←→ Tabs");
-          if (width >= 100) expect(hints.includes("Tab Group")).toBe(optimizer);
+          if (width >= 100) expect(hints).toContain("Tab Group");
           expect(hints).toMatch(/(?:Ctrl\+S|\^S) Save/);
           expect(hints).toMatch(new RegExp(`Esc:? ${back}`));
           if (width >= 80) expect(footerRows).toHaveLength(1);
@@ -420,10 +421,10 @@ describe("shared refine workspace", () => {
     workspace.openSettings();
     const before = workspace.render(100);
     expect(textOf(before)).toContain("Project context is off");
-    expect(textOf(before)).not.toMatch(/Optimizer|Advanced|Tab Group/);
+    expect(textOf(before)).not.toMatch(/Optimizer|Advanced/);
     expect(textOf(before)).toContain("Draft character limit");
     workspace.handleInput("\t");
-    expect(workspace.render(100)).toEqual(before);
+    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toMatch(/› Workspace size +Max/);
   });
 
   it("keeps selected settings visible in a tiny viewport and retains their cursor", () => {
@@ -433,7 +434,7 @@ describe("shared refine workspace", () => {
       expect(stripVTControlCharacters(textOf(workspace.render(40)))).toContain(`› ${label}`);
       workspace.handleInput("\x1b[B");
     }
-    for (let i = 0; i < 6; i++) workspace.handleInput("\x1b[B");
+    for (let i = 0; i < 7; i++) workspace.handleInput("\x1b[B");
     workspace.handleInput("\x1b[C");
     workspace.handleInput("\x1b[D");
     expect(stripVTControlCharacters(textOf(workspace.render(40)))).toContain("› Directory tree: [x] On");
@@ -473,7 +474,7 @@ describe("shared refine workspace", () => {
     workspace.handleInput("\r");
     workspace.handleInput("\x13");
     await vi.waitFor(() => expect(textOf(workspace.render(100))).toContain("Could not save settings"));
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       workspace.handleInput("\t");
       const text = textOf(workspace.render(100));
       expect(text).toContain("Could not save settings");
@@ -520,6 +521,7 @@ describe("shared refine workspace", () => {
       const saved = workspace.render(100);
       expect(saved[2]).toContain("Thinking level saved");
       expect(stripVTControlCharacters(textOf(saved))).toMatch(/Thinking +low/);
+      workspace.handleInput("\t");
       workspace.handleInput("\t");
       expect(workspace.render(100)[2]).toBe(saved[2]);
       expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Project instructions");

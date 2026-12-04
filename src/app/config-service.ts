@@ -65,12 +65,14 @@ export function createConfigService(initial: RefineConfig, deps: {
     shortcutSettings: { active, saved: () => savedBindings, save: (next: ShortcutBindings) => persist(config, immutable({ ...next })) },
     read: (): ReturnType<ConfigReader> => config,
     contextSettings(): ContextSettings {
-      const { context, projectContext, maxOutputTokens, timeoutMs, maxDraftChars, quickPreviewNotes, generateSessionTitle, desktopNotifications } = config;
+      const { context, projectContext, maxOutputTokens, timeoutMs, maxDraftChars,
+        quickPreviewNotes, workspaceSize, generateSessionTitle, desktopNotifications } = config;
       return {
         instructions: !projectContext.instructionsEnabled ? "off" : projectContext.instructionsOnFollowUp ? "always" : "first",
         tree: projectContext.tree.enabled, skills: projectContext.skillsEnabled, enabled: projectContext.enabled,
         referencedDirectories: projectContext.referencedDirectories.enabled,
-        maxMessages: context.maxMessages, historyMaxChars: context.maxChars, maxOutputTokens, timeoutMs, maxDraftChars, quickPreviewNotes, generateSessionTitle, desktopNotifications,
+        maxMessages: context.maxMessages, historyMaxChars: context.maxChars, maxOutputTokens, timeoutMs, maxDraftChars,
+        quickPreviewNotes, workspaceSize, generateSessionTitle, desktopNotifications,
       };
     },
     optimizerState: () => ({ version, persistence: optimizerSave.persistence }),
@@ -132,6 +134,7 @@ export function createConfigService(initial: RefineConfig, deps: {
         timeoutMs: selected.timeoutMs ?? config.timeoutMs,
         maxDraftChars: selected.maxDraftChars ?? config.maxDraftChars,
         quickPreviewNotes: selected.quickPreviewNotes ?? config.quickPreviewNotes,
+        workspaceSize: selected.workspaceSize ?? config.workspaceSize,
         generateSessionTitle: selected.generateSessionTitle ?? config.generateSessionTitle,
         desktopNotifications: selected.desktopNotifications ?? config.desktopNotifications,
       });

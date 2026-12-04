@@ -20,6 +20,8 @@ Select a run and press `Enter` to read its result and notes. On wide terminals, 
 
 Scroll within the workspace to read long results. The frame stays stable as you switch pages and may cover part of the Pi footer in a short terminal.
 
+To use a smaller workspace window, open **Settings → Interface → Workspace size** and select **Compact**. Press `Ctrl+S`, then close and reopen Refine. **Max** is the default. The shortcut still opens the draft menu or quick preview above the editor when there is a draft. With an empty editor, it opens the workspace.
+
 In details, press `c` to compare existing results for the same original. `Tab` moves the highlighted heading and changes which run `a`, `s` and `f` act on. The footer shows which run `a` will place in the editor. `Esc` returns to that run’s details.
 
 In fullscreen mode, drag from within either pane to copy its visible text. The starting pane owns the selection, and the keyboard target stays selected. In regular mode, press `v` in Compare to show only the selected result, drag with the terminal’s native selection, then press `Esc` to return to Compare at the same reading position.
@@ -33,7 +35,7 @@ In fullscreen mode, drag from within either pane to copy its visible text. The s
 | Use a result | Press `a` to put it in the Pi editor **without sending**. Review and submit it yourself, or press `s` in result details to send directly. The first direct send after loading asks for confirmation. |
 | Stop a rewrite | Select its queued or running entry and press `x`. Closing the workspace does not stop it. |
 
-In **Settings → Keyboard shortcuts**, use ↑/↓ to select **Refine / Open** or **Preferences**. Press Enter, type the combination, and confirm with Enter. Use `d` to disable the selected shortcut or `r` to restore its default. Save with `Ctrl+S`, then run `/reload` in Pi. Until reload, help shows the active shortcut.
+In **Settings → Interface → Keyboard shortcuts**, use ↑/↓ to select **Refine / Open** or **Preferences**. Press Enter, type the combination, and confirm with Enter. Use `d` to disable the selected shortcut or `r` to restore its default. Save with `Ctrl+S`, then run `/reload` in Pi. Until reload, help shows the active shortcut.
 
 Keep optional bindings in `prompt-refine.json` in your Pi agent directory. Refine rejects a global `Ctrl+I` binding because some terminals send the same input for Tab. If your configuration already uses `Ctrl+I`, change the conflicting entry in the file and run `/reload`.
 

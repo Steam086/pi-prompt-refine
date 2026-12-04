@@ -7,7 +7,7 @@ import { copyToClipboard } from "@earendil-works/pi-coding-agent";
 import type { ExtensionContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { modelKey, type ConfigReader } from "../config.js";
 import { RefineWorkspace } from "../workspace.js";
-import { REFINE_OVERLAY_OPTIONS, type PanelPlacement } from "../workspace-overlay.js";
+import { REFINE_OVERLAY_OPTIONS, workspaceOverlayWidth, type PanelPlacement } from "../workspace-overlay.js";
 import { muteInactiveEditor } from "../ui/inactive-editor.js";
 import { mountDraftRequest } from "../ui/draft-preferences.js";
 import type { PreferenceRepository } from "../revision-preferences.js";
@@ -44,7 +44,7 @@ interface WorkspaceHostDependencies {
   controller: RefineController;
   operations: TuiOperations;
   shortcut: KeyId | null;
-  readConfig: ConfigReader<"thinkingLevel" | "quickPreviewNotes">;
+  readConfig: ConfigReader<"thinkingLevel" | "quickPreviewNotes" | "workspaceSize">;
   openHint: string;
   taskPositions: Map<string, TaskPanelPosition>;
   useContext(ctx: ExtensionContext): void;
@@ -95,12 +95,20 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     let selection: WorkspaceSelection | undefined;
     let restoreEditorPresentation: (() => void) | undefined;
     let copyingSinglePane = () => false;
+    const overlayPlacement = readConfig().workspaceSize === "compact" ? "compact-overlay" : "overlay";
+    const inWorkspace = () => !quickEntry || !!quick?.inWorkspace;
+    let terminal: { columns: number } | undefined;
     const overlayOptions = {
       ...REFINE_OVERLAY_OPTIONS,
-      get width() { return copyingSinglePane() ? "100%" as const : REFINE_OVERLAY_OPTIONS.width; },
+      get width() {
+        if (copyingSinglePane()) return "100%" as const;
+        return terminal && inWorkspace() && overlayPlacement === "compact-overlay"
+          ? workspaceOverlayWidth(terminal.columns, overlayPlacement) : REFINE_OVERLAY_OPTIONS.width;
+      },
     };
     try {
       const factory = (tui: Parameters<Parameters<typeof ctx.ui.custom>[0]>[0], theme: Parameters<Parameters<typeof ctx.ui.custom>[0]>[1], keybindings: KeybindingsManager, done: (value: WorkspaceSelection | undefined) => void, placement: PanelPlacement = "overlay"): Component & { focused: boolean } => {
+        terminal = tui.terminal;
         let displayedToken: CandidateToken | undefined;
         const runStatus = (id: number | undefined) => controller.getTaskDisplayRecords().find((record) => record.id === id)?.status;
         const snapshot = (): PreviewOptions => {
@@ -155,7 +163,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         };
         const watchRun = (id: number) => { animatedRun = id; };
         const isAnimating = () => animatedRun !== undefined && runStatus(animatedRun) === "generating";
-        const panelPlacement = () => quick?.inWorkspace ? "overlay" : placement;
+        const panelPlacement = () => inWorkspace() ? overlayPlacement : placement;
         let finishModelPicker: ((selection: ModelSelection) => void) | undefined;
         const chooseModel = (target: ModelPickerTarget) => {
           if (closed || choosingModel) return;

@@ -32,6 +32,7 @@
   "timeoutMs": 60000,
   "historyPersistence": true,
   "quickPreviewNotes": "compact",
+  "workspaceSize": "max",
   "generateSessionTitle": true,
   "context": {
     "maxMessages": 12,

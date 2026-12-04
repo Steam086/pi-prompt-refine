@@ -8,6 +8,8 @@
 
 上下文和编辑策略从下一 round 生效。输出和超时设置用于之后实际启动的请求，包括届时启动的排队项。原稿长度限制用于新的输入及编辑校验，已有记录仍可阅读。保存失败时检查 `Not persisted`，已应用的设置可能只在当前进程有效。
 
+在 **Interface → Workspace size** 选择 **Compact** 或 **Max**。按 Ctrl+S 保存，关闭后重新打开 Refine 即可生效。配置项 `workspaceSize` 可设为 `compact` 或 `max`（默认）。Compact 缩小工作台浮层，不改变编辑器上方的快速预览。
+
 在 **Optimizer → Quick preview notes** 选择 **Hidden**（Compact 不显示附注）、**When they fit**（默认，正文完整显示后预览放得下的完整附注）或 **Expanded**（结果就绪时自动展开，按 `v` 返回 Compact）。按 Ctrl+S 保存，下次打开快速预览时生效。配置项 `quickPreviewNotes` 对应 `hidden`、`compact` 和 `expanded`；旧值 `intent-preview` 仍可读取，等同于 `compact`。此项只控制显示，不会增加附注或请求。
 
 在 **Optimizer → Generate session title** 控制自动命名，按 Ctrl+S 保存。配置项 `generateSessionTitle` 默认为 `true`。开启时，未命名会话可在同一次改写请求中生成标题。`/refine view` 将标题和正文分开预览；接受结果或确认发送成功后，只有会话仍未命名才写入。关闭后，后续请求不再要求标题，已生成或正在生成的候选标题也不会预览或写入，无需重载。
@@ -19,7 +21,7 @@
 - 用 `/refine model` 选择默认优化模型。Pi 管理 Provider 认证，主模型保持独立。模型、thinking 和策略各有保存确认。
 - **Optimizer → Optimization prompt** 打开模板列表，实心圆标记当前模板。高亮模板后按 Enter，再按 `y` 采用，从下一 round 生效。按 `n` 新建命名模板，按 `e` 编辑，Tab 在名称和要求之间移动，Ctrl+S 后按 `y` 保存。新模板保存后可从列表选用。已有的 `systemPrompt` 显示为 **Custom (legacy)**，可随时切回。
 - 手工预配置可填写 `optimizationPrompts`，每项包含唯一的单行 `name` 和非空的 `instructions`。将 `activeOptimizationPrompt` 设为模板名称可预选该项，设为 `null` 使用 **Built-in**。省略该字段时，优先使用旧的 `systemPrompt`，否则使用内置策略。固定角色、字面保护和输出协议由程序提供。[预设示例](../examples/prompt-refine.json)
-- 在 **Settings → Keyboard shortcuts** 用 ↑／↓ 选择 **Refine / Open** 或 **Preferences**。按 Enter 后录入组合键，再按 Enter 暂存。`d` 禁用所选快捷键，`r` 恢复默认。按 Ctrl+S 保存，再运行 `/reload`。重载前，`?` 帮助仍显示当前生效的键位。用 `/hotkeys` 核对 Pi 的其他快捷键。
+- 在 **Settings → Interface → Keyboard shortcuts** 用 ↑／↓ 选择 **Refine / Open** 或 **Preferences**。按 Enter 后录入组合键，再按 Enter 暂存。`d` 禁用所选快捷键，`r` 恢复默认。按 Ctrl+S 保存，再运行 `/reload`。重载前，`?` 帮助仍显示当前生效的键位。用 `/hotkeys` 核对 Pi 的其他快捷键。
 - **Preferences** 对应可选的 `preferencesKey`。显式配置后，同一个组合键可在编辑器中打开 **Refine / Open**，也可在 Revise 中打开偏好。默认入口是 Prompts 的 `p` 和 Revise 的 `Tab` → `Enter`。在设置中按 `r` 恢复默认，或按 `d` 以 `null` 禁用额外组合键。其他高级绑定见[配置文件示例](../examples/prompt-refine.json)。
 - 全局快捷键不接受 `Ctrl+I`，因为部分终端无法区分它和 Tab。Refine 会警告并跳过已有的冲突绑定，不覆盖原配置。手工改掉该键后运行 `/reload`。
 

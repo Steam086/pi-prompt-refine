@@ -37,6 +37,7 @@ export interface ProjectContextConfig {
 
 export const QUICK_PREVIEW_NOTES = ["hidden", "compact", "expanded"] as const;
 export type QuickPreviewNotes = typeof QUICK_PREVIEW_NOTES[number];
+export type WorkspaceSize = "max" | "compact";
 
 export interface OptimizationPromptPreset {
   name: string;
@@ -60,6 +61,7 @@ export interface RefineConfig {
   /** Optional alternate binding. Omission and null both leave it disabled. */
   preferencesKey?: KeyId | null;
   quickPreviewNotes: QuickPreviewNotes;
+  workspaceSize: WorkspaceSize;
   generateSessionTitle: boolean;
   desktopNotifications: boolean;
   timeoutMs: number;
@@ -100,6 +102,7 @@ export interface ContextSettings {
   timeoutMs?: number;
   maxDraftChars?: number;
   quickPreviewNotes?: QuickPreviewNotes;
+  workspaceSize?: WorkspaceSize;
   generateSessionTitle?: boolean;
   desktopNotifications?: boolean;
 }
@@ -125,6 +128,7 @@ export const DEFAULT_CONFIG: RefineConfig = {
   favorites: [],
   shortcuts: { ...DEFAULT_SHORTCUTS },
   quickPreviewNotes: "compact",
+  workspaceSize: "max",
   generateSessionTitle: true,
   desktopNotifications: false,
   timeoutMs: 60_000,
@@ -368,6 +372,8 @@ export function parseConfig(value: unknown): LoadedConfig {
     if (mode) config.quickPreviewNotes = mode;
     else warnings.push("quickPreviewNotes must be hidden, compact, or expanded; using the default value.");
   }
+  if (value.workspaceSize === "max" || value.workspaceSize === "compact") config.workspaceSize = value.workspaceSize;
+  else if (value.workspaceSize !== undefined) warnings.push("workspaceSize must be max or compact; using the default value.");
   config.generateSessionTitle = booleanOption(value.generateSessionTitle, config.generateSessionTitle, "generateSessionTitle", warnings);
   config.desktopNotifications = booleanOption(value.desktopNotifications, config.desktopNotifications, "desktopNotifications", warnings);
   config.historyPersistence = booleanOption(value.historyPersistence, config.historyPersistence, "historyPersistence", warnings);

@@ -16,6 +16,7 @@ import { ShortcutPage, type ShortcutSettings } from "./shortcut-page.js";
 const shortcutsRow = 14;
 const desktopNotificationsRow = 15;
 const generateSessionTitleRow = 16;
+const workspaceSizeRow = 17;
 const instructionModes = ["first", "always", "off"] as const;
 const instructionLabels = { first: "First request only", always: "Always", off: "Off" };
 const instructionDescriptions = {
@@ -48,7 +49,7 @@ export class SettingsPage {
   private original: ContextSettings = { ...this.selected };
   private cursor = 0;
   private settingsScrollTop = 0;
-  private groupCursors = [0, 3, shortcutsRow];
+  private groupCursors = [0, 3];
   private shortcutPage?: ShortcutPage;
   private detailPage = 0;
   private detailPages = 1;
@@ -116,7 +117,7 @@ export class SettingsPage {
     return [
       { label: "Context", rows: [6, 0, 1, 2, 7, 8, 9, ...(optimizer ? [] : [12])], memory: 0 },
       ...(optimizer ? [{ label: "Optimizer", rows: [3, 4, ...(this.actions.editSystemPrompt ? [5] : []), 10, 11, 12, quickPreviewNotesRow, generateSessionTitleRow, desktopNotificationsRow], memory: 1 }] : []),
-      ...(this.actions.shortcutSettings ? [{ label: "Keyboard", rows: [shortcutsRow], memory: 2 }] : []),
+      { label: "Interface", rows: [...(this.actions.shortcutSettings ? [shortcutsRow] : []), workspaceSizeRow], memory: 2 },
     ];
   }
 
@@ -129,7 +130,7 @@ export class SettingsPage {
     const current = this.settingsGroup;
     this.groupCursors[groups[current]!.memory] = this.cursor;
     const next = groups[(current + 1) % groups.length]!;
-    this.cursor = this.groupCursors[next.memory]!;
+    this.cursor = this.groupCursors[next.memory] ?? next.rows[0]!;
     this.settingsScrollTop = 0;
     this.detailPage = 0;
     this.tui.requestRender();
@@ -339,8 +340,10 @@ export class SettingsPage {
         }, () => this.tui.requestRender());
         this.tui.requestRender();
       } else if (NUMBER_SETTINGS[this.cursor]) this.editNumber(NUMBER_SETTINGS[this.cursor]!);
-      else if ([0, 1, 2, 6, 7, quickPreviewNotesRow, generateSessionTitleRow, desktopNotificationsRow].includes(this.cursor)) {
-        if (this.cursor === generateSessionTitleRow) {
+      else if ([0, 1, 2, 6, 7, quickPreviewNotesRow, generateSessionTitleRow, desktopNotificationsRow, workspaceSizeRow].includes(this.cursor)) {
+        if (this.cursor === workspaceSizeRow) {
+          this.selected.workspaceSize = this.selected.workspaceSize === "compact" ? "max" : "compact";
+        } else if (this.cursor === generateSessionTitleRow) {
           this.selected.generateSessionTitle = !(this.selected.generateSessionTitle ?? DEFAULT_CONFIG.generateSessionTitle);
         } else if (this.cursor === desktopNotificationsRow) {
           this.selected.desktopNotifications = !this.selected.desktopNotifications;
@@ -406,7 +409,7 @@ export class SettingsPage {
     const group = groups[this.settingsGroup]!.label;
     const action = this.cursor === 4 ? (optimizer?.thinkingEnabled ? "Cycle" : undefined)
       : this.cursor === shortcutsRow ? "Edit" : this.cursor === 3 ? "Choose" : this.cursor === 5 || NUMBER_SETTINGS[this.cursor] ? "Edit"
-      : this.cursor === 0 || this.cursor === quickPreviewNotesRow ? "Change" : "Toggle";
+      : this.cursor === 0 || this.cursor === quickPreviewNotesRow || this.cursor === workspaceSizeRow ? "Change" : "Toggle";
     const enterHint = (key: string, keyOnly = false): KeyHint[] => action ? [[key, keyOnly ? "" : action]] : [];
     // Saving has a fixed key and an explicit scope, independent of row focus.
     const close: KeyHint = ["Esc", dirty ? "Discard…" : "Close"];
@@ -477,8 +480,16 @@ export class SettingsPage {
       if (groups.length > 1) entries.push(theme.fg("text", theme.bold(section.label)));
       if (section.label === "Context") addContext();
       else if (section.label === "Optimizer") addOptimizer();
-      else add(shortcutsRow, "Keyboard shortcuts", "", "", "›", false, { detail: "Change the Refine and Preferences shortcuts." });
       for (const index of section.rows) {
+        if (index === shortcutsRow) {
+          add(index, "Keyboard shortcuts", "", "", "›", false, { detail: "Change the Refine and Preferences shortcuts." });
+          continue;
+        }
+        if (index === workspaceSizeRow) {
+          add(index, "Workspace size", this.selected.workspaceSize === "compact" ? "Compact" : "Max", "After reopening Refine", "›", false,
+            { detail: "Compact uses a smaller workspace window. Reopen Refine after saving. Quick preview is unchanged." });
+          continue;
+        }
         if (index === quickPreviewNotesRow) {
           const mode = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;
           add(index, "Quick preview notes", quickPreviewNotesLabels[mode], "Next quick preview opening", "›", false,

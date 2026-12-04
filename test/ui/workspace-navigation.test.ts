@@ -144,6 +144,8 @@ describe("shared refine workspace", () => {
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Default model");
     workspace.handleInput("\x1b[B");
     workspace.handleInput("\t");
+    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Workspace size");
+    workspace.handleInput("\t");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Directory tree");
     expect(textOf(workspace.render(100))).toContain("Unsaved settings changes");
     workspace.handleInput("\t");
@@ -203,13 +205,13 @@ describe("shared refine workspace", () => {
     workspace.openSettings();
     const context = workspace.render(100);
     workspace.handleInput("\t");
-    const settings = workspace.render(100);
+    const optimizerFrame = workspace.render(100);
+    workspace.handleInput("\t");
+    const interfaceFrame = workspace.render(100);
     const paint = vi.spyOn(theme, "fg");
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3; i++) for (const frame of [context, optimizerFrame, interfaceFrame]) {
       workspace.handleInput("\t");
-      expect(workspace.render(100)).toEqual(context);
-      workspace.handleInput("\t");
-      expect(workspace.render(100)).toEqual(settings);
+      expect(workspace.render(100)).toEqual(frame);
     }
     expect(paint.mock.calls.filter(([color]) => color !== "borderMuted" && color !== "borderAccent")).toEqual([]);
     expect(optimizer).toHaveBeenCalledOnce();
@@ -217,11 +219,11 @@ describe("shared refine workspace", () => {
     optimizer.mockRestore();
   });
 
-  it("uses arrows across both groups and wraps at the ends of the list", () => {
+  it("uses arrows across settings groups and wraps at the ends of the list", () => {
     const { workspace } = create(40, "dark", true);
     workspace.openSettings(undefined, 6);
     workspace.handleInput("\x1b[A");
-    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Desktop notifications");
+    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Workspace size");
     workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Project context");
     workspace.handleInput("\x1b[B");
@@ -240,6 +242,8 @@ describe("shared refine workspace", () => {
     workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Desktop notifications");
     workspace.handleInput("\x1b[B");
+    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Workspace size");
+    workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Project context");
     workspace.openSettings(undefined, 9);
     workspace.handleInput("\x1b[B");
@@ -253,7 +257,7 @@ describe("shared refine workspace", () => {
     const optimizer = vi.spyOn(actions, "optimizer");
     const paint = vi.spyOn(theme, "fg");
     workspace.openSettings();
-    const rows = 16;
+    const rows = 17;
     for (let i = 0; i < rows; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }
     paint.mockClear();
     for (let i = 0; i < rows * 2; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }
@@ -264,6 +268,7 @@ describe("shared refine workspace", () => {
     workspace.refreshSettings();
     workspace.handleInput("\t");
     expect(textOf(workspace.render(100))).toContain("provider/updated-model");
+    workspace.handleInput("\t");
     workspace.handleInput("\t");
     workspace.handleInput(" ");
     expect(textOf(workspace.render(100))).toContain("Unsaved settings changes");
