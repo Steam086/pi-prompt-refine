@@ -4,13 +4,15 @@
 
 Pi Prompt Refine 是 Pi Coding Agent 的提示词改写扩展。它用你选择的模型结合当前对话整理草稿。你可以在 Pi 中预览改写，接受后回到输入框继续编辑，准备好再发送。
 
-![Pi 将「fix it and test it」改写为修复浮层高度并添加测试的要求。用户接受后，在输入框继续补写「Run the test locally.」。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
+![Refine 菜单显示改写模型和思考强度。Refine 将「fix it and test it」改写为修复浮层高度的要求。用户接受后在 Pi 输入框补写「Run the test locally.」。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
 
-输入「fix it and test it」，按 `Ctrl+\` 后再按 Enter 预览，看看 Refine 从前文找到了哪个问题。按 `a` 接受后，还可以在输入框继续写。演示和截图使用离线模型的预设回复，画面中的耗时仅作示意。
+输入「fix it and test it」，按 `Ctrl+\` 打开菜单，再在 **Refine draft** 上按 Enter。Refine 从前文识别出浮层高度问题和需要保留的快捷键。按 `a` 把改写放回 Pi 输入框，发送前可以继续编辑。
+
+演示使用离线模型的预设回复，画面中的耗时仅作示意。
 
 ## 安装
 
-使用 [Pi Coding Agent](https://pi.dev/) 的交互式终端界面，并在 Pi 中配置可用模型。Refine 需要 **Node.js 22.19+**，已在 **Pi 1.6.0** 上验证。
+使用 [Pi Coding Agent](https://pi.dev/) 的交互式终端界面，并在 Pi 中配置可用模型。Refine 需要 **Node.js 22.19+**，已在 **Pi 1.8.0** 上验证。
 
 ```sh
 pi install npm:pi-prompt-refine
@@ -20,29 +22,23 @@ pi install npm:pi-prompt-refine
 
 ## 主要功能
 
-### 结合上下文改写
-
-![Pi 根据前文中已完成的本地合并，改写「push to GitHub」](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/context.png)
-
-前文交代了改动已合入本地 `main`，也指明了远端分支。改写将「push to GitHub」补全为把本地 `main` 推送到 `origin/main`。
-
 ### 继续修订
 
-![Revise 表单的 Additional requirements 输入框中写着只关注性能，并保持文件原样](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/revise.png)
+![Revise 表单有两行补充要求，要求只审查性能并保持文件原样。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/revise.png)
 
-在预览中按 `f`，给「review my code」补上只审查性能、保持文件原样的要求。按 `Ctrl+S` 提交后即可查看下一版草稿。
+在预览中按 `f`，给「review my code」补上只审查性能、保持文件原样的要求。按 Enter 换行，按 `Ctrl+S` 请求下一版改写。
 
-### 结构化改写
+### 复用 Preferences
 
-![Pi 将调度器性能问题整理为包含基线和 API 约束的调查计划](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/structured.png)
+![改写前，当前草稿的 Preferences 列表已勾选 Minimal Changes 和 Verify Results。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/preferences.png)
 
-展开预览后，可以看到调查调度器性能回退的完整要求，包括如何与基线比较、要保留的公共 API，以及需要提交的性能分析证据。
+从 Refine 菜单进入 **Preferences**，可以组合内置偏好和自己保存的要求。修复 bug 时可选 **Minimal Changes** 和 **Verify Results**，要求主 Agent 聚焦修复并做相关检查。再选 **Review Points**，可在发送前查看待定事项。
 
-### 模型与 Preferences
+### 模型对比
 
-- **单独选择改写模型。** 从 Pi 已配置的模型中挑选，主 Agent 继续使用自己的模型。
-- **对比多个模型。** 用同一份草稿和上下文并行试跑，比较改写结果和耗时。
-- **复用 Preferences。** 内置项可与自己保存的要求组合使用。修复 bug 时可组合 **Minimal Changes** 和 **Verify Results**，要求主 Agent 聚焦修复并做相关检查。再选 **Review Points**，可在发送前查看待定事项。
+![工作台并排显示同一调度器调查草稿的两份改写，各自标有模型和耗时。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/compare.png)
+
+可以单独选择改写模型，主 Agent 继续使用自己的模型。在预览中按 `m`，让另一个模型基于同一份草稿和上下文改写。两次运行都完成后，按 `w` 打开工作台，选中一次运行后按 Enter 查看详情，再按 `c` 并排对比。
 
 ## 快速开始
 

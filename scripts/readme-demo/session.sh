@@ -2,11 +2,11 @@
 set -euo pipefail
 
 case "${1:-}" in
-  workflow|context|revise|structured)
+  workflow|revise|compare)
     scene=$1
     ;;
   *)
-    printf 'Usage: %s {workflow|context|revise|structured}\n' "$0" >&2
+    printf 'Usage: %s {workflow|revise|compare}\n' "$0" >&2
     exit 2
     ;;
 esac
@@ -35,6 +35,7 @@ cat > "$box/agent/prompt-refine.json" <<'JSON'
 {
   "version": 1,
   "model": { "provider": "demo", "id": "demo-writer" },
+  "thinkingLevel": "medium",
   "historyPersistence": false,
   "projectContext": { "enabled": false }
 }

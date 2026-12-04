@@ -4,13 +4,15 @@
 
 Refine your prompt without leaving Pi Coding Agent. The rewrite model uses your current conversation to clarify the draft. You can preview it above the editor, ask for changes, and decide what to send.
 
-![In Pi, “fix it and test it” becomes a request to stabilize the overlay height. After accepting, the user adds “Run the test locally.” in the editor.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
+![The Refine menu shows the rewrite model and thinking level. Refine turns “fix it and test it” into a request to stabilize the overlay height. The user accepts it and adds “Run the test locally.” in the Pi editor.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
 
-Press `Ctrl+\`, then Enter, on “fix it and test it” to see which fix the conversation points to. Press `a` to accept, then keep typing in the editor. The recordings use scripted replies from an offline model. Timings are illustrative.
+Press `Ctrl+\` on “fix it and test it”, then press Enter on **Refine draft**. The conversation identifies the overlay height issue and the keybindings to preserve. Press `a` to put the rewrite back in the Pi editor, where you can keep editing before sending.
+
+The demos use scripted replies from offline models. The displayed timings are illustrative.
 
 ## Installation
 
-Use [Pi Coding Agent](https://pi.dev/) in its interactive terminal UI with a model configured in Pi. Refine requires **Node.js 22.19+** and has been tested with **Pi 1.6.0**.
+Use [Pi Coding Agent](https://pi.dev/) in its interactive terminal UI with a model configured in Pi. Refine requires **Node.js 22.19+** and has been tested with **Pi 1.8.0**.
 
 ```sh
 pi install npm:pi-prompt-refine
@@ -20,29 +22,23 @@ Start Pi, or run `/reload` in an existing Pi session.
 
 ## Features
 
-### Context-aware rewriting
-
-![Pi preview expands “push to GitHub” using the earlier merge into local main](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/context.png)
-
-The conversation identifies the merged commits and their destination. Refine turns “push to GitHub” into a request to push local `main` to `origin/main`.
-
 ### Iterative refinement
 
-![The Revise form with “Focus on performance. Don't modify any files.” entered under Additional requirements](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/revise.png)
+![The Revise form has two lines of additional requirements asking for a performance review without file changes.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/revise.png)
 
-Press `f` in the preview to narrow “review my code” to a performance review. Submit the extra instructions with `Ctrl+S` to get another draft.
+Press `f` in the preview to narrow “review my code” to a performance review. Use Enter for a new line and `Ctrl+S` to request the next rewrite.
 
-### Structured rewrites
+### Reusable Preferences
 
-![Pi preview organizes a scheduler performance investigation around a baseline and API constraints](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/structured.png)
+![The This draft Preferences checklist has Minimal Changes and Verify Results selected before the rewrite.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/preferences.png)
 
-The expanded preview lays out the baseline comparison, the public API constraint, and the profiling evidence the agent should report.
+Open **Preferences** from the Refine menu to combine built-ins with your own saved instructions. For a bug fix, select **Minimal Changes** and **Verify Results** to request a focused fix and relevant checks. Add **Review Points** to see open decisions before sending.
 
-### Models and Preferences
+### Model comparison
 
-- **Independent rewrite model.** Pick any available model in Pi for rewrites and keep your main agent's model.
-- **Model comparison.** Try multiple models in parallel on the same draft and context, then compare their rewrites and response times.
-- **Reusable Preferences.** Combine built-ins with your own saved instructions. For a bug fix, choose **Minimal Changes** and **Verify Results** to request a focused fix and relevant checks. Add **Review Points** to see open decisions before sending.
+![The workspace compares two rewrites of the same scheduler investigation side by side, with model names and elapsed times above each result.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/compare.png)
+
+Pick any available rewrite model and keep your main agent's model. Press `m` in the preview to run another model on the same draft and context. Once the runs finish, press `w` to open the workspace, open a run with Enter, then press `c` to compare the results side by side.
 
 ## Quick start
 

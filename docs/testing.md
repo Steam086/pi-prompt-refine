@@ -33,7 +33,7 @@ Use the [draft request smoke script](../test/pty/draft-request.sh) with tmux and
 The [VHS tapes](../scripts/readme-demo/) drive the installed Pi TUI with a temporary session and a scripted offline model. Install the repository dependencies, VHS, ttyd, FFmpeg, fd, and JetBrains Mono. From the repository root, run the tapes to regenerate the GIF and screenshots in `docs/media/`.
 
 ```sh
-for scene in workflow context revise structured; do
+for scene in workflow preferences revise compare; do
   vhs "scripts/readme-demo/$scene.tape" || exit 1
 done
 ```
