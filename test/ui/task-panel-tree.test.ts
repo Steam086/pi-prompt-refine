@@ -54,14 +54,15 @@ describe("prompt tree and inspection", () => {
     f.position, (width) => workspaceLayout(width, f.size.rows), undefined, content);
     const frame = () => stripVTControlCharacters(panel.render(160).join("\n"));
     const snapshot = journal.displaySnapshot("session");
-    expect(frame()).toContain("#16 · openai-codex · 31s");
+    const runningMeta = () => frame().split("\n").find((_, i, lines) => lines[i - 1]?.includes("› ├─ model-16"));
+    expect(runningMeta()).toContain("│  openai-codex · 31s");
     panel.handleInput("\x1b[B");
     frame();
     panel.handleInput("\x1b[A");
     frame();
     badge.mockClear();
     elapsed = 32;
-    expect(frame()).toContain("#16 · openai-codex · 32s");
+    expect(runningMeta()).toContain("│  openai-codex · 32s");
     expect(journal.displaySnapshot("session")).toBe(snapshot);
     expect(badge.mock.calls.every(([row]) => row.id === 16)).toBe(true);
 
@@ -146,7 +147,7 @@ describe("prompt tree and inspection", () => {
       expect(background, label).toBe(selection);
     };
 
-    expectSelectedEllipsis("#1 · provider-name");
+    expectSelectedEllipsis("provider-name");
     f.position.selectedTaskId = 1;
     expectSelectedEllipsis("原稿😀");
     expectSelectedEllipsis("› ▾ 原稿😀", 100);
@@ -174,11 +175,11 @@ describe("prompt tree and inspection", () => {
       expect(plain[selectedAt]).toContain("model-1");
       expect(cells[selectedAt]).toContain(selectedBg);
       if (spacious) {
-        expect(plain[selectedAt + 1]!.trim()).toBe("#1 · openai-codex · 23s");
+        expect(plain[selectedAt + 1]!.trim()).toBe("openai-codex · 23s");
         expect(cells[selectedAt + 1]).toContain(selectedBg);
         expect(plain[selectedAt + 2]!.trim()).toBe("");
         expect(visibleWidth(cells[0]!)).toBeGreaterThan(36);
-      } else expect(plain.join("\n")).not.toContain("#1 · openai-codex");
+      } else expect(plain.join("\n")).not.toContain("openai-codex · 23s");
       expect(stripVTControlCharacters(frame.join("\n"))).not.toContain("model-90");
       expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
       expect(frame).toHaveLength(workspaceLayout(width, height).height);
@@ -220,11 +221,11 @@ describe("prompt tree and inspection", () => {
     expect(root).toBeGreaterThanOrEqual(0);
     expect(plain.slice(root - 2, root)).toEqual(["  ○ Unsent · 本项目的原始要求", ""]);
     expect(plain[root + 1]).toContain("  ├─ model-2");
-    expect(plain[root + 2]).toBe("  │  #2 · openai-codex · 23s");
+    expect(plain[root + 2]).toBe("  │  openai-codex · 23s");
     expect(plain[root + 3]).toContain("  └─ model-1");
-    expect(plain.slice(root + 4, root + 8)).toEqual(["     #1 · openai-codex · 23s", "", "  ▾ Earlier · 1 prompt", "    ▾ Archive 中文😀"]);
+    expect(plain.slice(root + 4, root + 8)).toEqual(["     openai-codex · 23s", "", "  ▾ Earlier · 1 prompt", "    ▾ Archive 中文😀"]);
     expect(plain[root + 8]).toContain("    └─ model-3");
-    expect(plain[root + 9]).toBe("       #3 · openai-codex · 23s");
+    expect(plain[root + 9]).toBe("       openai-codex · 23s");
     expect(cells[root]).toContain(f.theme.bg("selectedBg", "probe").split("probe")[0]);
     expect(cells[root + 1]).toContain(f.theme.fg("muted", "├─ "));
     expect(frame.join("\n")).not.toContain("\x1b[2J");
@@ -232,6 +233,36 @@ describe("prompt tree and inspection", () => {
     expect(f.position.selectedTaskId).toBe(1);
     expect(f.actions.run).not.toHaveBeenCalled();
     expect(f.actions.activate).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes runs of the same model by effort while keeping provider disambiguation in compact rows", () => {
+    const records = [record(1), record(2), record(3)];
+    for (const run of records) run.input.model.id = "模型😀-luna";
+    records[0]!.input.model.provider = "other";
+    records[0]!.input.thinkingLevel = undefined;
+    records[1]!.input.thinkingLevel = "high";
+    const f = create("dark", false, records);
+    f.size.rows = 60;
+    const panel = new TaskPanel(f.actions, f.theme, () => f.size.rows, getKeybindings(), false, f.position,
+      (width) => workspaceLayout(width, f.size.rows));
+    const divider = f.theme.fg("muted", " │ ");
+    const titles = (width: number) => panel.render(width).map((line) => stripVTControlCharacters(line.split(divider)[0]!))
+      .filter((line) => /[├└]─/.test(line));
+    expect(titles(160)).toEqual([
+      expect.stringMatching(/├─ 模型😀-luna · xhigh +✓ Done$/),
+      expect.stringMatching(/├─ 模型😀-luna · high +✓ Done$/),
+      expect.stringMatching(/└─ 模型😀-luna +✓ Done$/),
+    ]);
+    expect(titles(64)).toEqual([
+      expect.stringMatching(/├─ 模型😀-luna · xhigh · openai-codex +✓ Done$/),
+      expect.stringMatching(/├─ 模型😀-luna · high · openai-codex +✓ Done$/),
+      expect.stringMatching(/└─ 模型😀-luna · other +✓ Done$/),
+    ]);
+    const narrow = titles(48);
+    expect(narrow).toHaveLength(3);
+    expect(narrow.every((line) => !/#\d|high/.test(line) && line.endsWith("✓ Done"))).toBe(true);
+    expect(narrow[0]).toContain("模型😀-luna · openai-codex");
+    expect(f.position.selectedId).toBe(1);
   });
 
   it.each(["dark", "light"])("keeps offscreen-parent guides aligned through scrolling and compact resize (%s)", (name) => {
@@ -249,10 +280,10 @@ describe("prompt tree and inspection", () => {
         const left = frame.filter((line) => line.includes(f.theme.fg("muted", " │ ")))
           .map((line) => stripVTControlCharacters(line.split(f.theme.fg("muted", " │ "))[0]!));
         expect(left.join("\n")).not.toContain("Original prompt");
-        expect(plain[activeAt + 1]).toContain("  │  #13 · openai-codex");
+        expect(plain[activeAt + 1]).toContain("  │  openai-codex");
         expect(plain[activeAt + 2]).toContain("  ├─ model-12");
         expect(frame[activeAt]).toContain(f.theme.fg("muted", "├─ "));
-      } else expect(plain[activeAt + 1]).not.toContain("  │  #13 · openai-codex");
+      } else expect(plain[activeAt + 1]).not.toContain("  │  openai-codex");
       expect(f.position.selectedId).toBe(13);
       expect(frame).toHaveLength(workspaceLayout(width, height).height);
       expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
@@ -505,7 +536,7 @@ describe("prompt tree and inspection", () => {
       width => workspaceLayout(width, f.size.rows));
     const render = () => stripVTControlCharacters(panel.render(120).join("\n"));
     const initial = render();
-    expect(initial).toContain("#9 · openai-codex");
+    expect(initial).toMatch(/└─ model-9 · xhigh +✓ Done[^\n]*\n[^\n]*openai-codex · 23s/);
     expect(initial).not.toContain("Draft 8");
     f.size.rows = 43;
     const expanded = render();
@@ -707,7 +738,7 @@ describe("prompt tree and inspection", () => {
     expect(children).toHaveLength(3);
     expect(new Set(children.map(visibleWidth)).size).toBe(1);
     expect(children.some((line) => line.includes("模型😀"))).toBe(true);
-    expect(children.every((line) => !line.includes(" · "))).toBe(true);
+    expect(children.map((line) => line.match(/ +([◌✓] \w+)$/)?.[1])).toEqual(["◌ Running", "✓ Accepted", "✓ Done"]);
   });
 
   it("truncates long model names without escaping its own ANSI resets or hiding the status", () => {

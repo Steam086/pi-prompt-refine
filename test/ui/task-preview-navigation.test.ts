@@ -22,7 +22,7 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
     const text = (width: number) => stripVTControlCharacters(panel.render(width).join("\n"));
     size.rows = 20;
     const frame = () => text(84);
-    expect(frame()).toMatch(/›[^\n]*#3[^\n]*✓ Done/);
+    expect(frame()).toMatch(/› ├─ shared · alpha +✓ Done/);
     expect(frame()).toContain("billing");
     expect(frame()).toContain("Result · shared · alpha");
     expect(panel.render(84).join("\n")).toContain(f.theme.fg("text", "shared") + f.theme.fg("muted", " · alpha"));
@@ -30,7 +30,8 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
     expect(frame()).toContain("a Editor only");
     expect(frame()).not.toContain("Thinking xhigh");
     panel.handleInput("\x1b[B");
-    expect(frame()).toMatch(/›[^\n]*#2[^\n]*◌ Running/);
+    expect(frame()).toMatch(/› └─ shared[^\n]*◌ Running/);
+    expect(position.selectedId).toBe(2);
     expect(frame()).toContain("beta · Thinking");
     expect(frame()).not.toContain("a Editor only");
     panel.handleInput("\x1b[B"); panel.handleInput("\x1b[B");
@@ -45,7 +46,8 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
     const wide = text(160).split("\n");
     const at = wide.findIndex(line => /›.*shared.*Failed/.test(line));
     expect(at).toBeGreaterThan(0);
-    expect(wide[at + 1]).toContain("#1 · alpha");
+    expect(wide[at]).toMatch(/› └─ shared · xhigh +! Failed/);
+    expect(wide[at + 1]).toContain("alpha · 23s");
     expect(wide.slice(0, at).join("\n")).toContain("privacy");
   });
 

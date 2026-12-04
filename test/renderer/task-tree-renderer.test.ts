@@ -92,6 +92,7 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
     records[0]!.input.draft = "完成此改动并提交😀\x1b[2J\n保留后续原文";
     records[2]!.input.draft = "考虑如何合理修复此 bug";
     records[0]!.acceptedAt = 1;
+    records[0]!.input.thinkingLevel = undefined;
     records[1]!.input.model.id = "模型😀\x1b[2J";
     const position: TaskPanelPosition = { selectedTaskId: 1 };
     const accept = vi.fn();
@@ -138,9 +139,10 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       const earlier = tree.findIndex(line => line.includes("▾ Earlier"));
       expect(tree[earlier + 1]).toContain("▾ 考虑如何合理修复此 bug");
       expect(tree[root - 1]).toBe("");
-      expect(tree[root + 1]).toContain("    ├─ 模型😀");
-      expect(tree[root + 2]!.trim()).toBe("│  #2 · openai-codex · 23s");
+      expect(tree[root + 1]).toMatch(/    ├─ 模型😀.* · xhigh +✓ Done$/);
+      expect(tree[root + 2]!.trim()).toBe("│  openai-codex · 23s");
       expect(tree[root + 3]).toMatch(/└─ model-1 +✓ Accepted$/);
+      expect(tree.join("\n")).not.toMatch(/#\d/);
       const summary = initial.map(line => line.split(theme.fg("muted", " │ "))[1] ?? "").join("\n");
       expect(summary).toContain(theme.fg("text", theme.bold("Original prompt")));
       expect(strip(summary)).toContain("保留后续原文");
@@ -150,10 +152,11 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       const active = selected.findIndex((line) => strip(line).includes("›   ├─ 模型😀"));
       expect(selected[active]).toContain(theme.fg("muted", "├─ "));
       expect(selected[active]).toContain(theme.fg("accent", theme.bold("›")));
+      expect(selected[active]).toContain(theme.fg("text", theme.bold("模型😀�[2J")) + theme.fg("muted", " · xhigh"));
       expect(selected[active]).toContain(theme.fg("success", "✓ Done"));
       expect(selected[active]).toContain(theme.bg("selectedBg", "probe").split("probe")[0]);
-      expect(selected[active + 1]).toContain(theme.fg("muted", "#2 · openai-codex · 23s"));
-      expect(left(selected).find((line) => line.includes("#2 · openai-codex"))?.trimStart()).toBe("│  #2 · openai-codex · 23s");
+      expect(selected[active + 1]).toContain(theme.fg("muted", "openai-codex · 23s"));
+      expect(left(selected)[root + 2]?.trimStart()).toBe("│  openai-codex · 23s");
       expect(position.selectedId).toBe(2);
       input("\t"); render();
       input("\x1b[B"); render(); // Scroll the summary, not the selected run.
@@ -161,7 +164,7 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       input("\t"); input("\x1b[B");
       const last = left(render());
       const lastAt = last.findIndex((line) => line.includes("›   └─ model-1"));
-      expect(last[lastAt + 1]!.trimStart()).toBe("#1 · openai-codex · 23s");
+      expect(last[lastAt + 1]!.trimStart()).toBe("openai-codex · 23s");
       expect(last[lastAt + 2]!.trim()).toBe("");
       for (const [columns, rows] of [[45, 14], [160, 14], [100, 40], [160, 60]]) {
         Object.assign(terminal, { columns, rows }); view.invalidate(); render();

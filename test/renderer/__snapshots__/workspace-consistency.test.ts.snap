@@ -7,8 +7,8 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  1 prompt · 2 runs                                    │
 │  ───────────────────────────────────────────────────  │
 │    ▾ 本项目的原始要求                                 │
-│    ├─ model-2                                 ✓ Done  │
-│  › └─ model-1                                 ✓ Done  │
+│    ├─ model-2 · xhigh                         ✓ Done  │
+│  › └─ model-1 · xhigh                         ✓ Done  │
 │                                                       │
 │                                                       │
 │                                                       │

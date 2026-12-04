@@ -642,21 +642,27 @@ export class TaskPanel {
     const prefix = `${marker}${inset}${lastChild ? "└─" : "├─"} `;
     const badge = this.content.badge(record);
     const ambiguous = !showRunMeta && row.records.some(({ input }) => input.model.id === record.input.model.id && input.model.provider !== record.input.model.provider);
-    const identity = ambiguous ? `#${record.id} ${record.input.model.id} · ${record.input.model.provider}` : record.input.model.id;
-    const model = clip(sanitizeTerminalText(identity), Math.max(1, leftWidth - visibleWidth(prefix + badge) - 1));
-    const label = `${prefix}${model}${" ".repeat(Math.max(1, leftWidth - visibleWidth(prefix + model + badge)))}${badge}`;
+    const model = sanitizeTerminalText(record.input.model.id);
+    const provider = ambiguous ? sanitizeTerminalText(` · ${record.input.model.provider}`) : "";
+    const effort = record.input.thinkingLevel ? ` · ${record.input.thinkingLevel}` : "";
+    const room = leftWidth - visibleWidth(prefix + badge) - 1;
+    const showEffort = effort !== "" && visibleWidth(model + effort + provider) <= room;
+    const identity = showEffort ? model + effort + provider : clip(model + provider, Math.max(1, room));
+    const label = `${prefix}${identity}${" ".repeat(Math.max(1, leftWidth - visibleWidth(prefix + identity + badge)))}${badge}`;
     const clean = clip(label);
     const badgeAt = Math.min(clean.length, label.length - badge.length);
     const gutterEnd = Math.min(prefix.length, badgeAt);
     const status = clean.slice(badgeAt);
     const coloredStatus = status.startsWith("⚠ ") ? this.theme.fg("warning", "⚠ ") + this.theme.fg(this.content.color(record), status.slice(2))
       : this.theme.fg(this.content.color(record), status);
+    const modelEnd = showEffort ? gutterEnd + model.length : badgeAt;
     const title = cursor(clean) + primary(clean.slice(1, 1 + inset.length))
-      + this.content.muted(clean.slice(1 + inset.length, gutterEnd)) + primary(clean.slice(gutterEnd, badgeAt))
+      + this.content.muted(clean.slice(1 + inset.length, gutterEnd)) + primary(clean.slice(gutterEnd, modelEnd))
+      + (showEffort ? this.content.muted(effort) + primary(clean.slice(modelEnd + effort.length, badgeAt)) : "")
       + (active && showRunMeta ? this.theme.bold(coloredStatus) : coloredStatus);
     if (!showRunMeta) return [highlight(title)];
     const continuation = ` ${inset}${lastChild ? " " : "│"}  `;
-    const detail = `#${record.id} · ${record.input.model.provider}${elapsedSeconds !== undefined ? ` · ${elapsedSeconds}s` : ""}`;
+    const detail = `${record.input.model.provider}${elapsedSeconds !== undefined ? ` · ${elapsedSeconds}s` : ""}`;
     const clipped = clip(sanitizeTerminalText(detail), leftWidth - visibleWidth(continuation));
     return [highlight(title), highlight(this.content.muted(continuation) + this.theme.fg("muted", clipped))];
   }

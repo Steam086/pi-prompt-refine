@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The Prompts tree uses single-line excerpts as titles instead of repeated `Earlier` and `Original prompt` labels. The reading pane still shows the full original.
+- The Workspace Preview tree shows each run’s recorded thinking level beside its model when space allows, without run numbers in the list.
 
 - On macOS, **Preferences** defaults to `Ctrl+Q`, or `Alt+P` if Pi or Refine already uses `Ctrl+Q`. Existing explicit bindings are unchanged. Edit either **Preferences** or **Refine / Open** in **Settings → Keyboard shortcuts**.
 
