@@ -14,13 +14,13 @@ export function record(id = 1, taskId = 1): RefineRecord {
     candidate: { ...input, requestId: id, version: 1, generation: 0, recordId: id, text: `Result ${id}\n正文 中文😀\nAnother line` } };
 }
 
-export function create(name = "dark", usage = false, records = [record()]) {
+export function create(name = "dark", earlierExpanded = false, records = [record()]) {
   const theme = getThemeByName(name)!;
   const size = { rows: 40 };
   const position: TaskPanelPosition = { selectedId: records[0]?.id };
   const actions = { records: () => records, appliedId: () => undefined, activate: vi.fn(() => true), run: vi.fn(), stop: vi.fn(), copy: vi.fn(),
     editOriginal: vi.fn(), chooseModel: vi.fn(), accept: vi.fn(), revise: vi.fn(), preferences: vi.fn(), preferencesKey: "alt+p" as const, launchModel: () => "Default model" };
-  const panel = new TaskPanel(actions, theme, () => size.rows, getKeybindings(), usage, position);
+  const panel = new TaskPanel(actions, theme, () => size.rows, getKeybindings(), earlierExpanded, position);
   const text = (width = 100) => stripVTControlCharacters(panel.render(width).join("\n"));
   return { panel, theme, size, position, actions, records, text };
 }

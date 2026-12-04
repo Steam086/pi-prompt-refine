@@ -43,8 +43,11 @@ describe("prompt tree and inspection", () => {
         expect(position.selectedId).toBe(selected);
         const active = selected === 1 ? "A" : "B";
         const target = width === 20 ? `${active}#${selected}` : `${active} · #${selected}`;
-        expect(lines.join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(`› ${target}`))));
-        expect(lines.at(-1)).toContain(formatKeyHint(["Tab", width < 40 ? "" : width < 76 ? "Switch" : "Switch result"], theme));
+        const heading = lines.find(line => stripVTControlCharacters(line).includes(`› ${target}`))!;
+        expect(heading).toContain(theme.getBgAnsi("selectedBg"));
+        expect(heading).toContain(theme.fg("accent", theme.bold("›")));
+        expect(heading).toContain(theme.fg("text", theme.bold(target)));
+        expect(lines.at(-1)).toContain(formatKeyHint(["Tab", width < 40 ? "" : width < 76 ? "Switch" : "Switch target"], theme));
         if (width < 76) {
           expect(output).toContain(`Result ${selected}`);
           expect(output).not.toContain(`Result ${3 - selected}`);
@@ -87,16 +90,18 @@ describe("prompt tree and inspection", () => {
     panel.handleInput("\r");
     expect(text()).toContain("✓ Revised"); expect(text()).toContain("Revision of run #1");
     expect(text()).toContain("Revised result");
-    if (!usage) panel.handleInput("o"); // Scroll the reference column, not the result.
+    panel.handleInput("o"); // Scroll the reference column, not the result.
     let all = "";
     for (let i = 0; i < 8; i++) { all += text() + "\n"; panel.handleInput("\x1b[6~"); }
     for (const expected of ["Original prompt", revised.input.draft, "Revision instruction", "Keep **literal** commands", "Before revision", "BEFORE_REVISION"]) expect(all).toContain(expected);
-    if (usage) {
-      expect(all.indexOf("Revision instruction")).toBeLessThan(all.indexOf("Usage · tokens"));
-      expect(all).toMatch(/^\s*#2 · revise from #1\s*$/m);
-    } else expect(all).not.toContain("Usage · tokens");
-    if (usage) panel.handleInput("o");
-    else for (let i = 0; i < 8; i++) panel.handleInput("\x1b[5~");
+    expect(all).not.toContain("Usage · tokens");
+    panel.handleInput("u");
+    expect(text()).toContain("Usage · #2");
+    expect(text()).not.toContain("Revision instruction");
+    for (let i = 0; i < 4 && !text().includes("#2 · revise from #1"); i++) panel.handleInput("\x1b[6~");
+    expect(text()).toContain("#2 · revise from #1");
+    panel.handleInput("\x1b");
+    for (let i = 0; i < 8; i++) panel.handleInput("\x1b[5~");
     expect(text()).toContain(revised.input.draft);
   });
 
@@ -108,7 +113,7 @@ describe("prompt tree and inspection", () => {
     panel.handleInput("\r");
     const output = text(100);
     expect(output).toContain("model-2 · ✓ Revised");
-    expect(output).toContain("openai-codex · Thinking xhigh · 23s · ↑2.3k ↓670 · Cost —");
+    expect(output).toContain("openai-codex · Thinking xhigh · 23s");
     const columns = output.split("\n").filter((line) => line.includes(" │ "));
     const left = columns.map((line) => line.split(" │ ")[0]!).join("\n");
     const right = columns.map((line) => line.split(" │ ")[1]!).join("\n");
@@ -150,10 +155,10 @@ describe("prompt tree and inspection", () => {
     for (const label of ["Prompt details", "Revised result", "Original prompt", "Revision instruction"]) {
       expect(output).toContain(heading(label));
     }
-    expect(output).toContain(theme.bg("selectedBg", heading(" Preview ")));
+    expect(output).toContain(theme.bg("selectedBg", heading(" Prompts ")));
     expect(output).toContain(theme.fg("text", "#2 · 模型😀�[1m"));
     expect(output).not.toContain(theme.bold("#2 · 模型😀�[1m"));
-    for (const label of [" Usage ", " Settings ", "openai-codex · Thinking xhigh", "23s", "Revision of run #1", " │ ", " · "]) {
+    for (const label of [" Settings ", "openai-codex · Thinking xhigh", "23s", "Revision of run #1", " │ ", " · "]) {
       expect(output).toContain(muted(label));
     }
     expect(output).toContain(theme.fg("borderMuted", "─".repeat(panelLayout(100, size.rows).innerWidth)));
@@ -163,7 +168,7 @@ describe("prompt tree and inspection", () => {
       expect(output).toContain(theme.fg("text", label));
       expect(output).not.toContain(theme.bold(label));
     }
-    for (const [key, label] of [["o", "Reference"], ["i", "Edit original"], ["a", "Editor only"], ["s", "Send to Pi"]] as const) {
+    for (const [key, label] of [["o", "Reference"], ["u", "Usage"], ["a", "Editor only"], ["s", "Send to Pi"]] as const) {
       expect(output).toContain(heading(key));
       expect(output).toContain(muted(label));
       expect(output).not.toContain(theme.bold(label));
@@ -222,6 +227,8 @@ describe("prompt tree and inspection", () => {
     expect(text(width)).toContain("Compare results");
     expect(panes.map((line) => line.split(" │ ")[0]).join("\n")).toContain("model-1");
     expect(panes.map((line) => line.split(" │ ")[1]).join("\n")).toContain("model-2");
+    panel.handleInput("\x1b");
+    expect(text(width)).toContain("Prompt details");
     panel.handleInput("\x1b");
     expect(text(width)).toContain("Prompt refine");
     expect(columns().some((line) => /[├└]/.test(line))).toBe(true);
@@ -303,8 +310,8 @@ describe("prompt tree and inspection", () => {
     expect(output).not.toContain(theme.fg("muted", "23s"));
     expect(text()).not.toContain("↑2.3k ↓670 · Cost —");
     expect(text()).not.toContain("Thinking xhigh");
-    const usage = create(name, true).panel.render(100).join("\n");
-    expect(usage).toContain(theme.fg("text", theme.bold("23s"))); // Other pages retain their existing emphasis.
+    const expanded = create(name, true).panel.render(100).join("\n");
+    expect(expanded).toBe(output);
     for (const hidden of ["Branch", "Frozen context", "Applied", "Round 1", "Cache read"]) expect(text()).not.toContain(hidden);
     result.status = "generating";
     result.candidate = undefined;
@@ -320,7 +327,7 @@ describe("prompt tree and inspection", () => {
     for (const usage of [false, true]) {
       const f = create(name, usage, [source]);
       f.panel.handleInput("\r");
-      if (!usage) f.panel.handleInput("o");
+      f.panel.handleInput("o");
       const full = f.panel.render(100).join("\n");
       expect(full).toContain(f.theme.fg("text", source.input.editingInstruction));
       expect(f.text()).toContain("Initial editing instruction");
@@ -353,7 +360,8 @@ describe("prompt tree and inspection", () => {
     const output = text(120);
     expect(output).toContain("All reported output tokens were reasoning.");
     expect(output).toContain("Increase maxOutputTokens or lower/disable thinking");
-    expect(output).toMatch(/Output \(total\)\s+2,048/);
+    panel.handleInput("u");
+    expect(text(120)).toMatch(/Output \(total\)\s+2,048/);
     expect(output).not.toContain("Background reduced");
   });
 
@@ -382,7 +390,36 @@ describe("prompt tree and inspection", () => {
     panel.handleInput("\t");
     expect(text(40)).toContain("Result 1");
     panel.handleInput("\x1b");
-    expect(text()).toContain("Prompt refine");
+    expect(text()).toContain("Prompt details");
+  });
+
+  it("opens the highlighted run's Usage and reference without changing the comparison target", () => {
+    const first = record(1);
+    first.usage = { input: 100 };
+    const second = record(2);
+    second.usage = { input: 200, cacheRead: 0, cacheWrite: 0 };
+    second.input.revision = { instruction: "Reference unique to run #2", previousCandidate: "Result 1" };
+    const { panel, text, actions, position, records } = create("dark", false, [first, second]);
+    panel.handleInput("\r"); panel.handleInput("c"); panel.handleInput("\t");
+    expect(text()).toContain("a #2 to editor");
+    panel.handleInput("u");
+    expect(text()).toContain("Usage · #2");
+    expect(text()).toMatch(/Input \(total\)\s+200/);
+    expect(text()).not.toContain("Result 2");
+    records[1] = { ...second, usage: { ...second.usage, output: 42 } };
+    expect(text()).toMatch(/Output \(total\)\s+42/);
+    for (const key of ["\t", "a", "s", "f"]) panel.handleInput(key);
+    expect(actions.accept).not.toHaveBeenCalled();
+    expect(actions.activate).not.toHaveBeenCalled();
+    expect(actions.revise).not.toHaveBeenCalled();
+    panel.handleInput("\x1b"); panel.handleInput("o");
+    expect(text()).toContain("Reference · #2");
+    expect(text()).toContain("Reference unique to run #2");
+    panel.handleInput("\x1b");
+    expect(text()).toContain("Compare results");
+    expect(position.selectedId).toBe(2);
+    panel.handleInput("a");
+    expect(actions.accept).toHaveBeenCalledExactlyOnceWith(2);
   });
 
   it("pins the summary and remembers scroll separately for each result", () => {
@@ -403,7 +440,7 @@ describe("prompt tree and inspection", () => {
     const { panel, text, records } = create("dark", true);
     records[0]!.candidate!.text = "Short";
     records[0]!.usage = { input: 100, output: 20, reasoning: 10, cacheWrite: 0 };
-    panel.handleInput("\r");
+    panel.handleInput("u");
     let all = "";
     for (let i = 0; i < 5; i++) { all += text() + "\n"; panel.handleInput("\x1b[6~"); }
     expect(all).toMatch(/Cache write\s+0/);
@@ -417,10 +454,9 @@ describe("prompt tree and inspection", () => {
   it("keeps cache and reference-cost explanations in Usage details, not the summary", () => {
     const { panel, records, text } = create("dark", true);
     records[0]!.usage = { input: 200, cacheRead: 800, cacheWrite: 0, output: 300, cost: { total: 0.012, cacheRead: 0.001 }, subscription: true };
-    expect(text()).toContain("↑1k ↓300 · ≈$0.012 (sub)");
-    // The taller browsing viewport can reveal the Usage section, but its fixed summary stays compact.
-    expect(text().split("Usage · tokens")[0]).not.toContain("Cache hit");
-    panel.handleInput("\r");
+    expect(text()).not.toContain("Cache hit");
+    expect(text()).not.toContain("$0.012");
+    panel.handleInput("u");
     let details = "";
     for (let i = 0; i < 7; i++) { details += text(); panel.handleInput("\x1b[6~"); }
     expect(details).toContain("80.0%");

@@ -167,13 +167,13 @@ describe("project defaults through the extension", () => {
     h.panelInput("p"); await vi.waitFor(() => expect(output()).toMatch(/\[x\] Adopted item +(?:Project|Global)/));
     expect(output()).toContain("selected · This session");
     findPreference(h, old.name); h.panelInput(" "); expect(output()).toMatch(/\[ \] Adopted item +S +(?:Project|Global)/);
-    h.panelInput("\x1b"); h.panelInput("\x1b[C"); h.panelInput("p");
+    h.panelInput("\x1b"); h.panelInput("\r"); h.panelInput("\x1b[B"); h.panelInput("u"); h.panelInput("p");
     await vi.waitFor(() => expect(output()).toMatch(/\[x\] Adopted item +(?:Project|Global)/));
     expect(output()).toContain("Adopted preferences");
     h.panelInput(" "); expect(output()).toMatch(/\[x\] Adopted item +(?:Project|Global)/);
     h.panelInput("\r"); expect(output()).toContain(old.body);
     expect(h.complete).toHaveBeenCalledTimes(1); expect(h.sent).toHaveLength(1);
-    h.panelInput("\x1b"); h.panelInput("\x1b"); h.panelInput("q"); await view;
+    h.panelInput("\x1b"); h.panelInput("\x1b"); h.panelInput("\x1b"); h.panelInput("q"); await view;
   });
 
   it("loads defaults after resume and clears them for the draft without a separate confirmation", async () => {

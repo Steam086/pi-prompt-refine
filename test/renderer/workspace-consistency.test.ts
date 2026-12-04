@@ -12,7 +12,7 @@ import { record } from "../support/task-panel.js";
 
 const sizes = [[60, 20], [100, 30], [160, 45]] as const;
 const themes = ["dark", "light"] as const;
-const tabs = ["Preview", "Usage", "Settings"] as const;
+const tabs = ["Prompts", "Settings"] as const;
 type Page = typeof tabs[number];
 
 function screenLines(tui: TuiMainScreen | TuiAltScreen) {
@@ -48,7 +48,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         elapsedSeconds: 0, canRestore: false, openHint: "" }, theme, () => terminal.rows, () => tui.requestRender());
       const workspace = new RefineWorkspace(preview, tui, theme, getKeybindings(), {
         tasks: { records: () => records, appliedId: () => undefined, activate: () => false, run, stop() {}, accept },
-        taskPosition: position, usagePosition: { selectedId: 1 }, history: () => records,
+        taskPosition: position,
         context: () => ({ instructions: "always", tree: false, skills: false }), contextEnabled: () => true, saveContext,
         optimizer: () => ({ model: "provider/rewrite-model", thinking: "high", thinkingEnabled: true, thinkingDetail: "Inherited from current session." }),
         editSystemPrompt: editPolicy,
@@ -87,10 +87,10 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
       function passivePage(name: string, active: Page, action: readonly [key: string, description: string]) {
         const lines = frame(name);
         // The tab's location is measured at the beginning of the strip, not at the active label.
-        const row = lines.findIndex((line) => / Preview +Usage +Settings /.test(strip(line)));
+        const row = lines.findIndex((line) => / Prompts +Settings /.test(strip(line)));
         expect(row, `${name}\n${lines.map(strip).join("\n")}`).toBeGreaterThan(0);
         const line = lines[row]!;
-        const column = visibleWidth(strip(line).split("Preview")[0]!);
+        const column = visibleWidth(strip(line).split("Prompts")[0]!);
         tabOrigin ??= [row, column];
         expect([row, column], name).toEqual(tabOrigin);
         for (const tab of tabs) {
@@ -109,9 +109,9 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(hintStrip, name).not.toContain("\x1b[1m");
         expect(hintStrip, name).toContain(`${theme.fg("muted", `${action[0]}:`)} ${theme.fg("muted", action[1])}`);
         expect(bodyText(lines[divider + 1]!), name).not.toBe("");
-        expect(strip(hintStrip), name).not.toMatch(/\s(?:Space|←|→|b|d|p|m|f): /);
+        expect(strip(hintStrip), name).not.toMatch(/\s(?:Space|←|→|d|m|f): /);
         if (active === "Settings") expect(strip(hintStrip), name).toMatch(/↑↓: Move|Tab: Presets/);
-        if (active === "Preview") expect(hintStrip).toContain(`${theme.fg("muted", "a:")} ${theme.fg("muted", "Editor only")}`);
+        if (active === "Prompts") expect(hintStrip).toContain(`${theme.fg("muted", "a:")} ${theme.fg("muted", "Editor only")}`);
         if (active !== "Settings") expect(strip(hintStrip)).toContain("?: Help");
         expect(divider, name).toBe(row + 2);
         expect(lines.at(-2)!, name).toContain(hints[0]!);
@@ -122,7 +122,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
       }
       try {
         tui.start();
-        const previewFrame = passivePage("Preview", "Preview", ["Enter", "Inspect"]);
+        const previewFrame = passivePage("Preview", "Prompts", ["Enter", "Inspect"]);
         input("\t");
         const selectedRun = records[0]!;
         const result = selectedRun.candidate!;
@@ -161,13 +161,14 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(completedFrame.join("\n")).toContain("↑↓ scroll");
         expect(position.selectedId).toBe(1);
         input("\t");
-        input("\x1b[C");
-        const usageFrame = passivePage("Usage", "Usage", ["Enter", "Inspect"]);
-        for (const browse of [previewFrame, usageFrame]) {
-          const selected = browse.find((line) => strip(line).includes("› └─ model-1"));
-          expect(selected).toContain(theme.getBgAnsi("selectedBg"));
-          expect(selected).toContain(`${theme.getFgAnsi("text")}\x1b[1mmodel-1`);
-        }
+        input("u");
+        const usageFrame = frame("Usage / selected run", false).map(strip).join("\n");
+        expect(usageFrame).toContain("Usage · #1");
+        expect(usageFrame).toContain("Input (total)");
+        input("\x1b");
+        const selected = previewFrame.find((line) => strip(line).includes("› └─ model-1"));
+        expect(selected).toContain(theme.getBgAnsi("selectedBg"));
+        expect(selected).toContain(`${theme.getFgAnsi("text")}\x1b[1mmodel-1`);
         input("\x1b[C");
         const settings = passivePage("Settings", "Settings", ["Ctrl+S", "Save"]);
         const focusedSetting = settings.find((line) => strip(line).includes("› Project instructions"));
@@ -252,13 +253,15 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(short).toContain(theme.getFgAnsi("warning") + "Enter 0–100000");
         expect(strip(short)).toContain("› Value: -1");
         Object.assign(terminal, { columns, rows }); workspace.invalidate();
-        input("\x1b"); input("\x1b[D"); input("\x1b[D");
+        input("\x1b"); input("\x1b[D");
         expect(frame("Back to Preview", false)).toEqual(previewFrame);
         expect(position.selectedId).toBe(1);
         input("\r");
         const details = frame("Result details").join("\n");
-        operationHint(details, "a", "Editor only");
+        operationHint(details, "a", columns === 60 ? "Editor" : "Editor only");
         operationHint(details, "Esc", "Back");
+        operationHint(details, "c", "Compare");
+        operationHint(details, "u", "Usage");
         expect(details).toContain(theme.getFgAnsi("text") + "Literal **正文** 中文😀");
         expect(details).not.toContain("\x1b[31m");
         records[0]!.candidate!.additional = [
@@ -338,7 +341,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(shortSaved).toContain("› Skill metadata");
         expect(shortSaved).toMatch(/Esc:? Close/);
         expect(saveContext).toHaveBeenCalledExactlyOnceWith({ instructions: "always", tree: false, skills: true });
-        input("\x1b[D"); input("\x1b[D");
+        input("\x1b[D");
         Object.assign(terminal, { columns, rows }); workspace.invalidate();
         expect(frame("Preview after leaving Settings", false).join("\n")).not.toContain("Settings saved");
         overlay.hide(); tui.renderNow();

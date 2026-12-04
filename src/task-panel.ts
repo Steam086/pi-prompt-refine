@@ -5,13 +5,13 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { selectTaskOriginal, taskGroups, type TaskDisplayRecord } from "./history.js";
 import { runId, taskId } from "./app/operation-contract.js";
 import type { HistoryStorageStatus } from "./history-store.js";
-import { fittingHints, focusLabel, panelConfirmation, panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
+import { fittingHints, panelConfirmation, panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
 import { confirmationKeyHints, fittingKeyHints, formatKeyHint, passiveHeaderHints, type KeyHint } from "./key-hints.js";
 import { sanitizeTerminalText } from "./presentation.js";
 import { selectionWindow } from "./selection-window.js";
 import type { InlinePreferences } from "./inline-preferences.js";
 import { TaskContent, pending, type TaskRow as Row } from "./ui/task-content.js";
-import { renderTaskDocument } from "./ui/task-documents.js";
+import { renderTaskDocument, type TaskDocument } from "./ui/task-documents.js";
 import type { AnimateRun } from "./ui/run-spinner.js";
 import { renderInactivePreferences, renderTaskPreferences } from "./ui/task-preferences.js";
 
@@ -28,6 +28,7 @@ export interface TaskPanelActions {
   accept?(id: number): void;
   revise?(id: number): void;
   preferences?(id?: number, original?: boolean): void;
+  auditPreferences?(id: number, original: boolean): void;
   shortcutHelp?: readonly string[];
   preferencesKey?: KeyId | null;
   inlinePreferences?: InlinePreferences;
@@ -44,13 +45,16 @@ export interface TaskPanelPosition {
   topRowKey?: string;
 }
 
+const EARLIER = "earlier";
+type ListRow = Row | typeof EARLIER;
+
 interface TaskEntries {
   source: readonly TaskDisplayRecord[];
-  rows: Row[];
+  rows: ListRow[];
   positions: Map<string, number>;
   prompts: number;
   earlierCount: number;
-  earlierRecordCount: number;
+  runs: number;
   earlierPending: number;
 }
 
@@ -58,22 +62,20 @@ interface TaskEntries {
 export class TaskPanel {
   private deletion?: { ids: number[]; label: string };
   isConfirmingDelete(): boolean { return !!this.deletion; }
-  /** Explicit page navigation may follow an open archived target, never a late result. */
-  earlierTarget(): { id: number; original: boolean } | undefined {
-    const row = this.selected();
-    return this.retainedEarlier && row ? { id: row.record.id, original: row.original } : undefined;
-  }
   ownsInput(): boolean { return !!this.deletion || !!this.document || this.preferenceFocus; }
   private preferenceFocus = false;
+  private earlierFocused = false;
   // A view opened while current may outlive its round. Keep only that view,
   // not archived tree rows, until the user explicitly leaves it.
   private viewedRow?: Row;
+  private viewedCurrent = false;
   private retainedEarlier = false;
-  private document?: { kind: "help" | "storage"; scroll: number };
+  private document?: TaskDocument;
   private reading = false;
   private referenceOnly = false;
   private inspecting = false;
   private compareId?: number;
+  private singlePane = false;
   private original = false;
   private viewport = 1;
   private listCapacity?: number;
@@ -98,7 +100,7 @@ export class TaskPanel {
     private readonly theme: Theme,
     private readonly rows: () => number,
     private readonly keys: KeybindingsManager,
-    private readonly usage = false,
+    private earlierExpanded = false,
     private readonly position: TaskPanelPosition = {},
     private readonly layout: PanelLayoutProvider = (width) => panelLayout(width, this.rows()),
     private readonly expansionHint?: () => KeyHint | undefined,
@@ -110,7 +112,7 @@ export class TaskPanel {
   preferredBodyHeight(innerWidth: number): number {
     const entries = this.entries();
     const row = this.rowAt(entries, this.selectionKey()) ?? this.defaultRow(entries);
-    if (!row) return this.renderEmptyBody(innerWidth, Infinity, !this.usage && !this.referenceOnly && !!this.actions.editOriginal).length;
+    if (!row || row === EARLIER) return this.renderEmptyBody(innerWidth, Infinity, !this.referenceOnly && !!this.actions.editOriginal).length;
     const rightWidth = innerWidth >= 72 ? innerWidth - Math.min(innerWidth >= 120 ? 48 : 36, Math.floor(innerWidth / 3)) - 3 : innerWidth;
     const inline = this.inline(row);
     const summary = row.original ? this.originalHeight(row, rightWidth) + (inline ? 1 + inline.preferredHeight(row.record.id) : 0)
@@ -123,7 +125,8 @@ export class TaskPanel {
   }
   setNotice(text: string, color: "muted" | "warning" | "error" = "muted"): void { this.notice = text; this.noticeColor = color; }
   openList(): void {
-    this.inspecting = false; this.compareId = undefined; this.reading = false; this.preferenceFocus = false; this.original = false;
+    this.inspecting = false; this.compareId = undefined; this.singlePane = false;
+    this.reading = false; this.preferenceFocus = false; this.original = false; this.document = undefined;
     if (this.retainedEarlier) this.viewedRow = undefined;
     this.retainedEarlier = false;
   }
@@ -136,45 +139,76 @@ export class TaskPanel {
     const appliedId = this.actions.appliedId();
     const panel = new TaskPanel({ ...this.actions, elapsedSeconds: undefined, inlinePreferences: undefined,
       records: () => records, appliedId: () => appliedId },
-      this.theme, this.rows, this.keys, this.usage, structuredClone(this.position), this.layout);
+      this.theme, this.rows, this.keys, this.earlierExpanded, structuredClone(this.position), this.layout);
     panel.referenceOnly = referenceOnly;
     panel.inspecting = this.inspecting; panel.compareId = this.compareId; panel.reading = this.reading;
+    panel.earlierFocused = this.earlierFocused; panel.singlePane = this.singlePane;
     panel.original = this.original; panel.top = this.top; panel.navigationDirection = this.navigationDirection;
-    panel.viewedRow = this.viewedRow; panel.retainedEarlier = this.retainedEarlier;
+    panel.viewedRow = this.viewedRow; panel.viewedCurrent = this.viewedCurrent; panel.retainedEarlier = this.retainedEarlier;
     panel.notice = this.notice; panel.noticeColor = this.noticeColor;
     return panel;
   }
-  private entries(allRounds = false, history = this.actions.records()): TaskEntries {
-    const all = allRounds || this.usage;
-    const cached = this.projections.get(all);
+  openEarlier(focusEarlier: boolean): void {
+    const previous = this.selectionKey();
+    this.openList();
+    this.earlierExpanded = true;
+    const entries = this.entries();
+    const previousRow = this.rowAt(entries, previous);
+    const firstEarlier = entries.rows.find(row => row !== EARLIER && row.record.archivedAt !== undefined);
+    this.select(focusEarlier && previousRow?.record.archivedAt === undefined && firstEarlier ? firstEarlier
+      : previousRow ?? this.defaultRow(entries));
+  }
+  get copyingSinglePane(): boolean {
+    if (!this.singlePane || this.document || this.deletion) return false;
+    const entries = this.entries(this.earlierExpanded || this.retainedEarlier);
+    return !!this.comparedRow(this.rowAt(entries, this.selectionKey()), entries.source);
+  }
+  private comparedRow(selected: Row | undefined, history: readonly TaskDisplayRecord[]): Row | undefined {
+    if (!this.inspecting || this.compareId === undefined || !selected?.record.candidate || selected.original) return;
+    const other = this.rowAt(this.entries(this.earlierExpanded || this.retainedEarlier, history), runId(this.compareId));
+    if (other?.record.candidate && other.record.id !== selected.record.id && other.record.taskId === selected.record.taskId) return other;
+  }
+  private entries(expanded = this.earlierExpanded, history = this.actions.records()): TaskEntries {
+    const cached = this.projections.get(expanded);
     if (cached?.source === history) return cached;
-    const groups = taskGroups(history, all);
-    const rows = groups.flatMap((records) => {
+    const groupRows = (groups: TaskDisplayRecord[][]) => groups.flatMap((records) => {
       const source = selectTaskOriginal(records)!;
       const children = records.filter((r) => r.status !== "unsent").sort((a, b) => b.id - a.id);
       return [{ record: source, original: true, records },
         ...children.map((record) => ({ record, original: false, records }))];
     });
-    const earlier = this.usage ? [] : history.filter((record) => record.archivedAt !== undefined);
-    const entries = { source: history, rows, prompts: groups.length,
+    const current = taskGroups(history);
+    const currentRows = groupRows(current);
+    const older = history.filter((record) => record.archivedAt !== undefined);
+    const earlierCount = new Set(older.map((record) => record.taskId)).size;
+    const rows: ListRow[] = [...currentRows];
+    if (earlierCount) {
+      rows.push(EARLIER);
+      if (expanded) rows.push(...groupRows(taskGroups(older, true)));
+    }
+    const entries = { source: history, rows, prompts: current.length, runs: currentRows.length - current.length,
       positions: new Map(rows.map((row, index) => [this.rowKey(row), index])),
-      earlierCount: new Set(earlier.map((record) => record.taskId)).size,
-      earlierRecordCount: earlier.length, earlierPending: earlier.filter(pending).length };
+      earlierCount, earlierPending: older.filter(pending).length };
     // Published journal snapshots are immutable. Other readers may update rows in place.
-    if (Object.isFrozen(history)) this.projections.set(all, entries);
+    if (Object.isFrozen(history)) this.projections.set(expanded, entries);
     return entries;
   }
-  private rowKey(row: Row): string { return row.original ? taskId(row.record.taskId) : runId(row.record.id); }
+  private rowKey(row: ListRow): string {
+    return row === EARLIER ? EARLIER : row.original ? taskId(row.record.taskId) : runId(row.record.id);
+  }
   private selectionKey(): string {
+    if (this.earlierFocused && this.position.selectedId === undefined) return EARLIER;
     return this.position.selectedTaskId !== undefined ? taskId(this.position.selectedTaskId)
       : this.position.selectedId !== undefined ? runId(this.position.selectedId) : "";
   }
   private rowAt(entries: TaskEntries, key: string): Row | undefined {
-    return entries.rows[entries.positions.get(key) ?? -1];
+    const row = entries.rows[entries.positions.get(key) ?? -1];
+    return row === EARLIER ? undefined : row;
   }
-  private defaultRow(entries: TaskEntries): Row | undefined {
+  private defaultRow(entries: TaskEntries): ListRow | undefined {
     const appliedId = this.actions.appliedId();
-    return (appliedId === undefined ? undefined : this.rowAt(entries, runId(appliedId))) ?? entries.rows[0];
+    return (appliedId === undefined ? undefined : this.rowAt(entries, runId(appliedId)))
+      ?? entries.rows.find(row => row !== EARLIER) ?? entries.rows[0];
   }
   private elapsedSeconds(record: TaskDisplayRecord): number | undefined {
     return (record.status === "generating" ? this.actions.elapsedSeconds?.(record.id) : undefined) ?? record.elapsedSeconds;
@@ -183,19 +217,28 @@ export class TaskPanel {
     const elapsedSeconds = this.elapsedSeconds(row.record);
     return elapsedSeconds === row.record.elapsedSeconds ? row : { ...row, record: { ...row.record, elapsedSeconds } };
   }
-  private select(row: Row | undefined): void {
-    if (!row) return;
-    this.position.selectedTaskId = row.original ? row.record.taskId : undefined;
-    this.position.selectedId = row.record.id;
-    this.position.scroll = this.position.scrolls?.[this.rowKey(row)] ?? 0;
+  private select(row: ListRow | undefined): void {
+    const record = row === EARLIER ? undefined : row;
+    this.earlierFocused = row === EARLIER;
+    this.position.selectedTaskId = record?.original ? record.record.taskId : undefined;
+    this.position.selectedId = record?.record.id;
+    this.position.scroll = record ? this.position.scrolls?.[this.rowKey(record)] ?? 0 : 0;
     this.original = false;
-    this.viewedRow = row;
+    this.viewedRow = record;
+    this.viewedCurrent = !!record && record.record.archivedAt === undefined;
     this.retainedEarlier = false;
   }
   private selected(entries = this.entries()): Row | undefined {
     const key = this.selectionKey();
+    if (key === EARLIER && entries.earlierCount) return;
     let row = this.rowAt(entries, key);
-    if (!row && !this.usage && this.viewedRow && this.rowKey(this.viewedRow) === key) {
+    if (row?.record.archivedAt !== undefined && this.viewedRow && this.rowKey(this.viewedRow) === key &&
+      (this.viewedCurrent || this.retainedEarlier)) {
+      this.retainedEarlier = true;
+      this.viewedRow = row;
+      return row;
+    }
+    if (!row && !this.earlierExpanded && this.viewedRow && this.rowKey(this.viewedRow) === key) {
       row = this.rowAt(this.entries(true, entries.source), key);
       if (row?.record.archivedAt !== undefined) {
         this.retainedEarlier = true;
@@ -205,10 +248,12 @@ export class TaskPanel {
     }
     this.retainedEarlier = false;
     if (!row) {
-      row = this.defaultRow(entries);
-      this.select(row);
+      const fallback = this.defaultRow(entries);
+      if (fallback !== undefined || key) this.select(fallback);
+      row = fallback === EARLIER ? undefined : fallback;
     }
     this.viewedRow = row;
+    this.viewedCurrent = !!row && row.record.archivedAt === undefined;
     return row;
   }
   private scroll(row: Row, delta: number): void {
@@ -216,16 +261,19 @@ export class TaskPanel {
     this.renderedScrolls.delete(this.rowKey(row));
     (this.position.scrolls ??= {})[this.rowKey(row)] = this.position.scroll;
   }
-  private canOpenPreferences(): boolean {
-    return !!this.actions.preferences;
+  private canOpenPreferences(row?: Row): boolean {
+    return !!this.actions.preferences && (row?.record.archivedAt === undefined || this.canChoosePreferences(row)) && !row?.record.input.contextUnavailable;
   }
   private canChoosePreferences(row?: Row): boolean {
-    return !!(row?.original && row.record.status === "unsent" && (this.usage || row.record.archivedAt === undefined)
+    return !!(row?.original && row.record.status === "unsent" && !this.retainedEarlier
       && !row.record.input.contextUnavailable && this.actions.preferences);
   }
   private inline(row?: Row): InlinePreferences | undefined {
-    return !this.usage && !this.referenceOnly && !this.inspecting && this.canChoosePreferences(row) &&
+    return !this.referenceOnly && !this.inspecting && row?.record.archivedAt === undefined && this.canChoosePreferences(row) &&
       this.actions.inlinePreferences?.available(row!.record.id) ? this.actions.inlinePreferences : undefined;
+  }
+  private canOptimize(row?: Row): boolean {
+    return !!row?.original && row.record.status === "unsent" && !row.record.input.contextUnavailable && !this.retainedEarlier;
   }
   private refineModelLabel(width: number): string {
     const model = sanitizeTerminalText(this.actions.launchModel?.() ?? "selected model").replace(/\n/g, " ");
@@ -251,6 +299,11 @@ export class TaskPanel {
     const parsed = parseKey(data);
     const key = parsed?.toLowerCase();
     if (this.document) {
+      if (this.document.kind === "usage" && key === "p" && !refineKey) {
+        const { row } = this.document;
+        this.actions.auditPreferences?.(row.record.id, row.original);
+        return true;
+      }
       if (key === "q" || refineKey || this.keys.matches(data, "tui.select.cancel")) this.document = undefined;
       else if (key === "up" || key === "pageup") this.document.scroll = Math.max(0, this.document.scroll - (key === "up" ? 1 : this.viewport));
       else if (key === "down" || key === "pagedown") this.document.scroll += key === "down" ? 1 : this.viewport;
@@ -273,6 +326,18 @@ export class TaskPanel {
     }
     const entries = this.entries();
     const inlineRow = this.selected(entries);
+    if (this.compareId !== undefined && !this.comparedRow(inlineRow, entries.source)) {
+      this.compareId = undefined;
+      this.singlePane = false;
+    }
+    if (this.copyingSinglePane && (key === "v" || this.keys.matches(data, "tui.select.cancel"))) {
+      this.singlePane = false;
+      return true;
+    }
+    if (this.compareId !== undefined && this.keys.matches(data, "tui.select.cancel")) {
+      this.compareId = undefined; this.singlePane = false; this.original = false;
+      return true;
+    }
     if (this.retainedEarlier && (key === "q" || refineKey || this.keys.matches(data, "tui.select.cancel"))) {
       this.openList(); this.selected(entries);
       return true;
@@ -309,13 +374,21 @@ export class TaskPanel {
       this.reading = !this.reading;
       return true;
     }
-    if (key === "?" || (key === "b" && this.usage && this.actions.historyStorage)) {
+    if (key === "?" || (key === "b" && this.actions.historyStorage)) {
       this.document = { kind: key === "?" ? "help" : "storage", scroll: 0 };
       return true;
     }
     if (key && !["up", "down", "pageup", "pagedown", "tab"].includes(key)) this.notice = "";
     this.noticeColor = this.notice ? this.noticeColor : "warning";
     const row = inlineRow;
+    if (key === "u" && row && row.record.status !== "unsent") {
+      this.document = { kind: "usage", row, scroll: 0 };
+      return true;
+    }
+    if (key === "v" && this.comparedRow(row, entries.source)) {
+      this.singlePane = true;
+      return true;
+    }
     if (key === "d") {
       if (row && this.actions.deleteRecords) this.deletion = {
         ids: (row.original ? row.records : [row.record]).map((record) => record.id),
@@ -330,13 +403,15 @@ export class TaskPanel {
     }
     if (key === "tab") {
       if (this.compareId !== undefined && row) {
-        const other = this.rowAt(this.entries(this.retainedEarlier, entries.source), runId(this.compareId));
+        const other = this.comparedRow(row, entries.source);
         if (other) { this.compareId = row.record.id; this.select(other); }
       } else if (row && !this.inspecting && !this.retainedEarlier) this.reading = !this.reading;
       return true;
     }
     if (this.keys.matches(data, "tui.select.confirm")) {
-      if (row?.original && row.record.status === "unsent" && (this.usage || row.record.archivedAt === undefined) && !this.inspecting) {
+      if (!this.inspecting && this.selectionKey() === EARLIER && entries.earlierCount) {
+        this.earlierExpanded = !this.earlierExpanded;
+      } else if (!this.inspecting && row && this.canOptimize(row)) {
         this.runOriginal(row);
       } else if (row) { this.inspecting = true; this.reading = true; }
       return true;
@@ -370,8 +445,8 @@ export class TaskPanel {
       const peers = row?.records.filter((record) => record.id !== row.record.id && record.candidate) ?? [];
       if (!peers.length || row?.original) this.notice = "No other result for this original to compare";
       const index = peers.findIndex((record) => record.id === this.compareId);
-      this.compareId = row && !row.original ? peers[index + 1]?.id : undefined;
-      this.original = false;
+      this.compareId = row && !row.original && row.record.candidate ? peers[index + 1]?.id : undefined;
+      this.singlePane = false; this.original = false;
       return true;
     }
     if (this.inspecting && key === "o") {
@@ -379,17 +454,17 @@ export class TaskPanel {
         this.notice = "No result/reference pair for this item";
         return true;
       }
-      this.original = !this.original;
-      if (this.usage || this.compareId !== undefined) this.position.scroll = 0;
+      if (this.compareId !== undefined) this.document = { kind: "reference", row, scroll: 0 };
+      else this.original = !this.original;
       return true;
     }
-    if (!this.usage && this.actions.sessionPreferences && (parsed === "P" || key === "shift+p")) {
+    if (this.actions.sessionPreferences && (parsed === "P" || key === "shift+p")) {
       this.actions.preferences?.();
       return true;
     }
     if (key === "p" || (this.actions.preferencesKey && matchesKey(data, this.actions.preferencesKey))) {
-      if (this.canOpenPreferences()) this.actions.preferences!(row?.record.id, row?.original);
-      else this.notice = "Preferences unavailable";
+      if (this.canOpenPreferences(row)) this.actions.preferences!(row?.record.id, row?.original);
+      else this.notice = row && row.record.status !== "unsent" ? "Submitted preferences · Press u for Usage" : "Preferences unavailable";
       return true;
     }
     if (key === "g") {
@@ -398,7 +473,7 @@ export class TaskPanel {
     }
     if (key === "f") {
       if (row && !row.original && row.record.candidate && this.actions.revise) {
-        this.inspecting = true; this.reading = true; this.compareId = undefined; this.original = false;
+        this.inspecting = true; this.reading = true; this.original = false;
         this.actions.revise(row.record.id);
       } else this.notice = "Select a request with a result and saved background to revise";
       return true;
@@ -412,7 +487,7 @@ export class TaskPanel {
     const delta = key === "up" ? -1 : key === "down" ? 1 : key === "pageup" ? -page : key === "pagedown" ? page : 0;
     if (delta) {
       if (row && (this.reading || this.inspecting || this.retainedEarlier)) {
-        if (this.inspecting && !this.usage && this.compareId === undefined && !row.original && row.record.candidate && this.original) {
+        if (this.inspecting && this.compareId === undefined && !row.original && row.record.candidate && this.original) {
           const key = `${this.rowKey(row)}-reference`;
           const scrolls = this.position.scrolls ??= {};
           scrolls[key] = Math.max(0, (this.renderedScrolls.get(key) ?? scrolls[key] ?? 0) + delta);
@@ -438,7 +513,7 @@ export class TaskPanel {
   }
   private headerOptions(row: Row) {
     return { inline: !!this.inline(row), preferences: !!this.actions.preferences,
-      taskPreview: !this.usage && !this.inspecting && !this.referenceOnly && !this.preferenceFocus && !this.retainedEarlier,
+      taskPreview: !this.inspecting && !this.referenceOnly && !this.preferenceFocus && !this.retainedEarlier,
       inspecting: this.inspecting, referenceOnly: this.referenceOnly };
   }
   private originalHeight(row: Row, width: number): number {
@@ -455,7 +530,7 @@ export class TaskPanel {
     const key = this.rowKey(row);
     if (previewDetails) this.position.scrolls ??= {};
     const result = this.content.pane(this.withElapsed(row), width, height, {
-      ...this.headerOptions(row), original: this.original, usage: this.usage,
+      ...this.headerOptions(row), original: this.original,
       scroll: active ? this.position.scroll ?? 0 : this.position.scrolls?.[key] ?? 0,
       referenceScroll: this.position.scrolls?.[`${key}-reference`] ?? 0, animateRun,
     }, previewDetails);
@@ -485,16 +560,22 @@ export class TaskPanel {
   }
   clearReadingSelection(): void { this.readingMouse.clear(); }
   private renderDocument(width: number): string[] {
-    const row = this.document!.kind === "help" ? this.selected() : undefined;
-    const result = renderTaskDocument(this.layout(width), this.document!, {
+    const document = this.document!;
+    const row = document.kind === "help" ? this.selected() : undefined;
+    const latest = document.kind === "usage" ? this.actions.records().find(record => record.id === document.row.record.id) : undefined;
+    if (latest && document.kind === "usage" && latest !== document.row.record) {
+      document.row = { ...document.row, record: latest };
+    }
+    const result = renderTaskDocument(this.layout(width), document, {
       shortcutHelp: this.actions.shortcutHelp,
       row, storage: this.actions.historyStorage, notice: this.notice, noticeColor: this.noticeColor,
-      inspecting: this.inspecting, reading: this.reading, retainedEarlier: this.retainedEarlier, usage: this.usage,
-      compareId: this.compareId, inline: !!this.inline(row), preferences: this.canOpenPreferences(),
-      sessionPreferences: !this.usage && this.actions.sessionPreferences,
-      revise: !!this.actions.revise, deleteRecords: !!this.actions.deleteRecords, expansion: this.document!.kind === "help" ? this.expansionHint?.() : undefined,
+      inspecting: this.inspecting, reading: this.reading, retainedEarlier: this.retainedEarlier,
+      compareId: this.compareId, inline: !!this.inline(row), preferences: this.canOpenPreferences(row),
+      earlier: this.selectionKey() === EARLIER, audit: !!this.actions.auditPreferences,
+      sessionPreferences: this.actions.sessionPreferences,
+      revise: !!this.actions.revise, deleteRecords: !!this.actions.deleteRecords, expansion: document.kind === "help" ? this.expansionHint?.() : undefined,
     }, this.theme, this.content);
-    this.document!.scroll = result.scroll;
+    document.scroll = result.scroll;
     this.viewport = result.viewport;
     return result.lines;
   }
@@ -513,8 +594,9 @@ export class TaskPanel {
     const topRow = rows[this.top];
     this.position.topRowKey = topRow && this.rowKey(topRow);
     return rows.slice(this.top, this.top + capacity).flatMap((row) => {
+      if (row === EARLIER) return [this.earlierHeading(entries, width), ...Array<string>(rowHeight - 1).fill("")];
       const active = row === selected;
-      const focusedTaskOriginal = row.original && !this.usage && row.record.taskId === selected?.record.taskId;
+      const focusedTaskOriginal = row.original && row.record.taskId === selected?.record.taskId;
       const summarizeCompact = focusedTaskOriginal && !selected?.original && rowHeight === 1;
       const elapsed = rowHeight > 1 && !row.original ? this.elapsedSeconds(row.record) : undefined;
       const variant = [active, focusedTaskOriginal, summarizeCompact].join(":");
@@ -571,7 +653,7 @@ export class TaskPanel {
       const gutterEnd = Math.min(visibleWidth(prefix), badgeAt);
       const status = clean.slice(badgeAt);
       text = cursor + primary(clean.slice(1, 2)) + this.content.muted(clean.slice(2, gutterEnd)) + primary(clean.slice(gutterEnd, badgeAt))
-        + emphasize(status.startsWith("⚠") ? this.theme.fg("warning", "⚠") + this.theme.fg(this.content.color(record), status.slice(1))
+        + emphasize(status.startsWith("⚠ ") ? this.theme.fg("warning", "⚠ ") + this.theme.fg(this.content.color(record), status.slice(2))
           : this.theme.fg(this.content.color(record), status));
     }
     const highlight = (line: string) => active
@@ -596,10 +678,26 @@ export class TaskPanel {
       this.content.muted(continuation.trimEnd())];
   }
   private renderEmptyBody(width: number, height: number, showNewDraft: boolean): readonly string[] {
-    const status = this.content.wrapped(this.content.muted(this.usage ? "No records yet." : "No current prompts."), width);
+    const status = this.content.wrapped(this.content.muted("No current prompts."), width);
     if (!showNewDraft) return status;
     const newDraft = formatKeyHint(["n", width >= 11 ? "New draft" : width >= 5 ? "New" : ""], this.theme);
     return status.length < height ? [...status, newDraft] : [newDraft];
+  }
+  private earlierHeading(entries: TaskEntries, width: number): string {
+    const symbol = this.earlierExpanded ? "▾" : "▸";
+    const active = this.selectionKey() === EARLIER;
+    const marker = active ? this.theme.fg("accent", this.theme.bold("›")) : " ";
+    const heading = this.content.heading(`${symbol} Earlier`);
+    const count = this.content.muted(`${entries.earlierCount} prompt${entries.earlierCount === 1 ? "" : "s"}`);
+    const pending = entries.earlierPending;
+    const running = pending ? this.theme.fg("warning", `${pending} running / queued`) : "";
+    const concise = pending ? this.theme.fg("warning", `${pending} active`) : "";
+    const available = width - 2;
+    const label = fittingHints([heading, count, running].filter(Boolean), available);
+    const fit = pending && !label.includes(running) ? fittingHints([heading, concise, count], available) : label;
+    const clipped = truncateToWidth(fit.startsWith(heading) ? fit : heading, Math.max(1, available), "…");
+    const line = truncateToWidth(`${marker} ${clipped}`, width, "…");
+    return active ? this.theme.bg("selectedBg", line + " ".repeat(Math.max(0, width - visibleWidth(line)))) : line;
   }
   render(width: number, animateRun?: AnimateRun): string[] {
     this.readingRegions = [];
@@ -616,158 +714,129 @@ export class TaskPanel {
         Math.min(layout.innerWidth, 56));
       return panelConfirmation(layout, title, hints, details, (text) => this.theme.fg("borderMuted", text));
     }
-    const tabs = workspaceTabs(layout, this.usage ? "Usage" : "Preview", this.theme);
+    const tabs = workspaceTabs(layout, "Prompts", this.theme);
     const entries = this.entries();
-    const { rows, prompts, earlierCount, earlierRecordCount, earlierPending } = entries;
+    const { rows, prompts, runs, earlierCount } = entries;
     const selected = this.selected(entries);
     const inline = this.inline(selected);
     this.actions.inlinePreferences?.setTarget(inline ? selected!.record.id : undefined, this.preferenceFocus);
     if (inline && this.preferenceFocus && selected) return renderTaskPreferences(selected, inline, layout, tabs, this.theme, this.content,
       (columns, rows) => this.pane(selected, columns, rows, true, false, false), this.canExpand() ? this.expansionHint?.() : undefined,
       this.actions.showOptimizerQuota?.());
-    const previewDetails = this.inspecting && !this.usage && this.compareId === undefined && !!selected && !selected.original && !!selected.record.candidate;
-    const other = this.inspecting && this.compareId !== undefined
-      ? this.rowAt(this.entries(this.retainedEarlier, entries.source), runId(this.compareId)) : undefined;
+    const other = this.comparedRow(selected, entries.source);
+    const previewDetails = this.inspecting && !other && !!selected && !selected.original && !!selected.record.candidate;
     const passiveHints = !this.inspecting && !this.retainedEarlier && !this.referenceOnly;
-    const action = !this.inspecting && selected?.original && selected.record.status === "unsent" && (this.usage || selected.record.archivedAt === undefined) ? "Optimize" : "Inspect";
+    const earlierFocused = this.selectionKey() === EARLIER && earlierCount > 0;
+    const action = earlierFocused ? this.earlierExpanded ? "Collapse" : "Expand" : this.canOptimize(selected) ? "Optimize" : "Inspect";
     const restored = selected?.record.input.contextUnavailable;
     const run = selected && !selected.original ? selected.record : undefined;
     const stop = run && pending(run);
     const back: KeyHint = ["Esc", passiveHints ? "Close" : "Back"];
     // Reading the original does not change the action target. Name the result
     // explicitly here, even when the selected result itself is off screen.
-    const editorHint = this.inspecting && layout.innerWidth < 44 ? "Editor"
+    const editorHint = other && run ? layout.innerWidth < 42 ? `#${run.id}` : `#${run.id} to editor`
+      : this.inspecting && layout.innerWidth < 60 ? "Editor"
       : this.original && run?.candidate ? "Result to editor only" : "Editor only";
     const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [key === "Enter" ? "↵" : key, label === "Send to Pi" ? "Send" : label]);
     const actionWidth = layout.innerWidth;
-    const newDraftInBody = passiveHints && !selected && !this.usage && !!this.actions.editOriginal && layout.height >= 3;
+    const showEmpty = passiveHints && !this.reading && !prompts;
+    const newDraftInBody = showEmpty && !!this.actions.editOriginal && layout.bodyHeight > Number(earlierCount > 0);
+    const usageHint: KeyHint[] = selected && selected.record.status !== "unsent" ? [["u", "Usage"]] : [];
     let footer: string;
     if (passiveHints) {
-      const primary: KeyHint[] = selected ? [["Enter", action]]
-        : newDraftInBody || !this.actions.editOriginal ? [] : [["n", actionWidth >= 44 ? "New draft" : "New"]];
+      const primary: KeyHint[] = selected || earlierFocused ? [["Enter", action]] : [];
+      if (!selected && !newDraftInBody && this.actions.editOriginal) primary.push(["n", actionWidth >= 44 ? "New draft" : "New"]);
       if (stop) primary.unshift(["x", "Stop"]);
-      if (run?.candidate && !this.usage) primary.push(["a", editorHint]);
+      if (run?.candidate) primary.push(["a", editorHint]);
       // Reserve both focus labels so a focus change never moves or hides other hints.
-      const preferences: KeyHint[] = this.actions.sessionPreferences || (!inline && this.canChoosePreferences(selected))
-        ? [["p", "Preferences"]] : [];
+      const preferences: KeyHint[] = !inline && (selected || this.actions.sessionPreferences) && this.canOpenPreferences(selected)
+        ? [["p", "Preferences"]] : this.actions.sessionPreferences ? [["P", "Preferences"]] : [];
+      const storage: KeyHint[] = this.actions.historyStorage ? [["b", "Storage"]] : [];
       const focus: KeyHint[] = inline ? [["Tab", "Preferences"], ["o", (this.reading ? "Select" : "Read original").padEnd("Read original".length)]]
         : selected ? [["Tab", (this.reading ? "Select" : "Read").padEnd("Select".length)]] : [];
       footer = passiveHeaderHints(
-        [back, ...primary, ["?", "Help"], ...preferences, ...focus, ["←→", "Tabs"]],
-        [actionWidth < 9 || stop && actionWidth < 36 ? ["Esc", ""] : back, ...compact(primary), ["?", "Help"],
-          ["←→", actionWidth < 34 ? "" : "Tabs"], ...preferences, ...focus], actionWidth, this.theme);
+        [back, ...primary, ...usageHint, ["?", "Help"], ...preferences, ...focus, ...storage, ["←→", "Tabs"]],
+        [actionWidth < 9 || stop && actionWidth < 36 || showEmpty && !newDraftInBody && actionWidth < 16 ? ["Esc", ""] : back,
+          ...(showEmpty && !newDraftInBody && actionWidth < 16 && this.actions.editOriginal
+            ? [["n", actionWidth < 11 ? "" : "New"] as const, ...compact(primary.filter(([key]) => key !== "n"))] : compact(primary)), ["?", "Help"],
+          ["←→", actionWidth < 34 ? "" : "Tabs"], ...usageHint, ...preferences, ...focus, ...storage], actionWidth, this.theme);
     } else {
       const primary: KeyHint[] = !selected ? [["n", "New"]] : [
         ...(!this.inspecting ? [["Enter", action] as const] : []),
         ["i", restored ? "Copy to current" : "Edit original"], ...(!this.inspecting ? [["n", "New"] as const] : []),
         ...(!restored ? [["m", "Run model"] as const] : []),
       ];
-      if (this.canOpenPreferences()) primary.splice(this.inspecting ? 0 : 1, 0, ["p", "Preferences"]);
+      if (this.canOpenPreferences(selected)) primary.splice(this.inspecting ? 0 : 1, 0, ["p", "Preferences"]);
       if (stop) primary.unshift(["x", "Stop"]);
       if (run?.candidate) primary.unshift(["a", editorHint], ...(this.inspecting ? [["s", "Send to Pi"] as const] : []));
       if (selected && this.actions.deleteRecords) primary.push(["d", "Delete"]);
       const secondary: KeyHint[] = [];
-      if (this.usage && this.actions.historyStorage) secondary.push(["b", "Storage"]);
       if (this.canExpand()) {
         const expansion = this.expansionHint?.();
         if (expansion) secondary.push(expansion);
       }
       if (run?.candidate && !this.inspecting && !restored && this.actions.revise) secondary.push(["f", "Revise"]);
       if (this.inspecting && selected && run?.candidate) {
-        if (selected.records.some((record) => record.id !== run.id && record.candidate)) secondary.push(["c", other ? "Next comparison" : "Compare"]);
         secondary.push(["e", "Edit result"], ...(!restored ? [["f", "Revise"] as const] : []));
       }
       const actions = actionWidth < 60 ? compact(primary) : primary;
-      const firstActions = run?.candidate && this.inspecting ? actions.slice(0, 2) : actions.slice(0, 1);
-      const readingAction: KeyHint | undefined = other ? ["Tab", actionWidth < 64 ? "Switch" : "Switch result"]
-        : previewDetails || this.inspecting && this.usage && run?.candidate
-          ? ["o", this.original ? "Result" : actionWidth < 48 ? "Ref" : "Reference"] : undefined;
-      if (this.inspecting) secondary.unshift(["↑↓", previewDetails ? this.original ? "Scroll reference" : "Scroll result" : "Scroll"]);
+      const readingAction: KeyHint[] = other
+        ? [["Tab", actionWidth < 64 ? "Switch" : "Switch target"]]
+        : previewDetails ? [["o", this.original ? "Result" : actionWidth < 60 ? "Ref" : "Reference"]] : [];
+      const view: KeyHint[] = other
+        ? [...readingAction, ...(!this.singlePane ? [["v", actionWidth < 60 ? "Copy view" : "Single pane"] as const] : []),
+          ["o", "Reference"]]
+        : [...readingAction, ...(this.inspecting && run?.candidate && selected!.records.some(record => record.id !== run.id && record.candidate)
+          ? [["c", "Compare"] as const] : [])];
       const narrow = actionWidth < 34 && !!run?.candidate && this.inspecting;
-      const view: KeyHint[] = readingAction ? [actionWidth < 30 ? [readingAction[0], ""] : readingAction] : [];
-      const essential: KeyHint[] = narrow
-        ? [["Esc", ""], ["a", "Editor"], ...view, ["s", actionWidth < 23 ? "" : "Send"]]
-        : [back, ...firstActions, ...view];
+      const core: KeyHint[] = other
+        ? [narrow ? ["Esc", ""] : back, ["a", editorHint], ...(narrow ? [["Tab", ""] as const] : view), ...usageHint]
+        : narrow ? [["Esc", ""], ["a", "Editor"], ...(previewDetails ? [["o", ""] as const] : []), ["s", actionWidth < 23 ? "" : "Send"]]
+        : [back, ...actions.slice(0, run?.candidate && this.inspecting ? 2 : 1), ...view, ...usageHint];
       const help: KeyHint = ["?", actionWidth < 56 && this.inspecting ? "" : "Help"];
-      const remaining = actions.filter(([key]) => !essential.some(([shown]) => key === shown));
-      const contextual = restored && this.inspecting ? remaining.filter(([key]) => key === "i" || key === "p") : [];
-      footer = fittingKeyHints([...essential, ...contextual, help, ...remaining.filter((hint) => !contextual.includes(hint)),
-        ...secondary], actionWidth, this.theme, actionWidth < 44 ? " " : " · ");
+      const remaining = actions.filter(([key]) => !core.some(([shown]) => key === shown));
+      const contextual = restored && this.inspecting ? remaining.filter(([key]) => key === "i") : [];
+      const scroll: KeyHint[] = this.inspecting ? [["↑↓", previewDetails && this.original ? "Scroll reference" : "Scroll result"]] : [];
+      if (other) secondary.unshift(["c", "Next comparison"]);
+      footer = fittingKeyHints([...core, ...contextual, help, ...scroll, ...secondary, ...remaining.filter((hint) => !contextual.includes(hint))],
+        actionWidth, this.theme, actionWidth < 60 ? " " : " · ");
     }
-    const title = this.inspecting ? (other ? "Compare results" : "Prompt details") : this.usage ? "Usage" : "Prompt refine";
+    const title = this.inspecting ? (other ? "Compare results" : "Prompt details") : "Prompt refine";
     const feedback = this.notice ? this.theme.fg(this.noticeColor, sanitizeTerminalText(this.notice)) : "";
+    const selectedEarlier = selected?.record.archivedAt !== undefined;
+    const earlier = this.retainedEarlier ? this.content.muted(layout.innerWidth >= 40 ? "Earlier · kept open" : "Earlier") : selectedEarlier ? this.content.muted("Earlier") : "";
     const inspectionSubtitle = this.inspecting && run && !other
-      ? this.theme.fg("text", stripVTControlCharacters(truncateToWidth(sanitizeTerminalText(`#${run.id} · ${run.input.model.id}`), layout.innerWidth, "…"))) : "";
-    const runs = rows.length - prompts;
+      ? truncateToWidth(this.theme.fg("text", sanitizeTerminalText(`#${run.id} · ${run.input.model.id}`)), layout.innerWidth, "…") : "";
     const separator = this.content.muted(" · ");
     const model = passiveHints && !this.notice && action === "Optimize" ? this.refineModelLabel(layout.innerWidth) : "";
-    const showHistoryHint = earlierCount > 0 && !this.retainedEarlier && !this.notice && !this.inspecting && !this.referenceOnly;
-    const historyPrefix = "History → Usage · ";
-    const earlierLabel = `${earlierCount} earlier prompt${earlierCount === 1 ? "" : "s"}`;
-    const earlierShort = `${earlierCount} earlier`;
-    const fullHistoryBudget = visibleWidth(`${historyPrefix}${earlierRecordCount} running / queued · ${earlierLabel}`);
-    const compactHistoryBudget = visibleWidth(historyPrefix) + Math.max(visibleWidth(`${earlierRecordCount} active`), visibleWidth(earlierShort));
-    const besideModel = layout.innerWidth - visibleWidth(model + separator);
-    const historyBesideModel = showHistoryHint && !!model && layout.headerHeight > 0 && besideModel >= compactHistoryBudget;
-    const historyWidth = historyBesideModel ? besideModel : layout.innerWidth;
-    const fullHistory = historyWidth >= fullHistoryBudget;
-    const historyHint = fullHistory ? `${historyPrefix}${earlierPending ? `${earlierPending} running / queued · ` : ""}${earlierLabel}`
-      : historyWidth >= compactHistoryBudget ? `${historyPrefix}${earlierPending ? `${earlierPending} active` : earlierShort}`
-      : truncateToWidth(`Usage · ${earlierPending ? `${earlierPending} active` : earlierShort}`, historyWidth, "…");
-    const history = showHistoryHint ? this.content.muted(historyHint) : "";
-    const browseWidth = layout.innerWidth - (historyBesideModel ? visibleWidth(separator) + (fullHistory ? fullHistoryBudget : compactHistoryBudget) : 0);
     const preference = model && !inline && this.canChoosePreferences(selected)
       ? this.content.muted(this.content.preferenceSummary(selected!.record).replace(/\n/g, " ")) : "";
-    const hasPreferences = !!selected?.record.input.preferences?.length;
-    const browseStatus = fittingHints([
-      model,
-      hasPreferences ? preference : "",
-      selected ? this.content.muted(`${prompts} prompt${prompts === 1 ? "" : "s"} · ${runs} run${runs === 1 ? "" : "s"}`) : "",
-      hasPreferences ? "" : preference,
-      this.reading && selected ? this.content.muted("↑↓ scroll") : "",
-    ].filter(Boolean), browseWidth, separator);
-    const subtitle = this.referenceOnly ? this.content.muted("Read-only reference") : this.notice ? feedback : this.retainedEarlier
-      ? this.content.muted(layout.innerWidth < 32 ? "Earlier → Usage" : layout.innerWidth < 72
-        ? "Earlier · Usage → · Esc current" : "Earlier · kept open · Esc returns to current · History in Usage →") : this.inspecting
-      ? inspectionSubtitle : browseStatus;
-    const identity = this.retainedEarlier && run
-      ? this.theme.fg("text", `#${run.id} ${sanitizeTerminalText(run.input.model.id)}`) : "";
-    const earlier = layout.innerWidth < 72 ? this.content.muted("Earlier · Esc current") : subtitle;
-    const status = this.retainedEarlier ? fittingHints([earlier, identity].filter(Boolean), layout.innerWidth, separator)
-      : historyBesideModel ? subtitle + separator + history
-      : fittingHints([model ? "" : history, subtitle].filter(Boolean), layout.innerWidth, separator);
-    const header = [this.content.heading(title), status || subtitle];
+    const counts = prompts && selected ? this.content.muted(`${prompts} prompt${prompts === 1 ? "" : "s"} · ${runs} run${runs === 1 ? "" : "s"}`) : "";
+    const browseStatus = fittingHints([model, preference, counts, this.reading && selected ? this.content.muted("↑↓ scroll") : ""]
+      .filter(Boolean), layout.innerWidth, separator);
+    const identity = this.retainedEarlier && run ? this.theme.fg("text", `#${run.id} ${sanitizeTerminalText(run.input.model.id)}`) : "";
+    const status = this.referenceOnly ? this.content.muted("Read-only reference") : this.notice ? feedback
+      : fittingHints([earlier, identity || (this.inspecting ? inspectionSubtitle : browseStatus)].filter(Boolean), layout.innerWidth, separator);
+    const header = [this.content.heading(title), status];
     const banners: string[] = [];
-    const historyStatus = this.retainedEarlier || showHistoryHint;
-    if (historyStatus && layout.headerHeight < 2 && !this.notice) {
-      if (layout.headerHeight === 1) header[0] = history || subtitle;
-      else banners.push(history || subtitle);
+    if (layout.headerHeight === 1 && (this.notice || model || this.retainedEarlier)) {
+      header[0] = truncateToWidth(status || feedback || model, layout.innerWidth, "…");
+    } else if (!layout.headerHeight && (this.notice || this.retainedEarlier)) banners.push(status || feedback);
+    if (passiveHints && !this.notice && model && !restored && this.actions.showOptimizerQuota?.()) {
+      banners.push(this.content.optimizerQuotaHint(layout.innerWidth));
     }
-    if (layout.headerHeight === 1 && model) {
-      const combined = header[0] + separator + model;
-      header[0] = historyBesideModel ? model + separator + history
-        : !history && visibleWidth(combined) <= layout.innerWidth ? combined : model;
-    }
-    if (this.notice && !this.referenceOnly && layout.headerHeight < 2) {
-      if (layout.headerHeight === 1) header[0] = truncateToWidth(feedback, layout.innerWidth, "…");
-      else banners.unshift(feedback);
-    }
-    const quota = passiveHints && !this.notice && action === "Optimize" && !restored && this.actions.showOptimizerQuota?.()
-      ? this.content.optimizerQuotaHint(layout.innerWidth) : "";
-    if (quota) banners.push(quota);
-    const visibleTabs = layout.headerHeight < 2 && (this.notice || historyStatus || model) ? []
-      : layout.innerWidth < 32 && (this.inspecting || this.retainedEarlier) ? [] : tabs;
+    const visibleTabs = layout.headerHeight < 2 && (this.notice || this.retainedEarlier || model) ? []
+      : layout.innerWidth < 38 && (this.inspecting || this.retainedEarlier) ? [] : tabs;
     const chrome = panelHeader(layout, header, visibleTabs, this.referenceOnly ? "" : footer);
-    if (history && model && !historyBesideModel && layout.headerHeight > 0 && chrome.layout.bodyHeight > banners.length + 1) {
-      banners.unshift(history);
-    }
     const height = Math.max(1, chrome.layout.bodyHeight - banners.length);
     const split = !!selected && !this.inspecting && !this.retainedEarlier && layout.innerWidth >= 72;
     const leftWidth = split ? Math.min(layout.innerWidth >= 120 ? 48 : 36, Math.floor(layout.innerWidth / 3)) : layout.innerWidth;
     const rightWidth = split ? layout.innerWidth - leftWidth - 3 : layout.innerWidth;
     const rowHeight = split && layout.innerWidth >= 100 && height >= 24 ? 3 : 1;
-    const list = !this.inspecting && !this.retainedEarlier && (split || !this.reading && !this.preferenceFocus)
-      ? this.renderList(entries, selected, leftWidth, height, rowHeight) : [];
+    const empty = showEmpty ? this.renderEmptyBody(leftWidth, height - Number(earlierCount > 0), newDraftInBody)
+      .slice(0, Math.max(0, height - Number(earlierCount > 0))) : [];
+    const list = !this.inspecting && !this.retainedEarlier && (split || !this.reading && !this.preferenceFocus) && rows.length
+      ? [...empty, ...this.renderList(entries, selected, leftWidth, height - empty.length, rowHeight)] : [];
     let body: string[];
     const bodyOrigin = {
       x: chrome.layout.inset,
@@ -785,23 +854,32 @@ export class TaskPanel {
       const [a, b] = selected.record.id < other.record.id ? [selected, other] : [other, selected];
       const active = (row: Row) => row === selected && !this.referenceOnly;
       const label = (row: Row, compact = false) => `${row === a ? "A" : "B"}${compact ? "" : " · "}#${row.record.id}`;
-      if (layout.innerWidth >= 72) {
-        const half = Math.floor((layout.innerWidth - 3) / 2);
-        const rightWidth = layout.innerWidth - half - 3;
+      const caption = (row: Row, columns: number, fill = false, compact = false) => {
+        const focused = active(row);
+        const title = truncateToWidth(label(row, compact), Math.max(1, columns - 2), "…");
+        const marker = focused ? this.theme.fg("accent", this.theme.bold("›")) : " ";
+        const text = `${marker} ${focused ? this.content.heading(title) : this.content.muted(title)}`;
+        const padded = fill ? text + " ".repeat(Math.max(0, columns - visibleWidth(text))) : text;
+        return focused ? this.theme.bg("selectedBg", padded) : padded;
+      };
+      const wide = layout.innerWidth >= 72;
+      const half = Math.floor((layout.innerWidth - 3) / 2);
+      const otherWidth = layout.innerWidth - half - 3;
+      if (wide && !this.singlePane) {
+        const rightWidth = otherWidth;
         const left = this.pane(a, half, height - 1, a === selected, false, true, origin(0, 1));
         const right = this.pane(b, rightWidth, height - 1, b === selected, false, true, origin(half + 3, 1));
-        const caption = focusLabel(this.theme, half, label(a), active(a));
-        body = [caption + " ".repeat(Math.max(0, half - visibleWidth(caption))) + this.content.muted(" │ ")
-          + focusLabel(this.theme, rightWidth, label(b), active(b))];
+        body = [caption(a, half, true) + this.content.muted(" │ ") + caption(b, rightWidth, true)];
         body.push(...Array.from({ length: height - 1 }, (_, i) => {
           const line = left[i] ?? "";
           return line + " ".repeat(Math.max(0, half - visibleWidth(line))) + this.content.muted(" │ ") + (right[i] ?? "");
         }));
       } else {
-        const compact = visibleWidth(`› ${label(a)}   ${label(b)}`) > layout.innerWidth;
-        const choice = (row: Row) => (active(row) ? "" : "  ") + focusLabel(this.theme, layout.innerWidth, label(row, compact), active(row));
-        const caption = `${choice(a)} ${choice(b)}`;
-        body = [caption, ...this.pane(selected, layout.innerWidth, height - 1, true, false, true, origin(0, 1))];
+        const compact = visibleWidth(`› ${label(a)}   ${label(b)}`) + 2 > layout.innerWidth;
+        const line = `${caption(a, layout.innerWidth, false, compact)} ${caption(b, layout.innerWidth, false, compact)}`;
+        // Use the same wrap as the corresponding comparison column to retain its reading offset.
+        const columns = wide ? selected === a ? half : otherWidth : layout.innerWidth;
+        body = [line, ...this.pane(selected, columns, height - 1, true, false, true, origin(0, 1))];
       }
     } else {
       const reading = this.inspecting || this.reading || this.preferenceFocus;

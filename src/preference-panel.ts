@@ -589,7 +589,7 @@ export class PreferencePanel {
       else if (key === "end") this.index = max;
       else if (key === "space") {
         if (this.selectable) this.toggle();
-        else this.setNotice(this.purpose === "audit" ? "Read-only snapshot. Edit choices in Preview."
+        else this.setNotice(this.purpose === "audit" ? "Read-only snapshot. Edit future choices in Prompts."
           : "Select an Unsent original or open Revise to change preferences.", "warning");
       } else if (enter) {
         const entry = this.highlighted();

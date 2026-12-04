@@ -49,21 +49,20 @@ interface ModelSelectionDependencies {
   rememberComparisonThinking(model: ModelRef, level: ModelThinkingLevel): Promise<boolean> | undefined;
   checkOptimization: ReturnType<typeof createRequestFlows>["checkOptimization"];
   taskPositions: Map<string, TaskPanelPosition>;
-  usagePositions: Map<string, TaskPanelPosition>;
   notify: Notify;
   notifyCurrent: NotifyCurrent;
   notifyIfSameSession: NotifyIfSameSession;
 }
 
 export function createModelSelection({ controller, readConfig, useContext, setCompletionContext,
-  rememberComparisonThinking, checkOptimization, taskPositions, usagePositions, notify, notifyCurrent,
+  rememberComparisonThinking, checkOptimization, taskPositions, notify, notifyCurrent,
   notifyIfSameSession, saveOptimizer, startOriginal, optimizerVersion, taskVersion }: ModelSelectionDependencies) {
   const recentRunModels = new Map<string, string[]>();
   function registeredModels(ctx: ExtensionContext): Model<Api>[] {
     return ctx.modelRegistry.getAvailable();
   }
 
-  async function selectModel(ctx: ExtensionContext, runId?: number, runUsage = false,
+  async function selectModel(ctx: ExtensionContext, runId?: number,
     present: ModelPickerPresenter = (factory) => ctx.ui.custom((tui, theme, keys, done) => {
       const component = factory(tui, theme, keys, done);
       return Object.assign(component, { dispose: muteInactiveEditor(tui, theme) });
@@ -237,10 +236,9 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
         recentRunModels.set(startSessionId, [selection.modelKey, ...recent.filter((key) => key !== selection.modelKey)].slice(0, 12));
         if (result.kind === "duplicate") {
           if (result.recordId !== undefined) {
-            const positions = runUsage ? usagePositions : taskPositions;
-            const position = positions.get(startSessionId) ?? {};
+            const position = taskPositions.get(startSessionId) ?? {};
             Object.assign(position, { selectedId: result.recordId, selectedTaskId: undefined, scroll: 0 });
-            positions.set(startSessionId, position);
+            taskPositions.set(startSessionId, position);
           }
           notify(ctx, "This model is already running for the original prompt.", "info");
         }

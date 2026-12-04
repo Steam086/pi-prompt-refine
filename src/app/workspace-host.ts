@@ -35,7 +35,7 @@ function errorStatus(state: ControllerState): string {
   }
 }
 
-type InitialPage = "usage" | "settings";
+type InitialPage = "usage" | "history" | "settings";
 type QuickEntry = QuickSelection | { kind: "draft-preferences"; draft: string; remembered: Map<number, number> };
 
 interface WorkspaceHostDependencies {
@@ -45,7 +45,6 @@ interface WorkspaceHostDependencies {
   readConfig: ConfigReader<"thinkingLevel" | "quickPreviewNotes">;
   openHint: string;
   taskPositions: Map<string, TaskPanelPosition>;
-  usagePositions: Map<string, TaskPanelPosition>;
   useContext(ctx: ExtensionContext): void;
   canNameSession(ctx: ExtensionContext): boolean;
   updatePresentation(): void;
@@ -60,7 +59,7 @@ interface WorkspaceHostDependencies {
   notifyCurrent: NotifyCurrent;
 }
 
-export function createWorkspaceHost({ controller, operations, shortcut, readConfig, openHint, taskPositions, usagePositions,
+export function createWorkspaceHost({ controller, operations, shortcut, readConfig, openHint, taskPositions,
   useContext, canNameSession, updatePresentation, acknowledge, workspaceActions,
   editor, models, requests, preferenceRepository, notify, notifyCurrent }: WorkspaceHostDependencies) {
   const { acceptCandidate, editCandidate, restoreDraft, sendCandidate } = editor;
@@ -93,6 +92,11 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     const sessionId = ctx.sessionManager.getSessionId();
     let selection: WorkspaceSelection | undefined;
     let restoreEditorPresentation: (() => void) | undefined;
+    let copyingSinglePane = () => false;
+    const overlayOptions = {
+      ...REFINE_OVERLAY_OPTIONS,
+      get width() { return copyingSinglePane() ? "100%" as const : REFINE_OVERLAY_OPTIONS.width; },
+    };
     try {
       const factory = (tui: Parameters<Parameters<typeof ctx.ui.custom>[0]>[0], theme: Parameters<Parameters<typeof ctx.ui.custom>[0]>[1], keybindings: KeybindingsManager, done: (value: WorkspaceSelection | undefined) => void, placement: PanelPlacement = "overlay"): Component & { focused: boolean } => {
         let displayedToken: CandidateToken | undefined;
@@ -157,7 +161,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           stopAnimation();
           // Replace only the current panel's content. Calling the native done() here would
           // expose the conversation during Pi's immediate post-input redraw.
-          void selectModel(ctx, recordId, workspace.isUsage(), (factory) => new Promise((resolve) => {
+          void selectModel(ctx, recordId, (factory) => new Promise((resolve) => {
             let completed = false;
             finishModelPicker = (selection) => {
               if (completed) return;
@@ -182,17 +186,16 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         };
         const position = taskPositions.get(sessionId) ?? {};
         taskPositions.set(sessionId, position);
-        const usagePosition = usagePositions.get(sessionId) ?? {};
-        usagePositions.set(sessionId, usagePosition);
         const actions = workspaceActions({
-          ctx, sessionId, isClosed: () => closed, isUsage: () => workspace.isUsage(),
-          position, usagePosition, openModelPicker, onRevisionRun: (id) => quick?.followRun(id, "revision"), finish: (value) => finish(value),
+          ctx, sessionId, isClosed: () => closed,
+          position, openModelPicker, onRevisionRun: (id) => quick?.followRun(id, "revision"), finish: (value) => finish(value),
         });
         const workspace = new RefineWorkspace(panel, tui, theme, keybindings, actions, (text) => {
           void copyToClipboard(text).catch(() => {
             if (!closed) notify(ctx, "Could not copy the selected text.", "warning");
           });
         }, panelPlacement);
+        copyingSinglePane = () => workspace.copyingSinglePane && !staged && !choosingModel && !quick?.reading;
         const finish = (value?: WorkspaceSelection) => {
           if (closed) return;
           closed = true;
@@ -242,7 +245,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             } });
         } else if (quickEntry) openQuick(quickEntry);
         if (initialPage === "settings") workspace.openSettings();
-        else if (initialPage === "usage") workspace.openUsage();
+        else if (initialPage === "usage" || initialPage === "history") workspace.openHistory(initialPage === "history");
         else if (resultView) workspace.openResult();
         settingsOpen = () => !quick?.reading && workspace.isSettings();
         closePreview = (reason) => {
@@ -384,7 +387,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           const content = factory(tui, theme, getKeybindings() as KeybindingsManager, finishWidget, "dock");
           const sync = () => {
             if (closed) return;
-            if (quick?.inWorkspace && !overlay && focusTui.getFocusedComponent?.() === focusAnchor) overlay = tui.showOverlay(modal, REFINE_OVERLAY_OPTIONS);
+            if (quick?.inWorkspace && !overlay && focusTui.getFocusedComponent?.() === focusAnchor) overlay = tui.showOverlay(modal, overlayOptions);
             else if (!quick?.inWorkspace && overlay) { overlay.hide(); overlay = undefined; }
             tui.requestRender();
           };
@@ -420,7 +423,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
       if (widgetSupported) selection = await widgetResult;
       else {
         if (quickEntry) ctx.ui.setWidget(widgetKey, undefined);
-        selection = await ctx.ui.custom<WorkspaceSelection | undefined>(factory, { overlay: true, overlayOptions: REFINE_OVERLAY_OPTIONS });
+        selection = await ctx.ui.custom<WorkspaceSelection | undefined>(factory, { overlay: true, overlayOptions });
       }
     } finally {
       staged?.dispose();

@@ -3,7 +3,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatKeyHint } from "../key-hints.js";
 import { resultNoteHint, resultNoteLines, sanitizeTerminalText } from "../presentation.js";
-import { cacheHitRate, formatReferenceCost, formatRunUsage, totalInputTokens, truncatedOutputHint } from "../usage.js";
+import { cacheHitRate, formatReferenceCost, totalInputTokens, truncatedOutputHint } from "../usage.js";
 import { runSpinnerFrame, type AnimateRun } from "./run-spinner.js";
 
 export interface TaskRow { record: TaskDisplayRecord; original: boolean; records: TaskDisplayRecord[] }
@@ -29,7 +29,6 @@ interface HeaderOptions {
 }
 interface PaneOptions extends HeaderOptions {
   original: boolean;
-  usage: boolean;
   scroll: number;
   referenceScroll: number;
   animateRun?: AnimateRun;
@@ -120,23 +119,22 @@ export class TaskContent {
       ? [titleText + (previewDetails ? this.muted(" · ") : " ".repeat(width - visibleWidth(titleText) - visibleWidth(status))) + status]
       : [truncateToWidth(titleText, width, "…"), row.original ? status : truncateToWidth(status, width, "…")];
     const identityLines = header.length;
-    if (!resultPreview && !options.inline && ((row.original && record.status === "unsent" && options.preferences) || record.input.preferences?.length)) {
+    if (row.original && !options.inline && (record.input.preferences?.length || record.status === "unsent" && options.preferences)) {
       header.push(...this.wrapped(this.muted(this.preferenceSummary(record)), width));
     }
     if (!row.original && !resultPreview) {
-      if (!previewDetails && record.kind === "revise") header.push(...this.wrapped(this.muted(`Revision${record.parentId ? ` of run #${record.parentId}` : ""}${options.inspecting && !options.referenceOnly ? " · o Original" : ""}`), width));
-      const metadata = this.muted(`${record.input.model.provider} · Thinking ${record.input.thinkingLevel ?? "default"}`);
-      if (!previewDetails) header.push(...this.wrapped(metadata, width));
-      const metrics: string[] = [];
-      if (record.status !== "unsent" && record.status !== "queued" && record.elapsedSeconds !== undefined) {
-        metrics.push(options.inspecting || options.taskPreview ? this.muted(`${record.elapsedSeconds}s`)
-          : this.theme.fg(record.status === "generating" ? "accent" : "text", this.theme.bold(`${record.elapsedSeconds}s`)));
-      }
-      if (record.kind !== "edit" && record.status !== "unsent" && record.status !== "queued") metrics.push(this.muted(formatRunUsage(record.usage)));
-      if (previewDetails) metrics.unshift(metadata);
-      if (metrics.length) header.push(...this.wrapped(metrics.join(this.muted(" · ")), width));
+      const elapsed = record.elapsedSeconds;
+      const duration = elapsed !== undefined && record.status !== "queued" && record.status !== "unsent"
+        ? this.muted(`${elapsed}s`) : "";
+      const model = this.muted(`${record.input.model.provider} · Thinking ${record.input.thinkingLevel ?? "default"}`);
+      const revision = !previewDetails && record.kind === "revise" && record.parentId ? this.muted(`Revision of run #${record.parentId}`) : "";
+      const lines = [model, duration, revision].filter(Boolean);
+      header.push(...this.wrapped(lines.join(options.taskPreview ? "\n" : this.muted(" · ")), width));
     }
     const diagnostics: string[] = [];
+    if (record.input.contextUnavailable && options.inspecting) {
+      diagnostics.push(...this.wrapped(this.theme.fg("warning", "Restored history · background not saved"), width));
+    }
     if (record.error) diagnostics.push(...this.wrapped(this.theme.fg("error", sanitizeTerminalText(`Error: ${record.error}`)), width));
     if (!row.original && record.error === "truncated") {
       diagnostics.push(...this.wrapped(this.theme.fg("warning", truncatedOutputHint(record.usage)), width));
@@ -168,54 +166,8 @@ export class TaskContent {
         : this.theme.fg("text", sanitizeTerminalText(original ? record.input.draft : record.candidate!.text)),
     ];
     if (!original) body.push(...resultNoteLines(record.candidate?.additional, this.theme));
-    if (options.inspecting || options.usage) {
-      if (record.input.editingInstruction) body.push("", this.heading("Initial editing instruction"), "", this.theme.fg("text", sanitizeTerminalText(record.input.editingInstruction)));
-      if (!row.original && record.candidate && !original) body.push("", this.heading("Original prompt"), "", this.theme.fg("text", sanitizeTerminalText(record.input.draft)));
-      if (!row.original && record.input.revision) {
-        body.push("", this.heading("Revision instruction"), "", this.theme.fg("text", sanitizeTerminalText(record.input.revision.instruction)),
-          "", this.heading("Before revision"), "", record.input.revision.previousCandidate
-            ? this.theme.fg("text", sanitizeTerminalText(record.input.revision.previousCandidate))
-            : this.muted("Before-revision text was not retained in this record."));
-      }
-      const value = (n: number | undefined) => n === undefined ? "—" : n.toLocaleString("en-US");
-      const pairs = [
-        ["Input (total)", value(totalInputTokens(record.usage)), "Output (total)", value(record.usage?.output)],
-        ["Uncached input", value(record.usage?.input), "Cache hit", cacheHitRate(record.usage) === undefined ? "—" : `${cacheHitRate(record.usage)!.toFixed(1)}%`],
-        ["Cache read", value(record.usage?.cacheRead), "Cache write", value(record.usage?.cacheWrite)],
-        ["Reasoning", value(record.usage?.reasoning), "Total", value(record.usage?.totalTokens)],
-      ];
-      if (!row.original && record.status !== "unsent") {
-        body.push("", this.heading(record.kind === "edit" ? "Manual edit · no model call" : "Usage · tokens"));
-        for (const [a, b, c, d] of pairs) {
-          const cell = (label: string, count: string, w: number) => this.muted(label + " ".repeat(Math.max(1, w - label.length - count.length)) + count);
-          if (width >= 44) {
-            const half = Math.floor((width - 3) / 2);
-            body.push(cell(a!, b!, half) + "   " + cell(c!, d!, width - half - 3));
-          } else body.push(cell(a!, b!, width), cell(c!, d!, width));
-        }
-        if (record.kind !== "edit") {
-          body.push(this.muted("Input includes cache read/write; reasoning is included in output."), "", this.heading("Reference cost · USD"), this.muted(formatReferenceCost(record.usage)));
-          if (record.usage?.cost) {
-            for (const [key, label] of [["input", "Uncached input"], ["output", "Output"], ["cacheRead", "Cache read"], ["cacheWrite", "Cache write"]] as const) {
-              const cost = record.usage.cost[key];
-              body.push(this.muted(`${label}: ${cost === undefined ? "—" : `$${cost.toFixed(6)}`}`));
-            }
-            body.push(this.muted("Request-time SDK estimate; not actual billing or subscription quota."));
-          } else body.push(this.muted("No reliable SDK cost estimate; pricing or usage may be unavailable. Zero-price catalog defaults are treated as unknown."));
-        }
-      }
-      if (!row.original && record.input.budget) {
-        const budget = record.input.budget;
-        body.push("", this.heading("Request budget · conservative token estimate"),
-          this.muted(`Input ${budget.inputTokens} + output ${budget.outputTokens} + safety ${budget.safetyTokens} / window ${budget.contextWindow}`));
-        if (budget.message) body.push(this.theme.fg("warning", sanitizeTerminalText(`⚠ ${budget.message}`)));
-      }
-      body.push("", this.heading("Record"), this.muted(`Round ${record.input.roundId ?? "?"} · Task ${record.taskId}${record.archivedAt !== undefined ? " · Earlier context" : ""}`));
-      if (record.input.contextUnavailable) body.push(this.muted("Restored history · background not saved. Press i to copy the original into the current round."));
-      if (!row.original) body.push(this.muted(`#${record.id} · ${record.kind}${record.parentId ? ` from #${record.parentId}` : ""}`));
-      body.push(this.muted(`Created ${new Date(record.createdAt).toLocaleTimeString()}`));
-      if (record.acceptedAt !== undefined) body.push(this.muted(`Accepted into Pi editor: ${new Date(record.acceptedAt).toLocaleTimeString()}`));
-      if (record.sentAt !== undefined) body.push(this.muted(`Pi started send: ${new Date(record.sentAt).toLocaleTimeString()}`));
+    if (options.inspecting && original && record.input.editingInstruction) {
+      body.push("", this.heading("Initial editing instruction"), "", this.theme.fg("text", sanitizeTerminalText(record.input.editingInstruction)));
     }
     const fixed = header.slice(0, Math.max(0, height - 2));
     // Run previews use a single reading gap when space permits.
@@ -230,7 +182,64 @@ export class TaskContent {
     return { lines: [...fixed, ...visible], viewport: available, offsets: [{ reference: false, offset }],
       documents: [{ reference: false, x: 0, y: fixed.length, width: bodyWidth, lines: visible, offset, maxOffset }] };
   }
-  /** Preview keeps reference material separate from the result and Usage details. */
+  usageDetails(row: TaskRow, width: number): string[] {
+    const { record } = row;
+    const body: string[] = [];
+    const value = (n: number | undefined) => n === undefined ? "—" : n.toLocaleString("en-US");
+    const pairs = [
+      ["Input (total)", value(totalInputTokens(record.usage)), "Output (total)", value(record.usage?.output)],
+      ["Uncached input", value(record.usage?.input), "Cache hit", cacheHitRate(record.usage) === undefined ? "—" : `${cacheHitRate(record.usage)!.toFixed(1)}%`],
+      ["Cache read", value(record.usage?.cacheRead), "Cache write", value(record.usage?.cacheWrite)],
+      ["Reasoning", value(record.usage?.reasoning), "Total", value(record.usage?.totalTokens)],
+    ];
+    if (!row.original && record.status !== "unsent") {
+      body.push("", this.heading(record.kind === "edit" ? "Manual edit · no model call" : "Usage · tokens"));
+      for (const [a, b, c, d] of pairs) {
+        const cell = (label: string, count: string, w: number) => this.muted(label + " ".repeat(Math.max(1, w - label.length - count.length)) + count);
+        if (width >= 44) {
+          const half = Math.floor((width - 3) / 2);
+          body.push(cell(a!, b!, half) + "   " + cell(c!, d!, width - half - 3));
+        } else body.push(cell(a!, b!, width), cell(c!, d!, width));
+      }
+      if (record.kind !== "edit") {
+        body.push(this.muted("Input includes cache read/write; reasoning is included in output."), "", this.heading("Reference cost · USD"), this.muted(formatReferenceCost(record.usage)));
+        if (record.usage?.cost) {
+          for (const [key, label] of [["input", "Uncached input"], ["output", "Output"], ["cacheRead", "Cache read"], ["cacheWrite", "Cache write"]] as const) {
+            const cost = record.usage.cost[key];
+            body.push(this.muted(`${label}: ${cost === undefined ? "—" : `$${cost.toFixed(6)}`}`));
+          }
+          body.push(this.muted("Request-time SDK estimate; not actual billing or subscription quota."));
+        } else body.push(this.muted("No reliable SDK cost estimate; pricing or usage may be unavailable. Zero-price catalog defaults are treated as unknown."));
+      }
+    }
+    if (!row.original && record.input.budget) {
+      const budget = record.input.budget;
+      body.push("", this.heading("Request budget · conservative token estimate"),
+        this.muted(`Input ${budget.inputTokens} + output ${budget.outputTokens} + safety ${budget.safetyTokens} / window ${budget.contextWindow}`));
+      if (budget.message) body.push(this.theme.fg("warning", sanitizeTerminalText(`⚠ ${budget.message}`)));
+    }
+    body.push("", this.heading("Record"), this.muted(`Round ${record.input.roundId ?? "?"} · Task ${record.taskId}${record.archivedAt !== undefined ? " · Earlier context" : ""}`));
+    if (record.input.contextUnavailable) body.push(this.muted("Restored history · background not saved. Press i to copy the original into the current round."));
+    if (!row.original) body.push(this.muted(`#${record.id} · ${record.kind}${record.parentId ? ` from #${record.parentId}` : ""}`));
+    body.push(this.muted(`Created ${new Date(record.createdAt).toLocaleTimeString()}`));
+    if (record.acceptedAt !== undefined) body.push(this.muted(`Accepted into Pi editor: ${new Date(record.acceptedAt).toLocaleTimeString()}`));
+    if (record.sentAt !== undefined) body.push(this.muted(`Pi started send: ${new Date(record.sentAt).toLocaleTimeString()}`));
+    return body;
+  }
+  reference(row: TaskRow): string[] {
+    const { record } = row;
+    const literal = (text: string) => this.theme.fg("text", sanitizeTerminalText(text));
+    const lines = [this.heading("Original prompt"), "", literal(record.input.draft)];
+    if (record.input.editingInstruction) lines.push("", this.heading("Initial editing instruction"), "", literal(record.input.editingInstruction));
+    if (record.input.revision) {
+      lines.push("", this.heading("Revision instruction"), "", literal(record.input.revision.instruction),
+        "", this.muted(`Revision${record.parentId ? ` of run #${record.parentId}` : ""}`),
+        "", this.heading("Before revision"), "", record.input.revision.previousCandidate
+          ? literal(record.input.revision.previousCandidate)
+          : this.muted("Before-revision text was not retained in this record."));
+    }
+    return lines;
+  }
   private previewDetails(row: TaskRow, width: number, height: number, header: string[], options: PaneOptions): TaskPane {
     const { record } = row;
     // The shared reading frame is capped at 100 columns; reserve at least 30 for references.
@@ -246,17 +255,7 @@ export class TaskContent {
     const result = [...header.slice(Math.max(0, height - 2)), this.heading(record.kind === "revise" ? "Revised result" : "Result")
       + resultNoteHint(record.candidate?.additional, this.theme), "", literal(record.candidate!.text),
       ...resultNoteLines(record.candidate?.additional, this.theme)];
-    const reference = [this.heading("Original prompt"), "", literal(record.input.draft)];
-    if (record.input.editingInstruction) reference.push("", this.heading("Initial editing instruction"), "", literal(record.input.editingInstruction));
-    if (record.input.revision) {
-      reference.push("", this.heading("Revision instruction"), "", literal(record.input.revision.instruction),
-        "", this.muted(`Revision${record.parentId ? ` of run #${record.parentId}` : ""}`),
-        "", this.heading("Before revision"), "", record.input.revision.previousCandidate
-          ? literal(record.input.revision.previousCandidate)
-          : this.muted("Before-revision text was not retained in this record."));
-    }
-    reference.push("", this.muted(`Round ${record.input.roundId ?? "?"} · Task ${record.taskId}${record.archivedAt !== undefined ? " · Earlier context" : ""}`));
-    if (record.input.contextUnavailable) reference.push(this.muted("Restored history · background not saved. Press i to copy the original into the current round."));
+    const reference = this.reference(row);
     const clip = (body: string[], columns: number, isReference: boolean, x = 0): string[] => {
       const lines = this.wrapped(body.join("\n"), columns);
       const maxOffset = Math.max(0, lines.length - available);

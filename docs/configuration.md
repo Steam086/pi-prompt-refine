@@ -20,12 +20,12 @@
 - **Optimizer → Optimization prompt** 打开模板列表，实心圆标记当前模板。高亮模板后按 Enter，再按 `y` 采用，从下一 round 生效。按 `n` 新建命名模板，按 `e` 编辑，Tab 在名称和要求之间移动，Ctrl+S 后按 `y` 保存。新模板保存后可从列表选用。已有的 `systemPrompt` 显示为 **Custom (legacy)**，可随时切回。
 - 手工预配置可填写 `optimizationPrompts`，每项包含唯一的单行 `name` 和非空的 `instructions`。将 `activeOptimizationPrompt` 设为模板名称可预选该项，设为 `null` 使用 **Built-in**。省略该字段时，优先使用旧的 `systemPrompt`，否则使用内置策略。固定角色、字面保护和输出协议由程序提供。[预设示例](../examples/prompt-refine.json)
 - 在 **Settings → Keyboard shortcuts** 用 ↑／↓ 选择 **Refine / Open** 或 **Preferences**。按 Enter 后录入组合键，再按 Enter 暂存。`d` 禁用所选快捷键，`r` 恢复默认。按 Ctrl+S 保存，再运行 `/reload`。重载前，`?` 帮助仍显示当前生效的键位。用 `/hotkeys` 核对 Pi 的其他快捷键。
-- **Preferences** 对应 `prompt-refine.json` 中的 `preferencesKey`。省略时，macOS 优先用 `Ctrl+Q`；Pi 或 Refine 已占用时改用 `Alt+P`（若可用）。其他平台默认用 `Alt+P`。已有的显式键位（包括 `alt+p`）不变；可在设置中按 `r` 恢复平台默认，或用 `null` 禁用。禁用后仍可在 Preview 或 Usage 按 `p`，或在 Revise 用 Tab 聚焦 Preferences 后按 Enter。其他高级绑定仍通过[配置文件](../examples/prompt-refine.json)修改。
+- **Preferences** 对应 `prompt-refine.json` 中的 `preferencesKey`。省略时，macOS 优先用 `Ctrl+Q`；Pi 或 Refine 已占用时改用 `Alt+P`（若可用）。其他平台默认用 `Alt+P`。已有的显式键位（包括 `alt+p`）不变；可在设置中按 `r` 恢复平台默认，或用 `null` 禁用。禁用后仍可在 Prompts 按 `p`，或在 Revise 用 Tab 聚焦 Preferences 后按 Enter。其他高级绑定仍通过[配置文件](../examples/prompt-refine.json)修改。
 - 全局快捷键不接受 `Ctrl+I`，因为部分终端无法区分它和 Tab。Refine 会警告并跳过已有的冲突绑定，不覆盖原配置。手工改掉该键后运行 `/reload`。
 
 ## 历史保存与隐私
 
-Pi 会话有对应文件时，Refine 默认将已提交的原稿、候选正文、编辑要求和运行信息以明文保存在同目录的 `<会话文件>.prompt-refine.json`。Unsent 草稿、完整背景和结果附注仅供当前运行时使用。每个会话最多保存 100 次运行、共 2 MiB。超限的记录整条略过，正文保持完整。在 **Usage** 按 `b` 可查看路径和保存状态。[恢复后使用旧结果](usage.md#resume--reload-后的历史)
+Pi 会话有对应文件时，Refine 默认将已提交的原稿、候选正文、编辑要求和运行信息以明文保存在同目录的 `<会话文件>.prompt-refine.json`。Unsent 草稿、完整背景和结果附注仅供当前运行时使用。每个会话最多保存 100 次运行、共 2 MiB。超限的记录整条略过，正文保持完整。在 **Prompts** 按 `b` 可查看路径和保存状态。[恢复后使用旧结果](usage.md#resume--reload-后的历史)
 
 将配置中的 `historyPersistence` 设为 `false` 并执行 `/reload`，即可停止自动读写。要删除已有文件，在对应会话的原生 TUI 执行 `/refine history clear` 并确认。本次清理只删除该会话的 Refine 历史文件，并暂停保存至下次重载。仍可查看内存中的记录和 Pi 对话。卸载扩展会保留本地历史、配置与偏好库。[偏好库路径](preference-selection.md#库文件与旧版兼容)
 

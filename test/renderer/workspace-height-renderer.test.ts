@@ -29,7 +29,7 @@ describe.each(["regular", "fullscreen"] as const)("native Refine overlay (%s)", 
       elapsedSeconds: 0, canRestore: false, openHint: "ctrl+\\" }, theme, () => terminal.rows, () => tui.requestRender());
     const workspace = new RefineWorkspace(panel, tui, theme, getKeybindings(), {
       tasks: { records: () => records, appliedId: () => undefined, activate: () => true, run() {}, stop() {}, accept, deleteRecords: () => true },
-      taskPosition: position, history: () => records,
+      taskPosition: position,
       context: () => ({ instructions: "always", tree: false, skills: false }), contextEnabled: () => true,
       saveContext: async () => ({ message: "Saved", persisted: true }), submit: () => undefined,
       revision: () => ({ key: "s:1", label: "Run #1 · p/m", submit: () => "Rejected 中文😀" }),
@@ -79,7 +79,7 @@ describe.each(["regular", "fullscreen"] as const)("native Refine overlay (%s)", 
     } finally { workspace.dispose(); tui.stop(); vi.restoreAllMocks(); vi.useRealTimers(); }
   });
 
-  it("keeps centered bounds across pages, records, states and resize while reading Usage", () => {
+  it("keeps centered bounds across pages, records, states and resize while reading Prompts", () => {
     vi.useFakeTimers();
     const { terminal, input } = createRecordingTerminal({ columns: 160, rows: 48 });
     const tui = mode === "regular" ? new TuiMainScreen(terminal) : new TuiAltScreen(terminal);
@@ -89,13 +89,13 @@ describe.each(["regular", "fullscreen"] as const)("native Refine overlay (%s)", 
     first.candidate!.text = "Result start\n" + "Result 中文😀\n".repeat(25) + "Result end";
     const second = record(2);
     const records = [first, second];
-    const usagePosition: TaskPanelPosition = { selectedId: 1 };
+    const position: TaskPanelPosition = { selectedId: 1 };
     const accept = vi.fn();
     const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0, pendingSend: false }, contextLabel: "None",
       elapsedSeconds: 0, canRestore: false, openHint: "" }, theme, () => terminal.rows, () => tui.requestRender());
     const workspace = new RefineWorkspace(preview, tui, theme, getKeybindings(), {
       tasks: { records: () => records, appliedId: () => undefined, activate: () => false, run() {}, stop() {}, accept },
-      taskPosition: { selectedId: 1 }, usagePosition, history: () => records,
+      taskPosition: position,
       context: () => ({ instructions: "always", tree: false, skills: false }), contextEnabled: () => true,
       saveContext: async () => ({ message: "Saved", persisted: true }), submit: () => undefined,
     });
@@ -141,40 +141,40 @@ describe.each(["regular", "fullscreen"] as const)("native Refine overlay (%s)", 
         Object.assign(terminal, { columns, rows });
         const resized = frame();
         if (dimensions !== sizes[0]) {
-          // Resize keeps the Usage reading focus; PageUp must not select another run.
-          expect(resized).toMatch(/\n│ +Usage/);
+          // Resize keeps the Prompts reading focus; PageUp must not select another run.
+          expect(resized).toMatch(/\n│ +Prompt ref(?:ine|…)/);
           pageTo("Result start", "up");
-          expect(usagePosition.selectedId).toBe(1);
-          input("\t"); input("\x1b[D");
+          expect(position.selectedId).toBe(1);
+          input("\t");
         }
-        expect(frame()).toMatch(/\n│ +Prompt refine/);
+        expect(frame()).toMatch(/\n│ +Prompt ref(?:ine|…)/);
         input("\r");
         pageTo("Result end");
         input("o");
         pageTo("Original end");
         input("\x1b");
-        input("\x1b[C");
-        expect(frame()).toMatch(/\n│ +Usage/);
-        input("\x1b[C");
+        input("u");
+        expect(frame()).toMatch(/\n│ +Usage · #1/);
+        input("\x1b"); input("\x1b[C");
         expect(frame()).toMatch(/\n│ +Settings/);
         input("\x1b[D"); frame();
         input("\x1b[A");
         expect(frame()).toContain("model-2");
-        expect(usagePosition.selectedId).toBe(2);
+        expect(position.selectedId).toBe(2);
         const candidate = second.candidate;
         for (const [status, badge] of [["generating", "Running"], ["error", "Failed"], ["generated", "Done"]] as const) {
           second.status = status;
           second.candidate = status === "generated" ? candidate : undefined;
           expect(frame()).toContain(badge);
-          expect(usagePosition.selectedId).toBe(2);
+          expect(position.selectedId).toBe(2);
         }
         input("\x1b[B"); frame();
-        expect(usagePosition.selectedId).toBe(1);
+        expect(position.selectedId).toBe(1);
         input("\t");
         pageTo("Result start", "up");
         pageTo("Result end");
-        expect(usagePosition.selectedId).toBe(1);
-        // Stay in the Usage reading pane for the next resize.
+        expect(position.selectedId).toBe(1);
+        // Stay in the Prompts reading pane for the next resize.
       }
       overlay.hide(); tui.renderNow();
       expect(editor.focused).toBe(true);

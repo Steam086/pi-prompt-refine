@@ -120,7 +120,7 @@ describe("shared refine workspace", () => {
     const settings = workspace.render(100);
     expect(main[1]).toContain(theme.fg("text", theme.bold("Prompt refine")));
     expect(settings[1]).toContain(theme.fg("text", theme.bold("Settings")));
-    expect(frameHeader(main).join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Preview "))));
+    expect(frameHeader(main).join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Prompts "))));
     expect(frameHeader(settings).join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Settings "))));
     expect(textOf(settings)).toContain(theme.fg("text", theme.bold("Context")));
     expect(footer(main)[0]).toContain(formatKeyHint(["a", "Editor only"], theme));

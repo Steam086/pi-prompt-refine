@@ -3,7 +3,7 @@
 exports[`workspace consistency (regular) > dark theme > keeps shared chrome and action hierarchy at 60×20 > compact workspace flow 1`] = `
 "=== Preview ===
 ╭───────────────────────────────────────────────────────╮
-│  Prompt refine         Preview    Usage    Settings   │
+│  Prompt refine                  Prompts    Settings   │
 │  1 prompt · 2 runs                                    │
 │  ───────────────────────────────────────────────────  │
 │    ▾ 本项目的原始要求                                 │
@@ -18,26 +18,9 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  Esc: Close  Enter: Inspect  a: Editor only  ?: Help  │
 ╰───────────────────────────────────────────────────────╯
 
-=== Usage ===
-╭───────────────────────────────────────────────────────╮
-│  Usage                 Preview    Usage    Settings   │
-│  1 prompt · 2 runs                                    │
-│  ───────────────────────────────────────────────────  │
-│    ▾ 本项目的原始要求                                 │
-│    ├─ model-2                                 ✓ Done  │
-│  › └─ model-1                                 ✓ Done  │
-│                                                       │
-│                                                       │
-│                                                       │
-│                                                       │
-│                                                       │
-│                                                       │
-│  Esc: Close  Enter: Inspect  ?: Help  Tab: Read       │
-╰───────────────────────────────────────────────────────╯
-
 === Settings ===
 ╭───────────────────────────────────────────────────────╮
-│  Settings              Preview    Usage    Settings   │
+│  Settings                       Prompts    Settings   │
 │  Context changes take effect next round               │
 │  ───────────────────────────────────────────────────  │
 │  Context                                              │
@@ -54,7 +37,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 
 === Settings / Optimizer ===
 ╭───────────────────────────────────────────────────────╮
-│  Settings              Preview    Usage    Settings   │
+│  Settings                       Prompts    Settings   │
 │                                                       │
 │  ───────────────────────────────────────────────────  │
 │  Optimizer                                            │
@@ -71,7 +54,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 
 === Settings / number ===
 ╭───────────────────────────────────────────────────────╮
-│  History characters    Preview    Usage    Settings   │
+│  History characters             Prompts    Settings   │
 │  0–100,000 characters  ·  Default 16,000              │
 │  ───────────────────────────────────────────────────  │
 │  › Value: 16000             characters                │
@@ -88,7 +71,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 
 === Settings / preset focus ===
 ╭───────────────────────────────────────────────────────╮
-│  History characters    Preview    Usage    Settings   │
+│  History characters             Prompts    Settings   │
 │  0–100,000 characters  ·  Default 16,000              │
 │  ───────────────────────────────────────────────────  │
 │    Value: 16000             characters                │
@@ -105,7 +88,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 
 === Settings / validation ===
 ╭───────────────────────────────────────────────────────╮
-│  History characters    Preview    Usage    Settings   │
+│  History characters             Prompts    Settings   │
 │  Enter 0–100000 characters (whole numbers).           │
 │  ───────────────────────────────────────────────────  │
 │  › Value: -1                characters                │
@@ -122,53 +105,53 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 
 === Result details ===
 ╭───────────────────────────────────────────────────────╮
-│  Prompt details        Preview    Usage    Settings   │
+│  Prompt details                 Prompts    Settings   │
 │  #1 · model-1                                         │
 │  ───────────────────────────────────────────────────  │
 │  model-1 · ✓ Done                                     │
-│  openai-codex · Thinking xhigh · 23s · ↑2.3k ↓670 ·   │
-│  Cost —                                               │
+│  openai-codex · Thinking xhigh · 23s                  │
 │                                                       │
 │  Result                                               │
 │                                                       │
 │  Result 1                                             │
 │  Literal **正文** 中文😀                              │
 │  Another line�[31m                                    │
-│  Esc Back · a Editor only · s Send · o Reference · ?  │
+│                                                       │
+│  Esc Back a Editor s Send o Ref c Compare u Usage ?   │
 ╰───────────────────────────────────────────────────────╯
 
 === Result notes ===
 ╭───────────────────────────────────────────────────────╮
-│  Prompt details        Preview    Usage    Settings   │
+│  Prompt details                 Prompts    Settings   │
 │  #1 · model-1                                         │
 │  ───────────────────────────────────────────────────  │
 │  model-1 · ✓ Done                                     │
-│  openai-codex · Thinking xhigh · 23s · ↑2.3k ↓670 ·   │
-│  Cost —                                               │
+│  openai-codex · Thinking xhigh · 23s                  │
+│                                                       │
 │                                                       │
 │  In Your Own Words                                    │
 │  只讨论 **范围** 😀                                   │
 │                                                       │
 │  Limits                                               │
 │  Note unavailable for this run.                       │
-│  Esc Back · a Editor only · s Send · o Reference · ?  │
+│  Esc Back a Editor s Send o Ref c Compare u Usage ?   │
 ╰───────────────────────────────────────────────────────╯
 
 === Compare ===
 ╭───────────────────────────────────────────────────────╮
-│  Compare results       Preview    Usage    Settings   │
+│  Compare results                Prompts    Settings   │
 │                                                       │
 │  ───────────────────────────────────────────────────  │
 │  › A · #1   B · #2                                    │
 │  model-1                                      ✓ Done  │
-│  openai-codex · Thinking xhigh                        │
-│  23s · ↑2.3k ↓670 · Cost —                            │
+│  openai-codex · Thinking xhigh · 23s                  │
 │                                                       │
 │  Result                                               │
 │                                                       │
 │  Result 1                                             │
 │  Literal **正文** 中文😀                              │
-│  Esc Back · a Editor only · s Send · Tab Switch · ?   │
+│  Another line�[31m                                    │
+│  Esc Back a #1 to editor Tab Switch v Copy view ?     │
 ╰───────────────────────────────────────────────────────╯
 
 === Revise ===

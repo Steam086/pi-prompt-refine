@@ -13,18 +13,18 @@ describe("shared refine workspace", () => {
     const { workspace, actions, theme } = create(40, name, true);
     const height = workspace.render(100).length;
     for (const [key, pages] of [
-      ["\x1b[C", ["Usage", "Settings", "Preview"]],
-      ["\x1b[D", ["Settings", "Usage", "Preview"]],
+      ["\x1b[C", ["Settings", "Prompts"]],
+      ["\x1b[D", ["Settings", "Prompts"]],
     ] as const) {
       for (const page of pages) {
         expect(workspace.handleInput(key)).toBe(true);
         const lines = workspace.render(100);
         expect(lines).toHaveLength(height);
-        const strip = frameHeader(lines).find((line) => / Preview +Usage +Settings /.test(stripVTControlCharacters(line)))!;
+        const strip = frameHeader(lines).find((line) => / Prompts +Settings /.test(stripVTControlCharacters(line)))!;
         expect(strip).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(` ${page} `))));
-        for (const label of ["Preview", "Usage", "Settings"]) expect(strip).toContain(label);
+        for (const label of ["Prompts", "Settings"]) expect(strip).toContain(label);
         expect(strip).not.toMatch(/h History|u Usage|←|→/);
-        expect(stripVTControlCharacters(lines[1]!)).toContain(page === "Preview" ? "Prompt refine" : page);
+        expect(stripVTControlCharacters(lines[1]!)).toContain(page === "Prompts" ? "Prompt refine" : page);
         for (const obsolete of ["h", "u"]) {
           workspace.handleInput(obsolete);
           expect(workspace.render(100)).toEqual(lines);
@@ -39,7 +39,7 @@ describe("shared refine workspace", () => {
 
   it("preserves unsaved Context across page arrows and dismissal confirmation", () => {
     const { workspace, actions } = create(40, "dark", true);
-    workspace.handleInput("\x1b[D"); // Preview -> Settings, wrapping left.
+    workspace.handleInput("\x1b[D"); // Prompts -> Settings, wrapping left.
     workspace.handleInput(" ");
     workspace.handleInput("\t");
     workspace.handleInput("\x1b[B");
@@ -57,20 +57,17 @@ describe("shared refine workspace", () => {
     expect(workspace.handleInput("y")).toBe("close");
   });
 
-  it("switches away from Usage with arrows and keeps Preview's reading state", () => {
-    const { workspace, actions, panel } = create(40, "dark", true);
+  it("switches away from Prompts with arrows and keeps the selected record and reading state", () => {
+    const { workspace, actions } = create(40, "dark", true, "", true);
     const input = { draft: "Original", model: { provider: "p", id: "m" }, sessionId: "session", branchLeafId: "leaf", systemPrompt: "Policy", history: selectHistory([], 12, 100) };
-    const records: RefineRecord[] = [{ id: 1, taskId: 1, kind: "refine", createdAt: 1, status: "generated", input,
+    const records: RefineRecord[] = [{ id: 1, taskId: 1, kind: "refine", createdAt: 1, status: "generated", archivedAt: 1, input,
       candidate: { ...input, requestId: 1, version: 1, generation: 0, text: "Historical candidate" } }];
     actions.history.mockReturnValue(records);
-    panel.toggleSource();
-    workspace.render(100);
-    panel.scrollBy(20);
+    workspace.openHistory(true);
+    workspace.handleInput("\x1b[B"); // Earlier original → model run.
+    workspace.handleInput("\t");
     const preview = workspace.render(100);
-    workspace.handleInput("\x1b[C");
-    workspace.handleInput("\x1b[B"); // Original root → model run.
-    workspace.handleInput("\r");
-    expect(textOf(workspace.render(100))).toContain("Historical candidate");
+    expect(textOf(preview)).toContain("Historical candidate");
     workspace.handleInput("\x1b[C");
     expect(stripVTControlCharacters(workspace.render(100)[1]!)).toContain("Settings");
     workspace.handleInput("\t");
@@ -84,17 +81,16 @@ describe("shared refine workspace", () => {
     expect(actions.saveContext).not.toHaveBeenCalled();
   });
 
-  it("reuses Usage wrapping across page arrows and updates it when the draft changes", () => {
-    const { workspace, actions } = create(40, "dark", true);
+  it("reuses Prompts wrapping across page arrows and updates it when the draft changes", () => {
+    const { workspace, actions } = create(40, "dark", true, "", true);
     const input = { draft: "章节一\n".repeat(800), model: { provider: "p", id: "m" }, sessionId: "session",
       branchLeafId: null, systemPrompt: "Policy", history: selectHistory([], 12, 100) };
     actions.history.mockReturnValue([{ id: 1, taskId: 1, kind: "refine", createdAt: 1, status: "unsent", input }]);
     const wrap = vi.spyOn(Text.prototype, "render");
     try {
-      workspace.handleInput("\x1b[C");
       const frame = workspace.render(100);
       expect(wrap).toHaveBeenCalled();
-      workspace.handleInput("\x1b[C"); // Usage → Settings → Usage
+      workspace.handleInput("\x1b[C"); // Prompts → Settings → Prompts
       workspace.handleInput("\x1b[D");
       wrap.mockClear();
       expect(workspace.render(100)).toEqual(frame);
@@ -110,7 +106,7 @@ describe("shared refine workspace", () => {
       for (const width of [1, 8, 12, 20, 40, 100]) {
         const { workspace } = create(rows, name, true);
         const openingHeight = workspace.render(width).length;
-        for (const page of ["Usage", "Settings", "Preview"]) {
+        for (const page of ["Settings", "Prompts"]) {
           workspace.handleInput("\x1b[C");
           const lines = workspace.render(width);
           expect(lines).toHaveLength(openingHeight);
@@ -191,7 +187,7 @@ describe("shared refine workspace", () => {
       const settings = workspace.render(100);
       expect(stripVTControlCharacters(textOf(settings))).toContain(`› ${label}`);
       workspace.handleInput(left);
-      expect(stripVTControlCharacters(workspace.render(100)[1]!)).toMatch(/^│ +Usage +Preview +Usage +Settings +│$/m);
+      expect(stripVTControlCharacters(workspace.render(100)[1]!)).toMatch(/^│ +Prompt refine +Prompts +Settings +│$/m);
       workspace.handleInput(right);
       expect(workspace.render(100)).toEqual(settings);
       workspace.handleInput(right);

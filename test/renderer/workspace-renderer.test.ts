@@ -53,7 +53,7 @@ describe("workspace terminal rendering", () => {
       },
       context: () => ({ instructions: "always" as const, tree: true, skills: false }), contextEnabled: () => true,
       optimizer: () => ({ model: "provider/long-model-identifier-with-extra-details", thinking: "high · Extension setting", thinkingEnabled: true }),
-      chooseModel() {}, editSystemPrompt: () => undefined, history: () => records,
+      chooseModel() {}, editSystemPrompt: () => undefined,
       historyStorage: () => ({ state: "save-error", path: "/项目/会话中文😀.jsonl.prompt-refine.json", savedIds: [1], memoryOnlyIds: [2], omittedIds: [2] }),
       tasks: { records: () => records, appliedId: () => records[1]!.id,
         activate: (id) => !!records.find((record) => record.id === id)?.candidate, run, stop() {} },
@@ -124,7 +124,7 @@ describe("workspace terminal rendering", () => {
         // expansion is covered separately in workspace-height-renderer.test.ts.
         for (const key of [
           "\t", "\x1b[6~", "\t", "\x1b[B", "\r", "\x1b[6~", "f", "中文😀", "\r", "keep", "\x13", "\x1b", "o", "\x1b", // Task browser and applied result
-          "\x1b[C", "\x1b[B", "\t", "\x1b[6~", "\r", "\x1b", // Unified Usage and Apply
+          "\x1b[D", "u", "\x1b[6~", "\x1b", // Run usage
         ]) {
           input(key);
           expect(renderFrame()).toHaveLength(initialHeight);

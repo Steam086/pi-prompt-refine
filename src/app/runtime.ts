@@ -63,7 +63,6 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
   let progressTimer: ReturnType<typeof setInterval> | undefined;
   const backgroundStatus = new BackgroundStatus();
   const taskPositions = new Map<string, TaskPanelPosition>();
-  const usagePositions = new Map<string, TaskPanelPosition>();
   const preferenceStores = new Map<string, PreferenceStore>();
   const sessionPreferences = new SessionPreferences();
   const preferenceRepository = (ctx: ExtensionContext) => {
@@ -120,7 +119,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
     startOriginal: (id, model, thinking, version) => operations.start(id, model, thinking, version),
     taskVersion: (id) => operations.version(id), optimizerVersion: () => modelService.optimizer().version,
     checkOptimization: (...args) => requests.checkOptimization(...args),
-    taskPositions, usagePositions, notify, notifyCurrent, notifyIfSameSession,
+    taskPositions, notify, notifyCurrent, notifyIfSameSession,
   });
   const requests = createRequestFlows({
     controller, readConfig, useContext, setCompletionContext,
@@ -166,7 +165,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
     notify, preferenceRepository, sessionPreferences,
   });
   const host = createWorkspaceHost({
-    controller, operations, shortcut: config.shortcuts.optimize, readConfig, openHint, taskPositions, usagePositions, useContext,
+    controller, operations, shortcut: config.shortcuts.optimize, readConfig, openHint, taskPositions, useContext,
     canNameSession: lifecycle.canNameSession,
     updatePresentation: presentation,
     acknowledge: (sessionId, id) => { backgroundStatus.update(sessionId, controller.getHistory(), true, openHint, id); },

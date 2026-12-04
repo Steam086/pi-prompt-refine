@@ -78,7 +78,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.widgetLines(100)).toEqual([]);
     expect(screen()).toContain("No current prompts.");
     input("\x1b[C"); tui.renderNow();
-    expect(screen()).toContain("No records yet.");
+    expect(screen()).toContain("Settings");
     input("\x1b"); await view; tui.renderNow();
     expect(tui.getFocusedComponent()).toBe(editor);
     expect(tui.hasOverlay()).toBe(false);

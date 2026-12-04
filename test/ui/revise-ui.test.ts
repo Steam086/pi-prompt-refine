@@ -150,7 +150,7 @@ describe("Revise visual hierarchy and feedback", () => {
     const badge = f.theme.fg("warning", "⚠ ") + f.theme.fg("success", "✓ Done");
     expect(panel.render(100).join("\n")).toContain(badge);
     f.record.archivedAt = 1;
-    expect(panel.render(100).join("\n")).toContain(f.theme.fg("warning", "⚠"));
+    expect(panel.render(100).join("\n")).toContain(badge);
     panel.handleInput("\r");
     expect(panel.render(100).join("\n")).toContain(badge);
   });

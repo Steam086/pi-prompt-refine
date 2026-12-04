@@ -42,9 +42,7 @@ interface WorkspaceMount {
   ctx: ExtensionContext;
   sessionId: string;
   isClosed(): boolean;
-  isUsage(): boolean;
   position: TaskPanelPosition;
-  usagePosition: TaskPanelPosition;
   onRevisionRun?(id: number): void;
   openModelPicker(id?: number, origin?: "settings"): void;
   finish(value?: WorkspaceSelection): void;
@@ -56,7 +54,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
   // Runtime-only drafts survive overlay mounts, but never enter history persistence.
   const inputDrafts = new Map<string, string>();
   const revisionDrafts = new Map<string, RevisionDraft>();
-  return ({ ctx, sessionId, isClosed, isUsage, position, usagePosition,
+  return ({ ctx, sessionId, isClosed, position,
     openModelPicker, onRevisionRun, finish }: WorkspaceMount): WorkspaceOptions => {
     const runRecord = (id: number) => {
       if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return;
@@ -76,12 +74,12 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
       preferences: { repository: preferenceRepository(ctx), key: settings.shortcutSettings.active.preferencesKey, get maxChars() { return readConfig().maxDraftChars; } },
       sessionPreferences: sessionPreferences.target(sessionId, currentSession, () => readConfig().maxDraftChars),
       displayedRecordId: () => controller.getAppliedRecordId() ?? controller.getState().recordId,
-      draftPreferences: (id, original) => {
+      draftPreferences: (id, original, submitted) => {
         if (!currentSession()) return undefined;
         const source = id === undefined ? undefined : original ? controller.getOriginalRecord(id) : controller.getRecord(id);
         if (id !== undefined && !source) return undefined;
         if (!source) return { selected: [] };
-        const next = isUsage() ? undefined : controller.getNextRunPreferences(source.id);
+        const next = submitted ? undefined : controller.getNextRunPreferences(source.id);
         if (next) {
           let version = next.version;
           return {
@@ -98,8 +96,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         const edit = !original && source.kind === "edit";
         const revision = !original && !edit && (source.kind === "revise" || !!source.input.revision);
         const selected = (revision ? source.input.revisionPreferences : source.input.preferences) ?? [];
-        if (!original || source.status !== "unsent" || source.input.contextUnavailable || controller.getState().pendingSend ||
-          (!isUsage() && source.archivedAt !== undefined)) {
+        if (submitted) {
           return { selected, audit: {
             scope: revision ? "Revision" : original ? "Original" : undefined,
             unavailable: edit ? "No model request for this edit"
@@ -107,6 +104,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
                 ? "Preference snapshot not recorded" : undefined,
           } };
         }
+        if (!original || source.status !== "unsent" || source.input.contextUnavailable || controller.getState().pendingSend) return { selected };
         let expected = source;
         return {
           selected,
@@ -132,9 +130,8 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         const targetId = inPlace ? source.id : (created as Extract<TriggerResult, { kind: "captured" }>).recordId;
         const target = controller.getRecord(targetId)!;
         const targetVersion = operations.version(targetId);
-        const targetPosition = isUsage() ? usagePosition : position;
-        const previousPosition = { ...targetPosition };
-        Object.assign(targetPosition, { selectedId: targetId, selectedTaskId: target.taskId, scroll: 0 });
+        const previousPosition = { ...position };
+        Object.assign(position, { selectedId: targetId, selectedTaskId: target.taskId, scroll: 0 });
         return {
           text,
           save: (value) => {
@@ -144,9 +141,9 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
           },
           cancel: () => {
             if (!inPlace && controller.getSessionId() === sessionId) operations.discard(targetId, targetVersion);
-            Object.assign(targetPosition, previousPosition);
-            targetPosition.selectedTaskId = previousPosition.selectedTaskId;
-            targetPosition.selectedId = previousPosition.selectedId;
+            Object.assign(position, previousPosition);
+            position.selectedTaskId = previousPosition.selectedTaskId;
+            position.selectedId = previousPosition.selectedId;
           },
         };
       },
@@ -159,10 +156,8 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
           else inputDrafts.delete(sessionId);
         },
       },
-      history: () => controller.getTaskDisplayRecords(),
       historyStorage: () => historyStorage(ctx, sessionId),
       taskPosition: position,
-      usagePosition,
       tasks: {
         records: () => controller.getTaskDisplayRecords(),
         elapsedSeconds: (id) => controller.getRunElapsed(id),

@@ -27,7 +27,7 @@ export function panelGeometry(width: number, height: number, maxWidth = READING_
 export type PanelLayout = ReturnType<typeof panelLayout>;
 export type PanelLayoutProvider = (width: number) => PanelLayout;
 
-export const WORKSPACE_PAGES = ["Preview", "Usage", "Settings"] as const;
+export const WORKSPACE_PAGES = ["Prompts", "Settings"] as const;
 export type WorkspacePage = typeof WORKSPACE_PAGES[number];
 
 export function focusLabel(theme: Theme, width: number, label: string, active: boolean): string {
@@ -37,8 +37,7 @@ export function focusLabel(theme: Theme, width: number, label: string, active: b
 
 /** Persistent page identity, unchanged when a child focus suspends page navigation. */
 export function workspaceTabs(layout: PanelLayout, active: WorkspacePage, theme: Pick<Theme, "fg" | "bg" | "bold">): string[] {
-  const labels = layout.innerWidth >= 48 ? [...WORKSPACE_PAGES] : [active];
-  return panelTabs(layout, labels, labels.indexOf(active), theme);
+  return panelTabs(layout, [...WORKSPACE_PAGES], WORKSPACE_PAGES.indexOf(active), theme);
 }
 
 /** One row of tabs with a flat selection surface and quiet inactive labels. */

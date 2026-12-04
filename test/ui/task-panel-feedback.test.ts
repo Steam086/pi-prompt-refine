@@ -183,7 +183,7 @@ describe("history storage details", () => {
     panel.handleInput("a"); panel.handleInput("m"); panel.handleInput("d");
     expect(actions.accept).not.toHaveBeenCalled(); expect(actions.chooseModel).not.toHaveBeenCalled();
     panel.handleInput("\x1b"); expect(position.selectedId).toBe(1);
-    expect(panel.render(100).join("\n")).toContain(theme.fg("text", theme.bold("Usage")));
+    expect(panel.render(100).join("\n")).toContain(theme.fg("text", theme.bold("Prompt refine")));
   });
 });
 
@@ -200,24 +200,22 @@ describe("top action hints", () => {
         const plain = frame.map(stripVTControlCharacters);
         const text = plain.join("\n");
         const layout = panelLayout(width, rows);
-        const empty = frame.findIndex((line) => line.includes(usage ? "No records" : "No current"));
-        if (width === 120) expect(frame[empty]).toContain(f.theme.fg("muted", usage ? "No records yet." : "No current prompts."));
-        if (!usage) {
-          const action = formatKeyHint(["n", width < 11 ? "New" : "New draft"], f.theme);
-          const actionRow = frame.findIndex((line) => line.startsWith(" ".repeat(layout.inset) + action));
-          expect(actionRow).toBeGreaterThanOrEqual(0);
-          expect(frame.at(-1)).not.toContain(action);
-          if (rows === 8) expect(empty).toBe(-1);
-          if (width >= 40 && rows > 8) expect(actionRow).toBe(empty + 1);
-        } else if (width >= 20) {
-          expect(plain.at(-1)).toMatch(/n:? New/);
+        const empty = frame.findIndex((line) => line.includes("No current"));
+        if (width === 120) expect(frame[empty]).toContain(f.theme.fg("muted", "No current prompts."));
+        {
+          const actionRow = plain.findIndex(line => /(?:^| )n(?::? New|\s|$)/.test(line));
+          expect(actionRow, `${width}×${rows}, history ${archived}`).toBeGreaterThanOrEqual(0);
+          if (width >= 40 && rows > 8) {
+            expect(actionRow).toBe(empty + 1);
+            expect(plain.at(-1)).not.toMatch(/n:? New/);
+          }
         }
         expect(text).not.toContain("│");
         for (const unavailable of ["0 prompts", "0 runs", "↑↓ select", "↑↓ scroll", "Inspect", "i Edit", "m Model", "Tab Read"]) {
           expect(text).not.toContain(unavailable);
         }
-        expect(text).toMatch(/Esc:? Close/);
-        expect(text).not.toContain("p: Preferences");
+        expect(text).toMatch(width === 10 ? /\bEsc\b/ : /Esc:? Close/);
+        expect(text).not.toContain("Tab: Read");
         expect(text).not.toContain("Optimizer:");
         expect(text).not.toContain("Refine model:");
         if (width === 120) expect(frame.join("\n")).toContain(formatKeyHint(["?", "Help"], f.theme, 1, "secondary"));
@@ -246,12 +244,12 @@ describe("top action hints", () => {
         const frame = panel.render(width);
         const lines = frame.map(stripVTControlCharacters);
         const layout = panelLayout(width, rows);
-        const tabs = lines.findIndex((line) => line.includes(usage ? "Usage" : "Preview"));
+        const tabs = lines.findIndex((line) => line.includes("Prompts"));
         const back = lines.findIndex((line) => /Esc:? Close/.test(line));
-        const content = lines.findIndex((line) => line.includes(usage ? "No records" : "n New draft"));
+        const content = lines.findIndex((line) => line.includes("n New draft"));
         expect(back).toBeGreaterThanOrEqual(0);
         expect(content).toBeGreaterThan(0);
-        if (workspaceTabs(layout, usage ? "Usage" : "Preview", theme).length) {
+        if (workspaceTabs(layout, "Prompts", theme).length) {
           expect(back).toBeGreaterThan(content);
           expect(tabs).toBeGreaterThanOrEqual(0);
         }

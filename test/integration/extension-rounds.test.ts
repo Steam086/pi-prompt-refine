@@ -8,7 +8,7 @@ import { flushPromises } from "../support/helpers.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
 
-describe("multi-model preview and unified Usage", () => {
+describe("multi-model preview and Prompts", () => {
   it("runs another model from the selected original in two keys without changing defaults", async () => {
     const harness = await makeHarness();
     const registry = harness.context.modelRegistry;
@@ -78,16 +78,15 @@ describe("multi-model preview and unified Usage", () => {
     const harness = await makeHarness();
     await trigger(harness);
     harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Another task" } }, harness.context);
-    harness.holdPanel();
-    const view = harness.command("history", harness.context);
-    expect(harness.panelLines().join("\n")).toContain("Draft A");
-    expect(harness.panelLines()[1]).toContain("Usage");
-    expect(harness.panelLines().join("\n")).toContain("Earlier ·");
-    expect(harness.panelLines().join("\n")).not.toContain("0 tokens");
-    harness.panelInput("q");
-    harness.panelInput("q");
-    harness.panelInput("q");
-    await view;
+    for (const command of ["history", "usage"]) {
+      harness.holdPanel();
+      const view = harness.command(command, harness.context);
+      expect(harness.panelLines()[1]).toContain("Prompts");
+      expect(harness.panelLines().join("\n")).toContain("▾ Earlier · 1 prompt");
+      expect(harness.panelLines().join("\n")).toContain("Draft A");
+      harness.panelInput("q");
+      await view;
+    }
     expect(harness.complete).toHaveBeenCalledTimes(1);
     expect(harness.editorWrites).toEqual([]);
     expect(harness.internalMessages).toEqual([]);
@@ -309,7 +308,7 @@ describe("round workspace integration", () => {
     harness.panelInput("q"); await view;
   });
 
-  it("keeps an open result stable on archival but opens only current work in a fresh Preview", async () => {
+  it("keeps an open result stable on archival but opens only current work in a fresh Prompts", async () => {
     const harness = await makeHarness();
     await trigger(harness);
     harness.holdPanel();
@@ -325,7 +324,8 @@ describe("round workspace integration", () => {
     harness.holdPanel();
     const reopened = harness.command("", harness.context);
     expect(harness.panelLines().join("\n")).not.toContain("Refined prompt");
-    harness.panelInput("\x1b[C");
+    harness.panelInput("\r"); // Expand Earlier.
+    harness.panelInput("\x1b[B"); harness.panelInput("\x1b[B");
     expect(harness.panelLines().join("\n")).toContain("Earlier ·");
     expect(harness.panelLines().join("\n")).toContain("Refined prompt");
     harness.panelInput("q"); harness.panelInput("q"); await reopened;
@@ -362,8 +362,9 @@ describe("round workspace integration", () => {
     finish(refinement("Earlier round result"));
     await flushPromises();
     expect(harness.panelLines().join("\n")).not.toContain("Earlier round result");
-    harness.panelInput("w"); harness.panelInput("\x1b[C"); // Usage includes old rounds below current work.
-    for (let i = 0; i < 4; i++) harness.panelInput("\x1b[B");
+    harness.panelInput("w"); harness.panelInput("\x1b[B"); // Select Earlier below the current run.
+    harness.panelInput("\r");
+    harness.panelInput("\x1b[B"); harness.panelInput("\x1b[B");
     expect(harness.panelLines().join("\n")).toContain("Earlier ·");
     expect(harness.panelLines().join("\n")).toContain("Earlier round result");
     harness.panelInput("\r");
@@ -413,9 +414,9 @@ describe("round workspace integration", () => {
     harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Sent A" } }, harness.context);
     vi.spyOn(harness.context.sessionManager, "getBranch").mockReturnValue([]);
     harness.holdPanel();
-    const view = harness.command("usage", harness.context);
-    harness.panelInput("\x1b[A"); harness.panelInput("\x1b[A");
-    expect(harness.panelLines().join("\n")).toContain("Earlier context");
+    const view = harness.command("history", harness.context);
+    expect(harness.panelLines().join("\n")).toContain("▾ Earlier");
+    expect(harness.panelLines().join("\n")).toContain("Pending B");
     harness.panelInput("i");
     expect(harness.panelLines().join("\n")).toContain("Edit original prompt");
     expect(harness.panelLines().join("\n")).toContain("Pending B");

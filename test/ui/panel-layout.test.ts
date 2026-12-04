@@ -48,10 +48,10 @@ describe("workspace tabs", () => {
       expect(tabs.join("\n")).not.toContain(theme.bg("toolPendingBg", "probe").split("probe")[0]);
       for (const label of WORKSPACE_PAGES.filter((label) => label !== active)) {
         expect(tabs.join("\n")).not.toContain(theme.underline(label));
-        if (width >= 48) expect(tabs.join("\n")).toContain(theme.fg("muted", ` ${label} `));
+        if (width >= 24) expect(tabs.join("\n")).toContain(theme.fg("muted", ` ${label} `));
       }
       expect(tabs.every((line) => visibleWidth(line) <= width)).toBe(true);
-      if (width >= 48) for (const label of WORKSPACE_PAGES) expect(plain).toContain(label);
+      if (width >= 24) for (const label of WORKSPACE_PAGES) expect(plain).toContain(label);
       else expect(plain.trim()).toBe(active);
     }
   });
@@ -61,8 +61,8 @@ describe("workspace tabs", () => {
     const layout = panelGeometry(100, 40, 100, false, false, 0);
     const groups = panelTabs(layout, ["Context", "Optimizer", "Advanced"], 0, theme);
     expect(groups.join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Context "))));
-    expect(workspaceTabs(layout, "Preview", theme).map(stripVTControlCharacters)).toEqual([
-      " Preview    Usage    Settings ",
+    expect(workspaceTabs(layout, "Prompts", theme).map(stripVTControlCharacters)).toEqual([
+      " Prompts    Settings ",
     ]);
     for (const height of [1, 4, 8, 12, 40]) {
       const compact = panelGeometry(12, height, 12, false, false, 0);

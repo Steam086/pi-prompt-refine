@@ -5,7 +5,7 @@ import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { RefineHistory } from "../../src/history.js";
 import { workspaceHeight } from "../../src/workspace-overlay.js";
-import { extensionHarnessEnvironment, trigger } from "../support/extension-harness.js";
+import { extensionHarnessEnvironment, refinement, trigger } from "../support/extension-harness.js";
 import { flushPromises } from "../support/helpers.js";
 import { getThemeByName } from "../support/pi-theme.js";
 
@@ -54,18 +54,18 @@ describe("native overlay workspace", () => {
     const { tui, input } = h.renderer!;
     const text = () => stripVTControlCharacters(h.panelLines(100).join("\n"));
 
-    for (const page of ["Usage", "Settings", "Preview"] as const) {
-      const view = h.command(page === "Usage" ? "usage" : "", h.context);
+    for (const page of ["History", "Settings", "Prompts"] as const) {
+      const view = h.command(page === "History" ? "usage" : "", h.context);
       try {
         await vi.waitFor(() => expect(tui.hasOverlay()).toBe(true));
-        if (page === "Usage") {
-          expect(text()).toMatch(/^│ +Usage +Preview +Usage +Settings +│$/m);
-          for (const [key, title] of [["\r", "Prompt details"], ["b", "History storage"], ["?", "Available actions"]] as const) {
+        if (page === "History") {
+          expect(text()).toMatch(/^│ +Prompt refine +Prompts +Settings +│$/m);
+          for (const [key, title] of [["\r", "Prompt details"], ["u", "Usage"], ["b", "History storage"], ["?", "Available actions"]] as const) {
             input(key);
             expect(text()).toContain(title);
             input("\x1b");
             expect(tui.hasOverlay()).toBe(true);
-            expect(text()).toMatch(/^│ +Usage +Preview +Usage +Settings +│$/m);
+            expect(text()).toMatch(/^│ +Prompt refine +Prompts +Settings +│$/m);
           }
         } else if (page === "Settings") {
           input("\x1b[D");
@@ -90,6 +90,48 @@ describe("native overlay workspace", () => {
     expect(h.complete).toHaveBeenCalledOnce();
     expect(h.editorWrites).toEqual([]);
     expect(h.sent).toEqual([]);
+  });
+
+  it("shows only the focused comparison result on terminal rows suitable for native selection", async () => {
+    const h = await makeHarness({ renderer: { mode: "regular", theme: "dark" } });
+    await trigger(h);
+    const lines = Array.from({ length: 70 }, (_, i) => `Candidate B line ${i} 中文😀`);
+    h.complete.mockResolvedValueOnce(refinement(lines.join("\n")));
+    h.holdPanel();
+    const view = h.command("view", h.context);
+    const { tui, input } = h.renderer!;
+    const readScreen = () => {
+      if (tui.mode !== "regular") throw new Error("Expected the regular renderer");
+      tui.renderNow();
+      const { previousLines, previousViewportTop, previousHeight } = tui.captureRenderState();
+      return previousLines.slice(previousViewportTop, previousViewportTop + previousHeight).map(stripVTControlCharacters);
+    };
+    try {
+      await vi.waitFor(() => expect(tui.hasOverlay()).toBe(true));
+      input("g");
+      await vi.waitFor(() => expect(readScreen().join("\n")).toContain("2 runs"));
+      input("\x1b[A"); input("\r");
+      await vi.waitFor(() => expect(readScreen().join("\n")).toContain(lines[0]));
+      input("c");
+      expect(readScreen().join("\n")).toContain("Compare results");
+      expect(readScreen().join("\n")).toContain("a #2 to editor");
+      input("\x1b[6~");
+      const compared = readScreen().filter(line => /Candidate B line \d/.test(line));
+      expect(compared.length).toBeGreaterThan(2);
+      input("v");
+      const single = readScreen().filter(line => /Candidate B line \d/.test(line));
+      expect(single.map(line => line.trim())).toEqual(compared.map(line => /Candidate B line \d+ 中文😀/.exec(line)?.[0]));
+      expect(single.every(line => /^\s*Candidate B line \d+ 中文😀\s*$/.test(line))).toBe(true);
+      input("\x1b");
+      expect(readScreen().filter(line => /Candidate B line \d/.test(line))).toEqual(compared);
+      input("\x1b");
+      expect(readScreen().join("\n")).toContain("Prompt details");
+      expect(h.editorWrites).toEqual([]);
+      expect(h.sent).toEqual([]);
+    } finally {
+      await h.handlers.get("session_shutdown")?.[0]?.({ type: "session_shutdown" }, h.context);
+      await view;
+    }
   });
 
   it.each(["regular", "fullscreen"] as const)("leaves the host footer in the background (%s)", async (mode) => {
@@ -184,7 +226,7 @@ describe("native overlay workspace", () => {
           expect(h.complete).toHaveBeenCalledTimes(requests);
           expect(await readFile(join(h.agentDir, "prompt-refine.json"), "utf8")).toBe(before);
           if (origin === "settings") expect(h.panelLines(98).join("\n")).toContain("Unsaved settings changes");
-          if (origin === "usage") expect(h.panelLines(98).join("\n")).toContain(theme.fg("text", theme.bold("Usage")));
+          if (origin === "usage") expect(h.panelLines(98).join("\n")).toContain(theme.fg("text", theme.bold("Prompt refine")));
           await input(open);
           expect(h.panelLines(98).join("\n")).toContain(title);
           await input("\r", "\r"); // Confirm once; consume input while persistence is pending.

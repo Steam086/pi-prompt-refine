@@ -306,7 +306,9 @@ describe("Unsent preference selection", () => {
   it("preserves selection through Usage for archived Unsent originals with intact background", async () => {
     const f = unsentWorkspaceSetup(); const w = f.workspace;
     f.controller.onMessageStarted("Another Pi task");
-    w.openUsage({ id: f.originals[0]!.id, original: true });
+    w.openHistory(true);
+    if (f.position.selectedTaskId !== f.originals[0]!.taskId) w.handleInput("\x1b[B");
+    expect(f.position.selectedTaskId).toBe(f.originals[0]!.taskId);
     expect(text(w, 160)).toContain("p: Preferences");
     w.handleInput("p"); await loaded(w);
     expect(text(w)).toContain("Preferences · Unsent original");

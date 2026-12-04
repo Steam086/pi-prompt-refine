@@ -33,7 +33,9 @@ describe("persistent session-local Refine history", () => {
     const view = h.command("history", h.context);
     h.panelInput("\x1b[B"); // Restored root -> saved run.
     expect(h.panelLines(100).join("\n")).toContain("Saved result");
-    expect(h.panelLines(100).join("\n")).toContain("↑300 ↓20 · ≈$0.012");
+    h.panelInput("u");
+    expect(h.panelLines(100).join("\n")).toContain("≈$0.012");
+    h.panelInput("\x1b");
     h.panelInput("\r");
     expect(h.panelLines(100).join("\n")).toContain("Copy to current");
     for (const key of ["f", "g", "m"]) {
@@ -150,7 +152,7 @@ describe("persistent session-local Refine history", () => {
     await h.reload("fork");
     h.holdPanel();
     let view = h.command("history", h.context);
-    expect(h.panelLines(100).join("\n")).toContain("No records yet");
+    expect(h.panelLines(100).join("\n")).toContain("No current prompts");
     h.panelInput("q"); h.panelInput("q"); await view;
     id.mockReturnValue("session-one"); file.mockReturnValue(originalFile);
     await h.reload("resume");
@@ -245,7 +247,7 @@ describe("persistent session-local Refine history", () => {
     await h.reload();
     h.holdPanel();
     const view = h.command("history", h.context);
-    expect(h.panelLines(100).join("\n")).toContain("No records yet");
+    expect(h.panelLines(100).join("\n")).toContain("No current prompts");
     h.panelInput("q"); h.panelInput("q"); await view;
   });
 });

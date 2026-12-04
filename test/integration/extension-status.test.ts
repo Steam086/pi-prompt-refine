@@ -230,12 +230,12 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const view = harness.command("view", harness.context);
     expect(harness.panelLines().join("\n")).toContain("↑160 ↓30 · Cost —");
     expect(harness.panelLines().join("\n")).not.toContain("think(out)");
-    harness.panelInput("\x1b[C"); // Unified Usage shows full details beside the list.
-    harness.panelInput("\r");
+    harness.panelInput("\x1b[C"); harness.panelInput("\x1b[D"); // Open Prompts from the compatibility result.
+    harness.panelInput("u");
     let usageDetail = "";
     for (let i = 0; i < 4; i++) { usageDetail += harness.panelLines(100).join("").replace(/\s/g, ""); harness.panelInput("\x1b[6~"); }
     for (const count of ["Cacheread40", "Cachewrite0", "Reasoning10"]) expect(usageDetail).toContain(count);
-    harness.panelInput("a");
+    harness.panelInput("\x1b"); harness.panelInput("a");
     await view;
     const acceptedView = harness.command("view", harness.context);
     expect(harness.panelLines().join("\n")).toContain("↑160 ↓30 · Cost —");

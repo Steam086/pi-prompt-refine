@@ -62,6 +62,12 @@ it("scrolls and copies only the chosen reading column through the native overlay
     screen();
     mouse(0, right.x + 3, left.y, true);
     expect(copy).toHaveBeenCalledExactlyOnceWith("中文😀");
+    const rightStart = find("ResultTwo 04");
+    const rightEnd = find("ResultTwo 06");
+    mouse(0, rightStart.x, rightStart.y);
+    mouse(32, rightEnd.x + visibleWidth("ResultTwo 06 中文😀") - 1, rightEnd.y);
+    mouse(0, rightEnd.x + visibleWidth("ResultTwo 06 中文😀") - 1, rightEnd.y, true);
+    expect(copy).toHaveBeenLastCalledWith("ResultTwo 04 中文😀\nResultTwo 05 中文😀\nResultTwo 06 中文😀");
     expect(position.selectedId).toBe(1);
     expect(accept).not.toHaveBeenCalled();
   } finally {

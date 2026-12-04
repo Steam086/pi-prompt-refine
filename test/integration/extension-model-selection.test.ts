@@ -269,7 +269,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(frame()).toContain("› Optimization prompt");
     expect(frame()).toContain("Unsaved settings changes");
     input("\x1b[D");
-    expect(frame()).toMatch(/^│ +Usage +Preview +Usage +Settings +│$/m);
+    expect(frame()).toMatch(/^│ +Prompt refine +Prompts +Settings +│$/m);
     input("\x1b[C");
     expect(frame()).toContain("› Optimization prompt");
     input("\t");
@@ -467,7 +467,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.panelInput("\r");
     await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Choose optimizer model"));
     const picker = () => stripVTControlCharacters(harness.panelLines(120).join("\n"));
-    expect(picker()).toMatch(/Preview +Usage +Settings[\s\S]*Esc Cancel.*Enter Save/);
+    expect(picker()).toMatch(/Prompts +Settings[\s\S]*Esc Cancel.*Enter Save/);
     expect(picker()).toContain("Thinking: medium");
     harness.panelInput("\x1b[Z");
     expect(picker()).toContain("Thinking: high");

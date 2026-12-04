@@ -29,7 +29,7 @@ function fixture(themeName = "dark", draft = "Short 中文😀", drafts = new Ma
   }, theme, () => terminal.rows, () => tui.requestRender());
   const workspace = new RefineWorkspace(panel, tui, theme, new KeybindingsManager(TUI_KEYBINDINGS), {
     tasks: { records: () => records, appliedId: () => undefined, activate: () => true, run, accept, stop() {}, deleteRecords: () => true }, taskPosition: position,
-    history: () => records, context: () => ({ instructions: "always", tree: false, skills: false }), contextEnabled: () => true,
+    context: () => ({ instructions: "always", tree: false, skills: false }), contextEnabled: () => true,
     saveContext: async () => ({ message: "Saved", persisted: true }), submit: () => undefined,
     original: () => ({ text: original.input.draft, save: () => undefined, cancel() {} }), revisionDrafts: drafts,
     revision: () => ({ key: "s:result-2", label: "Run #2 · p/m", submit }),

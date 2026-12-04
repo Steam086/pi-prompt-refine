@@ -11,8 +11,8 @@ import { getThemeByName } from "../support/pi-theme.js";
 import { createRecordingTerminal } from "../support/recording-terminal.js";
 import { record } from "../support/task-panel.js";
 
-describe.each(["regular", "fullscreen"] as const)("current-round Preview (%s)", (mode) => {
-  it.each(["dark", "light"])("keeps the next Refine model readable in Preview and Usage (%s)", (themeName) => {
+describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", (mode) => {
+  it.each(["dark", "light"])("keeps the next Refine model readable from both Prompts and the history shortcut (%s)", (themeName) => {
     vi.useFakeTimers();
     const { terminal, input } = createRecordingTerminal({ rows: 40, columns: 120 });
     const tui = mode === "regular" ? new TuiMainScreen(terminal) : new TuiAltScreen(terminal);
@@ -28,15 +28,14 @@ describe.each(["regular", "fullscreen"] as const)("current-round Preview (%s)", 
     const workspace = new RefineWorkspace(preview, tui, theme, getKeybindings(), {
       tasks: { records: () => [source], appliedId: () => undefined, activate: () => false, run, stop() {}, accept, launchModel: () => model,
         showOptimizerQuota: () => showOptimizerQuota },
-      history: () => [source], context: () => ({ instructions: "always", tree: false, skills: false }), contextEnabled: () => true,
+      context: () => ({ instructions: "always", tree: false, skills: false }), contextEnabled: () => true,
       saveContext: async () => ({ message: "Saved", persisted: true }), submit: () => undefined,
     });
     tui.addChild(workspace); tui.setFocus(workspace);
     try {
       tui.start();
       for (const usage of [false, true]) {
-        if (usage) input("\x1b[C");
-        expect(workspace.isUsage()).toBe(usage);
+        if (usage) workspace.openHistory();
         for (const [columns, rows, label, name, counts] of [
           [120, 40, "Refine model: ", model, true], [54, 24, "Refine model: ", model, false],
           [46, 24, "Model: ", model, false], [34, 24, "Model: ", id, false], [24, 24, "", id, false],
@@ -89,7 +88,7 @@ describe.each(["regular", "fullscreen"] as const)("current-round Preview (%s)", 
     const workspace = new RefineWorkspace(panel, tui, theme, getKeybindings(), {
       tasks: { records: () => [source], appliedId: () => undefined, activate: () => false, run, stop() {},
         launchModel: () => "provider/模型😀\x1b[2J" },
-      history: () => [source], context: () => ({ instructions: "always", tree: false, skills: false }), contextEnabled: () => true,
+      context: () => ({ instructions: "always", tree: false, skills: false }), contextEnabled: () => true,
       saveContext: async () => ({ message: "Saved", persisted: true }), submit: () => undefined,
     });
     tui.addChild(workspace); tui.setFocus(workspace);
@@ -111,20 +110,21 @@ describe.each(["regular", "fullscreen"] as const)("current-round Preview (%s)", 
         for (const unavailable of ["0 prompts", "0 runs", "Inspect", "Edit original", "Tab Read", "↑↓ select", "Earlier result"]) {
           expect(text).not.toContain(unavailable);
         }
-        expect(text).toContain("Usage");
+        expect(text).toContain("Earlier");
         expect(frame.filter((line) => stripVTControlCharacters(line).includes("n New draft"))).toHaveLength(1);
         expect(stripVTControlCharacters(frame.at(-2)!)).not.toMatch(/n:? New/);
         expect(text).toMatch(/Esc:? Close/);
         expect(text).not.toContain("Optimizer:");
         expect(text).not.toContain("Refine model:");
         if (columns === 120) {
-          expect(frame.join("\n")).toContain(theme.fg("muted", "History → Usage · 1 earlier prompt"));
+          expect(text).toContain("▸ Earlier · 1 prompt");
           const empty = frame.find((line) => line.includes("No current prompts."))!;
           expect(stripVTControlCharacters(empty).match(/│/g)).toHaveLength(2); // Outer shell only, no empty tree split.
         }
-        input("\t"); input("\r"); render();
+        input("\r"); expect(stripVTControlCharacters(render().join("\n"))).toContain("▾ Earlier");
+        input("\r"); expect(stripVTControlCharacters(render().join("\n"))).toContain("▸ Earlier");
         expect(run).not.toHaveBeenCalled();
-        input("\x1b[C"); expect(stripVTControlCharacters(render().join("\n"))).toContain("Usage");
+        input("\x1b[C"); expect(stripVTControlCharacters(render().join("\n"))).toContain("Settings");
         input("\x1b[D"); expect(stripVTControlCharacters(render().join("\n")).replace(/│/g, "").replace(/\s+/g, " ")).toContain("No current prompts.");
       }
       const settled = tui.fullRedraws;
@@ -145,13 +145,12 @@ describe.each(["regular", "fullscreen"] as const)("current-round Preview (%s)", 
       candidate: { ...request, requestId: 1, recordId: 1, generation: 0, version: 1, text: "Result 中文😀\n".repeat(40) } };
     const records = [source];
     const position = { selectedId: 1 };
-    const usagePosition = { selectedId: 2, selectedTaskId: undefined as number | undefined };
     const run = vi.fn();
     const panel = new PreviewPanel({ state: { phase: "ready", requestId: 1, pendingSend: false },
       contextLabel: "Draft only", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false }, theme, () => terminal.rows, () => tui.requestRender());
     const workspace = new RefineWorkspace(panel, tui, theme, getKeybindings(), {
       tasks: { records: () => records.map((record) => structuredClone(record)), appliedId: () => 1, activate: () => false, run, stop() {} },
-      history: () => records, taskPosition: position, usagePosition,
+      taskPosition: position,
       context: () => ({ instructions: "always", tree: false, skills: false }), contextEnabled: () => true,
       saveContext: async () => ({ message: "Saved", persisted: true }), submit: () => undefined,
     });
@@ -178,15 +177,15 @@ describe.each(["regular", "fullscreen"] as const)("current-round Preview (%s)", 
         if (columns! >= 40) expect(text).toContain("Earlier");
         expect(text).not.toContain("NEW RESULT");
       }
-      expect(workspace.render(100).join("\n")).toContain(theme.fg("muted", "Earlier · kept open · Esc returns to current · History in Usage →"));
-      input("\x1b[C"); expect(render()).toMatch(/^│ +Usage +Preview +Usage +Settings +│$/m);
-      expect(usagePosition.selectedId).toBe(1);
-      expect(usagePosition.selectedTaskId).toBeUndefined();
+      expect(workspace.render(100).join("\n")).toContain(theme.fg("muted", "Earlier · kept open"));
+      input("\x1b[C"); expect(render()).toMatch(/^│ +Settings +Prompts +Settings +│$/m);
+      expect(position.selectedId).toBe(1);
       input("\x1b[D"); expect(render()).toContain("Earlier · kept open");
       input("\x1b"); expect(render()).toContain("NEW CURRENT");
       expect(render()).not.toContain("Earlier · kept open");
-      input("\x1b[C"); expect(render()).toContain("Usage");
-      expect(render()).toContain("Earlier ·");
+      workspace.openHistory(true);
+      expect(render()).toContain("▾ Earlier");
+      expect(position.selectedId).toBe(1);
       expect(run).not.toHaveBeenCalled();
       // Resizes may redraw; ordinary archival/navigation must not add screen clearing.
       const settled = tui.fullRedraws;

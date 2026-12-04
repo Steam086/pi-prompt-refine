@@ -35,7 +35,7 @@ describe("shared refine workspace", () => {
     expect(textOf(workspace.render(100))).toContain(formatKeyHint(["r", "Refine current draft in this round (model call)"], theme));
     workspace.openSettings();
     expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Ctrl+S", "Save"], theme, 1, "secondary"));
-    workspace.handleInput("\x1b[D"); workspace.handleInput("\x1b[D");
+    workspace.handleInput("\x1b[D");
     workspace.handleInput("i");
     expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Enter", "Refine"], theme));
   });
@@ -235,19 +235,18 @@ describe("shared refine workspace", () => {
   });
 
   it("keeps history storage and help read-only, including page arrows and submission keys", () => {
-    const { workspace, actions, theme } = create();
-    Object.assign(actions, { historyStorage: () => ({ state: "no-session-file", savedIds: [], memoryOnlyIds: [], omittedIds: [] }) });
-    workspace.openUsage(); workspace.handleInput("b");
+    const { workspace, actions, theme } = create(40, "dark", false, "", true);
+    workspace.openHistory(); workspace.handleInput("b");
     expect(textOf(workspace.render(100))).toContain("History storage");
     expect(textOf(workspace.render(100))).toContain("No session file");
     for (const key of ["\x1b[C", "\x1b[D", "\r", "a", "s", "f", "i", "d"]) {
       workspace.handleInput(key);
       expect(textOf(workspace.render(100))).toContain("History storage");
     }
-    workspace.handleInput("\x1b"); expect(textOf(workspace.render(100))).toContain(theme.fg("text", theme.bold("Usage")));
+    workspace.handleInput("\x1b"); expect(textOf(workspace.render(100))).toContain(theme.fg("text", theme.bold("Prompt refine")));
     workspace.handleInput("?");
     workspace.handleInput("\x1b[C"); expect(textOf(workspace.render(100))).toContain("Available actions");
-    workspace.handleInput("\x1b"); expect(textOf(workspace.render(100))).toContain(theme.fg("text", theme.bold("Usage")));
+    workspace.handleInput("\x1b"); expect(textOf(workspace.render(100))).toContain(theme.fg("text", theme.bold("Prompt refine")));
     expect(actions.submit).not.toHaveBeenCalled(); expect(actions.saveContext).not.toHaveBeenCalled();
   });
 });

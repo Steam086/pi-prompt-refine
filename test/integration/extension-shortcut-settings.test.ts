@@ -17,7 +17,7 @@ it("opens Workspace from a blank editor before model setup, even with an Unsent 
   expect(frame()).toContain("New draft");
   expect(frame()).not.toContain("Optimizer:");
   h.panelInput("\x1b[C");
-  expect(frame()).toContain("No records yet.");
+  expect(frame()).toContain("Settings");
   h.panelInput(left);
   h.panelInput("n");
   expect(frame()).toContain("Edit original prompt");

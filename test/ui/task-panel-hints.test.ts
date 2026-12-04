@@ -38,13 +38,13 @@ describe("Tasks shortcut hierarchy", () => {
         for (const [key, label] of expected.filter(([key]) => width > 40 || key === "Esc" || key === "Enter" || key === "?")) {
           expect(frame.join("\n")).toContain(formatKeyHint([style === "secondary-compact" && key === "Enter" ? "↵" : key, label], f.theme, 1, style));
         }
-        const tabs = lines.findIndex((line) => line.includes(" Preview "));
+        const tabs = lines.findIndex((line) => line.includes(" Prompts "));
         const divider = lines.findIndex((line, i) => i > tabs && line.trim().startsWith("─"));
         if (width >= 120) expect(divider).toBe(tabs + 2);
         expect(frame).toHaveLength(layout.height);
         expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
         expect(frame.join("\n")).toContain(f.theme.fg("text", f.theme.bold("Prompt refine")));
-        expect(frame.join("\n")).toContain(workspaceTabs(layout, "Preview", f.theme).find((line) => strip(line).includes("Preview"))!);
+        expect(frame.join("\n")).toContain(workspaceTabs(layout, "Prompts", f.theme).find((line) => strip(line).includes("Prompts"))!);
         expect(frame.join("\n")).toContain(f.theme.fg("muted", "Refine model: ") + f.theme.fg("text", "provider/模型😀�[2J"));
         expect(frame.join("\n")).not.toContain("\x1b[2J");
         expect(f.position.selectedTaskId).toBe(1);
@@ -77,14 +77,14 @@ describe("Tasks shortcut hierarchy", () => {
         for (const reading of [false, true]) {
           const frame = panel.render(width);
           const plain = frame.map(strip);
-          const tab = plain.findIndex((line) => line.includes(" Usage "));
+          const tab = plain.findIndex((line) => line.includes(" Prompts "));
           const end = plain.findIndex((line, index) => index > tab && line.trim().startsWith("─"));
           const hints = frameHints(frame);
           expect(hints).toHaveLength(1);
           expect(hints.map(strip).join(" ")).toMatch(/Esc:? Close.*(?:Enter:|↵) Inspect.*\??:? Help/);
           if (width >= 80) expect(hints.map(strip).join(" ")).toContain(`Tab: ${reading ? "Select" : "Read"}`);
           expect(hints.join("\n")).not.toContain("\x1b[1m");
-          expect(plain[tab]!.trim()).toMatch(/^Usage/);
+          expect(plain[tab]!.trim()).toMatch(/^Prompt refine/);
           expect(plain[end + 1]!.trim()).not.toBe("");
           expect(frame).toHaveLength(workspaceLayout(width, rows).height);
           expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
@@ -98,7 +98,7 @@ describe("Tasks shortcut hierarchy", () => {
       expect(f.position.selectedId).toBe(1);
       panel.handleInput("?");
       const help = strip(panel.render(100).join("\n")).replace(/ {2,}/g, " ");
-      for (const action of ["a Accept selected result into Pi editor without sending", "d Delete", "f Revise", "b History storage status and file location", "← / → Switch Preview, Usage and Settings"]) expect(help).toContain(action);
+      for (const action of ["a Accept selected result into Pi editor without sending", "d Delete", "f Revise", "b History storage status and file location", "← / → Switch Prompts and Settings"]) expect(help).toContain(action);
       panel.handleInput("\x1b");
       panel.handleInput("b");
       expect(strip(panel.render(100).join("\n"))).toContain("Confirmed saved runs");

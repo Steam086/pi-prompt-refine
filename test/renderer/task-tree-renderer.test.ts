@@ -114,11 +114,11 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
     try {
       tui.start();
       const initial = render();
-      expect(initial.join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Usage "))));
-      const tabs = initial.findIndex((line) => / Preview +Usage +Settings /.test(strip(line)));
+      expect(initial.join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Prompts "))));
+      const tabs = initial.findIndex((line) => / Prompts +Settings /.test(strip(line)));
       const divider = initial.findIndex((line, index) => index > tabs && /^─+$/u.test(strip(line).trim()));
       const hints = frameHints(initial);
-      expect(strip(initial[tabs]!).trim()).toMatch(/^Usage/);
+      expect(strip(initial[tabs]!).trim()).toMatch(/^Prompt refine/);
       expect(divider).toBe(tabs + 2);
       expect(hints).toHaveLength(1);
       expect(hints[0]).toContain(formatKeyHint(["Enter", "Inspect"], theme, 1, "secondary"));
@@ -126,7 +126,7 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       expect(strip(initial[divider + 1]!).trim()).not.toBe("");
       expect(writes.join("")).toContain(formatKeyHint(["Esc", "Close"], theme, 1, "secondary"));
       expect(writes.join("")).toContain(theme.fg("accent", theme.bold("›")));
-      expect(writes.join("")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Usage "))));
+      expect(writes.join("")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Prompts "))));
       const root = left(initial).findIndex((line) => line.includes("› ▾ Earlier · Original prompt"));
       expect(root).toBeGreaterThanOrEqual(0);
       expect(left(initial)[root + 1]).toContain("  │ Original 中文😀");

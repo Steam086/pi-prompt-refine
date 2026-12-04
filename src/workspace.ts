@@ -2,14 +2,12 @@ import { matchesKey, parseKey, type Component, type Focusable, type KeybindingsM
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { PreviewPanel } from "./preview.js";
 import { panelHeader, WORKSPACE_PAGES, type WorkspacePage } from "./panel-layout.js";
-import { quickPreferencesHeight, workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
+import { quickPreferencesHeight, workspaceFrame, workspaceLayout, workspaceOverlayWidth, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
 import { fittingKeyHints, formatBindingKey } from "./key-hints.js";
 import { PromptInput } from "./prompt-input.js";
 import { sanitizeTerminalText } from "./presentation.js";
-import { TaskContent } from "./ui/task-content.js";
 import type { AnimateRun } from "./ui/run-spinner.js";
 import { TaskPanel, type TaskPanelActions, type TaskPanelPosition } from "./task-panel.js";
-import type { TaskDisplayRecord } from "./history.js";
 import type { HistoryStorageStatus } from "./history-store.js";
 import { PreferencePanel, type PreferenceAudit } from "./preference-panel.js";
 import { InlinePreferences } from "./inline-preferences.js";
@@ -27,7 +25,7 @@ interface WorkspaceActions {
   sessionPreferences?: SessionPreferenceTarget;
   displayedRecordId?(): number | undefined;
   /** No save capability means this record is an adopted snapshot, never a selection target. */
-  draftPreferences?(id?: number, original?: boolean): {
+  draftPreferences?(id?: number, original?: boolean, submitted?: boolean): {
     selected: SelectedPreference[];
     save?(selected: SelectedPreference[]): string | undefined;
     audit?: PreferenceAudit;
@@ -37,11 +35,9 @@ interface WorkspaceActions {
   /** Session-owned text, independent of request snapshots and revision feedback. */
   inputDraft?: { text: string; save(text: string): void };
   inputCaptureOnly?(): boolean;
-  history?(): readonly TaskDisplayRecord[];
   historyStorage?(): HistoryStorageStatus;
   tasks?: TaskPanelActions;
   taskPosition?: TaskPanelPosition;
-  usagePosition?: TaskPanelPosition;
   context(): ContextSettings;
   contextEnabled(): boolean;
   optimizer?(): SettingsOptimizer;
@@ -60,12 +56,10 @@ interface WorkspaceActions {
 
 /** One custom UI lifetime: internal navigation never restores the host editor/card. */
 export class RefineWorkspace implements Component, Focusable {
-  private mode: "main" | "result" | "context" | "input" | "usage" = "main";
-  private historyPanel?: TaskPanel;
-  private readonly usageContent: TaskContent;
+  private mode: "main" | "result" | "context" | "input" = "main";
   private taskPanel?: TaskPanel;
   private returnToTasks = false;
-  private inputReturnMode: "main" | "result" | "usage" = "main";
+  private inputReturnMode: "main" | "result" = "main";
   private settingsInitialized = false;
   private hasFocus = false;
   private readonly settings: SettingsPage;
@@ -98,7 +92,6 @@ export class RefineWorkspace implements Component, Focusable {
     private readonly copyReadingText?: (text: string) => void,
     private readonly placement: () => PanelPlacement = () => "overlay",
   ) {
-    this.usageContent = new TaskContent(theme);
     this.panel.setLayoutProvider(this.layout);
     this.preferencesKey = actions.preferences?.key;
     if (actions.preferences && this.preferencesKey === undefined && actions.shortcutSettings) {
@@ -106,7 +99,7 @@ export class RefineWorkspace implements Component, Focusable {
     }
     if (this.preferencesKey && piBindingOwner(keys, this.preferencesKey)) {
       this.preferencesKey = null;
-      this.preferencesKeyNotice = "Preferences key conflicts with Pi bindings; use p in Tasks or Tab then Enter in Revise. ";
+      this.preferencesKeyNotice = "Preferences key conflicts with Pi bindings; use p in Prompts or Tab then Enter in Revise. ";
     }
     this.shortcutHelp = actions.shortcutSettings ? bindingHelp({ ...actions.shortcutSettings.active, preferencesKey: this.preferencesKey ?? null }) : [];
     panel.setShortcutHelp(this.shortcutHelp);
@@ -116,9 +109,11 @@ export class RefineWorkspace implements Component, Focusable {
     }
     if (actions.tasks) {
       const taskActions: TaskPanelActions = { ...actions.tasks,
+        historyStorage: actions.historyStorage,
         inlinePreferences: this.inlinePreferences,
         sessionPreferences: !!actions.sessionPreferences,
         preferences: actions.preferences ? (id, original) => this.openDraftPreferences(id, original) : undefined,
+        auditPreferences: actions.preferences ? (id, original) => this.openDraftPreferences(id, original, true) : undefined,
         preferencesKey: this.preferencesKey, shortcutHelp: this.shortcutHelp,
         revise: (id) => this.openRevision(id),
         editOriginal: (id) => this.openOriginal(id), activate: (id) => {
@@ -190,14 +185,14 @@ export class RefineWorkspace implements Component, Focusable {
     const target = this.actions.revision?.(id);
     if (!target) {
       const notice = "Result unavailable or send pending; reopen an actionable result to revise.";
-      this.panel.setNotice(notice); this.taskPanel?.setNotice(notice); this.historyPanel?.setNotice(notice);
+      this.panel.setNotice(notice); this.taskPanel?.setNotice(notice);
       this.tui.requestRender();
       return;
     }
     this.inputKind = "revision";
-    this.inputReturnMode = this.mode === "usage" ? "usage" : this.mode === "result" ? "result" : "main";
-    const source = excerpt !== undefined ? undefined : this.inputReturnMode === "usage" ? this.historyPanel?.snapshot(true)
-      : this.inputReturnMode === "main" ? this.taskPanel?.snapshot(true) ?? this.panel.snapshot(true) : this.panel.snapshot(true);
+    this.inputReturnMode = this.mode === "result" ? "result" : "main";
+    const source = excerpt !== undefined ? undefined : this.inputReturnMode === "main"
+      ? this.taskPanel?.snapshot(true) ?? this.panel.snapshot(true) : this.panel.snapshot(true);
     this.revise.open(target, source, excerpt);
     this.switchMode("input");
   }
@@ -215,29 +210,27 @@ export class RefineWorkspace implements Component, Focusable {
     this.tui.requestRender();
   }
 
-  openDraftPreferences(id?: number, original?: boolean): void {
+  openDraftPreferences(id?: number, original?: boolean, submitted = false): void {
     const options = this.actions.preferences;
     if (!options || this.preferencePanel) return;
-    const usage = this.mode === "usage";
-    const target = this.actions.draftPreferences ? this.actions.draftPreferences(id, original) : { selected: [] };
-    const parent = usage ? this.historyPanel : this.taskPanel;
+    const target = this.actions.draftPreferences ? this.actions.draftPreferences(id, original, submitted) : { selected: [] };
     if (!target) {
-      parent?.setNotice("Preferences target changed; reopen Preferences.", "warning");
+      this.taskPanel?.setNotice("Preferences target changed; reopen Preferences.", "warning");
       return;
     }
-    const save = target.save;
-    const session = !usage && !save ? this.actions.sessionPreferences : undefined;
+    const save = submitted ? undefined : target.save;
+    const session = !submitted && !save ? this.actions.sessionPreferences : undefined;
     this.preferencePanel = new PreferencePanel(this.tui, this.theme, this.keys, options.repository,
       session ? [] : target.selected, "", options.maxChars, {
         session,
-        audit: usage ? target.audit : undefined,
+        audit: submitted ? target.audit : undefined,
         updateSelection: save && ((selected) => {
           const error = save(selected);
-          if (!error) parent?.setNotice("", "muted");
+          if (!error) this.taskPanel?.setNotice("", "muted");
           return error;
         }),
         back: () => this.closePreferences(),
-      }, save ? target.nextRun ? "nextRun" : "refine" : session ? "session" : usage && id !== undefined ? "audit" : "manage", this.layout);
+      }, save ? target.nextRun ? "nextRun" : "refine" : session ? "session" : submitted ? "audit" : "manage", this.layout);
     this.focused = this.hasFocus;
     this.tui.requestRender();
   }
@@ -252,11 +245,11 @@ export class RefineWorkspace implements Component, Focusable {
   private openOriginal(id?: number): void {
     const target = this.actions.original?.(id);
     if (!target) return;
-    (this.mode === "usage" ? this.historyPanel : this.taskPanel)?.openList();
+    this.taskPanel?.openList();
     this.originalTarget = target;
     this.originalInput.editor.setText(target.text);
     this.inputKind = "original";
-    this.inputReturnMode = this.mode === "usage" ? "usage" : "main";
+    this.inputReturnMode = "main";
     this.inputError = "";
     this.switchMode("input");
   }
@@ -264,7 +257,6 @@ export class RefineWorkspace implements Component, Focusable {
   dispose(): void { this.disposed = true; this.settings.dispose(); this.inlinePreferences?.dispose(); this.preferencePanel?.dispose(); this.originalTarget?.cancel(); this.originalTarget = undefined; this.focused = false; }
   invalidate(): void {
     this.panel.invalidate();
-    this.historyPanel?.invalidate();
     this.taskPanel?.invalidate();
     this.input.editor.invalidate();
     this.revise.invalidate();
@@ -281,42 +273,19 @@ export class RefineWorkspace implements Component, Focusable {
     this.settings.refreshSettings();
   }
 
-  private switchMode(mode: "main" | "result" | "context" | "input" | "usage"): void {
+  private switchMode(mode: "main" | "result" | "context" | "input"): void {
     this.mode = mode;
     this.focused = this.hasFocus;
     this.tui.requestRender();
   }
 
-  openUsage(target?: { id: number; original: boolean }): void {
-    const actions = this.actions.tasks;
-    const position = this.actions.usagePosition ?? {};
-    if (target) {
-      position.selectedId = target.id;
-      position.selectedTaskId = target.original ? this.actions.history?.().find((record) => record.id === target.id)?.taskId : undefined;
-      position.scroll = position.scrolls?.[target.original ? `task-${position.selectedTaskId}` : `run-${target.id}`] ?? 0;
-    }
-    this.historyPanel = new TaskPanel({
-      ...actions,
-      records: () => this.actions.history?.() ?? [],
-      historyStorage: this.actions.historyStorage,
-      appliedId: () => actions?.appliedId(),
-      activate: (id) => {
-        const applied = actions?.activate(id) ?? false;
-        if (applied) this.showApplied(id);
-        return applied;
-      },
-      run: (id) => actions?.run(id), stop: (id) => actions?.stop(id), launchModel: () => actions?.launchModel?.() ?? "No model",
-      editOriginal: (id) => this.openOriginal(id),
-      revise: (id) => this.openRevision(id),
-      preferences: this.actions.preferences ? (id, original) => this.openDraftPreferences(id, original) : undefined,
-      preferencesKey: this.preferencesKey, shortcutHelp: this.shortcutHelp,
-    }, this.theme, () => this.tui.terminal.rows, this.keys, true, position, this.layout, undefined, this.usageContent);
-    this.switchMode("usage");
+  openHistory(focusEarlier = false): void {
+    this.taskPanel?.openEarlier(focusEarlier);
+    this.switchMode("main");
   }
 
   private showApplied(id: number): void {
     this.taskPanel?.openList();
-    this.historyPanel?.openList();
     if (this.actions.taskPosition) {
       this.actions.taskPosition.selectedId = id;
       this.actions.taskPosition.selectedTaskId = undefined;
@@ -327,20 +296,21 @@ export class RefineWorkspace implements Component, Focusable {
 
   choosingPreferences(): boolean { return !!this.preferencePanel; }
   inQuickChild(): boolean { return !!this.preferencePanel || this.mode === "input"; }
-  isUsage(): boolean { return this.mode === "usage"; }
+  get copyingSinglePane(): boolean {
+    return this.mode === "main" && !this.preferencePanel && !!this.taskPanel?.copyingSinglePane;
+  }
   isSettings(): boolean { return this.mode === "context"; }
   openTasks(): void { this.taskPanel?.openList(); this.switchMode("main"); }
 
   openResult(fromTasks = false): void { this.returnToTasks = fromTasks; this.switchMode("result"); }
 
   private navigatePage(direction: number): void {
-    const page: WorkspacePage = this.mode === "context" ? "Settings" : this.mode === "usage" ? "Usage" : "Preview";
+    const page: WorkspacePage = this.mode === "context" ? "Settings" : "Prompts";
     const next = WORKSPACE_PAGES[(WORKSPACE_PAGES.indexOf(page) + direction + WORKSPACE_PAGES.length) % WORKSPACE_PAGES.length];
     if (next === "Settings") {
       if (!this.settingsInitialized) this.openSettings();
       else { this.switchMode("context"); this.refreshSettings(); }
-    } else if (next === "Preview") this.switchMode("main");
-    else this.openUsage(this.mode === "main" ? this.taskPanel?.earlierTarget() : undefined);
+    } else this.switchMode("main");
   }
 
   openSettings(selected = this.actions.context(), cursor?: number): void {
@@ -353,7 +323,6 @@ export class RefineWorkspace implements Component, Focusable {
   handleInput(data: string): boolean | "close" {
     if (this.disposed) return true;
     this.taskPanel?.clearReadingSelection();
-    this.historyPanel?.clearReadingSelection();
     const shortcut = (this.actions.shortcutSettings?.active ?? DEFAULT_SHORTCUTS).optimize;
     const refineKey = !!shortcut && matchesKey(data, shortcut);
     if (this.preferencePanel) { this.preferencePanel.handleInput(data, refineKey); return true; }
@@ -378,7 +347,7 @@ export class RefineWorkspace implements Component, Focusable {
       }
       return true;
     }
-    const activeTasks = this.mode === "main" ? this.taskPanel : this.mode === "usage" ? this.historyPanel : undefined;
+    const activeTasks = this.mode === "main" ? this.taskPanel : undefined;
     if (activeTasks?.ownsInput()) {
       activeTasks.handleInput(data, refineKey);
       this.tui.requestRender();
@@ -399,11 +368,9 @@ export class RefineWorkspace implements Component, Focusable {
       this.navigatePage(key === "left" ? -1 : 1);
       return true;
     }
-    if (this.mode === "usage" || (this.mode === "main" && this.taskPanel)) {
-      if ((this.mode === "usage" ? this.historyPanel : this.taskPanel)?.handleInput(data)) {
-        this.tui.requestRender();
-        return true;
-      }
+    if (activeTasks?.handleInput(data)) {
+      this.tui.requestRender();
+      return true;
     }
     if (this.mode === "result" && this.returnToTasks && (key === "q" || this.keys.matches(data, "tui.select.cancel"))) {
       this.switchMode("main");
@@ -441,22 +408,27 @@ export class RefineWorkspace implements Component, Focusable {
     const inner = { ...event, x: event.x - this.frameEdge, y: event.y - this.frameEdge };
     if (this.preferencePanel) return this.preferencePanel.handleMouse(inner);
     if (!this.copyReadingText) return;
-    const panel = this.mode === "main" ? this.taskPanel : this.mode === "usage" ? this.historyPanel : undefined;
+    const panel = this.mode === "main" ? this.taskPanel : undefined;
     return panel?.handleReadingMouse(inner, this.copyReadingText);
   }
 
   render(width: number, animateRun?: AnimateRun, quickPreferences = false): string[] {
     if (width < 1) return [];
-    this.outerWidth = width;
+    const copying = this.copyingSinglePane;
+    // Keep the normal wrap width while the overlay covers the terminal's outer columns.
+    const contentWidth = copying ? Math.min(width, workspaceOverlayWidth(this.tui.terminal.columns)) : width;
+    this.outerWidth = contentWidth;
     const rows = this.tui.terminal.rows;
     const placement = this.placement();
     const preferences = quickPreferences ? this.preferencePanel : undefined;
     const cap = preferences ? quickPreferencesHeight(rows) : undefined;
-    const viewport = workspaceViewport(width, rows, placement, cap);
-    this.frameEdge = Number(viewport.framed);
-    const content = preferences ? preferences.render(viewport.width, workspaceLayout(width, rows, placement, cap))
+    const viewport = workspaceViewport(contentWidth, rows, placement, cap);
+    const sideInset = Math.floor((width - contentWidth) / 2);
+    this.frameEdge = Number(viewport.framed) + sideInset;
+    const content = preferences ? preferences.render(viewport.width, workspaceLayout(contentWidth, rows, placement, cap))
       : this.renderContent(viewport.width, animateRun);
-    return workspaceFrame(width, rows, content, this.theme, placement, this.hasFocus, cap);
+    const frame = workspaceFrame(contentWidth, rows, content, this.theme, placement, this.hasFocus, cap, copying);
+    return sideInset ? frame.map(line => " ".repeat(sideInset) + line) : frame;
   }
 
   private renderContent(width: number, animateRun?: AnimateRun): string[] {
@@ -466,7 +438,6 @@ export class RefineWorkspace implements Component, Focusable {
     if (this.mode === "input" && this.inputKind === "revision") return this.revise.render(width);
     if (this.mode === "result") return this.panel.render(width, animateRun);
     if (this.mode === "main") return this.taskPanel?.render(width, animateRun) ?? this.panel.render(width, animateRun);
-    if (this.mode === "usage") return this.historyPanel?.render(width) ?? [];
     const layout = this.layout(width);
     const { innerWidth } = layout;
     const { theme } = this;

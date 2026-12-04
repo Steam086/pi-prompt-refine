@@ -222,8 +222,9 @@ describe("prompt tree and inspection", () => {
     expect(plain.slice(root + 4, root + 6)).toEqual(["  │  #2 · openai-codex · 23s", "  │"]);
     expect(plain[root + 6]).toContain("  └─ model-1");
     expect(plain.slice(root + 7, root + 9)).toEqual(["     #1 · openai-codex · 23s", ""]);
-    expect(plain[root + 9]).toContain("Earlier · Original prompt");
-    expect(plain[root + 11]).toBe("  │");
+    expect(plain[root + 9]).toContain("▾ Earlier · 1 prompt");
+    expect(plain[root + 12]).toContain("Earlier · Original prompt");
+    expect(plain[root + 14]).toBe("  │");
     const unsent = plain.findIndex((line) => line.includes("○ Unsent"));
     expect(plain.slice(unsent, unsent + 3).join("\n")).not.toMatch(/[│├└]/);
     expect(cells[root + 1]).toContain(f.theme.fg("muted", "  │"));
@@ -363,7 +364,7 @@ describe("prompt tree and inspection", () => {
     expect(f.text()).toContain("› ○ Unsent");
   });
 
-  it("orders all Usage tasks and runs newest first, keeps archived work last and preserves selection", () => {
+  it("orders current and Earlier tasks and runs newest first, keeps archived work last and preserves selection", () => {
     const older = { ...record(9, 3), archivedAt: 1 };
     const { panel, position, records, text } = create("dark", true, [record(1), record(2, 2), record(3), older]);
     const output = text();
@@ -380,7 +381,7 @@ describe("prompt tree and inspection", () => {
     panel.handleInput("\r");
     let details = "";
     for (let i = 0; i < 6; i++) { details += text(80); panel.handleInput("\x1b[6~"); }
-    expect(details).toContain("Earlier context");
+    expect(details).toContain("Earlier");
     for (let i = 0; i < 6; i++) panel.handleInput("\x1b[5~");
     const fg = vi.spyOn(getThemeByName("dark")!, "fg");
     expect(text()).toContain("正文 中文😀");
@@ -442,12 +443,16 @@ describe("prompt tree and inspection", () => {
   it("exposes archived background work in Usage without restoring it to Preview", () => {
     const running: RefineRecord = { ...record(1), archivedAt: 1, status: "generating", candidate: undefined };
     const f = create("dark", false, [running, record(2, 2)]);
-    expect(f.text()).toContain("1 running / queued");
+    expect(f.text()).toMatch(/1 (?:active|running \/ queued)/);
     expect(f.text()).not.toContain("Refine model:");
     expect(f.text()).not.toContain("model-1");
-    const usage = create("dark", true, f.records);
-    usage.panel.handleInput("x");
-    expect(usage.actions.stop).toHaveBeenCalledExactlyOnceWith(1);
+    f.panel.openEarlier(true);
+    f.panel.handleInput("\x1b[B"); // Earlier original → running child.
+    f.panel.handleInput("x");
+    expect(f.actions.stop).toHaveBeenCalledExactlyOnceWith(1);
+    f.panel.handleInput("\x1b[A"); f.panel.handleInput("\x1b[A");
+    f.panel.handleInput("\r"); // Collapse Earlier.
+    f.panel.handleInput("\x1b[A"); f.panel.handleInput("\x1b[A");
     running.status = "generated";
     running.candidate = record(1).candidate;
     expect(f.text()).not.toContain("1 running / queued");
@@ -469,30 +474,32 @@ describe("prompt tree and inspection", () => {
     const taskRow = (frame: string[]) => frame.findIndex((line) => line.includes("○ Unsent"));
     expect(taskRow(running)).toBeGreaterThan(0);
     expect(taskRow(settled)).toBe(taskRow(running));
-    expect(settled.slice(taskRow(settled))).toEqual(running.slice(taskRow(running)));
-    const hintRow = (frame: string[]) => frame.findIndex((line) => line.includes("History → Usage"));
+    expect(settled[taskRow(settled)]).toBe(running[taskRow(running)]);
+    const hintRow = (frame: string[]) => frame.findIndex((line) => line.includes("▸ Earlier"));
     expect(hintRow(settled)).toBe(hintRow(running));
     expect(running[hintRow(running)]).toMatch(/1 (?:active|running \/ queued)/);
     expect(settled[hintRow(settled)]).not.toMatch(/active|running \/ queued/);
     for (const frame of [running, settled]) {
       const modelRow = frame.findIndex((line) => line.includes("stub-model"));
       expect(modelRow).toBeGreaterThan(0);
-      expect(hintRow(frame) === modelRow).toBe(width === 85);
+      expect(hintRow(frame)).toBeGreaterThan(modelRow);
       expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
     }
     expect(f.position.selectedTaskId).toBe(current.taskId);
   });
 
   it("does not submit or edit an Unsent whose open view has just been archived", () => {
-    const source: RefineRecord = { ...record(), status: "unsent", candidate: undefined };
-    const f = create("dark", false, [source]);
-    f.text(); source.archivedAt = 1;
-    f.panel.handleInput("\r");
-    expect(f.text()).toContain("Earlier");
-    expect(f.text()).not.toContain("Enter Run");
-    expect(f.actions.run).not.toHaveBeenCalled();
-    f.panel.handleInput("\x1b");
-    expect(f.text()).not.toContain("Original prompt");
+    for (const expanded of [false, true]) {
+      const source: RefineRecord = { ...record(), status: "unsent", candidate: undefined };
+      const f = create("dark", expanded, [source]);
+      f.text(); source.archivedAt = 1;
+      f.panel.handleInput("\r");
+      expect(f.text()).toContain("Earlier");
+      expect(f.text()).not.toContain("Enter Optimize");
+      expect(f.actions.run).not.toHaveBeenCalled();
+      f.panel.handleInput("\x1b");
+      expect(f.text()).not.toContain("Prompt details");
+    }
   });
 
   it.each(["dark", "light"])("explains the historical destination even in short and narrow Preview empty states (%s)", (name) => {
@@ -501,27 +508,27 @@ describe("prompt tree and inspection", () => {
       f.size.rows = rows!;
       const frame = f.panel.render(width!);
       const text = stripVTControlCharacters(frame.join("\n"));
-      expect(text).toContain("Usage");
+      expect(text).toContain("Earlier");
       expect(frame.every((line) => visibleWidth(line) <= width!)).toBe(true);
       if (width! >= 40) {
         expect(text).toContain("No current prompts");
-        expect(text).toContain("History");
+        expect(text).toContain("▸ Earlier");
       }
     }
     const full = f.panel.render(100);
-    const history = f.theme.fg("muted", "History → Usage · 1 earlier prompt");
+    const history = "▸ Earlier · 1 prompt";
     const title = full.find((line) => line.includes("Prompt refine"))!;
     expect(title).toContain(f.theme.fg("text", f.theme.bold("Prompt refine")));
-    expect(full.join("\n")).toContain(history);
+    expect(stripVTControlCharacters(full.join("\n"))).toContain(history);
     expect(visibleWidth(title)).toBe(panelLayout(100, f.size.rows).inset + panelLayout(100, f.size.rows).innerWidth);
     expect(stripVTControlCharacters(title)).not.toContain("Current round");
     expect(full.join("\n")).not.toContain("0 prompts");
     expect(full.join("\n")).not.toContain("0 runs");
     const usage = create(name, true, f.records);
-    expect(usage.panel.render(100).join("\n")).toContain(usage.theme.fg("text", usage.theme.bold("Usage")));
+    expect(usage.panel.render(100).join("\n")).toContain(usage.theme.fg("text", usage.theme.bold("Prompt refine")));
     expect(usage.text()).not.toContain("Current + history");
     usage.panel.handleInput("?");
-    expect(usage.text()).toContain("All rounds: current prompts");
+    expect(usage.text()).toContain("Prompts shows the current round");
     expect(f.actions.run).not.toHaveBeenCalled();
   });
 
@@ -529,7 +536,7 @@ describe("prompt tree and inspection", () => {
     const draft: RefineRecord = { ...record(2, 2), status: "unsent", candidate: undefined };
     const f = create("dark", false, [draft, { ...record(), archivedAt: 1 }]);
     f.actions.launchModel = () => "provider/refine-test";
-    expect(f.text(100)).toContain("History → Usage");
+    expect(f.text(100)).toContain("▸ Earlier");
     expect(f.text(100)).toContain("Refine model: provider/refine-test");
     f.size.rows = 12; // Only one header row.
     expect(f.text(32)).toContain("Model: provider/refine-test");
@@ -562,6 +569,14 @@ describe("prompt tree and inspection", () => {
         const f = create("dark", false, [source]);
         f.position.selectedTaskId = 1;
         f.panel.handleInput("p"); f.panel.handleInput("\x1bp");
+        if (contextUnavailable) {
+          expect(f.actions.preferences).not.toHaveBeenCalled();
+          if (status !== "unsent") {
+            f.panel.handleInput("u");
+            expect(f.text()).toContain("Usage · Original");
+          }
+          continue;
+        }
         expect(f.actions.preferences.mock.calls).toEqual([[1, true], [1, true]]);
         f.panel.handleInput("?"); expect(f.text()).toMatch(/p +Preferences/);
         f.panel.handleInput("p"); expect(f.actions.preferences).toHaveBeenCalledTimes(2);
@@ -571,7 +586,6 @@ describe("prompt tree and inspection", () => {
             f.position.selectedTaskId = original ? 1 : undefined; f.position.selectedId = 1;
             f.panel.handleInput("p"); f.panel.handleInput("\r"); f.panel.handleInput("p");
             expect(f.actions.preferences.mock.calls.slice(-2)).toEqual([[1, original], [1, original]]);
-            expect(f.text()).toContain("p Preferences");
             f.panel.handleInput("\x1b");
           }
         }

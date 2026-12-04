@@ -67,7 +67,7 @@ export function createCommands({ controller, taskPositions, useContext, host, re
     settings: { description: "Open Refine settings", run: (ctx) => showPreview(ctx, "settings") },
     model: { description: "Choose the optimizer model", run: actions.selectModel },
     cycle: { description: "Cycle optimizer models", run: actions.cycleModel },
-    history: { description: "Browse run history", run: (ctx) => showPreview(ctx, "usage") },
+    history: { description: "Browse earlier prompts", run: (ctx) => showPreview(ctx, "history") },
     "history clear": { description: "Clear saved Refine history", run: clearHistory },
     usage: { description: "Review usage and run history", run: (ctx) => showPreview(ctx, "usage") },
     cancel: { description: "Cancel the current refinement", run: actions.dismiss },

@@ -49,7 +49,7 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
     expect(wide.slice(0, at).join("\n")).toContain("privacy");
   });
 
-  it("keeps the original's wide Preview excerpt stable on its run, without changing Usage", () => {
+  it("keeps the wide original excerpt stable with Earlier open or closed", () => {
     const run = record(3);
     run.input.draft = "先检查这个显示问题，再区分原稿摘要和请求结果。😀\x1b[2J ".repeat(5);
     run.input.draft = `原稿开头 ${run.input.draft} 原稿结尾`;
@@ -76,11 +76,8 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
         if (!spacious) continue;
         expect(first[0]).toMatch(/^› ▾ Original prompt/);
         expect(first.slice(1, 3)).toEqual(second.slice(1, 3));
-        if (usage) expect(first[2]).toBe("│");
-        else {
-          expect(first[2]).toMatch(/^│ \S/);
-          expect(parent[2]).toContain(f.theme.bg("selectedBg", "probe").split("probe")[0]);
-        }
+        expect(first[2]).toMatch(/^│ \S/);
+        expect(parent[2]).toContain(f.theme.bg("selectedBg", "probe").split("probe")[0]);
       }
       expect(f.actions.run).not.toHaveBeenCalled();
       expect(f.actions.activate).not.toHaveBeenCalled();

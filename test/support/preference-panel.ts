@@ -93,7 +93,6 @@ export function unsentWorkspaceSetup(key: KeyId | null = "alt+p", conflict = fal
       } };
     },
     taskPosition: position,
-    history: () => controller.getHistory(),
     tasks: { records: () => controller.getHistory(), appliedId: () => undefined, activate: () => false, run, stop() {} },
     context: () => ({ instructions: "off", tree: false, skills: false }), contextEnabled: () => false,
     saveContext: async () => ({ message: "", persisted: true }), submit: () => "Unused",

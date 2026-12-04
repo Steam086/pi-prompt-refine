@@ -60,9 +60,9 @@ describe.each(["regular", "fullscreen"] as const)("inline preference rendering (
       expect(plain[selectedAt + 1]).toContain("Current 中文😀");
       expect(initial.join("\n")).toContain(theme.fg("muted", sanitizeTerminalText(entries[0]!.metadata!.description!)));
       const tabStrip = (lines: string[]) => {
-        const line = lines.find((row) => row.includes(" Preview "))!;
-        const column = tabWidth(stripVTControlCharacters(line).split(" Preview ")[0]!);
-        return stripVTControlCharacters(sliceByColumn(line, column, tabWidth(" Preview    Usage    Settings ")));
+        const line = lines.find((row) => row.includes(" Prompts "))!;
+        const column = tabWidth(stripVTControlCharacters(line).split(" Prompts ")[0]!);
+        return stripVTControlCharacters(sliceByColumn(line, column, tabWidth(" Prompts    Settings ")));
       };
       const tabs = tabStrip(initial);
       expect(stripVTControlCharacters(tabs)).not.toMatch(/[←→]/);

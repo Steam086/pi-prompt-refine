@@ -19,14 +19,19 @@ export const options: PreviewOptions = {
   draft: "Original draft", contextLabel: "Draft only", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false,
 };
 
-export function create(rows = 40, themeName = "dark", optimizer = false, inputText = "") {
+export function create(rows = 40, themeName = "dark", optimizer = false, inputText = "", prompts = false) {
   const terminal = { rows, columns: 80 };
   const tui = { terminal, requestRender: vi.fn() } as unknown as TUI;
   const theme = getThemeByName(themeName)!;
   const panel = new PreviewPanel(options, theme, () => terminal.rows, () => tui.requestRender());
+  const history = vi.fn((): RefineRecord[] => []);
   const actions = {
     inputDraft: { text: inputText, save: vi.fn() },
-    history: vi.fn((): RefineRecord[] => []),
+    history,
+    ...(prompts ? {
+      tasks: { records: history, appliedId: () => undefined, activate: () => false, run: vi.fn(), stop: vi.fn() },
+      historyStorage: () => ({ state: "no-session-file" as const, savedIds: [], memoryOnlyIds: [], omittedIds: [] }),
+    } : {}),
     context: () => ({ instructions: "always" as const, tree: true, skills: false }), contextEnabled: () => true,
     ...(optimizer ? {
       optimizer: (): SettingsOptimizer => ({

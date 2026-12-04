@@ -332,7 +332,7 @@ export class PreviewPanel implements Component {
     const { theme, options } = this;
     const layout = this.layout(width);
     const { innerWidth } = layout;
-    const navigation = workspaceTabs(layout, "Preview", theme);
+    const navigation = workspaceTabs(layout, "Prompts", theme);
     const pendingRun = options.state.phase === "generating" && !this.referenceOnly;
     const generating = pendingRun && !options.queued;
     const heading = options.accepted

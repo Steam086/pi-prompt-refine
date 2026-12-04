@@ -16,7 +16,8 @@ interface TaskDocumentOptions {
   inspecting: boolean;
   reading: boolean;
   retainedEarlier: boolean;
-  usage: boolean;
+  earlier: boolean;
+  audit: boolean;
   compareId?: number;
   inline: boolean;
   preferences: boolean;
@@ -26,15 +27,29 @@ interface TaskDocumentOptions {
   expansion?: KeyHint;
 }
 
-/** Help and storage are read-only documents; the panel retains their scroll anchor. */
+export type TaskDocument = { kind: "help" | "storage"; scroll: number }
+  | { kind: "usage" | "reference"; row: TaskRow; scroll: number };
+
+/** Read-only documents keep their own scroll anchor. */
 export function renderTaskDocument(
-  layout: PanelLayout, page: { kind: "help" | "storage"; scroll: number },
+  layout: PanelLayout, page: TaskDocument,
   options: TaskDocumentOptions, theme: Theme, content: TaskContent,
 ): { lines: string[]; scroll: number; viewport: number } {
   const body: string[] = [];
   let help: string[] = [];
   let title = "Available actions";
-  if (page.kind === "storage") {
+  if (page.kind === "usage" || page.kind === "reference") {
+    const { row } = page;
+    const { record } = row;
+    const label = row.original ? "Original" : `#${record.id}`;
+    title = `${page.kind === "usage" ? "Usage" : "Reference"} · ${label}`;
+    if (page.kind === "reference") body.push(...content.reference(row));
+    else {
+      body.push(content.muted(`${record.input.model.provider}/${record.input.model.id} · Thinking ${record.input.thinkingLevel ?? "default"}`));
+      if (options.audit) body.push(content.muted("p Submitted preferences · read-only"));
+      body.push(...content.usageDetails(row, layout.innerWidth));
+    }
+  } else if (page.kind === "storage") {
     title = "History storage";
     const status = options.storage!();
     const labels: Record<HistoryStorageStatus["state"], string> = {
@@ -76,16 +91,17 @@ export function renderTaskDocument(
     if (expansion) hints.push(expansion);
     const inline = options.inline;
     if (!options.inspecting) {
-      if (row) hints.push(["Enter", row.original && row.record.status === "unsent" && (options.usage || row.record.archivedAt === undefined) ? "Optimize from original focus" : "Inspect"], ...(!options.retainedEarlier ? [["Tab", inline ? "List / Preferences" : options.reading ? "Select" : "Read"] as KeyHint] : []));
+      if (row) hints.push(["Enter", row.original && row.record.status === "unsent" && !row.record.input.contextUnavailable && !options.retainedEarlier ? "Optimize from original focus" : "Inspect"], ...(!options.retainedEarlier ? [["Tab", inline ? "List / Preferences" : options.reading ? "Select" : "Read"] as KeyHint] : []));
+      if (options.earlier) hints.push(["Enter", "Expand or collapse Earlier"]);
       hints.push(["n", "New"]);
     }
     if (inline) hints.push(["Tab / Shift+Tab", "Enter preferences; return to tasks without changing selections"], ["Space", "Toggle at Preferences focus; saved immediately"], ["Enter", "Optimize this Unsent at Preferences focus; search/read never submit"], ["o", "Read original or full preference at its focus"], ["/", "Search at Preferences focus"]);
-    if (options.preferences) hints.push(["p", inline ? "More preferences; l manages the library" : options.usage
-      ? row ? "Preferences: Unsent choices or read-only adopted snapshots" : "Preferences library"
-      : "Preferences for this original or, without an editable target, this session"]);
+    if (options.preferences) hints.push(["p", inline ? "More preferences; l manages the library"
+      : "Preferences for this original or its next run"]);
     if (options.sessionPreferences) hints.push(["P", "Session preferences for new prompts"]);
     if (row) {
       hints.push(["i", row.record.input.contextUnavailable ? "Copy to current" : "Edit original"]);
+      if (row.record.status !== "unsent") hints.push(["u", "Usage and submitted preferences"]);
       if (!row.record.input.contextUnavailable) hints.push(["m", "Run model"]);
       if (!row.original && pending(row.record)) hints.push(["x", "Stop"]);
       if (!row.original && row.record.candidate) {
@@ -94,22 +110,22 @@ export function renderTaskDocument(
         if (options.inspecting) {
           hints.push(["e", "Edit result"], ["s", "Send to Pi"], ["o", "Switch result/reference"]);
           if (row.records.some((record) => record.id !== row.record.id && record.candidate)) hints.push(["c", options.compareId === undefined ? "Compare" : "Next comparison"]);
-          if (options.compareId !== undefined) hints.push(["Tab", "Switch compared result"]);
+          if (options.compareId !== undefined) hints.push(["Tab", "Switch compared result"], ["v", "Read and copy the selected result in one pane"]);
         }
       }
       if (options.deleteRecords) hints.push(["d", "Delete"]);
     }
-    if (!options.usage) body.push(content.muted("Preview shows the current round. Usage contains current and historical records."), "");
-    else body.push(content.muted("All rounds: current prompts, Earlier records, results and usage details. Restored records have no reusable background."), "");
-    if (!options.inspecting && !options.retainedEarlier) hints.push(["← / →", "Switch Preview, Usage and Settings"]);
-    if (options.usage && options.storage) hints.push(["b", "History storage status and file location"]);
+    body.push(content.muted("Prompts shows the current round and Earlier records."), "");
+    if (!options.inspecting && !options.retainedEarlier) hints.push(["← / →", "Switch Prompts and Settings"]);
+    if (options.storage) hints.push(["b", "History storage status and file location"]);
     help = [...keyHelpSections([{ title: "Shortcuts", hints }], layout.innerWidth, theme),
       ...content.wrapped(["", content.muted("Read-only help. Return with Esc before using these actions."),
         ...(options.shortcutHelp?.length ? ["", ...options.shortcutHelp.map(line => content.muted(line))] : []),
       ].join("\n"), layout.innerWidth)];
   }
   const lines = [...content.wrapped(body.join("\n"), layout.innerWidth), ...help];
-  const footer = fittingKeyHints([["Esc", "Back"], ["↑↓", "Scroll"]], layout.innerWidth, theme);
+  const footer = fittingKeyHints([["Esc", "Back"], ["↑↓", "Scroll"],
+    ...(page.kind === "usage" && options.audit ? [["p", "Submitted preferences"] as const] : [])], layout.innerWidth, theme);
   const heading = content.heading(title);
   const last = lines.length;
   const statusWidth = `${last}–${last} / ${last} lines`.length;

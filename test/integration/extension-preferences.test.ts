@@ -186,11 +186,11 @@ describe("explicit candidate revision", () => {
       result_note_requests: [{ id: "r1", instruction: expect.stringContaining("restate the goal") }] });
     expect(packet(1)).not.toHaveProperty("editing_instruction");
 
-    press("\x1b[C", "\x1b[H", "p");
+    press("\x1b[A", "\x1b[A", "u", "p");
     expect(output()).toContain("Adopted preferences");
     expect(output()).toContain("1 selected (read-only)");
     expect(output()).toContain("Literal commands");
-    press("\x1b", "\x1b[D", "n", draft, "\r", "\r");
+    press("\x1b", "\x1b", "n", draft, "\r", "\r");
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(3));
     expect(packet(2)).toMatchObject({ draft });
     expect(packet(2)).not.toHaveProperty("result_note_requests");
@@ -258,7 +258,7 @@ describe("explicit candidate revision", () => {
     expect((await store.load()).entries).toEqual([]);
     finishes[0]!(refinement("Done")); await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(5);
-    h.panelInput("\x1b"); h.panelInput("\x1b[C");
+    h.panelInput("\x1b"); h.panelInput("u");
     h.panelInput("p"); await vi.waitFor(() => {
       expect(output()).toContain("1 selected (read-only)");
       expect(output()).not.toContain("Working…");
@@ -270,7 +270,7 @@ describe("explicit candidate revision", () => {
     expect((await store.load()).entries).toEqual([]);
     h.panelInput(" "); expect(output()).toContain("Read-only snapshot");
     h.panelInput("\r"); expect(output()).toContain("Source deleted"); expect(output()).toContain(entry.body);
-    h.panelInput("\x1b"); h.panelInput("\x1b"); h.panelInput("\x1b[D");
+    h.panelInput("\x1b"); h.panelInput("\x1b"); h.panelInput("\x1b");
     // The refresh affects only future drafts, not the five frozen requests.
     h.panelInput("n"); h.panelInput("New after delete"); h.panelInput("\r");
     expect(output()).toContain("Preferences · 0 selected");
@@ -323,10 +323,10 @@ describe("explicit candidate revision", () => {
     if (second) await store.save("project", { name: "Changed commands", body: "Changed library body" }, second);
 
     h.holdPanel(); view = h.command("usage", h.context);
-    h.panelInput("\x1b[A"); h.panelInput("\x1b[A"); h.panelInput("p");
+    h.panelInput("\x1b[A"); h.panelInput("\x1b[A"); h.panelInput("u"); h.panelInput("p");
     await vi.waitFor(() => expect(output()).toContain("Adopted preferences · Original"));
     expect(output()).toContain(first ? first.name : "No adopted preferences");
-    h.panelInput("\x1b"); h.panelInput("\x1b[B"); h.panelInput("p");
+    h.panelInput("\x1b"); h.panelInput("\x1b"); h.panelInput("\x1b[B"); h.panelInput("u"); h.panelInput("p");
     await vi.waitFor(() => {
       expect(output()).toContain(`${selections.length} selected (read-only)`);
       expect(output()).not.toContain("Working…");
@@ -340,7 +340,7 @@ describe("explicit candidate revision", () => {
       expect(output()).toMatch(/Selected snapshot[\s\S]*Keep literal commands unchanged\.[\s\S]*Current library entry[\s\S]*Changed library body/);
       h.panelInput("\x1b");
     }
-    h.panelInput("\x1b"); h.panelInput("q"); h.panelInput("q"); await view;
+    h.panelInput("\x1b"); h.panelInput("q"); h.panelInput("q"); h.panelInput("q"); await view;
 
     h.holdPanel(); view = h.command("view", h.context);
     h.panelInput("f"); h.panelInput("Keep it concise."); h.panelInput("\x13"); await flushPromises();
@@ -354,11 +354,11 @@ describe("explicit candidate revision", () => {
 
     h.holdPanel(); view = h.command("usage", h.context);
     h.panelInput("\x1b[A"); h.panelInput("\x1b[A"); h.panelInput("\x1b[A");
-    h.panelInput("\x1b[B"); h.panelInput("p");
+    h.panelInput("\x1b[B"); h.panelInput("u"); h.panelInput("p");
     expect(output()).toContain("Adopted preferences · Revision");
     expect(output()).toContain("No adopted preferences");
     expect(output()).not.toContain("Preference snapshot not recorded");
-    h.panelInput("\x1b"); h.panelInput("q"); h.panelInput("q"); await view;
+    h.panelInput("\x1b"); h.panelInput("q"); h.panelInput("q"); h.panelInput("q"); await view;
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
 
@@ -372,17 +372,16 @@ describe("explicit candidate revision", () => {
     h.panelInput("q"); await view;
     await h.reload();
 
-    h.holdPanel(); view = h.command("usage", h.context);
-    h.panelInput("\x1b[H");
+    h.holdPanel(); view = h.command("history", h.context);
     for (const scope of ["Original", "Revision"]) {
-      h.panelInput("p");
+      h.panelInput("u"); h.panelInput("p");
       const output = () => h.panelLines(116).join("\n");
       expect(output()).toContain(`Adopted preferences · ${scope}`);
       expect(output()).toContain("Preference snapshot not recorded");
       expect(output()).not.toMatch(/Library only|0 selected|No adopted preferences/);
       h.panelInput(" "); h.panelInput("\x1b[13;3u"); h.panelInput("s");
       expect(output()).toContain("Preference snapshot not recorded");
-      h.panelInput("\x1b");
+      h.panelInput("\x1b"); h.panelInput("\x1b");
       h.panelInput("\x1b[B");
     }
     h.panelInput("q"); h.panelInput("q"); await view;

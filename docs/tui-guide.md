@@ -14,11 +14,15 @@ Press `a` to put the full result in the editor without sending it. If the editor
 
 Press `Esc` to go back one level without applying changes. In **Refining**, it cancels the request and returns to the editor. In **Revising**, it cancels only the revision and returns to its source result. Press the Refine shortcut again to hide a running preview without stopping the request. **Revise** (`f`), **Preferences** (`p`), and model selection (`m`) stay above the editor. Press `w` for the workspace or `?` for shortcuts.
 
-The workspace has three tabs: **Preview** for the current round, **Usage** for current and earlier records, and **Settings** for configuration. Use the Left and Right arrow keys to switch tabs and `?` to see the actions available for your current selection. Press `Esc` from a top-level tab to close the workspace. Settings asks before discarding staged changes. In a subpage, such as Usage record details, `Esc` returns to the parent page.
+Use Left and Right to switch between **Prompts** and **Settings**. Prompts lists the current round first. Select **Earlier** and press `Enter` to show or hide older records. A collapsed group shows any running or queued requests. Both `/refine history` and `/refine usage` expand Earlier. Use `?` for the current actions and `Esc` to go back one level or close the workspace. Settings asks before discarding staged changes.
+
+Select a run and press `Enter` to read its result and notes. On wide terminals, the original and revision instructions appear beside the result. Press `o` to switch reading focus or, on narrow terminals, switch documents. Press `u` for the selected record’s token and cache counts, reference cost and submitted preferences. In Usage, `p` opens the read-only preference snapshot.
 
 Scroll within the workspace to read long results. The frame stays stable as you switch pages and may cover part of the Pi footer in a short terminal.
 
-With Pi's mouse support enabled, wheel over a document to scroll its pane. Drag across visible text to copy from that pane. The current action target stays selected.
+In details, press `c` to compare existing results for the same original. `Tab` moves the highlighted heading and changes which run `a`, `s` and `f` act on. The footer shows which run `a` will place in the editor. `Esc` returns to that run’s details.
+
+In fullscreen mode, drag from within either pane to copy its visible text. The starting pane owns the selection, and the keyboard target stays selected. In regular mode, press `v` in Compare to show only the selected result, drag with the terminal’s native selection, then press `Esc` to return to Compare at the same reading position.
 
 | To… | Do this |
 | --- | --- |
@@ -33,21 +37,21 @@ In **Settings → Keyboard shortcuts**, use ↑/↓ to select **Refine / Open** 
 
 Keep optional bindings in `prompt-refine.json` in your Pi agent directory. Refine rejects a global `Ctrl+I` binding because some terminals send the same input for Tab. If your configuration already uses `Ctrl+I`, change the conflicting entry in the file and run `/reload`.
 
-When the editor is empty or contains only whitespace, the shortcut opens **Preview** in the workspace, just like `/refine`. Opening it doesn't create a draft or call a model. Browse the current round, or press `n` to write a draft in the workspace. Press `Enter` to save it as **Unsent**, then `Enter` again to run it. Press `P` for session preferences or `Esc` to return to the Pi editor.
+When the editor is empty or contains only whitespace, the shortcut opens **Prompts** in the workspace, just like `/refine`. Opening it doesn't create a draft or call a model. Browse the current round, or press `n` to write a draft in the workspace. Press `Enter` to save it as **Unsent**, then `Enter` again to run it. Press `P` for session preferences or `Esc` to return to the Pi editor.
 
 An accepted result still in the editor reopens for reading. Use `n` in a task’s quick preview to start a fresh editor draft. Refine asks before clearing unrelated text and keeps a confirmed copy as an in-memory Unsent draft. A user message starting in Pi ends the round.
 
 ### Preferences
 
-In **Preview**, press `p` on an editable **Unsent** original to choose preferences for its first run. On a finished original or run, `p` opens **Next run**: changes apply when you run the same original again with `m`. The original prompt and its frozen background stay the same. Earlier runs and exact retries keep their submitted preferences.
+In **Prompts**, press `p` on an editable **Unsent** original to choose preferences for its first run. On a finished original or run from the current round, `p` opens **Next run**: changes apply when you run the same original again with `m`. The original prompt and its frozen background stay the same. Earlier runs and exact retries keep their submitted preferences.
 
-Use `P` (Shift+P) in **Preview** to open **This session** for new prompts and explicit copies. With no selection or a queued or running item selected, `p` also opens **This session**. In an editable list, `Space` saves and updates the selection immediately; `Esc` just returns. Neither action starts a rewrite or writes to the Pi editor.
+Use `P` (Shift+P) in **Prompts** to open **This session** for new prompts and explicit copies. With no selection or a queued or running item selected, `p` also opens **This session**. In an editable list, `Space` saves and updates the selection immediately; `Esc` just returns. Neither action starts a rewrite or writes to the Pi editor.
 
 Press → from the list to open **Defaults** in the same panel. Use ↑/↓ to pick a preference and Tab or Shift+Tab to switch between the editable **Project** and **Global** columns. Press Space or Enter to cycle and save the focused value. **Project** has **Inherit → On → Off**; **Global** has **On / Off** and is available only for built-in and global entries. For example, set **In Your Own Words** to **On** globally and **Off** in this project. Choose **Inherit** to follow Global again. On hosts that forward mouse input, click a tab to switch views or click a value to change it.
 
 Press ← or Esc to return to the list. Saved defaults affect future drafts, not open drafts or explicit session overrides. If another Pi session is already open, reopen its Preferences list to load the change. In **This session**, Space sets an override, `S` marks it in the Library, and `r` restores inheritance. Session overrides survive a new round and reset on `/reload`.
 
-From the **Library** list, press `n` to add an entry or use `e` and `x` to edit or delete the highlighted entry. Add highlights **Name** and Edit highlights **Instruction**. Use `↑` and `↓` to browse fields and `Enter` or `Space` to edit text. In **Instruction**, `Enter` inserts a newline and the arrow keys move the cursor. Press `Esc` to return to the fields and `Ctrl+S` to save to the library. Existing drafts retain their captured versions. To use a new version in an existing draft, deselect the old entry and select it again. In **Usage**, press `p` on a **Revised** run to see the preferences submitted for that revision, or on the original to see its initial selections. These read-only snapshots stay in memory; restored history shows them as not recorded.
+From the **Library** list, press `n` to add an entry or use `e` and `x` to edit or delete the highlighted entry. Add highlights **Name** and Edit highlights **Instruction**. Use `↑` and `↓` to browse fields and `Enter` or `Space` to edit text. In **Instruction**, `Enter` inserts a newline and the arrow keys move the cursor. Press `Esc` to return to the fields and `Ctrl+S` to save to the library. Existing drafts retain their captured versions. To use a new version in an existing draft, deselect the old entry and select it again. Use `u` then `p` on a **Revised** run to see its submitted revision preferences, or on the original to see its initial selections. These read-only snapshots stay in memory; restored history shows them as not recorded.
 
 On **Type** or **Scope**, press `Enter` or `Space` to cycle through the options in display order. The filled dot marks the current value. **Scope** is editable when adding an entry. Press `Esc` from the form to return to the library without saving. In the library, press `?` for shortcuts.
 
@@ -93,9 +97,9 @@ To exclude both conversation history and project context, set either history lim
 
 ## Local history and cleanup
 
-By default, when Pi uses a session file, Refine stores submitted drafts, results, submitted initial and revision instructions, and run metadata alongside it in `<session-file>.prompt-refine.json`. It does not store unsent drafts, the full captured context, or the provider request payload. Drafts and results can still contain sensitive text. In **Usage**, press `b` to see the storage status and file path.
+By default, when Pi uses a session file, Refine stores submitted drafts, results, submitted initial and revision instructions, and run metadata alongside it in `<session-file>.prompt-refine.json`. It does not store unsent drafts, the full captured context, or the provider request payload. Drafts and results can still contain sensitive text. In **Prompts**, press `b` to see the storage status and file path.
 
-- **Usage** shows `Error: network` when Pi reports a recognizable transport failure, such as a connection reset, DNS lookup failure, or TLS error. History stores the category alone. The provider's error text and stack are excluded.
+- Run details show `Error: network` when Pi reports a recognizable transport failure, such as a connection reset, DNS lookup failure, or TLS error. History stores the category alone. The provider's error text and stack are excluded.
 - To stop loading and saving history, set `"historyPersistence": false` in the config and run `/reload`. This does **not** delete existing files.
 - These are plaintext files, not encrypted storage. The sidecar writer requests owner-only permissions (`0600` on POSIX) and limits each session to 100 runs / 2 MiB. Accepting or sending a result can also set a previously unnamed Pi session's title. Clearing Refine history does not clear Pi metadata, the provider's records, or backups.
 - To remove the saved history for the current session, run `/refine history clear` and confirm. This leaves the Pi conversation and in-memory Refine records intact, and pauses saving until the next reload.
