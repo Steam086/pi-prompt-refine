@@ -12,7 +12,9 @@ The top right shows the selected run’s model, recorded thinking level, and ela
 
 Press `a` to put the full result in the editor without sending it. If the editor contains unrelated text, Refine asks before replacing it. To undo acceptance, use Pi's editor undo key shown in the notification or run `/refine restore` before sending.
 
-Press `Esc` to go back one level without applying changes. In **Refining**, it cancels the request and returns to the editor. In **Revising**, it cancels only the revision and returns to its source result. Press the Refine shortcut again to hide a running preview without stopping the request. **Revise** (`f`), **Preferences** (`p`), and model selection (`m`) stay above the editor. Press `?` for shortcuts. Once the selected run finishes, press `w` to open Workspace.
+While queued or running, the quick preview shows this run’s submitted preferences, or their count if the names don’t fit. Press `w` to open the selected run in Workspace without interrupting it. For the full preference snapshot, press `u` then `p` there. `Esc` from Workspace returns to the quick preview without stopping the run.
+
+In the quick preview, `Esc` cancels a running rewrite and returns to the editor, or cancels only a revision and returns to its source result. Press the Refine shortcut again to hide the preview without stopping the request. **Revise** (`f`), **Preferences** (`p`), and model selection (`m`) stay above the editor. Press `?` for shortcuts.
 
 Use Left and Right to switch between **Prompts** and **Settings**. Prompts lists the current round first. Select **Earlier** and press `Enter` to show or hide older records. A collapsed group shows any running or queued requests. Both `/refine history` and `/refine usage` expand Earlier. Use `?` for the current actions and `Esc` to go back one level or close the workspace. Settings asks before discarding staged changes.
 

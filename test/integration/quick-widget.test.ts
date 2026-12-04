@@ -309,6 +309,58 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.sent).toEqual([]);
   });
 
+  it("opens the running request in Workspace and keeps it visible until the user returns", async () => {
+    const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" }, config: { quickPreviewNotes: "expanded" } });
+    const store = new PreferenceStore(h.agentDir, h.context.cwd);
+    const pref = await store.save("global", { name: "Captured wording", body: "Keep the submitted wording direct." });
+    const { input, tui } = h.renderer!;
+    const completion = deferred<ReturnType<typeof refinement>>();
+    h.complete.mockReturnValueOnce(completion.promise);
+    const editor = tui.getFocusedComponent();
+    const view = shortcut(h, "ctrl+\\")(h.context);
+    const lines = () => h.widgetLines(100).map(stripTerminalSequences);
+    const screen = () => {
+      tui.renderNow();
+      return (tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines).map(stripTerminalSequences).join("\n");
+    };
+    input("p");
+    await vi.waitFor(() => expect(lines().join("\n")).toContain("Minimal Changes"));
+    input("/"); input("Captured wording"); input("\r"); input(" "); input("\x1b");
+    expect(lines().join("\n")).toContain("Preferences · Captured wording");
+    input("\x1b[A"); input("\r");
+    await vi.waitFor(() => expect(lines().join("\n")).toContain("Preferences: Captured wording"));
+    await store.save("global", { name: "Renamed wording", body: "A later version." }, pref);
+    expect(lines().join("\n")).toContain("w Workspace");
+    expect(lines()).toHaveLength(9);
+    const anchor = tui.getFocusedComponent();
+    input("w");
+    expect(screen()).toMatch(/Prompts +Settings/);
+    expect(screen()).toContain("Running");
+    expect(lines()).toEqual([]);
+    input("u"); input("p");
+    expect(screen()).toContain("Captured wording");
+    input("\x1b"); input("\x1b"); input("\x1b");
+    expect(tui.getFocusedComponent()).toBe(anchor);
+    expect(lines().join("\n")).toContain("Preferences: Captured wording");
+    expect(lines()).toHaveLength(9);
+    expect(h.complete.mock.calls[0]?.[2].signal?.aborted).toBe(false);
+
+    input("w");
+    completion.resolve(refinement("Completed in Workspace"));
+    await vi.waitFor(() => expect(screen()).toContain("Completed in Workspace"));
+    expect(screen()).toMatch(/Prompts +Settings/);
+    expect(lines()).toEqual([]);
+    input("\x1b");
+    expect(tui.getFocusedComponent()).toBe(anchor);
+    expect(lines().join("\n")).toContain("Completed in Workspace");
+    expect(lines()).toHaveLength(24);
+    input("v"); input("\x1b"); await view;
+    expect(tui.getFocusedComponent()).toBe(editor);
+    expect(h.complete).toHaveBeenCalledOnce();
+    expect(h.editorWrites).toEqual([]);
+    expect(h.sent).toEqual([]);
+  });
+
   it("keeps Preferences, model selection, and the new draft confirmation in the widget", async () => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, input } = h.renderer!;

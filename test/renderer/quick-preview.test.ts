@@ -3,6 +3,7 @@ import { stripVTControlCharacters as strip } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { formatKeyHint } from "../../src/key-hints.js";
 import { QuickReader, quickTarget } from "../../src/quick-preview.js";
+import { selectPreference } from "../../src/revision-preferences.js";
 import { getThemeByName } from "../support/pi-theme.js";
 import { record } from "../support/task-panel.js";
 
@@ -482,7 +483,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(refining[1]).toBe(queued[1]);
     expect(refining[1]).toMatch(/^│  ● Refine +model-1 · xhigh · 0s {2}│$/);
     expect(refining[3]).toMatch(/^│  [\u2801-\u28ff] Refining +│$/);
-    expect(refining.at(-2)).toContain("Esc Cancel · ? Help");
+    expect(refining.at(-2)).toContain("Esc Cancel · w Workspace · ? Help");
     expect(refining.at(-2)).not.toMatch(/x Cancel|Esc Close/);
     reader.help = true;
     const help = render(pending);
@@ -510,9 +511,41 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       expect(revising).toHaveLength(result.length);
       expect(revising[1]).toBe(refining[1]);
       expect(revising[3]).toMatch(status === "queued" ? /^│  Queued +│$/ : /^│  [\u2801-\u28ff] Revising +│$/);
-      expect(revising[4]).toContain("Frozen previous text");
+      expect(revising[4]).toContain("Revision preferences: Not recorded");
+      expect(revising[5]).toContain("Frozen previous text");
       expect(revising.at(-2)).not.toMatch(/Accept|Revise/);
     }
+  });
+
+  it("summarizes the selected run's submitted preferences without taking space from essential progress and actions", () => {
+    const reader = new QuickReader();
+    const theme = getThemeByName(name)!;
+    const pref = (name: string, id: string) => selectPreference({ scope: "project", version: 1, id, name, body: "Instruction" });
+    const run = record(1);
+    const pending = { ...run, status: "generating" as const, candidate: undefined, input: { ...run.input, preferences: [
+      pref("Clear\x1b[2J 🐙\nintent", "a"), pref("很长的名称".repeat(20), "b"), pref("Third", "c"),
+    ] } };
+    const render = (target = pending, width = 80, rows = 40) => reader.render(width, rows, target, { current: 1, total: 2 },
+      false, 0, theme, "dock", { useDraftHeight: true }).map(inside);
+    const large = render();
+    expect(large).toHaveLength(9);
+    expect(large[3]).toContain("Refining");
+    expect(large[4]).toBe("Preferences: Clear�[2J 🐙 intent · +2");
+    expect(large.at(-2)).toMatch(/Esc Cancel · ←→ Switch · w Workspace .*m Model/);
+    const narrow = render(pending, 24);
+    expect(narrow).toContain("Prefs: 3");
+    expect(narrow.at(-1)).toBe("Esc Cancel · w");
+    const revised = { ...pending, input: { ...pending.input, revision: { instruction: "Correct it", previousCandidate: "Earlier result" },
+      revisionPreferences: [pref("Keep examples", "revision")] } };
+    const revision = render(revised);
+    expect(revision[3]).toContain("Revising");
+    expect(revision[4]).toBe("Revision preferences: Keep examples");
+    expect(revision[5]).toBe("Earlier result");
+    expect(revision.join("\n")).not.toContain("Preferences: Clear");
+    const short = render(revised, 40, 11);
+    expect(short[1]).toContain("Revising");
+    expect(short[2]).toBe("Earlier result");
+    expect(short.at(-1)).toMatch(/Esc Cancel revision.* · w/);
   });
 
   it("animates generating without changing layout or treating status as focus", () => {

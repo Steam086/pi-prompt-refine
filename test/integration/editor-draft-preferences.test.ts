@@ -262,7 +262,7 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.complete).not.toHaveBeenCalled();
   });
 
-  it("restores the selected action after either way of opening a child and enables Workspace when the run settles", async () => {
+  it("restores the selected draft action after either way of opening a child", async () => {
     const h = await makeHarness();
     const result = deferred<ReturnType<typeof refinement>>();
     h.complete.mockReturnValueOnce(result.promise);
@@ -285,15 +285,11 @@ describe("Preferences for the editor's current draft", () => {
     press("m", enter);
     await vi.waitFor(() => expect(screen()).toBe(modelAction));
     expect(h.complete).not.toHaveBeenCalled();
-    press(up, up, enter, "w", "?");
-    expect(screen()).toContain("Refine · Help");
-    expect(screen()).not.toContain("w Workspace");
-    press(esc);
+    press(up, up, enter);
+    await vi.waitFor(() => expect(screen()).toContain("Refining"));
     result.resolve(refinement("Updated instructions"));
     await vi.waitFor(() => expect(screen()).toContain("Updated instructions"));
-    press("w");
-    expect(screen()).toMatch(/Prompts +Settings/);
-    press(esc, esc); await view;
+    press(esc); await view;
     expect(h.complete).toHaveBeenCalledTimes(1);
     expect(h.getEditor()).toBe(draft);
   });

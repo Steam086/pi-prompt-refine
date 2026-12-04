@@ -30,6 +30,7 @@ export interface TaskDisplayRecord extends Omit<RefineRecord, "input" | "origina
     "editingInstruction" | "budget"> & {
     revision?: Pick<NonNullable<RefineRequestInput["revision"]>, "instruction" | "previousCandidate">;
     preferences?: Pick<SelectedPreference, "name">[];
+    revisionPreferences?: Pick<SelectedPreference, "name">[];
     projectDiagnostics?: { warnings: string[] };
     project?: { snapshot: { warnings: string[] } };
   };
@@ -262,6 +263,7 @@ export class RefineHistory {
         revision: input.revision && { instruction: input.revision.instruction, previousCandidate: input.revision.previousCandidate },
         budget: input.budget && structuredClone(input.budget),
         preferences: input.preferences?.map(({ name }) => ({ name })),
+        revisionPreferences: input.revisionPreferences?.map(({ name }) => ({ name })),
         projectDiagnostics: warnings && { warnings: [...warnings] },
       },
     });

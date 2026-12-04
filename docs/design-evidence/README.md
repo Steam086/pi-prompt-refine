@@ -15,16 +15,16 @@ These are screenshots of Alacritty attached to an isolated tmux pane, not images
 
 These screenshots show the earlier layout. See [draft request evidence](../draft-request-evidence/README.md) for the current entry flow. To inspect it yourself, run `bash test/pty/demo.sh dark`, type `Long fixture: compare scheduling`, press the Refine shortcut, then Enter. Use `light` for the other theme. Neither uses a real provider or your Pi profile.
 
-## Reproduce the renderer captures
+## Capture the current renderer
 
 From the repository root with dependencies installed:
 
 ```sh
 npm test -- test/renderer/panel-design.test.ts
-REFINE_PANEL_DESIGN_CAPTURE=docs/design-evidence/after-100x30.md npm test -- test/renderer/panel-design.test.ts
+REFINE_PANEL_DESIGN_CAPTURE=/tmp/refine-panel-design.md npm test -- test/renderer/panel-design.test.ts
 ```
 
-For the baseline, copy `test/renderer/panel-design.test.ts` into a checkout of `37145ad`, create `docs/design-evidence/`, and run the capture command with `before-100x30.md` as the output. Capture mode records one representative case and omits the new frame-stability assertions; navigation, visible output, and action checks still run. Spinner and time are pinned for the capture.
+Capture mode records one representative case with a fixed spinner and clock. It does not regenerate the historical comparison above.
 
 ## Acceptance matrix
 
@@ -35,9 +35,9 @@ The [cross-flow test](../../test/renderer/panel-design.test.ts) follows the same
 | Prompts, Settings, and Prompt Editor | Tabs, empty and populated Prompts, and child-page frame positions; Settings persists only on explicit save; cancelling a draft leaves the host editor unchanged. |
 | Preferences Library and Defaults | Long mixed-language name and instructions, long list, stable split during focus movement, search and scroll to the end, inherited Project / enabled Global status. |
 | Quick Preferences | Search and Defaults navigation in the dock; cancellation returns to the original draft without a rewrite. |
-| Refining and Ready | Same frame and host editor position while the deferred rewrite finishes; long mixed-language result scrolls in Expanded and stays within the terminal through resize. |
+| Refining and Ready | Submitting from the menu keeps the waiting frame height and the editor row. The first result gets a larger reading area; the long mixed-language result scrolls in Expanded and stays within the terminal through resize. |
 | Model picker and Revise | Search a long model ID, reach thinking controls, cancel without requesting a run; cancel an edit, render a failed revision, and accept a later successful revision without sending it. |
 
-On the baseline, Refining was 6 rows in all five sizes. The long Ready result expanded it to 7, 9, 10, 13, and 15 rows respectively, moving Pi's editor down by the same difference. The Quick frame now stays at 10, 13, 16, 16 and 16 rows respectively throughout the compact flow. The test checks both its edges and the host editor row.
+On the baseline, Refining was 6 rows in all five sizes. The long Ready result expanded it to 7, 9, 10, 13, and 15 rows respectively. The current test keeps both the menu and the first Refining view at 9 rows, then checks that Ready uses 10, 13, 16, 16, and 16 rows respectively and leaves the editor visible below the dock. The saved captures above show an earlier version of the flow.
 
 This fixture uses a mocked provider and a recording terminal, not a physical terminal session. It does not verify keyboard or IME behavior reported by an actual emulator, font-dependent width differences, or human contrast perception. See [TUI conventions](../ui-conventions.md) for the broader renderer and interaction coverage.

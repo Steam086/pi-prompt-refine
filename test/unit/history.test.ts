@@ -32,6 +32,9 @@ describe("runtime request journal", () => {
   it("projects detached task rows without copying frozen request background", () => {
     const history = new RefineHistory();
     const source = record(1);
+    const preference = { id: "pref", version: 1, scope: "project" as const, name: "Original choice",
+      body: "Original instruction", sourceBody: "Original instruction" };
+    source.input = { ...input, preferences: [preference], revisionPreferences: [{ ...preference, name: "Revision choice" }] };
     history.restore([source, { ...record(2), input: { ...input, sessionId: "other" } }]);
     history.captureInput(1, "Prepared packet", { referencedDirectoryCount: 2, warnings: ["Directory limit reached"] });
     const rows = history.listForDisplay("session");
@@ -40,6 +43,8 @@ describe("runtime request journal", () => {
     expect(row.input.draft).toBe(source.input.draft);
     expect(row.candidate).toEqual({ text: source.candidate!.text });
     expect(row.input.projectDiagnostics?.warnings).toEqual(["Directory limit reached"]);
+    expect(row.input.preferences).toEqual([{ name: "Original choice" }]);
+    expect(row.input.revisionPreferences).toEqual([{ name: "Revision choice" }]);
     expect(row).not.toHaveProperty("originalInput");
     for (const key of ["systemPrompt", "preparedInput", "history"]) expect(row.input).not.toHaveProperty(key);
     row.input.model.id = "changed";

@@ -126,6 +126,13 @@ describe("quick preview transactions", () => {
 
     let view = open(h);
     expect(screen(h).split("\n")[3]).toMatch(/^│  Queued +│$/);
+    expect(screen(h)).toContain("w Workspace");
+    h.panelInput("w");
+    expect(screen(h)).toMatch(/Prompts +Settings/);
+    expect(screen(h)).toContain("Queued");
+    expect(h.complete).toHaveBeenCalledTimes(4);
+    h.panelInput("\x1b");
+    expect(screen(h).split("\n")[3]).toMatch(/^│  Queued +│$/);
     await tick(0);
     h.panelInput("\x1c"); await view;
 
@@ -631,6 +638,10 @@ describe("quick preview transactions", () => {
     h.complete.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     h.panelInput("f");
     h.panelInput("Another pass");
+    h.panelInput("\t"); h.panelInput("\r");
+    await vi.waitFor(() => expect(screen(h)).toContain("In Your Own Words"));
+    findPreference(h, "In Your Own Words");
+    h.panelInput(" "); h.panelInput("\x1b");
     h.panelInput("\x13");
     await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(2);
@@ -639,9 +650,10 @@ describe("quick preview transactions", () => {
     expect(pending.split("\n")[1]).toContain("Refine · ← Run 2/2 →");
     expect(pending.split("\n")[3]).toMatch(/[\u2801-\u28ff] Revising/);
     expect(pending).toContain("Editor changed");
+    expect(pending).toContain("Revision preferences: In Your Own Words");
     expect(pending).toContain("Previous first");
     expect(pending).not.toContain("Previous last");
-    if (!expanded) expect(pending).toContain("Previous line 10…");
+    if (!expanded) expect(pending).toContain("Previous line 9…");
     h.panelInput("\x1b[F");
     expect(screen(h)).toContain("Previous last");
     expect(pending).toContain("Esc Cancel revision");

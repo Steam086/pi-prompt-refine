@@ -31,7 +31,7 @@ export function isQuickRunning(record: TaskDisplayRecord): boolean {
 }
 
 export function canOpenQuickWorkspace(record: TaskDisplayRecord): boolean {
-  return record.status !== "unsent" && !isQuickRunning(record);
+  return record.status !== "unsent";
 }
 
 export function quickRevisionPreview(record: TaskDisplayRecord): string | undefined {
@@ -45,13 +45,18 @@ function quickHints(record: TaskDisplayRecord, expanded: boolean, multiple: bool
   if (!running && (expanded || record.candidate)) hints.push(["v", expanded ? "Back" : "Expand"]);
   if (record.status === "unsent") hints.push(["Enter", "Start"]);
   if (["cancelled", "error", "interrupted"].includes(record.status)) hints.push(["r", "Retry"]);
-  hints.push(["Esc", running ? (record.input.revision ? "Cancel revision" : "Cancel") : expanded ? "Back" : "Close"], ["?", "Help"]);
+  hints.push(["Esc", running ? (record.input.revision ? "Cancel revision" : "Cancel") : expanded ? "Back" : "Close"]);
+  if (running) {
+    if (multiple) hints.push(["←→", "Switch"]);
+    hints.push(["w", "Workspace"]);
+  }
+  hints.push(["?", "Help"]);
   if (running && hideKey) hints.push([formatBindingKey(hideKey), "Hide · keep running"]);
-  if (multiple) hints.push(["←→", "Switch"]);
+  if (!running && multiple) hints.push(["←→", "Switch"]);
   hints.push(["m", "Model"]);
   if (!expanded && (record.candidate || record.status === "unsent")) hints.push(["p", "Preferences"]);
   if (!expanded && !running) hints.push(["n", "New draft"]);
-  if (canOpenQuickWorkspace(record)) hints.push(["w", "Workspace"]);
+  if (!running && canOpenQuickWorkspace(record)) hints.push(["w", "Workspace"]);
   hints.push(["↑↓", "Scroll · PgUp/PgDn Page · Home/End"]);
   return hints;
 }
@@ -70,17 +75,19 @@ function quickHelp(hints: KeyHint[], width: number): string {
   return lines.join("\n");
 }
 
-function quickFooter(hints: KeyHint[], width: number, noteCount: number, shownNotes: number, theme: Theme, focused: boolean) {
+function quickFooter(hints: KeyHint[], width: number, noteCount: number, shownNotes: number, theme: Theme, focused: boolean, running: boolean) {
   const remaining = noteCount - shownNotes;
   const badge = remaining > 0 ? `[${remaining}${shownNotes ? " more" : ""} ${remaining === 1 ? "note" : "notes"}]` : "";
-  const priority = ["a", "Enter", "r", "Esc", "←→", "v", "m", "f", "?"];
-  if (!hints.some(([key]) => key === "←→")) priority.push("w");
+  const priority = ["a", "Enter", "r", "Esc", "←→", ...(running ? ["w"] : []), "v", "m", "f", "?"];
+  if (!running && !hints.some(([key]) => key === "←→")) priority.push("w");
   const shown = new Map<string, string>();
   let room = width + HINT_SEPARATOR.length;
   for (const key of priority) {
     const hint = hints.find(([shortcut]) => shortcut === key);
     if (!hint) continue;
-    const labels = key === "Esc" ? [hint[1], ...(hint[1] === "Cancel revision" ? ["Cancel"] : []), ""] : [hint[1]];
+    const labels = [hint[1]];
+    if (key === "Esc" && hint[1] === "Cancel revision") labels.push("Cancel");
+    if (key === "Esc" || (key === "w" && running)) labels.push("");
     const label = labels.find(text => visibleWidth(text ? `${key} ${text}` : key) + HINT_SEPARATOR.length <= room);
     if (label === undefined) continue;
     const expand = key === "v" && label === "Expand";
@@ -95,6 +102,27 @@ function quickFooter(hints: KeyHint[], width: number, noteCount: number, shownNo
   }
   return { text: hints.map(([key]) => shown.get(key)).filter(Boolean).join(theme.fg("muted", HINT_SEPARATOR)),
     acceptShown: shown.has("a") };
+}
+
+function submittedPreferenceSummary(record: TaskDisplayRecord, width: number): string {
+  const { revision, preferences, revisionPreferences, contextUnavailable } = record.input;
+  const selected = revision ? revisionPreferences : preferences;
+  const label = revision ? "Revision preferences" : "Preferences";
+  const fit = (...choices: string[]) => choices.find(text => visibleWidth(text) <= width) ?? "";
+  if (contextUnavailable || (revision && selected === undefined)) return fit(`${label}: Not recorded`, "Prefs: Unknown");
+  if (!selected?.length) return fit(`${label}: None`, "Prefs: None");
+  const names = selected.map(({ name }) => sanitizeTerminalText(name).replace(/\s+/g, " ").trim());
+  const full = `${label}: ${names.join(", ")}`;
+  if (visibleWidth(full) <= width) return full;
+  let prefix = `${label}: `;
+  let summary = "";
+  for (let i = 0; i < names.length - 1; i++) {
+    prefix += (i ? ", " : "") + names[i]!;
+    const line = `${prefix} · +${names.length - i - 1}`;
+    if (visibleWidth(line) > width) break;
+    summary = line;
+  }
+  return summary || fit(`${label}: ${names.length} selected`, `Prefs: ${names.length}`);
 }
 
 function quickHeader(title: string, details: string[], changed: boolean, record: TaskDisplayRecord, elapsed: number,
@@ -196,6 +224,8 @@ export class QuickReader {
     const progressInBody = progress && (previous === undefined || bodyHeight > 1);
     const generating = progress && record.status === "generating";
     const progressLine = generating ? `${runSpinnerFrame()} ${previous !== undefined ? "Revising" : labels.generating}` : labels.queued;
+    const submitted = progress && bodyHeight > Number(progressInBody) + Number(previous !== undefined)
+      ? submittedPreferenceSummary(record, inner) : "";
     let body = previous ?? record.candidate?.text ?? (running ? undefined :
       record.status === "unsent" ? record.input.draft : record.status === "error" ?
         (record.error === "timeout" ? "Model request timed out." : `Request failed: ${record.error ?? "failed"}`) :
@@ -218,7 +248,7 @@ export class QuickReader {
     const preview = compact && record.status === "generated" && this.previewNotes
       ? compactNotePreview(record.candidate?.additional, bodyHeight - this.lines.length, wrapWidth, theme)
       : { lines: [], shown: 0 };
-    this.view = Math.max(0, bodyHeight - Number(progressInBody) - questionLines.length - preview.lines.length);
+    this.view = Math.max(0, bodyHeight - Number(progressInBody) - Number(!!submitted) - questionLines.length - preview.lines.length);
     const anchor = this.anchors.get(this.key);
     const start = anchor ? this.lines.findIndex(line => line.paragraph === anchor.paragraph) : 0;
     const end = anchor ? this.lines.findLastIndex(line => line.paragraph === anchor.paragraph) : 0;
@@ -243,7 +273,8 @@ export class QuickReader {
       record, elapsed, inner, theme);
     const helpActions: KeyHint[] = [["Esc", "Back"], ...(overflow ? [["↑↓", "Scroll"] as const] : [])];
     const confirmationActions = fittingKeyHints([["Esc", "Back"], ["y", replacing ? "Replace" : "Confirm"]], Infinity, theme);
-    const footer = quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0, preview.shown, theme, this.focused);
+    const footer = quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0,
+      preview.shown, theme, this.focused, running);
     const visible = this.lines.slice(this.offset, this.offset + this.view);
     const continues = compact && overflow && this.offset + this.view < this.lines.length;
     if (continues) {
@@ -262,6 +293,7 @@ export class QuickReader {
     if (generating && width > 0 && this.focused && (progressInBody || layout.headerHeight)) animateRun?.(record.id);
     const display = resizeToConfirm ? [theme.fg("muted", "Resize to confirm")] : [
       ...(progressInBody ? [theme.fg(generating ? "text" : "muted", progressLine)] : []),
+      ...(submitted ? [theme.fg("muted", submitted)] : []),
       ...visible.map(({ text, styled }, index) => {
         const line = text + (continues && index === this.view - 1 ? CONTINUATION_MARK : "");
         return styled ? line + "\x1b[0m" : theme.fg(this.focused ? "text" : "muted", line);

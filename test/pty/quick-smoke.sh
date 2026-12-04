@@ -118,6 +118,8 @@ wait_for '❯ Refine draft'
 key Enter
 wait_for 'Refining'
 wait_for 'Esc Cancel'
+wait_for 'w Workspace'
+wait_for 'Preferences: None'
 capture refining
 key Escape
 for ((i=0; i<100; i++)); do
