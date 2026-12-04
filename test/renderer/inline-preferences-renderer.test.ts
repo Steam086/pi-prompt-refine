@@ -56,8 +56,9 @@ describe.each(["regular", "fullscreen"] as const)("inline preference rendering (
       const initial = render();
       const plain = initial.map(stripVTControlCharacters);
       const selectedAt = plain.findIndex((line) => line.includes("› ○ Unsent"));
-      expect(plain[selectedAt]).toContain("Original prompt");
-      expect(plain[selectedAt + 1]).toContain("Current 中文😀");
+      const [title, summary] = plain[selectedAt]!.split(" │ ");
+      expect(title).toContain("› ○ Unsent · Current 中文😀");
+      expect(summary).toContain("Original prompt");
       expect(initial.join("\n")).toContain(theme.fg("muted", sanitizeTerminalText(entries[0]!.metadata!.description!)));
       const tabStrip = (lines: string[]) => {
         const line = lines.find((row) => row.includes(" Prompts "))!;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Prompts tree uses single-line excerpts as titles instead of repeated `Earlier` and `Original prompt` labels. The reading pane still shows the full original.
+
 - On macOS, **Preferences** defaults to `Ctrl+Q`, or `Alt+P` if Pi or Refine already uses `Ctrl+Q`. Existing explicit bindings are unchanged. Edit either **Preferences** or **Refine / Open** in **Settings → Keyboard shortcuts**.
 
 - In Workspace Preview, press `p` on a finished original or run to change preferences for new runs of that original. Press `P` for session preferences instead. Earlier runs and exact retries keep their original selections.

@@ -29,6 +29,13 @@ See the [documentation index](docs/index.md) for other topics.
 
 See [UI conventions](docs/ui-conventions.md) for page-specific contracts. Extend existing components before adding abstractions or dependencies.
 
+### Structural hierarchy and information redundancy
+
+- Show user-authored content as the item title. Give it more visual weight than generic labels and metadata.
+- Use grouping, indentation and tree guides to show relationships. Do not repeat a parent label on its children.
+- Keep type labels in detail views when they clarify what is shown.
+- Leave space between distinct groups, not between a parent and its children.
+
 ## Guardrails and checks
 
 - Write comments only when necessary. Prefer names, types, and code structure to express intent. Don't restate the implementation; use comments for information maintainers need but cannot reliably infer from the code, such as external constraints or public API contracts.

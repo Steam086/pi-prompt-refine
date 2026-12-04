@@ -49,16 +49,17 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
     expect(wide.slice(0, at).join("\n")).toContain("privacy");
   });
 
-  it("keeps the wide original excerpt stable with Earlier open or closed", () => {
+  it("keeps the clipped original title stable when focus moves to its child", () => {
     const run = record(3);
     run.input.draft = "先检查这个显示问题，再区分原稿摘要和请求结果。😀\x1b[2J ".repeat(5);
     run.input.draft = `原稿开头 ${run.input.draft} 原稿结尾`;
-    for (const usage of [false, true]) {
-      const f = create(theme, usage, [run]);
+    for (const archived of [false, true]) {
+      run.archivedAt = archived ? 1 : undefined;
+      const f = create(theme, archived, [run]);
       f.position.selectedTaskId = run.taskId;
-      const panel = new TaskPanel(f.actions, f.theme, () => f.size.rows, getKeybindings(), usage, f.position,
+      const panel = new TaskPanel(f.actions, f.theme, () => f.size.rows, getKeybindings(), archived, f.position,
         width => workspaceLayout(width, f.size.rows));
-      for (const [columns, rows, spacious] of [[160, 50, true], [100, 24, false], [118, 40, true], [160, 50, true]] as const) {
+      for (const [columns, rows] of [[160, 50], [100, 24], [118, 40], [160, 50]] as const) {
         f.size.rows = rows;
         const split = f.theme.fg("muted", " │ ");
         const left = () => panel.render(columns).filter(line => line.includes(split)).map(line => line.split(split)[0]!);
@@ -70,14 +71,11 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
         const plain = (lines: string[]) => lines.map(line => stripVTControlCharacters(line).trim());
         const first = plain(parent), second = plain(child);
         for (const row of [...parent, ...child]) expect(row).not.toContain("\x1b[2J");
-        const runAt = spacious ? 3 : 1;
-        expect(first[runAt]).toContain("model-3");
-        expect(second[runAt]).toMatch(/^› └─ model-3/);
-        if (!spacious) continue;
-        expect(first[0]).toMatch(/^› ▾ Original prompt/);
-        expect(first.slice(1, 3)).toEqual(second.slice(1, 3));
-        expect(first[2]).toMatch(/^│ \S/);
-        expect(parent[2]).toContain(f.theme.bg("selectedBg", "probe").split("probe")[0]);
+        const titleAt = first.findIndex(line => line.includes("原稿开头"));
+        expect(first[titleAt]).toMatch(/^› +▾ 原稿开头 .*….*原稿结尾$/);
+        expect(second[titleAt]).toBe(first[titleAt]!.slice(1).trimStart());
+        expect(first[titleAt + 1]).toMatch(/^└─ model-3/);
+        expect(second[titleAt + 1]).toMatch(/^› +└─ model-3/);
       }
       expect(f.actions.run).not.toHaveBeenCalled();
       expect(f.actions.activate).not.toHaveBeenCalled();

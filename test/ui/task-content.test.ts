@@ -31,7 +31,10 @@ describe("Tasks preview hierarchy", () => {
     const pane = content.pane(row, 105, 30, previewOptions);
     const plain = pane.lines.map(stripVTControlCharacters);
     expect(pane.lines[0]).toContain(theme.fg("text", theme.bold("Original prompt")));
-    expect(pane.lines[0]).toContain(theme.fg("muted", "1 runs · 0 active"));
+    expect(pane.lines[0]).toContain(theme.fg("muted", "1 run · 0 active"));
+    const queued = { ...record(2), status: "queued" as const };
+    expect(content.paneHeader({ ...row, records: [run, queued] }, 105, previewOptions)[0])
+      .toContain(theme.fg("muted", "2 runs · 1 active"));
     expect(visibleWidth(pane.lines[0]!)).toBe(105); // Statistics remain right aligned.
     expect(pane.lines[1]).toContain(theme.fg("muted", content.preferenceSummary(run)));
     expect(pane.lines[1]).not.toContain("\x1b[1m");

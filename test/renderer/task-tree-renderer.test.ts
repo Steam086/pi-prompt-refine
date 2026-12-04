@@ -50,7 +50,7 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       tui.start();
       const initial = right(render());
       expect(initial[0]).toContain(theme.fg("text", theme.bold("Original prompt")));
-      expect(initial[0]).toContain(theme.fg("muted", "1 runs · 0 active"));
+      expect(initial[0]).toContain(theme.fg("muted", "1 run · 0 active"));
       expect(initial[1]).toContain(theme.fg("muted", "Preferences: 2 · Neutral Prompt Tone, Prompt Bullet Structure"));
       expect(initial[2]).toContain(theme.fg("muted", "─".repeat(88)));
       expect(strip(initial[3]!).trim()).toBe("");
@@ -89,7 +89,9 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
     const underline = vi.spyOn(theme, "underline").mockImplementation((text) => `\x1b[4m${text}\x1b[24m`);
     const records = [record(1), record(2), record(3, 2)];
     for (const record of records) record.archivedAt = 1;
-    records[0]!.input.draft = "Original 中文😀\x1b[2J";
+    records[0]!.input.draft = "完成此改动并提交😀\x1b[2J\n保留后续原文";
+    records[2]!.input.draft = "考虑如何合理修复此 bug";
+    records[0]!.acceptedAt = 1;
     records[1]!.input.model.id = "模型😀\x1b[2J";
     const position: TaskPanelPosition = { selectedTaskId: 1 };
     const accept = vi.fn();
@@ -127,14 +129,25 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       expect(writes.join("")).toContain(formatKeyHint(["Esc", "Close"], theme));
       expect(writes.join("")).toContain(theme.fg("accent", theme.bold("›")));
       expect(writes.join("")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Prompts "))));
-      const root = left(initial).findIndex((line) => line.includes("› ▾ Earlier · Original prompt"));
+      const tree = left(initial);
+      expect(tree.join("\n")).not.toContain("Original prompt");
+      expect(tree.filter(line => line.includes("Earlier"))).toEqual(["    ▾ Earlier · 2 prompts"]);
+      expect(strip(initial[tabs + 1]!).trim()).toBe("");
+      const root = tree.findIndex((line) => line.includes("›   ▾ 完成此改动并提交😀"));
       expect(root).toBeGreaterThanOrEqual(0);
-      expect(left(initial)[root + 1]).toContain("  │ Original 中文😀");
-      expect(left(initial)[root + 2]!.trim()).toBe("│");
+      const earlier = tree.findIndex(line => line.includes("▾ Earlier"));
+      expect(tree[earlier + 1]).toContain("▾ 考虑如何合理修复此 bug");
+      expect(tree[root - 1]).toBe("");
+      expect(tree[root + 1]).toContain("    ├─ 模型😀");
+      expect(tree[root + 2]!.trim()).toBe("│  #2 · openai-codex · 23s");
+      expect(tree[root + 3]).toMatch(/└─ model-1 +✓ Accepted$/);
+      const summary = initial.map(line => line.split(theme.fg("muted", " │ "))[1] ?? "").join("\n");
+      expect(summary).toContain(theme.fg("text", theme.bold("Original prompt")));
+      expect(strip(summary)).toContain("保留后续原文");
       expect(strip(writes.join(""))).toContain("├─ 模型😀");
       input("\x1b[B");
       const selected = render();
-      const active = selected.findIndex((line) => strip(line).includes("› ├─ 模型😀"));
+      const active = selected.findIndex((line) => strip(line).includes("›   ├─ 模型😀"));
       expect(selected[active]).toContain(theme.fg("muted", "├─ "));
       expect(selected[active]).toContain(theme.fg("accent", theme.bold("›")));
       expect(selected[active]).toContain(theme.fg("success", "✓ Done"));
@@ -147,7 +160,7 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       expect(position.selectedId).toBe(2);
       input("\t"); input("\x1b[B");
       const last = left(render());
-      const lastAt = last.findIndex((line) => line.includes("› └─ model-1"));
+      const lastAt = last.findIndex((line) => line.includes("›   └─ model-1"));
       expect(last[lastAt + 1]!.trimStart()).toBe("#1 · openai-codex · 23s");
       expect(last[lastAt + 2]!.trim()).toBe("");
       for (const [columns, rows] of [[45, 14], [160, 14], [100, 40], [160, 60]]) {

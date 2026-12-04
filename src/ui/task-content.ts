@@ -104,9 +104,11 @@ export class TaskContent {
     const { record, records } = row;
     const title = row.original ? "Original prompt" : record.input.model.id;
     const warningWidth = visibleWidth(budgetWarning(record));
-    let status = row.original && record.status !== "unsent"
-      ? this.muted(`${records.filter((r) => r.status !== "unsent").length} runs · ${records.filter(pending).length} active`)
-      : this.styledBadge(record);
+    let status: string;
+    if (row.original && record.status !== "unsent") {
+      const runs = records.filter((r) => r.status !== "unsent").length;
+      status = this.muted(`${runs} run${runs === 1 ? "" : "s"} · ${records.filter(pending).length} active`);
+    } else status = this.styledBadge(record);
     const runPreview = options.taskPreview && !row.original;
     const titleText = previewDetails || runPreview ? this.theme.fg("text", sanitizeTerminalText(title)) : this.heading(title);
     const resultPreview = runPreview && record.status === "generated" && !!record.candidate;

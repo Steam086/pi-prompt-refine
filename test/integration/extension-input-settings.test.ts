@@ -160,7 +160,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.panelInput("\r");
     await flushPromises();
     expect(harness.complete).toHaveBeenCalledTimes(1); // Same captured input is not a new request.
-    expect(harness.panelLines().join("\n")).toMatch(/Original…[^\n]*sted line/); // Compact summary shows both ends; payload above is exact.
+    expect(harness.panelLines().join("\n")).toMatch(/▾ Original\s*…[^\n]*sted line/); // Compact title shows both ends; payload above is exact.
     harness.panelInput("q");
     await view;
     expect(harness.getEditor()).toBe(mainDraft);

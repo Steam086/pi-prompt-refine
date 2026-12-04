@@ -78,7 +78,7 @@ describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", 
     const { terminal, writes, input } = createRecordingTerminal({ rows: 40, columns: 120 });
     const tui = mode === "regular" ? new TuiMainScreen(terminal) : new TuiAltScreen(terminal);
     const theme = getThemeByName(themeName)!;
-    const request = { draft: "Earlier 中文😀\x1b[2J", sessionId: "s", branchLeafId: null, roundId: 1,
+    const request = { draft: "历史原稿 中文😀\x1b[2J", sessionId: "s", branchLeafId: null, roundId: 1,
       model: { provider: "p", id: "model" }, systemPrompt: "Policy", history: selectHistory([], 0, 0) };
     const source: RefineRecord = { id: 1, taskId: 1, kind: "refine", status: "generated", createdAt: 1, archivedAt: 1, input: request,
       candidate: { ...request, requestId: 1, recordId: 1, generation: 0, version: 1, text: "Earlier result 中文😀" } };
@@ -136,16 +136,18 @@ describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", 
         if (columns === 120) {
           const heading = before.findIndex(row => row.left.includes("› ▾ Earlier"));
           expect(heading).toBeGreaterThanOrEqual(0);
-          expect(before[heading + 1]?.left).toContain("▾ Earlier · Original prompt");
+          expect(before[heading + 1]?.left).toContain("▾ 历史原稿 中文😀");
           expect(after[heading]?.left).toContain("▾ Earlier · 1 prompt");
-          expect(after[heading + 1]?.left).toContain("› ▾ Earlier · Original prompt");
+          expect(after[heading + 1]?.left).toContain("›   ▾ 历史原稿 中文😀");
+          expect(after[heading + 2]?.left).toContain("└─ model");
+          expect(after.every(row => !row.left.includes("Original prompt"))).toBe(true);
           expect(after.map(row => row.column)).toEqual(before.map(row => row.column));
           expect(before.every(row => !row.right)).toBe(true);
-          expect(after.map(row => row.right)).toContainEqual(expect.stringContaining("Earlier 中文😀"));
+          expect(after.map(row => row.right)).toContainEqual(expect.stringContaining("历史原稿 中文😀"));
         } else {
           expect(before).toEqual([]);
           expect(after).toEqual([]);
-          expect(stripVTControlCharacters(selected.join("\n"))).toContain("› ▾ Earlier ·");
+          expect(stripVTControlCharacters(selected.join("\n"))).toContain("›   ▾ 历");
         }
         input("\x1b[A"); expect(render()).toEqual(expanded);
         input("\r"); expect(render()).toEqual(frame);

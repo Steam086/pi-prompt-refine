@@ -8,7 +8,7 @@ import type { HistoryStorageStatus } from "./history-store.js";
 import { fittingHints, panelConfirmation, panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
 import { confirmationKeyHints, fittingKeyHints, passiveHeaderHints, type KeyHint } from "./key-hints.js";
 import { sanitizeTerminalText } from "./presentation.js";
-import { selectionWindow } from "./selection-window.js";
+import { selectionRange } from "./selection-window.js";
 import type { InlinePreferences } from "./inline-preferences.js";
 import { TaskContent, pending, type TaskRow as Row } from "./ui/task-content.js";
 import { renderTaskDocument, type TaskDocument } from "./ui/task-documents.js";
@@ -79,11 +79,11 @@ export class TaskPanel {
   private original = false;
   private viewport = 1;
   private listCapacity?: number;
-  private listSelectionKey?: string;
+  private listViewport?: { selectionKey: string; height: number; showRunMeta: boolean };
   private top = 0;
   private navigationDirection = 1;
   private readonly projections = new Map<boolean, TaskEntries>();
-  private rowLines = new WeakMap<Row, { width: number; height: number; elapsed?: number; variants: Map<string, string[]> }>();
+  private rowLines = new WeakMap<Row, { width: number; showRunMeta: boolean; elapsed?: number; variants: Map<boolean, string[]> }>();
   private notice = "";
   private noticeColor: "muted" | "warning" | "error" = "muted";
   private readonly readingMouse = new ReadingMouse();
@@ -579,115 +579,86 @@ export class TaskPanel {
     this.viewport = result.viewport;
     return result.lines;
   }
-  private renderList(entries: TaskEntries, selected: Row | undefined, width: number, height: number, rowHeight: number): string[] {
+  private renderList(entries: TaskEntries, selected: Row | undefined, width: number, height: number, showRunMeta: boolean): string[] {
     const { rows, positions } = entries;
-    const selectedKey = this.selectionKey();
-    const selectedIndex = positions.get(selectedKey) ?? 0;
-    const baseCapacity = Math.max(1, Math.floor(height / rowHeight));
-    const earlierIndex = positions.get(EARLIER) ?? -1;
-    const canFitExtra = earlierIndex >= 0 && height > baseCapacity * rowHeight;
-    // The short heading frees an extra slot only when it falls inside the larger window.
-    const capacityAt = (start: number) => baseCapacity + Number(canFitExtra && earlierIndex >= start && earlierIndex <= start + baseCapacity);
-    const lastStart = Math.max(0, rows.length - capacityAt(Math.max(0, rows.length - baseCapacity - 1)));
-    const anchored = Math.min(positions.get(this.position.topRowKey ?? "") ?? this.top, lastStart);
-    const anchoredCapacity = capacityAt(anchored);
-    const keepsSelection = selectedIndex >= anchored && selectedIndex < anchored + anchoredCapacity;
-    const sameSelection = this.listSelectionKey === undefined || this.listSelectionKey === selectedKey;
-    if (this.position.topRowKey && sameSelection && keepsSelection && (this.listCapacity === undefined || this.listCapacity === anchoredCapacity)) {
-      this.top = anchored;
-    } else {
-      const startFor = (capacity: number) => selectionWindow(rows.length, selectedIndex, capacity, anchored, undefined, 0, this.navigationDirection).start;
-      const largerStart = canFitExtra ? startFor(baseCapacity + 1) : undefined;
-      this.top = largerStart !== undefined && capacityAt(largerStart) > baseCapacity ? largerStart : startFor(baseCapacity);
-    }
-    this.listSelectionKey = selectedKey;
-    const capacity = capacityAt(this.top);
-    this.listCapacity = capacity;
-    const topRow = rows[this.top];
+    const selectionKey = this.selectionKey();
+    const viewport = this.listViewport;
+    const rowHeight = (row: ListRow) => showRunMeta && row !== EARLIER && !row.original ? 2 : 1;
+    const hasGap = (index: number, row: ListRow) => showRunMeta && index > 0 && rows[index - 1] !== EARLIER
+      && (row === EARLIER || row.original);
+    const { start, end } = selectionRange(rows.length, positions.get(selectionKey) ?? 0, height,
+      positions.get(this.position.topRowKey ?? "") ?? this.top, this.navigationDirection, {
+        first: (index) => rowHeight(rows[index]!),
+        next: (index) => rowHeight(rows[index]!) + Number(hasGap(index, rows[index]!)),
+        preserveStart: !!this.position.topRowKey && (!viewport ||
+          viewport.selectionKey === selectionKey && viewport.height === height && viewport.showRunMeta === showRunMeta),
+      });
+    this.listViewport = { selectionKey, height, showRunMeta };
+    this.listCapacity = Math.max(1, end - start);
+    this.top = start;
+    const topRow = rows[start];
     this.position.topRowKey = topRow && this.rowKey(topRow);
-    return rows.slice(this.top, this.top + capacity).flatMap((row) => {
-      if (row === EARLIER) return [this.earlierHeading(entries, width)];
+    return rows.slice(start, end).flatMap((row, offset) => {
+      const gap = offset > 0 && hasGap(start + offset, row) ? [""] : [];
+      if (row === EARLIER) return [...gap, this.earlierHeading(entries, width)];
       const active = row === selected;
-      const focusedTaskOriginal = row.original && row.record.taskId === selected?.record.taskId;
-      const summarizeCompact = focusedTaskOriginal && !selected?.original && rowHeight === 1;
-      const elapsed = rowHeight > 1 && !row.original ? this.elapsedSeconds(row.record) : undefined;
-      const variant = [active, focusedTaskOriginal, summarizeCompact].join(":");
+      const elapsed = rowHeight(row) > 1 ? this.elapsedSeconds(row.record) : undefined;
       let cache = this.rowLines.get(row);
-      if (!cache || cache.width !== width || cache.height !== rowHeight || cache.elapsed !== elapsed) {
-        cache = { width, height: rowHeight, elapsed, variants: new Map() };
+      if (!cache || cache.width !== width || cache.showRunMeta !== showRunMeta || cache.elapsed !== elapsed) {
+        cache = { width, showRunMeta, elapsed, variants: new Map() };
         this.rowLines.set(row, cache);
       }
-      let lines = cache.variants.get(variant);
+      let lines = cache.variants.get(active);
       if (!lines) {
-        lines = this.renderListRow(row, width, rowHeight, { active, focusedTaskOriginal, summarizeCompact, elapsedSeconds: elapsed });
-        cache.variants.set(variant, lines);
+        lines = this.renderListRow(row, width, active, showRunMeta, elapsed);
+        cache.variants.set(active, lines);
       }
-      return lines;
+      return [...gap, ...lines];
     });
   }
-  private renderListRow(row: Row, leftWidth: number, rowHeight: number,
-    { active, focusedTaskOriginal, summarizeCompact, elapsedSeconds }: {
-      active: boolean; focusedTaskOriginal: boolean; summarizeCompact: boolean; elapsedSeconds?: number;
-    }): string[] {
+  private renderListRow(row: Row, leftWidth: number, active: boolean, showRunMeta: boolean, elapsedSeconds?: number): string[] {
     const { record } = row;
-    const old = record.archivedAt !== undefined;
-    const children = row.records.filter((record) => record.status !== "unsent");
-    const lastChild = record.id === Math.min(...children.map((record) => record.id));
-    const continuation = children.length > 0 && (row.original || !lastChild) ? "  │" : "   ";
-    const prefix = `${active ? "›" : " "} ${lastChild ? "└─" : "├─"} `;
-    const badge = this.content.badge(record);
-    const ambiguous = !row.original && rowHeight === 1 && row.records.some(({ input }) => input.model.id === record.input.model.id && input.model.provider !== record.input.model.provider);
-    const identity = ambiguous ? `#${record.id} ${record.input.model.id} · ${record.input.model.provider}` : record.input.model.id;
+    const inset = record.archivedAt !== undefined ? "   " : " ";
+    const marker = active ? "›" : " ";
     const clip = (text: string, columns = leftWidth) => stripVTControlCharacters(truncateToWidth(text, columns, "…"));
-    const model = clip(sanitizeTerminalText(identity), Math.max(1, leftWidth - visibleWidth(prefix + badge) - 1));
-    const draft = record.input.draft.replace(/\s+/g, " ") || "Empty prompt";
-    const cleanDraft = summarizeCompact ? sanitizeTerminalText(draft) : draft;
-    const summaryWidth = Math.max(1, leftWidth - 4);
-    const excerpt = summarizeCompact && visibleWidth(cleanDraft) > summaryWidth
-      ? clip(cleanDraft, Math.ceil(summaryWidth / 2)) + sliceByColumn(cleanDraft, visibleWidth(cleanDraft) - Math.floor(summaryWidth / 2), Math.floor(summaryWidth / 2)) : draft;
-    const label = row.original
-      ? `${active ? "›" : " "} ${record.status === "unsent" ? `○ Unsent ·${record.input.preferences?.length ? ` P:${record.input.preferences.length} ·` : ""}` : "▾"} ${old ? "Earlier · " : ""}${rowHeight > 1 ? "Original prompt" : excerpt}`
-      : `${prefix}${model}${" ".repeat(Math.max(1, leftWidth - visibleWidth(prefix + model + badge)))}${badge}`;
-    const clean = clip(sanitizeTerminalText(label));
-    const emphasize = (text: string) => active && rowHeight > 1 ? this.theme.bold(text) : text;
     const primary = (text: string) => this.theme.fg("text", active ? this.theme.bold(text) : text);
-    // Selection survives a reading-focus change. Accent only the existing
-    // cursor, not model identities, tree guides or semantic status badges.
-    const cursor = active && clean.startsWith("›")
-      ? this.theme.fg("accent", this.theme.bold("›")) : primary(clean.slice(0, 1));
-    let text: string;
-    if (row.original) {
-      const earlierAt = old ? clean.indexOf("Earlier · ") : -1;
-      text = cursor + (earlierAt < 0 ? primary(clean.slice(1))
-        : primary(clean.slice(1, earlierAt)) + this.content.muted("Earlier · ") + primary(clean.slice(earlierAt + 10)));
-    } else {
-      const badgeAt = Math.min(clean.length, label.length - badge.length);
-      const gutterEnd = Math.min(visibleWidth(prefix), badgeAt);
-      const status = clean.slice(badgeAt);
-      text = cursor + primary(clean.slice(1, 2)) + this.content.muted(clean.slice(2, gutterEnd)) + primary(clean.slice(gutterEnd, badgeAt))
-        + emphasize(status.startsWith("⚠ ") ? this.theme.fg("warning", "⚠ ") + this.theme.fg(this.content.color(record), status.slice(2))
-          : this.theme.fg(this.content.color(record), status));
-    }
+    const cursor = (text: string) => active && text.startsWith("›")
+      ? this.theme.fg("accent", this.theme.bold("›")) : primary(text.slice(0, 1));
     const highlight = (line: string) => active
       ? this.theme.bg("selectedBg", line + " ".repeat(Math.max(0, leftWidth - visibleWidth(line)))) : line;
-    if (rowHeight === 1) return [highlight(text)];
-    if (focusedTaskOriginal && children.length) {
-      const columns = leftWidth - 4;
-      const excerpt = clip(sanitizeTerminalText(draft), columns * 2);
-      const lines = wrapTextWithAnsi(excerpt, columns);
-      const guide = this.content.muted(continuation) + " ";
-      return [highlight(text), highlight(guide + this.theme.fg("text", lines[0] ?? "")), lines[1]
-        ? highlight(guide + this.theme.fg("text", clip(lines.slice(1).join(" "), columns))) : this.content.muted(continuation.trimEnd())];
+    if (row.original) {
+      const status = record.status === "unsent" ? `○ Unsent ·${record.input.preferences?.length ? ` P:${record.input.preferences.length} ·` : ""}` : "▾";
+      const prefix = `${marker}${inset}${status} `;
+      const draft = sanitizeTerminalText(record.input.draft).replace(/\s+/g, " ").trim() || "Empty prompt";
+      const room = Math.max(0, leftWidth - visibleWidth(prefix));
+      const tail = record.status === "unsent" ? 0 : Math.floor(room / 2);
+      const draftWidth = visibleWidth(draft);
+      const excerpt = tail && draftWidth > room
+        ? clip(draft, room - tail) + sliceByColumn(draft, draftWidth - tail, tail, true) : draft;
+      const label = clip(prefix + excerpt);
+      return [highlight(cursor(label) + primary(label.slice(1)))];
     }
-    const gap = row.original ? " " : "  ";
-    const detail = row.original ? draft
-      : `#${record.id} · ${record.input.model.provider}${elapsedSeconds !== undefined ? ` · ${elapsedSeconds}s` : ""}`;
-    const clipped = clip(sanitizeTerminalText(detail), leftWidth - visibleWidth(continuation + gap));
-    // Keep the parent/sibling spine through secondary lines and spacing,
-    // but stop after the final child so separate prompts never join together.
-    return [highlight(text),
-      highlight(this.content.muted(continuation) + gap + this.theme.fg(row.original ? "text" : "muted", clipped)),
-      this.content.muted(continuation.trimEnd())];
+    const lastChild = !row.records.some((other) => other.status !== "unsent" && other.id < record.id);
+    const prefix = `${marker}${inset}${lastChild ? "└─" : "├─"} `;
+    const badge = this.content.badge(record);
+    const ambiguous = !showRunMeta && row.records.some(({ input }) => input.model.id === record.input.model.id && input.model.provider !== record.input.model.provider);
+    const identity = ambiguous ? `#${record.id} ${record.input.model.id} · ${record.input.model.provider}` : record.input.model.id;
+    const model = clip(sanitizeTerminalText(identity), Math.max(1, leftWidth - visibleWidth(prefix + badge) - 1));
+    const label = `${prefix}${model}${" ".repeat(Math.max(1, leftWidth - visibleWidth(prefix + model + badge)))}${badge}`;
+    const clean = clip(label);
+    const badgeAt = Math.min(clean.length, label.length - badge.length);
+    const gutterEnd = Math.min(prefix.length, badgeAt);
+    const status = clean.slice(badgeAt);
+    const coloredStatus = status.startsWith("⚠ ") ? this.theme.fg("warning", "⚠ ") + this.theme.fg(this.content.color(record), status.slice(2))
+      : this.theme.fg(this.content.color(record), status);
+    const title = cursor(clean) + primary(clean.slice(1, 1 + inset.length))
+      + this.content.muted(clean.slice(1 + inset.length, gutterEnd)) + primary(clean.slice(gutterEnd, badgeAt))
+      + (active && showRunMeta ? this.theme.bold(coloredStatus) : coloredStatus);
+    if (!showRunMeta) return [highlight(title)];
+    const continuation = ` ${inset}${lastChild ? " " : "│"}  `;
+    const detail = `#${record.id} · ${record.input.model.provider}${elapsedSeconds !== undefined ? ` · ${elapsedSeconds}s` : ""}`;
+    const clipped = clip(sanitizeTerminalText(detail), leftWidth - visibleWidth(continuation));
+    return [highlight(title), highlight(this.content.muted(continuation) + this.theme.fg("muted", clipped))];
   }
   private renderEmptyBody(width: number, height: number, showNewDraft: boolean, center = false): readonly string[] {
     const title = wrapTextWithAnsi("No current prompts.", width).map(line => this.theme.fg("text", line));
@@ -826,8 +797,8 @@ export class TaskPanel {
     }
     const title = this.inspecting ? (other ? "Compare results" : "Prompt details") : "Refine";
     const feedback = this.notice ? this.theme.fg(this.noticeColor, sanitizeTerminalText(this.notice)) : "";
-    const selectedEarlier = selected?.record.archivedAt !== undefined;
-    const earlier = this.retainedEarlier ? this.content.muted(layout.innerWidth >= 40 ? "Earlier · kept open" : "Earlier") : selectedEarlier ? this.content.muted("Earlier") : "";
+    const earlier = this.retainedEarlier ? this.content.muted(layout.innerWidth >= 40 ? "Earlier · kept open" : "Earlier")
+      : this.inspecting && selected?.record.archivedAt !== undefined ? this.content.muted("Earlier") : "";
     const inspectionSubtitle = this.inspecting && run && !other
       ? truncateToWidth(this.theme.fg("text", sanitizeTerminalText(`#${run.id} · ${run.input.model.id}`)), layout.innerWidth, "…") : "";
     const separator = this.content.muted(" · ");
@@ -856,11 +827,11 @@ export class TaskPanel {
     const split = hasPromptRows && !this.inspecting && !this.retainedEarlier && layout.innerWidth >= 72;
     const leftWidth = split ? Math.min(layout.innerWidth >= 120 ? 48 : 36, Math.floor(layout.innerWidth / 3)) : layout.innerWidth;
     const rightWidth = split ? layout.innerWidth - leftWidth - 3 : layout.innerWidth;
-    const rowHeight = split && layout.innerWidth >= 100 && chrome.layout.bodyHeight >= 24 ? 3 : 1;
+    const showRunMeta = split && layout.innerWidth >= 100 && chrome.layout.bodyHeight >= 24;
     const empty = showEmpty && rows.length ? this.renderEmptyBody(leftWidth, height - Number(earlierCount > 0), newDraftInBody)
       .slice(0, Math.max(0, height - Number(earlierCount > 0))) : [];
     const list = !this.inspecting && !this.retainedEarlier && (split || !this.reading && !this.preferenceFocus) && rows.length
-      ? [...empty, ...this.renderList(entries, selected, leftWidth, height - empty.length, rowHeight)] : [];
+      ? [...empty, ...this.renderList(entries, selected, leftWidth, height - empty.length, showRunMeta)] : [];
     let body: string[];
     const bodyOrigin = {
       x: chrome.layout.inset,

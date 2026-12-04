@@ -95,7 +95,7 @@ describe("prompt tree and inspection", () => {
         expect(cell).toContain(f.theme.fg("accent", f.theme.bold("›")));
         expect(cell).toContain(f.theme.bg("selectedBg", "probe").split("probe")[0]);
         expect(fg.mock.calls.some(([token, value]) => token === "text" && value.includes("\x1b[1m") &&
-          value.includes(original ? (width === 160 ? "Original prompt" : "Original 中文😀") : "模型😀"))).toBe(true);
+          value.includes(original ? "Original 中文😀" : "模型😀"))).toBe(true);
         if (!original) {
           expect(cell).toContain(f.theme.fg("muted", "└─ "));
           expect(cell).toContain(f.theme.fg("success", "✓ Done"));
@@ -194,8 +194,8 @@ describe("prompt tree and inspection", () => {
     }
     const original = left(panel.render(160));
     const titleAt = original.findIndex((line) => stripVTControlCharacters(line).includes("›"));
-    expect(stripVTControlCharacters(original[titleAt]!)).toContain("Original prompt");
-    expect(original[titleAt + 1]).toContain(f.theme.fg("text", sanitizeTerminalText(records[0]!.input.draft)));
+    expect(stripVTControlCharacters(original[titleAt]!)).toContain(`› ▾ ${sanitizeTerminalText(records[0]!.input.draft)}`);
+    expect(stripVTControlCharacters(original[titleAt + 1]!)).toContain("├─ model-24");
     expect(original.join("\n")).not.toContain("\x1b[2J");
     expect(f.position.selectedTaskId).toBe(1);
     expect(f.actions.run).not.toHaveBeenCalled();
@@ -205,6 +205,7 @@ describe("prompt tree and inspection", () => {
   it.each(["dark", "light"])("connects spacious roots and siblings but leaves separate prompts and Unsent leaves unjoined (%s)", (name) => {
     const records = [record(1), record(2), { ...record(3, 2), archivedAt: 1 }, record(4, 3)];
     records[0]!.input.draft = "Original 中文😀\x1b[2J";
+    records[2]!.input.draft = "Archive 中文😀";
     records[3]!.status = "unsent"; records[3]!.candidate = undefined;
     const f = create(name, true, records);
     f.size.rows = 60; f.position.selectedTaskId = 1;
@@ -215,21 +216,17 @@ describe("prompt tree and inspection", () => {
     const cells = frame.filter((line) => line.includes(f.theme.fg("muted", " │ ")))
       .map((line) => line.split(f.theme.fg("muted", " │ "))[0]!);
     const plain = cells.map((line) => stripVTControlCharacters(line).slice(workspaceLayout(160, f.size.rows).inset).trimEnd());
-    const root = plain.findIndex((line) => line.includes("› ▾ Original prompt"));
+    const root = plain.findIndex((line) => line === `› ▾ ${sanitizeTerminalText(records[0]!.input.draft)}`);
     expect(root).toBeGreaterThanOrEqual(0);
-    expect(plain.slice(root + 1, root + 3)).toEqual([`  │ ${sanitizeTerminalText(records[0]!.input.draft)}`, "  │"]);
-    expect(plain[root + 3]).toContain("  ├─ model-2");
-    expect(plain.slice(root + 4, root + 6)).toEqual(["  │  #2 · openai-codex · 23s", "  │"]);
-    expect(plain[root + 6]).toContain("  └─ model-1");
-    expect(plain.slice(root + 7, root + 9)).toEqual(["     #1 · openai-codex · 23s", ""]);
-    expect(plain[root + 9]).toContain("▾ Earlier · 1 prompt");
-    expect(plain[root + 10]).toContain("Earlier · Original prompt");
-    expect(plain[root + 12]).toBe("  │");
-    const unsent = plain.findIndex((line) => line.includes("○ Unsent"));
-    expect(plain.slice(unsent, unsent + 3).join("\n")).not.toMatch(/[│├└]/);
-    expect(cells[root + 1]).toContain(f.theme.fg("muted", "  │"));
-    expect(cells[root + 1]).toContain(f.theme.bg("selectedBg", "probe").split("probe")[0]);
-    expect(cells[root + 3]).toContain(f.theme.fg("muted", "├─ "));
+    expect(plain.slice(root - 2, root)).toEqual(["  ○ Unsent · 本项目的原始要求", ""]);
+    expect(plain[root + 1]).toContain("  ├─ model-2");
+    expect(plain[root + 2]).toBe("  │  #2 · openai-codex · 23s");
+    expect(plain[root + 3]).toContain("  └─ model-1");
+    expect(plain.slice(root + 4, root + 8)).toEqual(["     #1 · openai-codex · 23s", "", "  ▾ Earlier · 1 prompt", "    ▾ Archive 中文😀"]);
+    expect(plain[root + 8]).toContain("    └─ model-3");
+    expect(plain[root + 9]).toBe("       #3 · openai-codex · 23s");
+    expect(cells[root]).toContain(f.theme.bg("selectedBg", "probe").split("probe")[0]);
+    expect(cells[root + 1]).toContain(f.theme.fg("muted", "├─ "));
     expect(frame.join("\n")).not.toContain("\x1b[2J");
     expect(frame.every((line) => visibleWidth(line) <= 160)).toBe(true);
     expect(f.position.selectedTaskId).toBe(1);
@@ -253,7 +250,7 @@ describe("prompt tree and inspection", () => {
           .map((line) => stripVTControlCharacters(line.split(f.theme.fg("muted", " │ "))[0]!));
         expect(left.join("\n")).not.toContain("Original prompt");
         expect(plain[activeAt + 1]).toContain("  │  #13 · openai-codex");
-        expect(plain[activeAt + 2]!.trimStart()).toMatch(/^│\s+│/);
+        expect(plain[activeAt + 2]).toContain("  ├─ model-12");
         expect(frame[activeAt]).toContain(f.theme.fg("muted", "├─ "));
       } else expect(plain[activeAt + 1]).not.toContain("  │  #13 · openai-codex");
       expect(f.position.selectedId).toBe(13);
@@ -288,7 +285,9 @@ describe("prompt tree and inspection", () => {
     for (const [color, badge] of [["success", "✓ Done"], ["error", "! Timed out"], ["accent", "◌ Running"], ["muted", "× Cancelled"]] as const) {
       expect(lines.join("\n")).toContain(theme.fg(color, badge));
     }
-    expect(lines.join("\n")).toContain(theme.fg("muted", "Earlier · "));
+    expect(lines.map(stripVTControlCharacters).filter(line => line.includes("Earlier"))).toEqual([
+      expect.stringContaining("▾ Earlier · 1 active"),
+    ]);
   });
 
   it.each(["dark", "light"])("keeps neighbouring runs visible without moving the action target on resize (%s)", (name) => {
@@ -480,13 +479,13 @@ describe("prompt tree and inspection", () => {
     const expanded = render();
     const earlier = tree(expanded).findIndex(line => line.includes("› ▾ Earlier"));
     expect(earlier).toBeGreaterThanOrEqual(0);
-    expect(tree(expanded)[earlier + 1]).toContain("○ Unsent · Earlier");
+    expect(tree(expanded)[earlier + 1]).toContain("○ Unsent · 本项目的原始要求");
     expect(expanded.join("\n")).not.toContain("May use optimizer quota");
 
     panel.handleInput("\x1b[B");
     const selected = render();
     expect(selected.join("\n")).toContain(f.theme.fg("warning", "May use optimizer quota or incur charges"));
-    expect(tree(selected)[earlier + 1]).toContain("› ○ Unsent · Earlier");
+    expect(tree(selected)[earlier + 1]).toContain("›   ○ Unsent · 本项目的原始要求");
     expect(f.position.selectedTaskId).toBe(archived.taskId);
     panel.handleInput("\x1b[A");
     expect(render()).toEqual(expanded);
@@ -495,30 +494,27 @@ describe("prompt tree and inspection", () => {
     expect(f.actions.run).not.toHaveBeenCalled();
   });
 
-  it("counts the one-line Earlier heading in the visible rows and Page Down distance", () => {
-    const records = Array.from({ length: 13 }, (_, i): RefineRecord => {
-      const id = i + 1;
+  it("pages by visible entries, not by physical rows, across the Earlier heading and group gaps", () => {
+    const records = Array.from({ length: 14 }, (_, i) => {
+      const id = 14 - i;
       const source = record(id, id);
-      return { ...source, status: "unsent", archivedAt: i || undefined, candidate: undefined,
-        input: { ...source.input, draft: `Draft ${id}` } };
+      return { ...source, archivedAt: i || undefined, input: { ...source.input, draft: `Draft ${id}` } };
     });
     const f = create("dark", true, records);
     const panel = new TaskPanel(f.actions, f.theme, () => f.size.rows, getKeybindings(), true, f.position,
       width => workspaceLayout(width, f.size.rows));
     const render = () => stripVTControlCharacters(panel.render(120).join("\n"));
-    expect(render()).toContain("Draft 8");
-    expect(render()).not.toContain("Draft 7");
-    f.size.rows = 42;
+    const initial = render();
+    expect(initial).toContain("#9 · openai-codex");
+    expect(initial).not.toContain("Draft 8");
+    f.size.rows = 43;
     const expanded = render();
-    expect(expanded).toContain("Draft 7");
-    expect(expanded).not.toContain("Draft 6");
+    expect(expanded).toContain("Draft 8");
+    expect(expanded).not.toContain("model-8");
     expect(render()).toBe(expanded);
     panel.handleInput("\x1b[6~");
-    const paged = render().split("\n");
-    const focused = paged.findIndex(line => line.includes("› ○ Unsent · Earlier"));
-    expect(focused).toBeGreaterThanOrEqual(0);
-    expect(paged[focused + 1]).toContain("Draft 6");
-    expect(f.position.selectedTaskId).toBe(6);
+    expect(render()).toContain("›   ▾ Draft 7");
+    expect(f.position.selectedTaskId).toBe(7);
   });
 
   it.each([[85, 40], [46, 40], [85, 12], [46, 12]])("keeps the current draft in place when an archived run finishes at %i × %i", (width, rows) => {
