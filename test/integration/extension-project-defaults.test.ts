@@ -223,7 +223,7 @@ describe("project defaults through the extension", () => {
     expect(output()).toContain("This draft");
     h.panelInput("\r"); await flushPromises(); expect(h.complete).not.toHaveBeenCalled();
     expect(output()).toContain("Editing requirements exceed 100 characters");
-    h.panelInput("c");
+    h.panelInput("p"); h.panelInput("c"); h.panelInput("\x1b");
     h.panelInput("\r"); await flushPromises(); expect(h.complete).toHaveBeenCalledTimes(1);
     h.panelInput("q"); await view;
   });

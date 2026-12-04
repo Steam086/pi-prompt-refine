@@ -109,10 +109,9 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
       expect(h.complete).not.toHaveBeenCalled();
     }
     const view = kind === "draft" ? shortcut(h, "ctrl+\\")(h.context) : openQuickRun(h);
-    if (kind === "next run") {
-      await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
-      input("p");
-    }
+    if (kind === "next run") await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
+    else expect(screen()).toMatch(/Preferences +None/);
+    input("p");
     await vi.waitFor(() => expect(screen()).toContain("Minimal Changes"));
     expect(lines()).toHaveLength(16);
 
@@ -161,10 +160,9 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     tui.renderNow();
     expect(lines().length).toBeLessThanOrEqual(5);
     input("\x1b");
-    if (kind === "next run") {
-      expect(screen()).toContain("Refine");
-      input("\x1b");
-    }
+    if (kind === "draft") expect(screen()).toMatch(/Preferences +Dock choice A/);
+    else expect(screen()).toContain("Refine");
+    input("\x1b");
     await view;
     expect(h.complete).toHaveBeenCalledTimes(kind === "draft" ? 0 : 1);
     expect(h.editorWrites).toEqual([]);

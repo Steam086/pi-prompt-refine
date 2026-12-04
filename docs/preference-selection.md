@@ -4,14 +4,14 @@
 
 | 入口 | 操作对象 |
 | --- | --- |
-| Pi 编辑器有草稿时按 Preferences 快捷键（macOS 默认 Ctrl+Q，其他平台 Alt+P） | **This draft**：按会话的有效选择预先勾选。Space 只切换本次草稿的勾选，Enter 启动改写，Esc 放弃临时选择。按 → 切换到 **Defaults**，只修改以后草稿的默认值。 |
+| Pi 编辑器有新草稿时按 `Ctrl+\`，再按 `p` | **This draft** 显示本次的有效偏好。Space 切换本次草稿的勾选，Enter 启动改写，Esc 返回摘要并保留勾选。 |
 | Prompts 高亮可编辑 Unsent 原稿，按 `p` | 只修改该原稿。当前轮次的原稿也可按 Tab 使用内联选择。 |
 | Prompts 选中本轮已结束的原稿或运行，按 `p` | **Next run**：更新该原稿之后的新运行；Esc 返回后按 `m` 选择模型并提交。沿用原稿和背景，不改已提交的快照或原样重试。 |
 | Prompts 按 `P`，或在没有选中项／选中排队或运行中的条目时按 `p` | **This session**：修改本 Pi 会话后续新建或复制的 prompt 的选择。 |
 | 高亮一次运行或它的原稿，按 `u` 再按 `p` | **Adopted preferences**：只读审计。选中 **Revised** 查看本次修订提交的偏好；选中原稿查看初始偏好。 |
 | Revise 中按 Preferences 快捷键（或 Tab 到 Preferences 后按 Enter） | 只修改这份修订草稿。 |
 
-在按 `p` 等方式打开的完整可编辑面板中，Space 立即保存并更新 `[ ]`／`[x]` 和已选计数；Enter 只阅读，Esc 只返回。`c` 清除当前选择（包括被筛选隐藏的项）。这些操作不提交请求、不写 Pi 编辑器。
+在工作台的完整可编辑 Preferences 面板中，Space 立即保存并更新 `[ ]`／`[x]` 和已选计数，Enter 阅读，Esc 返回。`c` 清除当前选择，包括被筛选隐藏的项。
 
 ## 全局默认、项目例外与会话选择
 

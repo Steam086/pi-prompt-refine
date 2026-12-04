@@ -1,7 +1,21 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Preferences for the editor's current draft > keeps the dock frame across selection, reading, Defaults, and resize (regular, dark) > Preferences at 100×30 1`] = `
+exports[`Preferences for the editor's current draft > keeps the dock frame across selection, reading, Defaults, and resize (regular, dark) > Draft summary and Preferences at 100×30 1`] = `
 "╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  ● Refine · This draft                                                                           │
+│  ──────────────────────────────────────────────────────────────────────────────────────────────  │
+│  Model        Fake Chat · off                                                                    │
+│  Preferences  None                                                                               │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│  Enter Refine · m Model · p Preferences · Esc Cancel                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
 │  ● Refine · This draft    Defaults                                                               │
 │  ──────────────────────────────────────────────────────────────────────────────────────────────  │
 │  Model  Fake Chat · off                                                                          │
@@ -12,7 +26,7 @@ exports[`Preferences for the editor's current draft > keeps the dock frame acros
 │                                                      │                                           │
 │                                                      │ Bring the goal into focus.                │
 │                                                      │                                           │
-│  Enter Refine · m Model · Space Toggle · Esc Cancel · o Read · ? Help · / Search · → Defaults    │
+│  Enter Refine · m Model · Space Toggle · Esc Back · o Read · ? Help · / Search · → Defaults      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮

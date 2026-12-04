@@ -22,7 +22,11 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.editorHintLines()).toEqual([]);
     expect(h.complete).not.toHaveBeenCalled();
     const view = direct(h.context);
-    expect(h.panelLines().join("\n")).toContain("Model  Fake Chat · off");
+    const summary = h.panelLines().join("\n");
+    expect(summary).toMatch(/Model +Fake Chat · off/);
+    expect(summary).toMatch(/Preferences +None/);
+    expect(summary).toContain("Enter Refine · m Model · p Preferences · Esc Cancel");
+    expect(summary).not.toMatch(/Defaults|\[ \]|\[x\]|Space Toggle/);
     expect(h.complete).not.toHaveBeenCalled();
     h.panelInput(enter); h.panelInput(enter);
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("Refined prompt"));
@@ -50,6 +54,11 @@ describe("Preferences for the editor's current draft", () => {
     const input = h.renderer?.input ?? h.panelInput;
     const screen = () => (h.renderer ? h.widgetLines(88) : h.panelLines(88)).map(stripTerminalSequences).join("\n");
     const view = shortcut(h, "ctrl+\\")(h.context);
+    expect(screen()).toMatch(/Preferences +Baseline/);
+    expect(screen()).not.toContain("One-time wording");
+    input(" ");
+    expect(screen()).toMatch(/Preferences +Baseline/);
+    input("p");
     await vi.waitFor(() => {
       expect(screen()).toContain("This draft");
       expect(screen()).toContain("[x] Baseline");
@@ -65,6 +74,13 @@ describe("Preferences for the editor's current draft", () => {
     input(" "); expect(screen()).toContain("[x] One-time wording");
     input("o"); expect(screen()).toContain("Keep the scheduling terms.");
     input(enter); expect(h.complete).not.toHaveBeenCalled();
+    input(esc);
+    input(esc);
+    expect(screen()).toMatch(/Preferences +Baseline, One-time wording/);
+    expect(screen()).not.toContain("[x]");
+    input("p");
+    expect(screen()).toContain("Search: One-time wording");
+    expect(screen()).toContain("› [x] One-time wording");
     input(esc);
     input(enter);
     await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
@@ -108,10 +124,13 @@ describe("Preferences for the editor's current draft", () => {
     };
     const view = shortcut(h, "ctrl+\\")(h.context);
     try {
-      await vi.waitFor(() => expect(screen().some(line => line.includes(name))).toBe(true));
       for (const [columns, rows] of [[80, 24], [100, 30], [120, 36], [160, 45], [200, 50], [64, 24]]) {
         Object.assign(terminal, { columns, rows });
-        const unfiltered = screen();
+        const summary = screen();
+        expect(summary.join("\n")).toMatch(/Preferences +None/);
+        expect(summary.join("\n")).not.toMatch(/\[ \]|Defaults/);
+        input("p");
+        await vi.waitFor(() => expect(screen().some(line => line.includes(name))).toBe(true));
         input("/"); input("\x15"); input(name); input(enter);
         const lines = screen();
         const top = lines.findIndex(line => line.startsWith("╭"));
@@ -123,7 +142,7 @@ describe("Preferences for the editor's current draft", () => {
         const capture = mode === "regular" && columns === 100;
         expect(lines[top]).toBe(`╭${"─".repeat(columns - 2)}╮`);
         expect(frame).toHaveLength(quickPanelHeight(rows!));
-        expect(unfiltered[top]).toBe(lines[top]); expect(unfiltered[bottom]).toBe(lines[bottom]);
+        expect(summary[top]).toBe(lines[top]); expect(summary[bottom]).toBe(lines[bottom]);
         expect(editor).toBeGreaterThan(bottom);
         expect(row).toBeDefined();
         expect(row).not.toContain("Global");
@@ -156,21 +175,25 @@ describe("Preferences for the editor's current draft", () => {
         expect(defaults[top]).toBe(lines[top]); expect(defaults[bottom]).toBe(lines[bottom]);
         expect(defaults[editor]).toBe(lines[editor]);
         expect(defaults.join("\n")).toContain("Inherit");
-        if (capture) expect([preview, reader, defaults.slice(top, bottom + 1).join("\n")].join("\n\n")).toMatchSnapshot("Preferences at 100×30");
+        if (capture) expect([summary.slice(top, bottom + 1).join("\n"), preview, reader, defaults.slice(top, bottom + 1).join("\n")].join("\n\n")).toMatchSnapshot("Draft summary and Preferences at 100×30");
+        input(esc);
         input(esc);
       }
     } finally {
-      input(esc); input(esc);
+      for (let layer = 0; layer < 4; layer++) input(esc);
       await view;
     }
   });
 
-  it("keeps the toggle binding in the 44-column draft chooser", async () => {
+  it("keeps the navigation and toggle bindings in the 44-column draft chooser", async () => {
     const h = await makeHarness();
     h.holdPanel(); h.setEditorText(draft);
     const open = shortcut(h, "ctrl+\\")(h.context);
+    expect(h.panelLines(44).at(-2)).toMatch(/↵ Refine.*m Model.*p Prefs.*Esc/);
+    h.panelInput("p");
     await vi.waitFor(() => expect(h.panelLines(44).join("\n")).toContain("[ ]"));
     expect(h.panelLines(44).at(-2)).toMatch(/↵ Refine.*m Model.*Space.*Esc/);
+    h.panelInput(esc);
     h.panelInput(esc); await open;
     expect(h.complete).not.toHaveBeenCalled();
   });
@@ -180,10 +203,12 @@ describe("Preferences for the editor's current draft", () => {
     h.setEditorText(draft); h.holdPanel();
     const open = shortcut(h, "ctrl+\\")(h.context);
     const screen = () => h.panelLines(88).join("\n");
-    await vi.waitFor(() => expect(screen()).toContain("[ ] In Your Own Words"));
     if (toggle) {
+      h.panelInput("p");
+      await vi.waitFor(() => expect(screen()).toContain("[ ] In Your Own Words"));
       h.panelInput("/"); h.panelInput("In Your Own Words"); h.panelInput(enter); h.panelInput(" ");
       expect(screen()).toContain("[x] In Your Own Words");
+      h.panelInput(esc);
     }
     h.panelInput(esc); await open;
     expect(h.complete).not.toHaveBeenCalled();
@@ -258,6 +283,9 @@ describe("Preferences for the editor's current draft", () => {
 
     h.setEditorText(draft);
     const view = shortcut(h, "ctrl+\\")(h.context);
+    expect(draftScreen()).toMatch(/Preferences +Session wording/);
+    expect(draftScreen()).not.toContain("Baseline");
+    press("p");
     await vi.waitFor(() => expect(draftScreen()).toContain("[ ] Baseline"));
     expect(draftScreen()).toContain("[x] Session wording");
     expect(draftScreen()).toContain("Space Toggle");
@@ -268,7 +296,7 @@ describe("Preferences for the editor's current draft", () => {
     findPreference("Baseline"); press(" ");
     expect(draftScreen()).toContain("[x] Baseline");
     expect(draftRow("Baseline")).toContain(theme.fg("accent", "[x]"));
-    press(esc); await view;
+    press(esc, esc); await view;
 
     const reopened = h.command("", h.context);
     await vi.waitFor(() => expect(workspaceScreen()).toMatch(/Prompts +Settings/));
@@ -291,6 +319,7 @@ describe("Preferences for the editor's current draft", () => {
     h.setEditorText(draft);
 
     const view = open();
+    press("p");
     await vi.waitFor(() => expect(screen()).toContain("[ ] Baseline"));
     press("/", "dG", left, "g", right); expect(screen()).toContain("Search: dgG");
     press("\x15", "Baseline", enter, "o", right, "G", "g");
@@ -321,12 +350,14 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.panelLines(100)).toHaveLength(height);
     expect(screen()).toContain("Search: Baseline");
     expect(screen()).toContain("[ ] Baseline");
-    press(esc); await view;
+    press(esc, esc); await view;
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.getEditor()).toBe(draft);
     expect((await store.load()).globalDefaults).toEqual([preferenceKey(entry)]);
 
     const next = open();
+    expect(screen()).toMatch(/Preferences +Baseline/);
+    press("p");
     await vi.waitFor(() => {
       expect(screen()).toContain("[x] Baseline"); expect(screen()).not.toContain("Loading…");
     });
@@ -340,7 +371,7 @@ describe("Preferences for the editor's current draft", () => {
 
     h.setEditorText("A different draft");
     const later = open();
-    await vi.waitFor(() => expect(screen()).toContain("[ ] Baseline"));
+    expect(screen()).toMatch(/Preferences +None/);
     press(esc); await later;
     expect((await store.load()).globalDefaults ?? []).toEqual([]);
     expect(h.complete).toHaveBeenCalledOnce();
@@ -372,6 +403,7 @@ describe("Preferences for the editor's current draft", () => {
     };
     const view = shortcut(h, "ctrl+\\")(h.context);
     try {
+      click("Preferences", "Preferences  None");
       await vi.waitFor(() => expect(lines().join("\n")).toContain(`[ ] ${entry.name}`));
       click("[ ]", entry.name, true);
       expect(lines().join("\n")).toContain(`[ ] ${entry.name}`);
@@ -390,8 +422,7 @@ describe("Preferences for the editor's current draft", () => {
       expect(library.globalDefaults).toEqual([preferenceKey(entry)]);
       expect(library.projectOverrides).toBeUndefined();
     } finally {
-      input(esc);
-      if (lines().some((line) => line.includes("This draft"))) input(esc);
+      for (let layer = 0; layer < 3 && lines().some(line => line.includes("This draft")); layer++) input(esc);
       await view;
     }
     expect(h.complete).not.toHaveBeenCalled();
@@ -407,6 +438,7 @@ describe("Preferences for the editor's current draft", () => {
     const view = shortcut(h, "ctrl+\\")(h.context);
     const screen = (width = 100) => h.panelLines(width).join("\n");
     const press = (...keys: string[]) => keys.forEach(h.panelInput);
+    press("p");
     await vi.waitFor(() => expect(screen()).toContain("[ ] In Your Own Words"));
     press("/", "In Your Own Words", enter, right, tab, " ");
     press(" ", enter, left, esc);
@@ -420,7 +452,7 @@ describe("Preferences for the editor's current draft", () => {
     expect(screen()).toMatch(/In Your Own Words +Inherit +›Off/);
     press(" ");
     await vi.waitFor(() => expect(screen()).toMatch(/In Your Own Words +Inherit +›On/));
-    press(esc, esc); await view;
+    press(esc, esc, esc); await view;
     expect(save).toHaveBeenCalledTimes(2);
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.getEditor()).toBe(draft);
@@ -456,7 +488,6 @@ describe("Preferences for the editor's current draft", () => {
     const h = await makeHarness({ noAvailableModels: true });
     h.setEditorText(draft); h.holdPanel();
     const view = shortcut(h, "ctrl+\\")(h.context);
-    await vi.waitFor(() => expect(h.panelLines(45).join("\n")).toContain("[ ] In Your Own Words"));
     h.panelInput(enter);
     const screen = h.panelLines(100).join("\n");
     expect(screen).toContain("This draft");

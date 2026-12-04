@@ -26,7 +26,7 @@ In fullscreen mode, drag from within either pane to copy its visible text. The s
 
 | To… | Do this |
 | --- | --- |
-| Refine from the Pi editor | Press `Ctrl+\` on a new draft. Check the model, thinking, and current session preferences, including inherited defaults. Press Enter to run or Esc to keep editing. |
+| Refine from the Pi editor | Press `Ctrl+\` on a new draft to see the effective model, thinking, and preferences. Press Enter to run, `p` to adjust preferences, or Esc to keep editing. |
 | Rewrite an Unsent draft | Press `Enter` in the quick preview to start. To choose Preferences first, press `p`, toggle items with `Space`, then return with `Esc`. In the workspace, `Tab` opens the inline checklist. Press `Enter` to start the rewrite. |
 | Compare another model | Press `m` in Quick Preview, even if a run is queued, running, or failed. Choose a model and confirm with **Enter Run** to start another run of the original. Refine keeps the earlier runs and uses the same task context. |
 | Revise a result | Select the result and press `f`. Enter your revision instructions, then press `Ctrl+S` to request a new rewrite. |
@@ -55,9 +55,9 @@ From the **Library** list, press `n` to add an entry or use `e` and `x` to edit 
 
 On **Type** or **Scope**, press `Enter` or `Space` to cycle through the options in display order. The filled dot marks the current value. **Scope** is editable when adding an entry. Press `Esc` from the form to return to the library without saving. In the library, press `?` for shortcuts.
 
-In **This draft**, press `m` to change the model and use Pi’s thinking-cycle key (normally Shift+Tab) to change its thinking level. **Enter Select** returns to the same checklist; it does not run the request or change the optimizer defaults. Esc in the picker abandons the model edit. Only Enter from the checklist runs the rewrite.
+In **This draft**, press `m` to choose the model and use Pi’s thinking-cycle key (normally Shift+Tab) to change its thinking level. **Enter Select** stages that choice for this draft and returns to the same view. Esc in the picker abandons the model edit. **Enter Refine** starts the rewrite from either the summary or the checklist.
 
-Press Space or click to toggle a preference, `/` to search, or `o` to read the full entry. Wider panels show a summary beside the list. Press → to open **Defaults** and explicitly edit future defaults without changing this draft’s checkboxes. Esc from **This draft** discards temporary choices and leaves the editor untouched, with no record created. It does not undo defaults saved in the Defaults tab.
+Press `p` or click the **Preferences** summary to open the checklist. Press Space or click to toggle a preference, `/` to search, or `o` to read the full entry. Wider panels show a description beside the list. Press → to open **Defaults** for future drafts. Esc from the checklist returns to the summary and keeps this draft’s choices. Esc from the summary returns to the editor and discards temporary choices. Defaults saved in the Defaults tab take effect for future drafts.
 
 For an existing result, press `f` to open **Revise**, then use the Preferences shortcut (or `Tab`, then `Enter`) to choose preferences for the revision draft. `Ctrl+S` in Revise or `Enter` on an Unsent original starts a rewrite; `Space` in a chooser never does.
 

@@ -246,7 +246,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           let name = modelName(input.model);
           staged = mountDraftRequest({ initial: input.preferences ?? [], repository: preferenceRepository(ctx),
             tui, theme, keys: keybindings, placement, cancel: () => finish(),
-            model: () => ({ name, thinking: choice?.thinking }),
+            model: () => ({ name, thinking: choice?.thinking, selected: !!choice || !!input.model.id }),
             chooseModel: () => chooseModel({ kind: "draft", selected: choice, thinking, select: (next) => {
               if (closed || !current()) return;
               choice = next;
