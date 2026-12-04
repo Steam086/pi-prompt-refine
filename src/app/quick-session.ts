@@ -5,7 +5,7 @@ import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatBindingKey } from "../key-hints.js";
-import { canOpenQuickWorkspace, isQuickRunning, QuickReader, quickRevisionPreview, type QuickQuestion } from "../quick-preview.js";
+import { canOpenQuickWorkspace, isQuickRunning, QuickReader, type QuickQuestion } from "../quick-preview.js";
 import type { AnimateRun } from "../ui/run-spinner.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import type { RefineWorkspace } from "../workspace.js";
@@ -29,6 +29,7 @@ interface QuickMount {
   model(id: number): void;
   shortcut: KeyId | null;
   notesMode: QuickPreviewNotes;
+  fromChecklist?: boolean;
   undoKey?: KeyId;
   close(): void;
 }
@@ -46,10 +47,11 @@ function frameOnScreen(tui: TUI, lines: readonly string[]): boolean {
 }
 
 export function mountQuick({ selection, controller, ctx, theme, placement, tui, position, workspace, run, operations,
-  check, model, shortcut, notesMode, undoKey, close }: QuickMount) {
+  check, model, shortcut, notesMode, fromChecklist = false, undoKey, close }: QuickMount) {
   const session = controller.getSessionId();
   const round = controller.getRoundId();
   const reader = new QuickReader(notesMode !== "hidden", workspace.shortcutHelp);
+  let useDraftHeight = !fromChecklist;
   let expandOnReady = notesMode === "expanded";
   let page: "reader" | "workspace" | "revision" | "preferences" = "reader";
   const task = { ...selection };
@@ -59,8 +61,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
   const records = () => controller.getTaskDisplayRecords().filter(r => r.input.roundId === round && r.archivedAt === undefined);
   const record = () => round !== undefined && currentSession() && controller.getRoundId() === round
     ? records().find(r => r.id === task.id) : undefined;
-  const runGroup = (all: readonly TaskDisplayRecord[], target: TaskDisplayRecord) => all.filter(r =>
-    r.taskId === target.taskId && (!reader.expanded || r.candidate || r.id === target.id || quickRevisionPreview(r) !== undefined));
+  const runGroup = (target: TaskDisplayRecord) => records().filter(r => r.taskId === target.taskId);
   const editorChanged = (target: TaskDisplayRecord, text: string) => !!text && text !== target.input.draft &&
     !records().some(r => r.taskId === target.taskId && r.acceptedAt !== undefined && r.candidate?.text === text);
   const select = (id: number) => {
@@ -105,28 +106,31 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       page = "reader";
       select(task.id);
     },
-    followRun(next: number, source: "revision" | "model") {
+    followRun(next: number) {
       const target = record();
-      if (page === "workspace" || !target || !records().some(r => r.id === next && r.taskId === target.taskId)) return;
+      if (page === "workspace" || !target || !runGroup(target).some(r => r.id === next)) return;
       select(next);
-      if (source === "model") reader.expanded = false;
     },
     render(width: number, focused: boolean, animateRun: AnimateRun) {
       const target = record();
       if (!target) return [];
       const { id } = target;
-      if (expandOnReady && target.status === "generated" && target.candidate && !reader.help && !pendingWrite) {
-        expandOnReady = false;
-        reader.expanded = true;
+      const group = runGroup(target);
+      if ((useDraftHeight || expandOnReady) && !reader.help && !pendingWrite &&
+          group.some(r => r.status === "generated" && r.candidate)) {
+        useDraftHeight = false;
+        if (expandOnReady) {
+          expandOnReady = false;
+          reader.expanded = true;
+        }
       }
       reader.focused = focused;
-      const group = runGroup(records(), target);
       const runPosition = group.length > 1 ? { current: group.findIndex(r => r.id === id) + 1, total: group.length } : undefined;
       const text = ctx.ui.getEditorText();
       const { rows, columns } = tui.terminal;
       const lines = reader.render(width, rows, target, runPosition, editorChanged(target, text),
         (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0,
-        theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun });
+        theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun, useDraftHeight });
       frame = reader.acceptVisible || reader.confirmationVisible ? { rows, columns, lines, version: controller.getRunVersion(id) } : undefined;
       return lines;
     },
@@ -174,11 +178,12 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       } else if (key && ["up","down","pageUp","pageDown","home","end"].includes(key)) reader.scroll(key);
       else if (reader.help) return true;
       else if (key === "left" || key === "right") {
-        const group = runGroup(records(), target);
+        const group = runGroup(target);
         const offset = group.findIndex(r => r.id === id) + (key === "right" ? 1 : -1);
         select(group[(offset + group.length) % group.length]!.id);
       } else if (key === "w" && canOpenQuickWorkspace(target)) { select(id); workspace.openTasks(); page = "workspace"; }
       else if (key === "v" && !isQuickRunning(target) && (reader.expanded || target.candidate)) {
+        useDraftHeight = false;
         expandOnReady = false;
         reader.expanded = !reader.expanded;
       } else if (key === "a" && target.candidate && visibleFrame(id)) {

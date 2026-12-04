@@ -5,7 +5,7 @@ import { fittingKeyHints, formatBindingKey, formatKeyHint, type KeyHint } from "
 import { fittingHints, panelHeader } from "./panel-layout.js";
 import { READING_WIDTH, resultNoteLines, sanitizeTerminalText } from "./presentation.js";
 import type { ResultNote } from "./revision-preferences.js";
-import { quickPanelHeight, workspaceFrame, workspaceHeight, workspaceLayout, type PanelPlacement } from "./workspace-overlay.js";
+import { quickDraftHeight, quickPanelHeight, workspaceFrame, workspaceHeight, workspaceLayout, type PanelPlacement } from "./workspace-overlay.js";
 import { runSpinnerFrame, type AnimateRun } from "./ui/run-spinner.js";
 
 export function quickTarget(records: readonly TaskDisplayRecord[], round: number | undefined, text: string,
@@ -176,8 +176,11 @@ export class QuickReader {
 
   render(width: number, rows: number, record: TaskDisplayRecord, runPosition: { current: number; total: number } | undefined,
     changed: boolean, elapsed: number, theme: Theme, placement: PanelPlacement = "dock",
-    { question, hideKey, animateRun }: { question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun } = {}) {
-    const budget = this.expanded ? workspaceHeight(rows, "dock") : quickPanelHeight(rows);
+    { question, hideKey, animateRun, useDraftHeight }: {
+      question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun; useDraftHeight?: boolean;
+    } = {}) {
+    const budget = this.expanded ? workspaceHeight(rows, "dock")
+      : useDraftHeight ? quickDraftHeight(width, rows, placement) : quickPanelHeight(rows);
     const layout = workspaceLayout(width, rows, placement, budget);
     const { innerWidth: inner } = layout;
     // Reader metadata stays on the title row; there is no subtitle.

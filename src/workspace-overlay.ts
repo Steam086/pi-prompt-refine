@@ -38,6 +38,12 @@ export function workspaceViewport(width: number, rows: number, placement?: Panel
     rows: Math.max(1, height - (framed ? 2 : 0)) };
 }
 
+export function quickDraftHeight(width: number, rows: number, placement: PanelPlacement, warning = false): number {
+  const cap = quickPanelHeight(rows);
+  const { framed } = workspaceViewport(width, rows, placement, cap);
+  return Math.min(cap, 7 + (framed ? 2 : 0) + Number(warning));
+}
+
 /** Shared inner geometry for a panel at the current terminal size. */
 export function workspaceLayout(width: number, rows: number, placement?: PanelPlacement, heightLimit?: number) {
   const viewport = workspaceViewport(width, rows, placement, heightLimit);

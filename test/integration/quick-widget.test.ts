@@ -169,6 +169,33 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.sent).toEqual([]);
   });
 
+  it.each([false, true])("keeps the submitting frame through the first run (checklist=%s)", async checklist => {
+    const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
+    const { input, terminal, tui } = h.renderer!;
+    const result = deferred<ReturnType<typeof refinement>>();
+    h.complete.mockReturnValueOnce(result.promise);
+    const lines = () => h.widgetLines(terminal.columns).map(stripTerminalSequences);
+    const view = shortcut(h, "ctrl+\\")(h.context);
+    expect(lines()).toHaveLength(9);
+    if (checklist) {
+      input("p");
+      await vi.waitFor(() => expect(lines().join("\n")).toContain("Minimal Changes"));
+      expect(lines()).toHaveLength(16);
+    }
+    input("\r");
+    await vi.waitFor(() => expect(lines().join("\n")).toContain("Refining"));
+    expect(lines()).toHaveLength(checklist ? 16 : 9);
+    result.resolve(refinement("First result"));
+    await vi.waitFor(() => expect(lines().join("\n")).toContain("First result"));
+    expect(lines()).toHaveLength(16);
+    Object.assign(terminal, { rows: 28 });
+    tui.renderNow();
+    expect(lines()).toHaveLength(12);
+    input("\x1b"); await view;
+    expect(h.complete).toHaveBeenCalledOnce();
+    expect(h.editorWrites).toEqual([]);
+  });
+
   it("keeps Compact and the editor steady as comparison runs finish, switch, and reopen", async () => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { input, tui } = h.renderer!;

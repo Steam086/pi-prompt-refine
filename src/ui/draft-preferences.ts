@@ -6,7 +6,7 @@ import { formatKeyHint, keyHelpSections, fittingKeyHints, type KeyHint } from ".
 import { fittingHints, panelHeader } from "../panel-layout.js";
 import { READING_WIDTH, sanitizeTerminalText } from "../presentation.js";
 import { preferenceKey, type PreferenceRepository, type SelectedPreference } from "../revision-preferences.js";
-import { quickPanelHeight, workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "../workspace-overlay.js";
+import { quickDraftHeight, quickPanelHeight, workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "../workspace-overlay.js";
 import { PreferenceDefaultsView } from "./preference-defaults-view.js";
 import { PreferenceClicks, preferenceHeading } from "./preference-navigation.js";
 
@@ -39,7 +39,7 @@ interface DraftRequestOptions {
   placement: PanelPlacement;
   model(): { name: string; thinking?: ModelThinkingLevel; selected: boolean };
   chooseModel(): void;
-  submit(selected: readonly SelectedPreference[]): string | undefined;
+  submit(selected: readonly SelectedPreference[], fromChecklist: boolean): string | undefined;
   cancel(): void;
 }
 
@@ -142,7 +142,7 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
   };
   const openModel = () => { error = undefined; chooseModel(); };
   const confirm = () => {
-    if (model().selected) error = submit(selected);
+    if (model().selected) error = submit(selected, view === "preferences");
     else openModel();
   };
   const runAction = { refine: confirm, preferences: () => showView("preferences"), model: openModel };
@@ -155,9 +155,8 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
     return leftInset ? frame.map((line) => " ".repeat(leftInset) + line) : frame;
   };
 
-  const renderSummary = (width: number, rows: number, quickCap: number, info: ReturnType<DraftRequestOptions["model"]>) => {
-    const framed = workspaceViewport(width, rows, placement, quickCap).framed;
-    const cap = Math.min(quickCap, 7 + (framed ? 2 : 0) + Number(!!error));
+  const renderSummary = (width: number, rows: number, info: ReturnType<DraftRequestOptions["model"]>) => {
+    const cap = quickDraftHeight(width, rows, placement, !!error);
     const viewport = workspaceViewport(width, rows, placement, cap);
     edge = Number(viewport.framed);
     const padding = viewport.width >= 24 ? 1 : 0;
@@ -238,9 +237,9 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
       const width = Math.min(availableWidth, DRAFT_PANEL_WIDTH);
       leftInset = placement === "overlay" ? Math.floor((availableWidth - width) / 2) : 0;
       const { rows } = tui.terminal;
-      const cap = quickPanelHeight(rows);
       const modelInfo = model();
-      if (view === "summary") return renderSummary(width, rows, cap, modelInfo);
+      if (view === "summary") return renderSummary(width, rows, modelInfo);
+      const cap = quickPanelHeight(rows);
       edge = Number(workspaceViewport(width, rows, placement, cap).framed);
       const layout = workspaceLayout(width, rows, placement, cap);
       const cols = layout.innerWidth;

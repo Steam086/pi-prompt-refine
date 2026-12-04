@@ -172,7 +172,7 @@ describe("quick preview transactions", () => {
     h.panelInput("q"); await view;
   });
 
-  it("keeps pending and Help compact before auto-expanding the first Ready result", async () => {
+  it("keeps pending and Help at draft height before auto-expanding the first Ready result", async () => {
     const h = await makeHarness({ config: { quickPreviewNotes: "expanded" } });
     h.holdPanel();
     let finish!: (result: ReturnType<typeof refinement>) => void;
@@ -180,13 +180,13 @@ describe("quick preview transactions", () => {
     const view = open(h);
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledOnce());
     expect(screen(h)).toMatch(/[\u2801-\u28ff] Refining/);
-    expect(h.panelLines(100)).toHaveLength(16);
+    expect(h.panelLines(100)).toHaveLength(9);
     h.panelInput("?");
     finish(refinement("First ready prompt"));
     await flushPromises();
     expect(screen(h)).toContain("Refine · Help");
     expect(screen(h)).not.toContain("v Back");
-    expect(h.panelLines(100)).toHaveLength(16);
+    expect(h.panelLines(100)).toHaveLength(9);
     h.panelInput("\x1b");
     expect(screen(h)).toContain("First ready prompt");
     expect(screen(h)).toContain("v Back");
@@ -194,6 +194,65 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand");
     h.panelInput("\x1b"); await view;
     expect(h.complete).toHaveBeenCalledOnce();
+    expect(h.editorWrites).toEqual([]);
+    expect(h.sent).toEqual([]);
+  });
+
+  it("auto-expands when another run finishes and keeps expansion while launching and switching runs", async () => {
+    const h = await makeHarness({ config: { quickPreviewNotes: "expanded" } });
+    h.holdPanel();
+    const registry = h.context.modelRegistry;
+    const first = registry.getAvailable()[0]!;
+    const alternate = { ...first, id: "alternate", name: "Alternate optimizer" };
+    const third = { ...first, id: "third", name: "Third optimizer" };
+    vi.mocked(registry.getAvailable).mockReturnValue([first, alternate, third]);
+    vi.mocked(registry.find).mockImplementation((provider, id) =>
+      [first, alternate, third].find(model => model.provider === provider && model.id === id));
+    const runs = Array.from({ length: 3 }, () => deferred<ReturnType<typeof refinement>>());
+    for (const run of runs) h.complete.mockReturnValueOnce(run.promise);
+    const view = open(h);
+    const launch = async (id: string, count: number) => {
+      h.panelInput("m"); h.panelInput(id); h.panelInput("\r");
+      await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(count));
+    };
+    const height = (rows: number) => expect(h.panelLines(100)).toHaveLength(rows);
+    await vi.waitFor(() => expect(screen(h)).toContain("Refining"));
+    height(9);
+    await launch("alternate", 2);
+    expect(screen(h)).toMatch(/Run 2\/2.*alternate/);
+    height(9);
+
+    const long = ["First result", ...Array.from({ length: 32 }, (_, i) => `Result line ${i + 1}`), "End of first result"];
+    runs[0]!.resolve(refinement(long.join("\n")));
+    await flushPromises();
+    expect(screen(h)).toMatch(/Run 2\/2.*alternate/);
+    expect(screen(h)).toContain("Refining");
+    height(24);
+    h.panelInput("\x1b[D");
+    expect(screen(h)).toContain("First result");
+    h.panelInput("\x1b[F");
+    expect(screen(h)).toContain("End of first result");
+    height(24);
+    await launch("third", 3);
+    expect(screen(h)).toMatch(/Run 3\/3.*third/);
+    height(24);
+    runs[2]!.resolve(refinement(""));
+    runs[1]!.resolve(refinement("Second result"));
+    await flushPromises();
+    expect(screen(h)).toContain("Failed");
+    height(24);
+    h.panelInput("\x1b[D");
+    expect(screen(h)).toContain("Second result");
+    height(24);
+    h.panelInput("\x1b[D");
+    expect(screen(h)).toContain("End of first result");
+    height(24);
+    h.panelInput("v");
+    height(16);
+    h.panelInput("\x1b[C");
+    expect(screen(h)).toContain("v Expand");
+    height(16);
+    h.panelInput("\x1b"); await view;
     expect(h.editorWrites).toEqual([]);
     expect(h.sent).toEqual([]);
   });
@@ -347,7 +406,7 @@ describe("quick preview transactions", () => {
     h.panelInput("q"); await view;
   });
 
-  it("shows Workspace for a lone cancelled run and numbers only switchable runs of that draft", async () => {
+  it("shows Workspace for a lone cancelled run and numbers every run of that draft in both reader modes", async () => {
     const h = await makeHarness();
     h.holdPanel();
     for (const draft of ["First", "Second", "Third"]) {
@@ -373,8 +432,10 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1b[D"); expect(screen(h)).toContain("← Run 1/2 → · Cancelled");
     h.panelInput("\x1b[C"); expect(screen(h)).toContain("← Run 2/2 → · Ready");
     h.panelInput("v");
-    expect(screen(h)).not.toMatch(/Run \d+\/\d+|←→ Switch/);
-    expect(screen(h)).toContain("w Workspace");
+    expect(screen(h)).toContain("← Run 2/2 → · Ready");
+    h.panelInput("\x1b[D");
+    expect(screen(h)).toContain("← Run 1/2 → · Cancelled");
+    expect(h.panelLines(100)).toHaveLength(24);
     h.panelInput("\x1c"); await view;
     expect(h.complete).toHaveBeenCalledTimes(4);
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);

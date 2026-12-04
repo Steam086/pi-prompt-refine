@@ -197,12 +197,12 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           });
         };
         const openModelPicker = (id?: number, origin?: "settings") => chooseModel(id === undefined ? { kind: origin ?? "default" }
-          : { kind: "run", id, follow: (next) => { if (!closed) quick?.followRun(next, "model"); } });
+          : { kind: "run", id, follow: (next) => { if (!closed) quick?.followRun(next); } });
         const position = taskPositions.get(sessionId) ?? {};
         taskPositions.set(sessionId, position);
         const actions = workspaceActions({
           ctx, sessionId, isClosed: () => closed,
-          position, openModelPicker, onRevisionRun: (id) => quick?.followRun(id, "revision"), finish: (value) => finish(value),
+          position, openModelPicker, onRevisionRun: (id) => quick?.followRun(id), finish: (value) => finish(value),
         });
         const workspace = new RefineWorkspace(panel, tui, theme, keybindings, actions, (text) => {
           void copyToClipboard(text).catch(() => {
@@ -227,8 +227,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           restoreEditorPresentation = undefined;
           done(value);
         };
-        const openQuick = (selection: QuickSelection) => {
-          quick = mountQuick({ controller, selection, ctx, workspace, theme, position, placement, tui,
+        const openQuick = (selection: QuickSelection, fromChecklist = false) => {
+          quick = mountQuick({ controller, selection, ctx, workspace, theme, position, placement, tui, fromChecklist,
             operations, shortcut, notesMode: readConfig().quickPreviewNotes, run: id => actions.tasks?.run(id),
             model: openModelPicker, check: requests.checkOptimization, undoKey: keybindings.getKeys("tui.editor.undo")[0], close: finish });
         };
@@ -261,7 +261,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               name = modelName(next.model);
               thinking.set(modelKey(next.model), next.thinking);
             } }),
-            submit: (selected) => {
+            submit: (selected, fromChecklist) => {
               if (!current() || ctx.ui.getEditorText() !== draft) {
                 return "The draft or conversation changed. Close and reopen Refine.";
               }
@@ -274,7 +274,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               staged?.dispose();
               staged = undefined;
               if (closed) return;
-              openQuick({ kind: "task", id: result.id, remembered });
+              openQuick({ kind: "task", id: result.id, remembered }, fromChecklist);
               acknowledge(sessionId, result.id);
               refreshPreview?.();
             } });
