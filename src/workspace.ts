@@ -1,4 +1,4 @@
-import { matchesKey, parseKey, visibleWidth, type Component, type Focusable, type KeybindingsManager, type KeyId, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { isKeyRelease, isKeyRepeat, matchesKey, parseKey, visibleWidth, type Component, type Focusable, type KeybindingsManager, type KeyId, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { PreviewPanel } from "./preview.js";
 import { panelHeader, WORKSPACE_PAGES, type WorkspacePage } from "./panel-layout.js";
@@ -66,7 +66,6 @@ export class RefineWorkspace implements Component, Focusable {
   private readonly revise: RevisePage;
   private disposed = false;
   private inputError = "";
-  private beforeInput = "";
   private readonly input: PromptInput;
   private readonly originalInput: PromptInput;
   private cancellingOriginal = false;
@@ -143,24 +142,6 @@ export class RefineWorkspace implements Component, Focusable {
       submitted: () => this.switchMode("result"),
     }, actions.revisionDrafts ?? new Map(), () => this.makeInput(), this.layout, tui);
     this.originalInput = this.makeInput();
-    for (const input of [this.input, this.originalInput]) {
-      input.editor.onSubmit = () => {
-        const text = this.beforeInput;
-        const error = input === this.originalInput ? (this.originalTarget ? this.originalTarget.save(text) : "Original prompt changed; reopen the editor.")
-          : this.actions.submit(text);
-        // Native Editor clears on submit. Submission reads our draft; it never consumes it.
-        input.editor.setText(text);
-        if (error) {
-          this.inputError = error;
-        } else {
-          this.inputError = "";
-          if (input === this.originalInput) {
-            this.originalTarget = undefined;
-            this.openTasks();
-          } else this.switchMode("main");
-        }
-      };
-    }
   }
 
   private makeInput(): PromptInput {
@@ -335,6 +316,7 @@ export class RefineWorkspace implements Component, Focusable {
     if (this.settings.editingNumber) { this.settings.handleInput(data, refineKey); return true; }
     const key = parseKey(data);
     if (this.mode === "input") {
+      if (isKeyRelease(data)) return true;
       if (this.inputKind === "revision") return this.revise.handleInput(data, this.lastWidth, refineKey);
       if (this.keys.matches(data, "tui.select.cancel") || refineKey) {
         if (this.originalTarget) {
@@ -345,15 +327,25 @@ export class RefineWorkspace implements Component, Focusable {
           this.originalTarget = undefined;
         }
         this.switchMode(this.inputReturnMode); // Back never discards the independent input draft.
+      } else if (key === "ctrl+s") {
+        if (isKeyRepeat(data)) return true;
+        const text = this.activeInput.editor.getExpandedText();
+        const error = this.inputKind === "original"
+          ? (this.originalTarget ? this.originalTarget.save(text) : "Original prompt changed; reopen the editor.")
+          : this.actions.submit(text);
+        this.inputError = error ?? "";
+        if (!error) {
+          if (this.inputKind === "original") { this.originalTarget = undefined; this.openTasks(); }
+          else this.switchMode("main");
+        }
+        this.tui.requestRender();
       } else {
-        this.beforeInput = this.activeInput.editor.getExpandedText();
-        this.inputError = "";
         const input = this.activeInput;
-        input.editor.handleInput(data);
-        // Observe the final expanded value, not Editor's transient empty onSubmit value
-        // or collapsed paste markers. Cursor movement and request refreshes do not save.
+        const before = input.editor.getExpandedText();
+        this.inputError = "";
+        input.handleInput(data);
         const text = input.editor.getExpandedText();
-        if (input === this.input && text !== this.beforeInput) this.actions.inputDraft?.save(text);
+        if (input === this.input && text !== before) this.actions.inputDraft?.save(text);
         this.tui.requestRender();
       }
       return true;
@@ -463,8 +455,8 @@ export class RefineWorkspace implements Component, Focusable {
       ? "Saves without running" : "Not sent to main agent")));
     const header = [layout.headerHeight === 1 && this.inputError ? status : title, status];
     const hints = innerWidth < 30
-      ? fittingKeyHints([["Esc", innerWidth >= 20 ? "Back" : ""], ["↵", action], ["⇧↵", "NL"]], innerWidth, theme, " ")
-      : fittingKeyHints([["Esc", "Back"], ["Enter", action], ["Shift+Enter", "Newline"]], innerWidth, theme);
+      ? fittingKeyHints([["Esc", innerWidth >= 20 ? "Back" : ""], ["^S", action], ["↵", "NL"]], innerWidth, theme, " ")
+      : fittingKeyHints([["Esc", "Back"], ["Ctrl+S", action], ["Enter", "Newline"]], innerWidth, theme);
     const chrome = panelHeader(layout, header, this.inputError && layout.headerHeight < 2 ? [] : metadata, hints);
     const body = this.activeInput.render(Math.min(innerWidth, READING_WIDTH), chrome.layout.bodyHeight);
     if (this.inputError && !layout.headerHeight) body.unshift(status);

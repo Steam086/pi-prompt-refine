@@ -9,7 +9,7 @@ describe("shared refine workspace", () => {
   it.each(["dark", "light"])("keeps rejected input visible in tiny viewports without hiding Back (%s)", (name) => {
     const { workspace, terminal, actions, theme } = create(40, name);
     actions.submit.mockReturnValue("Rejected 中文😀\x1b[31m");
-    workspace.handleInput("i"); workspace.handleInput("Retained draft 中文😀"); workspace.handleInput("\r");
+    workspace.handleInput("i"); workspace.handleInput("Retained draft 中文😀"); workspace.handleInput("\x13");
     for (const rows of [5, 8, 9, 12, 40, 8]) for (const width of [20, 40, 100]) {
       terminal.rows = rows;
       const lines = workspace.render(width);
@@ -37,7 +37,7 @@ describe("shared refine workspace", () => {
     expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Ctrl+S", "Save"], theme));
     workspace.handleInput("\x1b[D");
     workspace.handleInput("i");
-    expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Enter", "Refine"], theme));
+    expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Ctrl+S", "Refine"], theme));
   });
 
   it.each([[24, 18], [32, 24], [40, 30], [60, 45]])("budgets %i terminal rows as %i panel rows", (rows, height) => {
@@ -65,7 +65,7 @@ describe("shared refine workspace", () => {
         expect(terminal.rows).toBe(rows); // Editor facade must not mutate the host.
         if (width >= 40 && rows >= 16) {
           expect(stripVTControlCharacters(textOf(input))).toContain("Esc Back");
-          expect(stripVTControlCharacters(textOf(input))).toContain("Enter Refine");
+          expect(stripVTControlCharacters(textOf(input))).toContain("Ctrl+S Refine");
           expect(stripVTControlCharacters(textOf(context))).toMatch(/(?:Ctrl\+S|\^S) Save/);
         }
       }
@@ -96,7 +96,7 @@ describe("shared refine workspace", () => {
     workspace.handleInput("i");
     for (let i = 0; i < 45; i++) {
       workspace.handleInput(`中文 😀 é line ${i}`);
-      workspace.handleInput("\x1b[13;2u"); // Kitty Shift+Enter, not submission.
+      workspace.handleInput(i % 2 ? "\r" : "\x1b[13;2u"); // Plain Enter and Kitty Shift+Enter both insert a newline.
     }
     expect(actions.submit).not.toHaveBeenCalled();
     for (const rows of [40, 24, 12, 8, 5, 32, 60]) {
@@ -129,7 +129,7 @@ describe("shared refine workspace", () => {
     expect(textOf(workspace.render(80))).not.toContain(CURSOR_MARKER);
     workspace.handleInput("i");
     expect(workspace.render(80)).toEqual(before);
-    workspace.handleInput("\r");
+    workspace.handleInput("\x13");
     expect(actions.submit).toHaveBeenCalledWith(expect.stringContaining("中文 😀 é line 44\n"));
     expect(textOf(workspace.render(80))).not.toContain(CURSOR_MARKER);
   });
@@ -194,14 +194,14 @@ describe("shared refine workspace", () => {
     expect(textOf(workspace.render(100))).toContain("Retained input");
     workspace.handleInput("\x1b[D");
     workspace.handleInput("\x1b[C");
-    workspace.handleInput("\r");
+    workspace.handleInput("\x13");
     expect(actions.submit).toHaveBeenCalledWith("Retained input");
     expect(actions.inputDraft.save).not.toHaveBeenCalled();
     workspace.handleInput("i");
     expect(textOf(workspace.render(100))).toContain("Retained input");
     workspace.handleInput("\x15"); // Ctrl+U at end of the single line.
     expect(actions.inputDraft.save).toHaveBeenLastCalledWith("");
-    workspace.handleInput("\r"); // Validation belongs to the host; even submission keeps the clear.
+    workspace.handleInput("\x13"); // Validation belongs to the host; even submission keeps the clear.
     workspace.handleInput("i");
     expect(textOf(workspace.render(100))).not.toContain("Retained input");
   });
@@ -215,15 +215,15 @@ describe("shared refine workspace", () => {
     expect(actions.submit).not.toHaveBeenCalled();
     expect(actions.inputDraft.save).toHaveBeenLastCalledWith(draft);
     const saves = actions.inputDraft.save.mock.calls.length;
-    workspace.handleInput("\r");
+    workspace.handleInput("\x13");
     expect(actions.submit).toHaveBeenLastCalledWith(draft);
     expect(textOf(workspace.render(80))).toContain("No model configured");
-    workspace.handleInput("\r");
+    workspace.handleInput("\x13");
     expect(actions.submit).toHaveBeenLastCalledWith(draft);
     expect(textOf(workspace.render(80))).toContain("Refine");
     expect(actions.inputDraft.save).toHaveBeenCalledTimes(saves);
     workspace.handleInput("i");
-    workspace.handleInput("\r");
+    workspace.handleInput("\x13");
     expect(actions.submit).toHaveBeenLastCalledWith(draft);
   });
 

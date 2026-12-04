@@ -136,8 +136,7 @@ export class RevisePage {
           this.rememberRevision(true);
           this.options.submitted();
         }
-      } else if (this.revisionFocus === "input" && this.keys.matches(data, "tui.input.submit")) this.revisionInput.editor.insertTextAtCursor("\n");
-      else if (this.revisionFocus === "input") this.revisionInput.editor.handleInput(data);
+      } else if (this.revisionFocus === "input") this.revisionInput.handleInput(data);
       this.rememberRevision();
       this.tui.requestRender();
     }

@@ -108,8 +108,7 @@ export class OptimizationPromptPage {
       if (safe !== before) this.error = "";
     } else {
       const before = this.input.editor.getExpandedText();
-      if (this.keys.matches(data, "tui.input.submit")) this.input.editor.insertTextAtCursor("\n");
-      else this.input.editor.handleInput(data);
+      this.input.handleInput(data);
       const text = this.input.editor.getExpandedText();
       const safe = sanitizeTerminalText(text);
       if (text !== safe) this.input.editor.setText(safe);

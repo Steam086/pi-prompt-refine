@@ -204,7 +204,7 @@ describe("quick preview transactions", () => {
     let view = open(h);
     await vi.waitFor(() => expect(screen(h)).toContain("Ready"));
     const height = h.panelLines(100).length;
-    h.panelInput("f"); h.panelInput("\x1bp");
+    h.panelInput("f"); h.panelInput("\t"); h.panelInput("\r");
     await vi.waitFor(() => expect(screen(h)).toContain("In Your Own Words"));
     findPreference(h, "In Your Own Words");
     h.panelInput(" "); h.panelInput("\x1b");
@@ -538,7 +538,7 @@ describe("quick preview transactions", () => {
     h.panelInput("v"); expect(screen(h)).toContain("v Back");
     h.panelInput("f");
     h.panelInput("afmvw"); h.panelInput("\r"); h.panelInput("second");
-    h.panelInput("\x1bp"); await flushPromises(); expect(screen(h)).toContain("Preferences");
+    h.panelInput("\t"); h.panelInput("\r"); await flushPromises(); expect(screen(h)).toContain("Preferences");
     h.panelInput("\x1b"); expect(screen(h)).toContain("afmvw");
     h.panelInput("\x1b"); expect(screen(h)).toContain("v Back");
     h.panelInput("f");

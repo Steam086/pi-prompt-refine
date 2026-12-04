@@ -107,7 +107,7 @@ describe("persistent session-local Refine history", () => {
     const view = h.command("history", h.context);
     h.panelInput("i");
     expect(h.panelLines(100).join("\n")).toContain("Draft A");
-    h.panelInput("\r"); // Save a new unsent draft, no model call.
+    h.panelInput("\x13"); // Save a new unsent draft, no model call.
     expect(h.complete).toHaveBeenCalledTimes(1);
     h.panelInput("\r");
     await flushPromises();

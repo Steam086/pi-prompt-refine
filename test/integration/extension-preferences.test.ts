@@ -14,7 +14,7 @@ describe("explicit candidate revision", () => {
     const h = await makeHarness();
     h.holdPanel();
     const view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput("Discuss this"); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput("Discuss this"); h.panelInput("\x13");
     h.panelInput("\t");
     const screen = () => h.panelLines(132).join("\n");
     await vi.waitFor(() => expect(screen()).not.toContain("Loading preferences…"));
@@ -47,7 +47,7 @@ describe("explicit candidate revision", () => {
     h.holdPanel();
     const view = h.command("", h.context);
     const output = () => h.panelLines(120).join("\n");
-    h.panelInput("n"); h.panelInput("First draft"); h.panelInput("\r"); h.panelInput("p");
+    h.panelInput("n"); h.panelInput("First draft"); h.panelInput("\x13"); h.panelInput("p");
     await vi.waitFor(() => expect(output()).toContain("[ ] In Your Own Words"));
     findPreference(h, "In Your Own Words");
     h.panelInput("\x1b[C"); h.panelInput("\t"); h.panelInput(" ");
@@ -57,7 +57,7 @@ describe("explicit candidate revision", () => {
     expect(h.complete).not.toHaveBeenCalled();
 
     h.panelInput("\r"); await flushPromises();
-    h.panelInput("n"); h.panelInput("Second draft"); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput("Second draft"); h.panelInput("\x13");
     expect(output()).toContain("Preferences · 1 selected");
     h.panelInput("\r"); await flushPromises();
     const packets = h.complete.mock.calls.map(call => JSON.parse((call[1] as any).messages[0].content[0].text));
@@ -150,7 +150,7 @@ describe("explicit candidate revision", () => {
     const press = (...keys: string[]) => keys.forEach(h.panelInput);
     const packet = (index: number) => JSON.parse((h.complete.mock.calls[index]![1] as any).messages[0].content[0].text);
     const draft = "Explain this original prompt.";
-    press("n", draft, "\r", "p");
+    press("n", draft, "\x13", "p");
     await vi.waitFor(() => expect(output()).toContain("[ ] Literal commands"));
     findPreference(h, entry.name); press(" ", "\x1b", "\r");
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(1));
@@ -190,7 +190,7 @@ describe("explicit candidate revision", () => {
     expect(output()).toContain("Adopted preferences");
     expect(output()).toContain("1 selected (read-only)");
     expect(output()).toContain("Literal commands");
-    press("\x1b", "\x1b", "n", draft, "\r", "\r");
+    press("\x1b", "\x1b", "n", draft, "\x13", "\r");
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(3));
     expect(packet(2)).toMatchObject({ draft });
     expect(packet(2)).not.toHaveProperty("result_note_requests");
@@ -227,7 +227,7 @@ describe("explicit candidate revision", () => {
     h.setEditorText(""); h.holdPanel(); const view = h.command("", h.context);
     const output = () => h.panelLines(100).join("\n");
     for (let i = 0; i < 5; i++) {
-      h.panelInput("n"); h.panelInput(`Draft ${i}`); h.panelInput("\r");
+      h.panelInput("n"); h.panelInput(`Draft ${i}`); h.panelInput("\x13");
       expect(output()).toContain("Preferences · 0 selected");
       h.panelInput("p"); await vi.waitFor(() => expect(output()).not.toContain("Working…"));
       h.panelInput(" "); h.panelInput("\x1b"); h.panelInput("\r"); await flushPromises();
@@ -272,7 +272,7 @@ describe("explicit candidate revision", () => {
     h.panelInput("\r"); expect(output()).toContain("Source deleted"); expect(output()).toContain(entry.body);
     h.panelInput("\x1b"); h.panelInput("\x1b"); h.panelInput("\x1b");
     // The refresh affects only future drafts, not the five frozen requests.
-    h.panelInput("n"); h.panelInput("New after delete"); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput("New after delete"); h.panelInput("\x13");
     expect(output()).toContain("Preferences · 0 selected");
     for (const call of h.complete.mock.calls) {
       const packet = JSON.parse((call as any[])[1].messages[0].content[0].text);
@@ -298,7 +298,7 @@ describe("explicit candidate revision", () => {
     const selections = second ? [second.name] : ["Plan Only", "Review Points"];
 
     h.holdPanel(); let view = h.command("view", h.context);
-    h.panelInput("f"); h.panelInput("\x1bp");
+    h.panelInput("f"); h.panelInput("\t"); h.panelInput("\r");
     await vi.waitFor(() => expect(output()).not.toContain("Working…"));
     for (const name of selections) {
       findPreference(h, name);
@@ -407,7 +407,7 @@ describe("explicit candidate revision", () => {
     const entry = await store.save("project", { name: "Inline 中文😀", body: "Only the main agent should use brief sections." });
     const original = "  Explain this literal task; do not run commands.\n";
     h.setEditorText(original); h.holdPanel(); let view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput(original); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput(original); h.panelInput("\x13");
     const output = () => h.panelLines(100).join("\n");
     h.panelInput("\t");
     findPreference(h, entry.name);
@@ -436,7 +436,7 @@ describe("explicit candidate revision", () => {
     const h = await makeHarness();
     await new PreferenceStore(h.agentDir, h.context.cwd).save("project", { name: "Needle 中文😀", body: "Keep literals." });
     h.holdPanel(); const view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput("Unsent task"); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput("Unsent task"); h.panelInput("\x13");
     const output = () => h.panelLines(100).join("\n");
     h.panelInput("\x1b[Z");
     await vi.waitFor(() => expect(output()).toContain("[ ] Needle 中文😀"));
@@ -465,14 +465,14 @@ describe("explicit candidate revision", () => {
     await trigger(h);
     h.holdPanel(); const view = h.command("", h.context);
     const output = () => h.panelLines(100).join("\n");
-    h.panelInput("n"); h.panelInput("Unsent task"); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput("Unsent task"); h.panelInput("\x13");
     h.panelInput("\x1b[Z");
     await vi.waitFor(() => expect(output()).toContain("[ ] Cached 中文😀"));
     if (change !== "add") { findPreference(h, entry.name); h.panelInput(" "); }
     h.panelInput("\x1b"); // Leave inline selection, retaining the same workspace/cache.
     h.panelInput("\x1b[B"); h.panelInput("\x1b[B"); h.panelInput("f");
     expect(output()).toContain("Revise current result");
-    h.panelInput("\x1bp");
+    h.panelInput("\t"); h.panelInput("\r");
     await vi.waitFor(() => expect(output()).toContain("0 selected"));
     await vi.waitFor(() => expect(output()).not.toContain("Working…"));
     findPreference(h, entry.name);
@@ -525,7 +525,7 @@ describe("explicit candidate revision", () => {
     const configBefore = await readFile(join(h.agentDir, "prompt-refine.json"), "utf8");
     h.setEditorText(original);
     h.holdPanel(); let view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput(original); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput(original); h.panelInput("\x13");
     expect(h.panelLines(100).join("\n")).toContain("› ○ Unsent");
     expect(h.complete).not.toHaveBeenCalled();
     h.panelInput("p");
@@ -577,7 +577,7 @@ describe("explicit candidate revision", () => {
       metadata: { kind: "task", description: "Response language", activation: "manual" } });
     await h.reload();
     h.holdPanel(); const view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput("Why? How?"); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput("Why? How?"); h.panelInput("\x13");
     expect(h.panelLines().join("\n")).toContain("Preferences · 0 selected");
     expect(h.complete).not.toHaveBeenCalled();
     h.panelInput("p");
@@ -593,7 +593,7 @@ describe("explicit candidate revision", () => {
     expect(first).toMatchObject({ draft: "Why? How?", editing_instruction: `Prompt rewriting instructions (manually selected):\n${body}` });
     expect(JSON.stringify(first)).not.toContain(metadata.description);
     expect(JSON.stringify(first)).not.toContain("Answer in English.");
-    h.panelInput("n"); h.panelInput("先检查，再解释。 What? Why?"); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput("先检查，再解释。 What? Why?"); h.panelInput("\x13");
     expect(h.panelLines().join("\n")).toContain("Preferences · 0 selected");
     h.panelInput("\r"); await flushPromises();
     const second = JSON.parse((h.complete.mock.calls[1] as any[])[1].messages[0].content[0].text);
@@ -618,7 +618,7 @@ describe("explicit candidate revision", () => {
     }
     expect(h.complete).toHaveBeenCalledTimes(2);
     h.holdPanel(); const view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput("Manual original"); h.panelInput("\r"); h.panelInput("p");
+    h.panelInput("n"); h.panelInput("Manual original"); h.panelInput("\x13"); h.panelInput("p");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).not.toContain("Working…"));
     expect(h.panelLines().join("\n")).toContain("0 selected");
     h.panelInput(" "); h.panelInput("\x1b");
@@ -640,7 +640,7 @@ describe("explicit candidate revision", () => {
       kind: "rewrite", activation: "manual", description: "Unselected metadata" } });
     await h.reload();
     h.holdPanel(); const view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput("解释缓存。"); h.panelInput("\r"); h.panelInput("p");
+    h.panelInput("n"); h.panelInput("解释缓存。"); h.panelInput("\x13"); h.panelInput("p");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).not.toContain("Working…"));
     h.panelInput("/"); h.panelInput("Translation"); h.panelInput("\r");
     h.panelInput(" "); h.panelInput("\x1b");
@@ -681,8 +681,8 @@ describe("explicit candidate revision", () => {
     const h = await makeHarness({ configureModel: false });
     const entry = await new PreferenceStore(h.agentDir, h.context.cwd).save("global", { name: "Ordered setup instructions", body: "Ask for ordered steps when sequence matters." });
     h.holdPanel(); const view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput("Explain setup, do not implement."); h.panelInput("\r");
-    h.panelInput("\x1bp"); await vi.waitFor(() => expect(h.panelLines().join("\n")).not.toContain("Working…"));
+    h.panelInput("n"); h.panelInput("Explain setup, do not implement."); h.panelInput("\x13");
+    h.panelInput("p"); await vi.waitFor(() => expect(h.panelLines().join("\n")).not.toContain("Working…"));
     findPreference(h, entry.name);
     h.panelInput(" "); h.panelInput("\x1b");
     expect(h.complete).not.toHaveBeenCalled();
@@ -700,11 +700,11 @@ describe("explicit candidate revision", () => {
     const h = await makeHarness();
     await new PreferenceStore(h.agentDir, h.context.cwd).save("global", { name: "Sections", body: "Ask for useful topic headings." });
     h.holdPanel(); const view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput("Original"); h.panelInput("\r"); h.panelInput("p");
+    h.panelInput("n"); h.panelInput("Original"); h.panelInput("\x13"); h.panelInput("p");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).not.toContain("Working…"));
     findPreference(h, "Sections");
     h.panelInput(" "); h.panelInput("\x1b"); h.panelInput("\r"); await flushPromises();
-    h.panelInput("i"); h.panelInput(" copied"); h.panelInput("\r");
+    h.panelInput("i"); h.panelInput(" copied"); h.panelInput("\x13");
     expect(h.panelLines().join("\n")).toContain("Preferences · 0 selected");
     h.panelInput("\r"); await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(2);
@@ -721,7 +721,7 @@ describe("explicit candidate revision", () => {
     const entry = await store.save("global", { name: "Keep literal", body: "Keep all commands unchanged." });
     await trigger(harness);
     harness.holdPanel(); const view = harness.command("view", harness.context);
-    harness.panelInput("f"); harness.panelInput("\x1bp");
+    harness.panelInput("f"); harness.panelInput("\t"); harness.panelInput("\r");
     await vi.waitFor(() => expect(harness.panelLines(100).join("\n")).not.toContain("Working…"));
     findPreference(harness, entry.name);
     harness.panelInput(" ");
@@ -729,7 +729,7 @@ describe("explicit candidate revision", () => {
     expect(harness.complete).toHaveBeenCalledTimes(1);
     harness.panelInput("\x1b");
     await store.save("global", { name: "Changed", body: "New library body" }, entry);
-    harness.panelInput("Shorten examples."); harness.panelInput("\x13");
+    harness.panelInput("\x1b[Z"); harness.panelInput("Shorten examples."); harness.panelInput("\x13");
     await flushPromises();
     const packet = JSON.parse((harness.complete.mock.calls[1] as any[])[1].messages[0].content[0].text);
     expect(packet).toMatchObject({ operation: "revise", original_draft: "Draft A", previous_candidate: "Refined prompt",
@@ -778,7 +778,7 @@ describe("explicit candidate revision", () => {
     const harness = await makeHarness({ config: { maxDraftChars: 30 } });
     await new PreferenceStore(harness.agentDir, harness.context.cwd).save("global", { name: "Long", body: "1234567890123456789012345" });
     await trigger(harness); harness.holdPanel(); const view = harness.command("view", harness.context);
-    harness.panelInput("f"); harness.panelInput("Extra"); harness.panelInput("\x1bp");
+    harness.panelInput("f"); harness.panelInput("Extra"); harness.panelInput("\t"); harness.panelInput("\r");
     await vi.waitFor(() => expect(harness.panelLines(100).join("\n")).not.toContain("Working…"));
     findPreference(harness, "Long");
     harness.panelInput(" "); harness.panelInput("\x1b");
@@ -787,7 +787,7 @@ describe("explicit candidate revision", () => {
     expect(harness.complete).toHaveBeenCalledTimes(1);
     harness.complete.mockResolvedValueOnce(refinement("New background candidate"));
     harness.setEditorText("New original"); await trigger(harness);
-    harness.panelInput("\x1bp");
+    harness.panelInput("\r");
     await vi.waitFor(() => expect(harness.panelLines(100).join("\n")).not.toContain("Working…"));
     findPreference(harness, "Long");
     expect(harness.panelLines(100).join("\n")).toContain("[x] Long");

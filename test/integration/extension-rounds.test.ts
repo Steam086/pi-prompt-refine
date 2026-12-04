@@ -119,7 +119,7 @@ describe("round workspace integration", () => {
     expect(h.panelLines().join("\n")).toContain("1 prompt ·");
     expect(h.panelLines().join("\n")).toContain("Refine model: fake-provider/fake-chat");
     expect(h.complete).toHaveBeenCalledTimes(1);
-    h.panelInput("i"); h.panelInput(" edited 中文😀"); h.panelInput("\r");
+    h.panelInput("i"); h.panelInput(" edited 中文😀"); h.panelInput("\x13");
     expect(h.panelLines(100).join("\n")).toContain("› ○ Unsent · Draft B edited");
     expect(h.complete).toHaveBeenCalledTimes(1);
     h.panelInput("\r");
@@ -160,7 +160,7 @@ describe("round workspace integration", () => {
     const h = await makeHarness({ config: { maxDraftChars: 100 } });
     h.holdPanel();
     let view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput("Saved draft"); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput("Saved draft"); h.panelInput("\x13");
     expect(h.complete).not.toHaveBeenCalled();
     expect(h.panelLines(100).join("\n")).toContain("May use optimizer quota or incur charges");
     h.panelInput("\t");
@@ -262,11 +262,11 @@ describe("round workspace integration", () => {
     const harness = await makeHarness({ configureModel: false });
     harness.holdPanel();
     const view = harness.command("", harness.context);
-    harness.panelInput("n"); harness.panelInput("\r");
+    harness.panelInput("n"); harness.panelInput("\x13");
     expect(harness.panelLines().join("\n")).toContain("Empty prompt");
     harness.panelInput("\r");
     expect(harness.complete).not.toHaveBeenCalled();
-    harness.panelInput("i"); harness.panelInput("Independent original"); harness.panelInput("\r");
+    harness.panelInput("i"); harness.panelInput("Independent original"); harness.panelInput("\x13");
     expect(harness.panelLines().join("\n")).toContain("1 prompt ·");
     expect(harness.panelLines().join("\n")).toContain("Refine model: No model");
     harness.panelInput("m"); await flushPromises(); harness.panelInput("\r");
@@ -305,7 +305,7 @@ describe("round workspace integration", () => {
     const view = harness.command("", harness.context);
     harness.panelInput("\r"); harness.panelInput("i");
     expect(harness.panelLines().join("\n")).toContain("Draft A");
-    harness.panelInput(" adjusted"); harness.panelInput("\r");
+    harness.panelInput(" adjusted"); harness.panelInput("\x13");
     expect(harness.panelLines().join("\n")).toContain("Refine");
     expect(harness.complete).toHaveBeenCalledTimes(1);
     harness.panelInput("\r"); await flushPromises();
@@ -427,7 +427,7 @@ describe("round workspace integration", () => {
     harness.panelInput("i");
     expect(harness.panelLines().join("\n")).toContain("Edit original prompt");
     expect(harness.panelLines().join("\n")).toContain("Pending B");
-    harness.panelInput("\r");
+    harness.panelInput("\x13");
     expect(harness.complete).toHaveBeenCalledTimes(1);
     harness.panelInput("\r");
     await flushPromises();

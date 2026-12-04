@@ -120,7 +120,7 @@ describe("native overlay workspace", () => {
     const list = () => stripVTControlCharacters(h.panelLines(80).join("\n"));
     for (let i = 1; i <= 12; i++) {
       const draft = i === 4 ? `Draft 4\n${Array.from({ length: 20 }, (_, n) => `Line ${n + 1}`).join("\n")}` : `Draft ${i}`;
-      h.panelInput("n"); h.panelInput(`\x1b[200~${draft}\x1b[201~`); h.panelInput("\r");
+      h.panelInput("n"); h.panelInput(`\x1b[200~${draft}\x1b[201~`); h.panelInput("\x13");
     }
     expect(list()).toContain("Draft 12");
     for (let i = 0; i < 8; i++) { h.panelInput("\x1b[B"); list(); }

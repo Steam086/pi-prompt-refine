@@ -569,12 +569,27 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.notifications.at(-1)).not.toContain("Ctrl+Q");
   });
 
-  it("leaves Preferences unbound when both macOS default candidates are taken", async () => {
+  it.each([undefined, "ctrl+q"] as const)("opens Revise Preferences with Ctrl+Q only when configured (%s)", async (preferencesKey) => {
     vi.spyOn(os, "platform").mockReturnValue("darwin");
-    vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({ "app.message.followUp": "ctrl+q", "tui.editor.cursorUp": "alt+p" });
-    const h = await makeHarness({ useDefaultShortcuts: true });
-    expect([...h.shortcuts.keys()]).toEqual(["ctrl+\\"]);
-    expect(h.notifications.at(-1)).toBe("Ctrl+\\  Refine");
+    vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({});
+    const h = await makeHarness({ useDefaultShortcuts: true, config: { preferencesKey } });
+    h.setEditorText(draft); h.holdPanel();
+    const view = shortcut(h, "ctrl+\\")(h.context);
+    const screen = () => h.panelLines(100).map(stripTerminalSequences).join("\n");
+    h.panelInput(enter);
+    await vi.waitFor(() => expect(screen()).toContain("Ready"));
+    h.panelInput("f");
+    expect(screen().includes("Ctrl+Q Preferences")).toBe(!!preferencesKey);
+    expect(h.shortcuts.has("ctrl+q")).toBe(!!preferencesKey);
+    h.panelInput("\x11");
+    if (!preferencesKey) {
+      expect(screen()).toContain("Additional requirements");
+      expect(screen()).not.toContain("Alt+P");
+      h.panelInput(tab); h.panelInput(enter);
+    }
+    await vi.waitFor(() => expect(screen()).toContain("[ ] Minimal Changes"));
+    expect(h.complete).toHaveBeenCalledOnce();
+    h.panelInput(esc); h.panelInput(esc); h.panelInput(esc); await view;
   });
 
   it.each([null, "alt+j", "alt+p"] as const)("preserves an explicit macOS preferencesKey of %s", async (preferencesKey) => {

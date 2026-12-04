@@ -497,7 +497,7 @@ export class PreferencePanel {
       else { this.page = { kind: "list" }; this.setNotice(""); }
     } else if (form.editing && isTextField(form.focus)) {
       if (enter && form.focus !== "instruction") moveFormFocus(form, 1);
-      else this.editFormField(form, form.focus, data, enter);
+      else this.editFormField(form, form.focus, data);
     } else if (step) {
       moveFormFocus(form, step);
     } else if (enter || key === "space") {
@@ -510,14 +510,13 @@ export class PreferencePanel {
       (data.startsWith("\x1b[200~") || decodeKittyPrintable(data) !== undefined || /^[^\p{Cc}]+$/u.test(data) ||
         textEditBindings.some((action) => getKeybindings().matches(data, `tui.editor.${action}`)))) {
       form.editing = true;
-      this.editFormField(form, form.focus, data, false);
+      this.editFormField(form, form.focus, data);
     }
   }
 
-  private editFormField(form: Form, field: TextField, data: string, enter: boolean): void {
+  private editFormField(form: Form, field: TextField, data: string): void {
     if (field === "instruction") {
-      if (enter) form.body.editor.insertTextAtCursor("\n");
-      else form.body.editor.handleInput(data);
+      form.body.handleInput(data);
     } else {
       const input = form[field];
       const before = input.getValue();

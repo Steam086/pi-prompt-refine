@@ -57,7 +57,7 @@ export interface RefineConfig {
   activeOptimizationPrompt?: string | null;
   favorites: ModelRef[];
   shortcuts: ShortcutConfig;
-  /** Omit for the platform default; null disables the editor and Refine binding. */
+  /** Optional alternate binding. Omission and null both leave it disabled. */
   preferencesKey?: KeyId | null;
   quickPreviewNotes: QuickPreviewNotes;
   generateSessionTitle: boolean;
@@ -203,7 +203,8 @@ export function canonicalShortcut(value: string): string | undefined {
 }
 
 export function globalShortcutProblem(canonical: string): string | undefined {
-  return canonical === "ctrl+i" ? "Ctrl+I conflicts with Tab in Pi's editor. Choose another shortcut." : undefined;
+  if (canonical === "ctrl+s") return "Ctrl+S is used to save in Refine.";
+  if (canonical === "ctrl+i") return "Ctrl+I conflicts with Tab in Pi's editor. Choose another shortcut.";
 }
 
 function isLegacyDefaultShortcuts(value: unknown): boolean {
@@ -421,13 +422,13 @@ export function parseConfig(value: unknown): LoadedConfig {
   if (value.preferencesKey === null) config.preferencesKey = null;
   else if (value.preferencesKey !== undefined) {
     const key = typeof value.preferencesKey === "string" ? canonicalShortcut(value.preferencesKey) : undefined;
-    // The previous shipped F2 default now follows the platform.
+    // Ignore the previously shipped F2 default.
     if (key !== "f2") {
       if (key && !globalShortcutProblem(key) && !/(^|\+)f\d+$/.test(key) && (key.includes("ctrl+") || key.includes("alt+")) &&
-        !["ctrl+s", "ctrl+e", "ctrl+c", "ctrl+\\", "tab", "shift+tab", "escape", "enter"].includes(key) &&
+        !["ctrl+e", "ctrl+c", "ctrl+\\", "tab", "shift+tab", "escape", "enter"].includes(key) &&
         !Object.values(config.shortcuts).some((shortcut) => shortcut && canonicalShortcut(shortcut) === key)) {
         config.preferencesKey = key as KeyId;
-      } else warnings.push("preferencesKey must be a non-function modified key without a reserved Revise or extension conflict; using the in-panel default without registering an alternate Refine shortcut.");
+      } else warnings.push("preferencesKey must be a non-function modified key without a reserved Revise or extension conflict; the alternate Refine shortcut is disabled.");
     }
   }
   config.timeoutMs = boundedInteger(value.timeoutMs, DEFAULT_CONFIG.timeoutMs, 1_000, 300_000, "timeoutMs", warnings);

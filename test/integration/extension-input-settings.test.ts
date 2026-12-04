@@ -121,9 +121,13 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.complete).not.toHaveBeenCalled();
     harness.panelInput("New input prompt");
     harness.panelInput("\r");
+    harness.panelInput("Second line 中文");
+    expect(harness.complete).not.toHaveBeenCalled();
+    expect(harness.panelLines().join("\n")).toContain("Ctrl+S");
+    harness.panelInput("\x13");
     await flushPromises();
     expect(harness.complete).toHaveBeenCalledTimes(1);
-    expect((harness.complete.mock.calls[0] as any[])[1].messages[0].content[0].text).toContain("New input prompt");
+    expect(JSON.parse((harness.complete.mock.calls[0] as any[])[1].messages[0].content[0].text).draft).toBe("New input prompt\nSecond line 中文");
     expect(harness.sent).toEqual([]);
     expect(harness.editorWrites).toEqual([]);
     expect(harness.customCalls()).toBe(1);
@@ -149,7 +153,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     view = harness.command("view", harness.context);
     expect(harness.panelLines()[1]).toContain("Refine");
     harness.panelInput("i");
-    harness.panelInput("\r");
+    harness.panelInput("\x13");
     await flushPromises();
     const payload = JSON.parse((harness.complete.mock.calls[0] as any[])[1].messages[0].content[0].text);
     expect(payload.draft).toBe(text);
@@ -157,7 +161,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     await view;
     view = harness.command("view", harness.context);
     harness.panelInput("i");
-    harness.panelInput("\r");
+    harness.panelInput("\x13");
     await flushPromises();
     expect(harness.complete).toHaveBeenCalledTimes(1); // Same captured input is not a new request.
     expect(harness.panelLines().join("\n")).toMatch(/▾ Original\s*…[^\n]*sted line/); // Compact title shows both ends; payload above is exact.
@@ -223,10 +227,10 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const view = harness.command("", harness.context);
     harness.panelInput("n");
     expect(harness.panelLines().join("\n")).toContain("Edit original prompt");
-    harness.panelInput("Original input"); harness.panelInput("\r");
+    harness.panelInput("Original input"); harness.panelInput("\x13");
     expect(harness.complete).not.toHaveBeenCalled();
     expect(harness.panelLines().join("\n")).toContain("1 prompt ·");
-    harness.panelInput("i"); harness.panelInput(" + edit"); harness.panelInput("\r");
+    harness.panelInput("i"); harness.panelInput(" + edit"); harness.panelInput("\x13");
     expect(harness.panelLines().join("\n")).toContain("1 prompt ·");
     harness.panelInput("\r");
     await flushPromises();
@@ -237,7 +241,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     finish(refinement("First result"));
     await flushPromises();
     expect(harness.panelLines()).toEqual(editing);
-    harness.panelInput("\r");
+    harness.panelInput("\x13");
     expect(harness.complete).toHaveBeenCalledTimes(1);
     expect(harness.panelLines().join("\n")).toContain("2 prompts");
     harness.panelInput("\r");
@@ -256,7 +260,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const view = harness.command("view", harness.context);
     harness.panelInput("i");
     harness.panelInput("   ");
-    harness.panelInput("\r");
+    harness.panelInput("\x13");
     expect(harness.panelLines()[1]).toContain("Input");
     expect(harness.panelLines().join("\n")).toContain("empty");
     harness.panelInput("irq"); // Letters are text, never main-page actions.
@@ -479,7 +483,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.panelInput("i");
     const text = "retained prompt ".repeat(10);
     harness.panelInput(text);
-    harness.panelInput("\r");
+    harness.panelInput("\x13");
     expect(harness.panelLines()[1]).toContain("Input");
     expect(harness.panelLines().join("\n")).toContain(options.error);
     expect(harness.panelLines().join("\n")).toContain("retained prompt");
@@ -497,7 +501,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const view = harness.command("view", harness.context);
     harness.panelInput("i");
     harness.panelInput("Independent prompt");
-    harness.panelInput("\r");
+    harness.panelInput("\x13");
     await flushPromises();
     expect(harness.complete).toHaveBeenCalledTimes(1);
     expect(harness.getEditor()).toBe("");

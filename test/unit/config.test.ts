@@ -30,7 +30,7 @@ describe("Prompt Refine configuration", () => {
     expect(migrated.warnings).toEqual([]); // The previous default must not block later settings saves.
     const automatic = parseConfig({ version: 1, shortcuts: { view: "alt+p" } });
     expect(automatic.config.preferencesKey).toBeUndefined();
-    expect(automatic.warnings).toEqual([]); // Platform defaults resolve against active bindings at startup.
+    expect(automatic.warnings).toEqual([]);
     const conflict = parseConfig({ version: 1, shortcuts: { view: "alt+p" }, preferencesKey: "alt+p" });
     expect(conflict.config.preferencesKey).toBeUndefined();
     expect(conflict.warnings.join(" ")).toContain("conflict");
@@ -236,6 +236,12 @@ describe("Prompt Refine configuration", () => {
     const taken = parseConfig({ version: 1, shortcuts: { optimize: "ctrl+i", view: "ctrl+\\" } });
     expect(taken.config.shortcuts).toEqual({ ...DEFAULT_SHORTCUTS, optimize: null, view: "ctrl+\\" });
     expect(taken.warnings).toHaveLength(1);
+  });
+
+  it("reserves Ctrl+S for Refine editors even in manually configured shortcuts", () => {
+    const result = parseConfig({ version: 1, shortcuts: { optimize: "ctrl+s", view: "alt+v" } });
+    expect(result.config.shortcuts).toEqual({ ...DEFAULT_SHORTCUTS, view: "alt+v" });
+    expect(result.warnings).toContainEqual(expect.stringContaining("Ctrl+S is used to save in Refine"));
   });
 
   it("raises the default output allowance without overriding explicit older limits", () => {

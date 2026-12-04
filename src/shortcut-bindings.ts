@@ -1,4 +1,3 @@
-import os from "node:os";
 import type { KeybindingsManager, KeyId } from "@earendil-works/pi-tui";
 import { canonicalShortcut, globalShortcutProblem, parseConfig, type RefineConfig, type ShortcutAction } from "./config.js";
 import { formatBindingKey } from "./key-hints.js";
@@ -30,20 +29,14 @@ export function piBindingOwner(keys: KeybindingsManager, key: KeyId): string | u
 }
 
 export function resolvePreferenceShortcut(bindings: ShortcutBindings, keys: KeybindingsManager): { key: KeyId | null; problem?: string } {
-  const { preferencesKey, ...shortcuts } = bindings;
-  if (preferencesKey === null) return { key: null };
-  const candidates: KeyId[] = preferencesKey ? [preferencesKey] : os.platform() === "darwin" ? ["ctrl+q", "alt+p"] : ["alt+p"];
-  const problems: string[] = [];
-  for (const key of candidates) {
-    const identity = canonicalShortcut(key) ?? "";
-    const duplicate = Object.entries(shortcuts).find(([, bound]) => bound && canonicalShortcut(bound) === identity)?.[0] as ShortcutAction | undefined;
-    const owner = piBindingOwner(keys, key);
-    const problem = globalShortcutProblem(identity) ?? (duplicate ? `Also bound to ${bindingLabels[duplicate]}.` :
-      owner ? `Also bound to Pi: ${owner}.` : undefined);
-    if (!problem) return { key };
-    problems.push(`${formatBindingKey(key)}: ${problem}`);
-  }
-  return { key: null, problem: problems.join(" ") };
+  const { preferencesKey: key, ...shortcuts } = bindings;
+  if (!key) return { key: null };
+  const identity = canonicalShortcut(key) ?? "";
+  const duplicate = Object.entries(shortcuts).find(([, bound]) => bound && canonicalShortcut(bound) === identity)?.[0] as ShortcutAction | undefined;
+  const owner = piBindingOwner(keys, key);
+  const problem = globalShortcutProblem(identity) ?? (duplicate ? `Also bound to ${bindingLabels[duplicate]}.` :
+    owner ? `Also bound to Pi: ${owner}.` : undefined);
+  return problem ? { key: null, problem: `${formatBindingKey(key)}: ${problem}` } : { key };
 }
 
 export function shortcutBindingProblem(bindings: ShortcutBindings, action: EditableShortcutAction, key: KeyId, keys: KeybindingsManager): string | undefined {
@@ -57,7 +50,6 @@ export function shortcutBindingProblem(bindings: ShortcutBindings, action: Edita
   if (owner) return `${label} is bound to Pi: ${owner}.`;
   if (!/(?:^|\+)(?:ctrl|alt|super)\+/.test(identity))
     return "Use Ctrl, Alt or Super so the shortcut does not take over ordinary editor input.";
-  if (identity === "ctrl+s") return "Ctrl+S is used to save in Refine.";
   const parsed = parseConfig({ version: 1, ...bindingConfig({ ...bindings, [action]: key }) });
   if (parsed.warnings.length || parsed.shortcutsMigrated || canonicalShortcut(bindingsFrom(parsed.config)[action] ?? "") !== identity)
     return `${label} is not supported for ${bindingLabels[action]}. Try a modified non-function key.`;

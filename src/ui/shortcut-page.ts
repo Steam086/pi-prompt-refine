@@ -5,7 +5,7 @@ import { DEFAULT_CONFIG } from "../config.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import { discardKeyHints, fittingKeyHints, formatBindingKey, type KeyHint } from "../key-hints.js";
 import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
-import { bindingLabels, bindingsFrom, piBindingOwner, resolvePreferenceShortcut, shortcutBindingProblem,
+import { bindingLabels, bindingsFrom, piBindingOwner, shortcutBindingProblem,
   type EditableShortcutAction, type ShortcutBindings } from "../shortcut-bindings.js";
 import { DelayedProgress } from "./delayed-progress.js";
 
@@ -35,10 +35,6 @@ export class ShortcutPage {
     this.draft = settings.saved();
   }
   private get action() { return actions[this.cursor]!; }
-  private key(bindings: ShortcutBindings, action: EditableShortcutAction) {
-    return action === "preferencesKey" && bindings.preferencesKey === undefined
-      ? resolvePreferenceShortcut(bindings, this.keys).key : bindings[action] ?? null;
-  }
   private dirty(saved: ShortcutBindings) { return actions.some(action => this.draft[action] !== saved[action]); }
   dispose() { this.disposed = true; this.saveProgress.stop(); }
 
@@ -102,7 +98,7 @@ export class ShortcutPage {
     const saved = this.savedBeforeWrite ?? this.settings.saved();
     const active = this.settings.active;
     const action = this.action;
-    const activeKey = this.key(active, action);
+    const activeKey = active[action] ?? null;
     const width = layout.innerWidth;
     const border = (line: string) => theme.fg("borderMuted", line);
     if (this.mode.kind === "discard") return panelConfirmation(layout, theme.fg("text", theme.bold("Discard unsaved shortcuts?")),
@@ -136,7 +132,7 @@ export class ShortcutPage {
       const selected = entry === action;
       const name = width < 32 && entry === "optimize" ? "Refine" : bindingLabels[entry];
       const gap = width >= 40 ? " ".repeat(24 - visibleWidth(name) - 2) : "  ";
-      const key = sanitizeTerminalText(keyLabel((selected ? recording?.candidate : undefined) ?? this.key(this.draft, entry)));
+      const key = sanitizeTerminalText(keyLabel((selected ? recording?.candidate : undefined) ?? this.draft[entry] ?? null));
       const nameRoom = width - gap.length - Math.min(8, visibleWidth(key));
       const label = clip(`${selected ? "›" : " "} ${name}`, Math.max(1, nameRoom));
       const valueRoom = width - visibleWidth(label) - gap.length;

@@ -155,7 +155,13 @@ wait_for 'a Accept'
 ! rg -q '^user message_start' "$box/events" || exit 1
 key f
 wait_for 'Additional requirements'
+wait_for 'Enter Newline'
+if screen | rg -Fq 'Ctrl+Q'; then exit 1; fi
 key -l 'Keep the original scope.'
+key Enter
+key -l 'Keep the second line.'
+wait_for 'Keep the second line.'
+[[ $(rg -c '^fixture stream$' "$box/events") == 2 ]]
 key C-s
 wait_for 'Esc Cancel revision'
 capture revising

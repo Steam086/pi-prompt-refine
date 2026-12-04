@@ -91,7 +91,7 @@ describe.each(["regular", "fullscreen"] as const)("TUI layout regressions (%s)",
       }
       const redraws = tui.fullRedraws;
       view = workspace;
-      input("i"); input("Retained 中文😀"); input("\r");
+      input("i"); input("Retained 中文😀"); input("\x13");
       for (const rows of [40, 8, 9, 12, 40]) {
         Object.assign(terminal, { rows });
         const output = render();

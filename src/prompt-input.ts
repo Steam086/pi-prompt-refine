@@ -1,4 +1,4 @@
-import { CURSOR_MARKER, Editor, renderFakeCursor, truncateToWidth, type EditorTheme, type TUI } from "@earendil-works/pi-tui";
+import { CURSOR_MARKER, Editor, isKeyRelease, matchesKey, renderFakeCursor, truncateToWidth, type EditorTheme, type TUI } from "@earendil-works/pi-tui";
 
 const [cursorStart, cursorEnd] = renderFakeCursor("\0").split("\0") as [string, string];
 
@@ -26,6 +26,13 @@ export class PromptInput {
       },
     });
     this.editor = new Editor(scoped, theme, { paddingX: 0 });
+    this.editor.disableSubmit = true;
+  }
+
+  handleInput(data: string): void {
+    if (isKeyRelease(data)) return;
+    if (matchesKey(data, "enter")) this.editor.insertTextAtCursor("\n");
+    else this.editor.handleInput(data);
   }
 
   render(width: number, height: number): string[] {

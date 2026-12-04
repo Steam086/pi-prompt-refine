@@ -46,7 +46,7 @@ describe("project defaults through the extension", () => {
     h.panelInput("\r"); await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(3));
     expect(packet(2).editing_instruction).toBe(`Saved editing requirements (project default):\n${initial.body}`);
     expect(JSON.stringify(packet(2))).not.toContain(future.body);
-    h.panelInput("i"); h.panelInput("\r");
+    h.panelInput("i"); h.panelInput("\x13");
     expect(output()).toContain("Preferences · 1 selected");
     h.panelInput("\r"); await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(4);
@@ -59,7 +59,7 @@ describe("project defaults through the extension", () => {
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     const entry = await store.save(scope, { name: "Default 中文😀", body: "Keep commands literal." });
     h.holdPanel(); let view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput("Existing draft"); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput("Existing draft"); h.panelInput("\x13");
     const output = () => h.panelLines(100).join("\n");
     h.panelInput("p"); await vi.waitFor(() => expect(output()).not.toContain("Working…"));
     expect(output()).toContain("Space Toggle · Enter Read · → Defaults");
@@ -71,7 +71,7 @@ describe("project defaults through the extension", () => {
     h.panelInput("q"); await view;
 
     view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput("One request without defaults"); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput("One request without defaults"); h.panelInput("\x13");
     expect(output()).toContain("Preferences · 1 selected");
     h.panelInput("\t"); await vi.waitFor(() => expect(output()).not.toContain("Loading preferences…"));
     h.panelInput("c"); expect(output()).toContain("Selected · 0");
@@ -120,7 +120,7 @@ describe("project defaults through the extension", () => {
     messageStarted({ message: { role: "user", content: "Another round" } }, h.context);
     view = h.command("", h.context);
     h.panelInput("p"); await vi.waitFor(() => expect(output()).toContain("[x] Session item"));
-    h.panelInput("\x1b"); h.panelInput("n"); h.panelInput("Draft captured earlier"); h.panelInput("\r");
+    h.panelInput("\x1b"); h.panelInput("n"); h.panelInput("Draft captured earlier"); h.panelInput("\x13");
     expect(output()).toContain("Preferences · 1 selected");
     h.panelInput("q"); await view;
     await h.command("optimize New explicit request", h.context); await flushPromises();
@@ -181,7 +181,7 @@ describe("project defaults through the extension", () => {
     const entry = await store.save("global", { name: "Resumed default", body: "Keep task scope." });
     await store.setProjectDefault(entry, true); await h.reload("resume");
     h.holdPanel(); const view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput("Resumed draft"); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput("Resumed draft"); h.panelInput("\x13");
     const output = () => h.panelLines(100).join("\n");
     expect(output()).toContain("Preferences · 1 selected");
     h.panelInput("p"); await vi.waitFor(() => expect(output()).not.toContain("Working…"));
@@ -233,7 +233,7 @@ describe("project defaults through the extension", () => {
     const entry = await store.save("project", { name: "Toggle off", body: "Keep literal input." });
     await store.setProjectDefault(entry, true); await h.reload();
     h.holdPanel(); const view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput("Captured with default"); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput("Captured with default"); h.panelInput("\x13");
     const output = () => h.panelLines(100).join("\n");
     h.panelInput("p"); await vi.waitFor(() => expect(output()).not.toContain("Working…"));
     await cycleProject(h, entry.name, "Off");

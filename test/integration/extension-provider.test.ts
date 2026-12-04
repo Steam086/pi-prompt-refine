@@ -65,7 +65,7 @@ describe("source preservation in the provider path", () => {
     h.setEditorText(screenDraft);
     h.complete.mockResolvedValueOnce(refinement("Right side too low?", "Layout question"));
     h.holdPanel(); const view = h.command("", h.context);
-    h.panelInput("n"); h.panelInput(screenDraft); h.panelInput("\r");
+    h.panelInput("n"); h.panelInput(screenDraft); h.panelInput("\x13");
     h.panelInput("p");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("Removal"));
     h.panelInput(" "); h.panelInput("\x1b");

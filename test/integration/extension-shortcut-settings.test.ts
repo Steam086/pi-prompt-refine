@@ -21,7 +21,7 @@ it("opens Workspace from a blank editor before model setup, even with an Unsent 
   h.panelInput(left);
   h.panelInput("n");
   expect(frame()).toContain("Edit original prompt");
-  h.panelInput("First draft"); h.panelInput(enter);
+  h.panelInput("First draft"); h.panelInput(save);
   expect(frame()).toContain("First draft");
   h.panelInput(enter);
   expect(h.notifications.at(-1)).toContain("/refine model");
@@ -43,11 +43,15 @@ it("starts a rewrite from a Workspace draft only on explicit submission", async 
   const frame = () => h.panelLines(100).join("\n");
   expect(frame()).toContain("No current prompts.");
   h.panelInput("n"); h.panelInput("Workspace draft"); h.panelInput(enter);
+  h.panelInput("Second line");
+  expect(frame()).toContain("Edit original prompt");
+  h.panelInput(save);
   expect(frame()).toContain("Workspace draft");
   expect(h.complete).not.toHaveBeenCalled();
   h.panelInput(enter);
   await vi.waitFor(() => expect(frame()).toContain("Refined prompt"));
   expect(h.complete).toHaveBeenCalledOnce();
+  expect(JSON.parse((h.complete.mock.calls[0] as any[])[1].messages[0].content[0].text).draft).toBe("Workspace draft\nSecond line");
   h.panelInput(esc); await view;
   expect(h.getEditor()).toBe("");
   expect(h.editorWrites).toEqual([]);
@@ -105,7 +109,7 @@ it("records Refine and Preferences shortcuts and preserves advanced bindings acr
   press(esc, "d");
   expect(frame()).toMatch(/› Preferences\s+Disabled/);
   press("r");
-  expect(frame()).toMatch(/› Preferences\s+Alt\+P/);
+  expect(frame()).toMatch(/› Preferences\s+Disabled/);
   press(enter, "\x1bk", enter, esc);
   expect(frame()).toContain("Discard unsaved shortcuts?");
   expect(await readFile(file, "utf8")).toBe(before);
@@ -148,7 +152,7 @@ it("records Refine and Preferences shortcuts and preserves advanced bindings acr
   expect(h.editorWrites).toEqual([]);
 });
 
-it("restores the macOS Preferences default in Settings and uses it inside Workspace", async () => {
+it("clears the alternate Preferences binding on reset and keeps the ordinary Workspace entry", async () => {
   vi.spyOn(os, "platform").mockReturnValue("darwin");
   const h = await makeHarness({ config: { preferencesKey: "alt+p" } });
   h.holdPanel();
@@ -159,7 +163,7 @@ it("restores the macOS Preferences default in Settings and uses it inside Worksp
   expect(frame()).toMatch(/› Preferences\s+Alt\+P/);
   press("r", save);
   await vi.waitFor(() => expect(frame()).toContain("Current until /reload: Alt+P"));
-  expect(frame()).toMatch(/› Preferences\s+Ctrl\+Q/);
+  expect(frame()).toMatch(/› Preferences\s+Disabled/);
   expect(h.shortcuts.has("ctrl+q")).toBe(false);
   expect(JSON.parse(await readFile(join(h.agentDir, "prompt-refine.json"), "utf8"))).not.toHaveProperty("preferencesKey");
   press(esc, esc);
@@ -168,6 +172,8 @@ it("restores the macOS Preferences default in Settings and uses it inside Worksp
   await h.reload();
   const workspace = h.command("", h.context);
   press("\x11");
+  expect(frame()).toContain("No current prompts.");
+  press("p");
   expect(frame()).toMatch(/selected · (?:This session|Future prompts in this session)/);
   press(esc, esc);
   await workspace;

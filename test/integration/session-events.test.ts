@@ -101,7 +101,7 @@ describe("session-local application transport", () => {
     expect(await wireRequest(b.events, { action: "query", binding: one.binding, query: { method: "snapshot", scope: "all" } })).toEqual({ kind: "conflict", code: "binding-stale" });
     a.holdPanel();
     const view = a.command("", a.context);
-    a.panelInput("n"); a.panelInput("Native draft"); a.panelInput("\r");
+    a.panelInput("n"); a.panelInput("Native draft"); a.panelInput("\x13");
     await flushPromises();
     const snapshot = requireValue(await wireRequest<Snapshot>(a.events, { action: "query", binding: one.binding, query: { method: "snapshot", scope: "current" } }));
     expect(snapshot.tasks).toHaveLength(1);
