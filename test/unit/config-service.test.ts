@@ -40,15 +40,14 @@ describe("configuration ownership", () => {
     expect(write).toHaveBeenCalledTimes(3);
   });
 
-  it("serializes interleaved optimizer, comparison and Settings writes with their accepted snapshots", async () => {
+  it("serializes interleaved optimizer and Settings writes with their accepted snapshots", async () => {
     const { config, writes, write, unsaved } = fixture();
     const initial = config.read();
     const selected = config.setOptimizer(optimizer, "high", "high");
-    const remembered = config.rememberComparisonThinking(comparison, "medium");
+    const remembered = config.setOptimizer(optimizer, "high", "high", { model: comparison, thinking: "medium" });
     const settings = config.saveContext({ instructions: "off", tree: true, skills: true, maxDraftChars: 200 });
     const policy = config.saveSystemPrompt(undefined, "Custom policy");
     expect(config.optimizerState()).toEqual({ version: 2, persistence: "pending" });
-    expect(config.rememberComparisonThinking(comparison, "medium")).toBeUndefined();
     expect(config.read().maxDraftChars).toBe(200);
     expect(config.read().systemPrompt).toBe("Custom policy");
     expect(initial.maxDraftChars).toBe(DEFAULT_CONFIG.maxDraftChars);

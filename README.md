@@ -6,7 +6,7 @@ Refine your prompt without leaving Pi Coding Agent. The rewrite model uses your 
 
 ![In Pi, “fix it and test it” becomes a request to stabilize the overlay height. After accepting, the user adds “Run the test locally.” in the editor.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
 
-Press `Ctrl+\` on “fix it and test it” to see which fix the conversation points to. Press `a` to accept, then keep typing in the editor. The recordings use scripted replies from an offline model. Timings are illustrative.
+Press `Ctrl+\`, then Enter, on “fix it and test it” to see which fix the conversation points to. Press `a` to accept, then keep typing in the editor. The recordings use scripted replies from an offline model. Timings are illustrative.
 
 ## Installation
 
@@ -46,10 +46,10 @@ The expanded preview lays out the baseline comparison, the public API constraint
 
 ## Quick start
 
-1. Run `/refine model` in Pi and choose your rewrite model.
+1. Set a default rewrite model with `/refine model`, or choose a model for one draft in the next steps.
 2. Type a draft in the Pi editor. For example, “Look at the error handling we just discussed. Suggest improvements, but leave the code as it is.”
-3. Press `Ctrl+\` to rewrite the draft and open its quick preview. The same shortcut reopens a matching result in the current round. Use `v` for the full preview or `w` for the workspace.
-4. Review a completed result and press `a` to accept it into the Pi editor. Edit it if needed, then submit it yourself when you're ready.
+3. Press `Ctrl+\` to open **This draft**. Press Enter to refine, or use `m` to change the model and thinking for this request and Space to toggle preferences. The same shortcut reopens a matching run in the current round.
+4. In the preview, use `m` then Enter to run the same original with another model, or `v` to expand the result. Press `a` to accept the selected result into the Pi editor. Edit and submit it yourself when you're ready.
 
 ## Essential commands
 
@@ -58,7 +58,7 @@ The expanded preview lays out the baseline comparison, the public API constraint
 | `Ctrl+\` in a blank editor | Open the workspace without a model call. Press `n` to write a draft. |
 | `/refine` | Open the workspace regardless of editor text. Type `/refine ` for subcommand suggestions. |
 | `/refine settings` | Open Refine settings directly. |
-| `Ctrl+Q` in the macOS editor (`Alt+P` elsewhere) | Choose preferences for this draft. Toggle with Space, refine with Enter, or cancel with Esc. |
+| `Ctrl+\` on a new draft | Review model, thinking, and preferences. Enter starts the request; Esc keeps the draft unchanged. |
 | `/refine optimize <text>` | Request a rewrite if the editor shortcut is unavailable. |
 | `?` in Refine | See the shortcuts for your current selection. Change **Refine / Open** or **Preferences** in **Settings → Keyboard shortcuts**. |
 

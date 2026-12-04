@@ -30,10 +30,6 @@ export function isQuickRunning(record: TaskDisplayRecord): boolean {
   return record.status === "queued" || record.status === "generating";
 }
 
-export function canChooseQuickModel(record: TaskDisplayRecord, expanded: boolean): boolean {
-  return !expanded || isQuickRunning(record);
-}
-
 export function quickRevisionPreview(record: TaskDisplayRecord): string | undefined {
   return isQuickRunning(record) ? record.input.revision?.previousCandidate : undefined;
 }
@@ -48,7 +44,7 @@ function quickHints(record: TaskDisplayRecord, expanded: boolean, multiple: bool
   hints.push(["Esc", running ? (record.input.revision ? "Cancel revision" : "Cancel") : expanded ? "Back" : "Close"], ["?", "Help"]);
   if (running && hideKey) hints.push([formatBindingKey(hideKey), "Hide · keep running"]);
   if (multiple) hints.push(["←→", "Switch"]);
-  if (canChooseQuickModel(record, expanded)) hints.push(["m", "Model"]);
+  hints.push(["m", "Model"]);
   if (!expanded && (record.candidate || record.status === "unsent")) hints.push(["p", "Preferences"]);
   if (!expanded && !running) hints.push(["n", "New draft"]);
   hints.push(["w", "Workspace"], ["↑↓", "Scroll · PgUp/PgDn Page · Home/End"]);
@@ -72,7 +68,7 @@ function quickHelp(hints: KeyHint[], width: number): string {
 function quickFooter(hints: KeyHint[], width: number, noteCount: number, shownNotes: number, theme: Theme, focused: boolean) {
   const remaining = noteCount - shownNotes;
   const badge = remaining > 0 ? `[${remaining}${shownNotes ? " more" : ""} ${remaining === 1 ? "note" : "notes"}]` : "";
-  const priority = ["a", "Enter", "r", "Esc", "←→", "v", "f", "?"];
+  const priority = ["a", "Enter", "r", "Esc", "←→", "v", "m", "f", "?"];
   if (!hints.some(([key]) => key === "←→")) priority.push("w");
   const shown = new Map<string, string>();
   let room = width + HINT_SEPARATOR.length;

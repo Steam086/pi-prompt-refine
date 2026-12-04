@@ -294,14 +294,16 @@ describe("project context injection", () => {
       expect(harness.editorWrites).toEqual([]);
     });
 
-  it("injects frozen resources when auto-starting the first shortcut draft", async () => {
+  it("freezes resources when opening the first shortcut draft", async () => {
     const harness = await makeHarness({ config: { projectContext: projectConfig(true) } });
     vi.spyOn(harness.context.sessionManager, "getBranch").mockReturnValue([]);
     const systemPrompt = vi.spyOn(harness.context, "getSystemPrompt").mockReturnValue(resourcePrompt());
     harness.holdPanel();
     const view = shortcut(harness, "ctrl+\\")(harness.context);
-    expect(harness.panelLines().join("\n")).toMatch(/[\u2801-\u28ff] Refining/);
+    expect(harness.complete).not.toHaveBeenCalled();
     systemPrompt.mockReturnValue("Resources changed after capture");
+    harness.panelInput("\r");
+    expect(harness.panelLines().join("\n")).toMatch(/[\u2801-\u28ff] Refining/);
     await vi.waitFor(() => expect(harness.complete).toHaveBeenCalledTimes(1));
     const request = (harness.complete.mock.calls[0] as any[])[1];
     const input = request.messages[0].content[0].text;

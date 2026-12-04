@@ -2,21 +2,21 @@
 
 exports[`Preferences for the editor's current draft > keeps the dock frame across selection, reading, Defaults, and resize (regular, dark) > Preferences at 100×30 1`] = `
 "╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  Prompt preferences                                                     This draft    Defaults   │
+│  ● Refine · This draft    Defaults                                                               │
 │  ──────────────────────────────────────────────────────────────────────────────────────────────  │
-│  0 selected                                          │ Clarify Prompt Intent 中文                │
-│  Search: Clarify Prompt Intent 中文                  │ Prompt rewriting                          │
-│  › [ ] Clarify Prompt Intent 中文                    │                                           │
+│  Model  Fake Chat · off                                                                          │
+│                                                                                                  │
+│  Preferences · 0 selected                            │                                           │
+│  Search: Clarify Prompt Intent 中文                  │ Clarify Prompt Intent 中文                │
+│  › [ ] Clarify Prompt Intent 中文                    │ Prompt rewriting                          │
+│                                                      │                                           │
 │                                                      │ Bring the goal into focus.                │
 │                                                      │                                           │
-│                                                      │ o Read full preference                    │
-│                                                      │                                           │
-│                                                      │                                           │
-│  Enter Refine · Esc Cancel · Space Toggle · → Defaults · / Search · c Clear                      │
+│  Enter Refine · m Model · Space Toggle · Esc Cancel · o Read · ? Help · / Search · → Defaults    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  Read preference                                                                                 │
+│  ● Refine · Read preference                                                                      │
 │  ──────────────────────────────────────────────────────────────────────────────────────────────  │
 │  Clarify Prompt Intent 中文                                                                      │
 │                                                                                                  │
@@ -30,7 +30,7 @@ exports[`Preferences for the editor's current draft > keeps the dock frame acros
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  Prompt preferences                                                     This draft    Defaults   │
+│  ● Refine · This draft    Defaults                                                               │
 │  ──────────────────────────────────────────────────────────────────────────────────────────────  │
 │    Preference                       Project    Global                                            │
 │  › Clarify Prompt Intent 中文      ›Inherit    Off                                               │

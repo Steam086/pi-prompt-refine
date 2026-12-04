@@ -25,8 +25,12 @@ export default function fixture(pi: ExtensionAPI) {
   });
   pi.registerProvider("fixture", {
     baseUrl: "http://127.0.0.1:1", apiKey: "offline-fixture", api: "local-fixture",
-    models: [{ id: "writer", name: "Offline writer", input: ["text"], reasoning: false, contextWindow: 32000,
-      maxTokens: 8192, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
+    models: [
+      { id: "writer", name: "Offline writer", input: ["text"], reasoning: true, contextWindow: 32000,
+        maxTokens: 8192, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
+      { id: "reviewer", name: "Offline reviewer", input: ["text"], reasoning: false, contextWindow: 32000,
+        maxTokens: 8192, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } },
+    ],
     streamSimple(model, ctx) {
       log("fixture stream");
       const stream = createAssistantMessageEventStream();
@@ -38,7 +42,8 @@ export default function fixture(pi: ExtensionAPI) {
       const long = JSON.stringify(ctx.messages.at(-1)).includes("Long fixture");
       const prompt = long ? Array.from({length: 60}, (_, i) =>
         `${i+1}. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.`).join("\n")
-        : "Review the scheduling design and explain the main trade-offs.";
+        : model.id === "reviewer" ? "Compare the scheduling options and justify the smallest viable change."
+          : "Review the scheduling design and explain the main trade-offs.";
       setTimeout(() => {
         const message = {role: "assistant" as const, provider: model.provider, model: model.id, api: model.api,
           content: [{type: "text" as const, text: JSON.stringify({prompt})}], stopReason: "stop" as const,

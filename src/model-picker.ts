@@ -76,6 +76,7 @@ export interface ModelPickerOptions {
   items: ModelChoice[];
   selectedKey?: string;
   fromSettings?: boolean;
+  forDraft?: boolean;
   title: string;
   subtitle: string;
   query: string;
@@ -140,32 +141,36 @@ export function renderModelPicker(options: ModelPickerOptions, width: number, ro
   const selected = options.items.find((item) => item.value === options.selectedKey) ?? options.items[0];
   const compact = w < (fromSettings ? 24 : 30);
   const separator = w < 19 ? " " : " · ";
-  const keys: KeyHint[] = [["Esc", w >= 16 ? "Cancel" : ""]];
+  const keys: KeyHint[] = [["Esc", w >= 16 ? (options.forDraft ? "Back" : "Cancel") : ""]];
   if (selected) {
-    keys.push([compact ? "↵" : "Enter", options.run ? "Run" : fromSettings ? "Save" : compact ? "Use" : "Confirm"]);
+    keys.push([compact ? "↵" : "Enter", options.run ? "Run" : fromSettings ? "Save" : options.forDraft ? "Select" : compact ? "Use" : "Confirm"]);
     if (compact && visibleWidth(keys[0]!.join(" ") + separator + keys[1]!.join(" ")) > w) {
       keys[0] = ["Esc", ""];
       if (w < 12) keys[1] = ["↵", ""];
     }
-    keys.push(["↑↓", "Select"]);
-    if (options.thinkingKeys) keys.push([options.thinkingKeys, "Thinking"]);
+    if (options.thinkingKeys && options.forDraft) keys.push([options.thinkingKeys, "Thinking"]);
+    keys.push(["↑↓", options.forDraft ? "Move" : "Select"]);
+    if (options.thinkingKeys && !options.forDraft) keys.push([options.thinkingKeys, "Thinking"]);
   }
   const hints = fittingKeyHints(keys, w, theme, separator);
   const tabs = fromSettings ? workspaceTabs(layout, "Settings", theme) : [];
   const title = singleLine(options.title);
   const subtitle = singleLine(fromSettings ? "Saves only optimizer settings" : options.subtitle);
-  const inlineCost = selected && w >= 23 && layout.headerHeight === 1 && layout.bodyHeight <= 2;
-  const heading = theme.fg("text", theme.bold(inlineCost ? "Model" : visibleWidth(title) <= w ? title : "Optimizer model"));
+  const inlineCost = selected && !options.forDraft && w >= 23 && layout.headerHeight === 1 && layout.bodyHeight <= 2;
+  const scope = options.forDraft && w >= visibleWidth("Optimizer model · This draft") ? theme.fg("muted", " · This draft") : "";
+  const heading = theme.fg("text", theme.bold(inlineCost ? "Model" : visibleWidth(title) <= w ? title : "Optimizer model")) + scope;
   const chrome = panelHeader(layout, [heading + (inlineCost ? "  " + optimizerCost(w - 7, theme) : ""),
-    visibleWidth(subtitle) <= w ? theme.fg("muted", subtitle) : ""], tabs, hints);
+    !options.forDraft && visibleWidth(subtitle) <= w ? theme.fg("muted", subtitle) : ""], tabs, hints);
   const h = chrome.layout.bodyHeight;
-  const cost = selected && !inlineCost && h >= 2 ? [optimizerCost(w, theme)] : [];
+  const cost = selected && !inlineCost && h >= 2 && !options.forDraft ? [optimizerCost(w, theme)] : [];
+  const draftNote = options.forDraft && h >= 3 ? [theme.fg("muted", clip("Applies to this run only.", w))] : [];
   const duplicateName = selected && options.items.some(item => item.value !== selected.value && item.label === selected.label);
-  const search = h - cost.length >= ((options.query || !selected) && !duplicateName ? 2 : 3) && w > 8 ? [theme.fg("muted", "Search: ") + theme.fg(options.query ? "text" : "muted",
+  const contentHeight = h - cost.length - draftNote.length;
+  const search = contentHeight >= ((options.query || !selected) && !duplicateName ? 2 : 3) && w > 8 ? [theme.fg("muted", "Search: ") + theme.fg(options.query ? "text" : "muted",
     clip(singleLine(options.query || "Type to filter"), w - 8))] : [];
-  const thinking = selected && h - cost.length - search.length >= 3
-    ? [formatThinkingStatus(options.thinkingStatus, w, theme, !!fromSettings || w < 23)] : [];
-  const room = h - cost.length - search.length - thinking.length;
+  const thinking = selected && contentHeight - search.length >= (options.forDraft ? 2 : 3)
+    ? [formatThinkingStatus(options.thinkingStatus, w, theme, !!fromSettings || !!options.forDraft || w < 23)] : [];
+  const room = contentHeight - search.length - thinking.length;
   // With duplicate names, the ID is the only unambiguous action target in a one-row viewport.
   const idOnly = room === 1 && duplicateName;
   const detailHeight = idOnly ? 1 : room >= 2 ? Math.max(1, Math.floor(room / 3)) : 0;
@@ -174,7 +179,7 @@ export function renderModelPicker(options: ModelPickerOptions, width: number, ro
   const list = renderModelChoices(options.items, options.selectedKey, listWidth, room - detail.length, theme, options.position);
   const spacer = detail.length > 0 && list.length + detail.length < room ? [""] : [];
   return chrome.render([...search, ...thinking, ...cost, ...list, ...spacer,
-    ...detail.map(line => idOnly ? theme.bg("selectedBg", line) : line)], (line) => theme.fg("borderMuted", line));
+    ...detail.map(line => idOnly ? theme.bg("selectedBg", line) : line), ...draftNote], (line) => theme.fg("borderMuted", line));
 }
 
 /** Model selection shares the workspace shell, including when embedded as a child page. */

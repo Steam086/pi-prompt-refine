@@ -35,14 +35,14 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const render = (width = 80) => reader.render(width, 40, run, { current: 1, total: 2 }, false, 2, theme);
     const compact = render();
     const footer = compact.at(-2)!;
-    expect(inside(footer)).toBe("a Accept · f Revise · v Expand · Esc Close · ? Help · ←→ Switch");
+    expect(inside(footer)).toBe("a Accept · f Revise · v Expand · Esc Close · ? Help · ←→ Switch · m Model");
     expect(footer).toContain(theme.fg("accent", `${theme.bold("a")} Accept`));
     expect(footer).toContain(theme.fg("text", `${theme.bold("v")} Expand`));
-    for (const hint of [["f", "Revise"], ["Esc", "Close"], ["?", "Help"], ["←→", "Switch"]] as const) {
+    for (const hint of [["f", "Revise"], ["Esc", "Close"], ["?", "Help"], ["←→", "Switch"], ["m", "Model"]] as const) {
       expect(footer).toContain(formatKeyHint(hint, theme));
     }
     const secondary = ["←→ Switch", "m Model", "p Preferences", "n New draft", "w Workspace", "↑↓ Scroll · PgUp/PgDn Page · Home/End"];
-    for (const hint of secondary.slice(1)) expect(strip(footer)).not.toContain(hint);
+    for (const hint of secondary.slice(2)) expect(strip(footer)).not.toContain(hint);
     expect(inside(render(27).at(-1)!)).toBe("a Accept · Esc Close");
 
     reader.expanded = true;
@@ -52,8 +52,8 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     reader.help = true;
     const expandedHelp = render().map(strip).join("\n");
     expect(expandedHelp).not.toContain("Run 1/2");
-    for (const hint of ["a Accept", "v Back", secondary[0]!, secondary[4]!, secondary[5]!]) expect(expandedHelp).toContain(hint);
-    for (const hint of secondary.slice(1, 4)) expect(expandedHelp).not.toContain(hint);
+    for (const hint of ["a Accept", "v Back", secondary[0]!, secondary[1]!, secondary[4]!, secondary[5]!]) expect(expandedHelp).toContain(hint);
+    for (const hint of secondary.slice(2, 4)) expect(expandedHelp).not.toContain(hint);
     reader.expanded = false;
     const compactHelp = render().map(strip).join("\n");
     for (const hint of secondary) expect(compactHelp).toContain(hint);
@@ -90,9 +90,9 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(footer(27)).toBe("a Accept · Esc Close");
 
     run.candidate!.additional!.push({ name: "Summary", text: "Another note." });
-    expect(footer(82, false)).toBe("a Accept · f Revise · v Expand [2 notes] · Esc Close · ? Help · w Workspace");
-    expect(footer(70, false)).toBe("a Accept · f Revise · v Expand [2 notes] · Esc Close · ? Help");
-    expect(footer(80)).toContain("v Expand [2 notes] · Esc Close · ? Help · ←→ Switch");
+    expect(footer(82, false)).toBe("a Accept · f Revise · v Expand [2 notes] · Esc Close · ? Help · m Model");
+    expect(footer(70, false)).toBe("a Accept · f Revise · v Expand [2 notes] · Esc Close · m Model");
+    expect(footer(80)).toContain("v Expand [2 notes] · Esc Close · ←→ Switch · m Model");
 
     reader.expanded = true;
     const expanded = render().map(strip).join("\n");

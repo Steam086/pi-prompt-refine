@@ -24,6 +24,10 @@ Use synthetic fixtures. Give each harness its own temporary state and cleanup. T
 
 When refactoring a suite, preserve the scenarios and side effects each case checks. Route Pi test internals through the existing compatibility helpers. Review changed renderer snapshots against the intended behavior in both themes. Use a physical terminal for keyboard and IME acceptance. [UI conventions](ui-conventions.md) · [Release checks](release.md#manual-checks)
 
+## Verify the draft request flow in Pi
+
+Use the [draft request smoke script](../test/pty/draft-request.sh) with tmux and the installed dependencies. It drives a separate Pi process with an offline provider, checks both execution confirmations and run reuse, and captures plain and ANSI output. See the [recorded screens and acceptance matrix](draft-request-evidence/README.md).
+
 ## Record the README demos
 
 The [VHS tapes](../scripts/readme-demo/) drive the installed Pi TUI with a temporary session and a scripted offline model. Install the repository dependencies, VHS, ttyd, FFmpeg, fd, and JetBrains Mono. From the repository root, run the tapes to regenerate the GIF and screenshots in `docs/media/`.

@@ -5,7 +5,8 @@
 - The Prompts tree uses single-line excerpts as titles instead of repeated `Earlier` and `Original prompt` labels. The reading pane still shows the full original.
 - The Workspace Preview tree shows each run’s recorded thinking level beside its model when space allows, without run numbers in the list.
 
-- On macOS, **Preferences** defaults to `Ctrl+Q`, or `Alt+P` if Pi or Refine already uses `Ctrl+Q`. Existing explicit bindings are unchanged. Edit either **Preferences** or **Refine / Open** in **Settings → Keyboard shortcuts**.
+- The Refine shortcut opens **This draft** for a new editor draft. Check the model and thinking, press `m` to change them for this request, toggle preferences with Space, or press Enter to start. Existing runs reopen directly. Explicit Preferences shortcuts remain usable as aliases; there is no second default editor shortcut.
+- Model selection in Quick Preview uses **Enter Run** to start another run of the same original, without changing default optimizer settings. The picker remembers each model’s thinking within the task.
 
 - In Workspace Preview, press `p` on a finished original or run to change preferences for new runs of that original. Press `P` for session preferences instead. Earlier runs and exact retries keep their original selections.
 

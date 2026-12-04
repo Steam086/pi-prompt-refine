@@ -427,6 +427,15 @@ export function shortcut(harness: Harness, action: string): (ctx: ExtensionConte
   return handler;
 }
 
+/** Open the quick reader for tests that exercise behavior after admission. */
+export function openQuickRun(harness: Harness): unknown {
+  const view = shortcut(harness, "ctrl+\\")(harness.context);
+  if ([...harness.panelLines(), ...harness.widgetLines()].some(line => line.includes("This draft"))) {
+    (harness.renderer?.input ?? harness.panelInput)("\r");
+  }
+  return view;
+}
+
 export async function trigger(harness: Harness): Promise<void> {
   await harness.command("optimize", harness.context);
   await flushPromises();

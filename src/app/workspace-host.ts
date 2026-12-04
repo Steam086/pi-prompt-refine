@@ -1,13 +1,15 @@
 import { mountQuick, type QuickSelection } from "./quick-session.js";
+import { quickTarget } from "../quick-preview.js";
+import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { TuiOperations } from "../adapters/tui-operations.js";
 import { getKeybindings, matchesKey, parseKey, type KeyId, type Component, type Focusable } from "@earendil-works/pi-tui";
 import { copyToClipboard } from "@earendil-works/pi-coding-agent";
 import type { ExtensionContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
-import type { ConfigReader } from "../config.js";
+import { modelKey, type ConfigReader } from "../config.js";
 import { RefineWorkspace } from "../workspace.js";
 import { REFINE_OVERLAY_OPTIONS, type PanelPlacement } from "../workspace-overlay.js";
 import { muteInactiveEditor } from "../ui/inactive-editor.js";
-import { mountDraftPreferences } from "../ui/draft-preferences.js";
+import { mountDraftRequest } from "../ui/draft-preferences.js";
 import type { PreferenceRepository } from "../revision-preferences.js";
 import { RUN_SPINNER_INTERVAL_MS } from "../ui/run-spinner.js";
 import { PreviewPanel, type PreviewOptions } from "../preview.js";
@@ -17,7 +19,7 @@ import type { TaskPanelPosition } from "../task-panel.js";
 import { truncatedOutputHint } from "../usage.js";
 import { effectiveThinkingLevel, sameModel } from "./model-utils.js";
 import type { createEditorActions } from "./editor-actions.js";
-import type { createModelSelection } from "./model-selection.js";
+import type { createModelSelection, ModelPickerTarget } from "./model-selection.js";
 import type { createRequestFlows } from "./request-flows.js";
 import type { createWorkspaceActions } from "./workspace-actions.js";
 import { STATUS_KEY, type ModelSelection, type Notify, type NotifyCurrent, type PreviewAction, type WorkspaceSelection } from "./contracts.js";
@@ -36,7 +38,7 @@ function errorStatus(state: ControllerState): string {
 }
 
 type InitialPage = "usage" | "history" | "settings";
-type QuickEntry = QuickSelection | { kind: "draft-preferences"; draft: string; remembered: Map<number, number> };
+type QuickEntry = QuickSelection | { kind: "draft-request"; draft: string; remembered: Map<number, number> };
 
 interface WorkspaceHostDependencies {
   controller: RefineController;
@@ -53,7 +55,7 @@ interface WorkspaceHostDependencies {
   editor: ReturnType<typeof createEditorActions>;
   models: Pick<ReturnType<typeof createModelSelection>, "selectModel" | "cycleModel" | "modelSwitchBlocked" | "registeredModels">;
   requests: Pick<ReturnType<typeof createRequestFlows>,
-    "triggerOptimize" | "generateSameInput" | "contextLabel" | "checkOptimization" | "initialPreferences" | "startWithPreferences">;
+    "triggerOptimize" | "generateSameInput" | "contextLabel" | "checkOptimization" | "prepareDraftRequest" | "startDraftRequest">;
   preferenceRepository(ctx: ExtensionContext): PreferenceRepository;
   notify: Notify;
   notifyCurrent: NotifyCurrent;
@@ -67,7 +69,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
   const { triggerOptimize, generateSameInput, contextLabel } = requests;
   const previewPositions = new Map<string, number>();
   let quick: ReturnType<typeof mountQuick> | undefined;
-  let staged: ReturnType<typeof mountDraftPreferences> | undefined;
+  let staged: ReturnType<typeof mountDraftRequest> | undefined;
   let interacting = false;
   let settingsOpen: (() => boolean) | undefined;
   let refreshPreview: (() => void) | undefined;
@@ -155,13 +157,13 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         const isAnimating = () => animatedRun !== undefined && runStatus(animatedRun) === "generating";
         const panelPlacement = () => quick?.inWorkspace ? "overlay" : placement;
         let finishModelPicker: ((selection: ModelSelection) => void) | undefined;
-        const openModelPicker = (recordId?: number, origin?: "settings") => {
+        const chooseModel = (target: ModelPickerTarget) => {
           if (closed || choosingModel) return;
           choosingModel = true;
           stopAnimation();
           // Replace only the current panel's content. Calling the native done() here would
           // expose the conversation during Pi's immediate post-input redraw.
-          void selectModel(ctx, recordId, (factory) => new Promise((resolve) => {
+          void selectModel(ctx, target, (factory) => new Promise((resolve) => {
             let completed = false;
             finishModelPicker = (selection) => {
               if (completed) return;
@@ -171,19 +173,23 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             };
             modelPicker = factory(tui, theme, keybindings, finishModelPicker, panelPlacement());
             modelPicker.focused = focused;
+            if (staged) staged.focused = false;
             workspace.focused = false;
             tui.requestRender();
-          }), origin, (id) => { if (!closed) quick?.followRun(id, "model"); }).catch(() => {
+          })).catch(() => {
             if (!closed) notify(ctx, "Could not select optimizer model; existing work kept.", "error");
           }).finally(() => {
             choosingModel = false;
             modelPicker = undefined;
             finishModelPicker = undefined;
             if (closed) return;
-            workspace.focused = focused && !quick?.reading;
+            if (staged) staged.focused = focused;
+            workspace.focused = focused && !staged && !quick?.reading;
             refreshPreview?.();
           });
         };
+        const openModelPicker = (id?: number, origin?: "settings") => chooseModel(id === undefined ? { kind: origin ?? "default" }
+          : { kind: "run", id, follow: (next) => { if (!closed) quick?.followRun(next, "model"); } });
         const position = taskPositions.get(sessionId) ?? {};
         taskPositions.set(sessionId, position);
         const actions = workspaceActions({
@@ -219,22 +225,43 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             model: openModelPicker, check: requests.checkOptimization, undoKey: keybindings.getKeys("tui.editor.undo")[0], close: finish });
         };
         let currentDraftContext: (() => boolean) | undefined;
-        if (quickEntry?.kind === "draft-preferences") {
+        if (quickEntry?.kind === "draft-request") {
           const { draft, remembered } = quickEntry;
           const generation = controller.getGeneration();
           const leaf = ctx.sessionManager.getLeafId();
           const current = () => ctx.sessionManager.getSessionId() === sessionId && controller.getSessionId() === sessionId &&
             controller.getGeneration() === generation && ctx.sessionManager.getLeafId() === leaf;
           currentDraftContext = current;
-          staged = mountDraftPreferences({ initial: requests.initialPreferences(ctx), repository: preferenceRepository(ctx),
+          const prepared = requests.prepareDraftRequest(ctx, draft);
+          const { input } = prepared;
+          let choice = prepared.choice;
+          const thinking = new Map<string, ModelThinkingLevel>();
+          if (choice) thinking.set(modelKey(choice.model), choice.thinking);
+          const modelName = (ref: typeof input.model) => {
+            const available = registeredModels(ctx);
+            const model = available.find(model => sameModel(model, ref));
+            return model && available.some(other => !sameModel(other, ref) && other.name === model.name)
+              ? modelKey(ref) : model?.name ?? (ref.id || "Not selected");
+          };
+          let name = modelName(input.model);
+          staged = mountDraftRequest({ initial: input.preferences ?? [], repository: preferenceRepository(ctx),
             tui, theme, keys: keybindings, placement, cancel: () => finish(),
+            model: () => ({ name, thinking: choice?.thinking }),
+            chooseModel: () => chooseModel({ kind: "draft", selected: choice, thinking, select: (next) => {
+              if (closed || !current()) return;
+              choice = next;
+              name = modelName(next.model);
+              thinking.set(modelKey(next.model), next.thinking);
+            } }),
             submit: (selected) => {
               if (!current() || ctx.ui.getEditorText() !== draft) {
-                return "The draft or conversation changed. Close and reopen Preferences.";
+                return "The draft or conversation changed. Close and reopen Refine.";
               }
+              const match = quickTarget(controller.getTaskDisplayRecords(), controller.getRoundId(), draft,
+                position.selectedId, remembered, position.selectedTaskId);
               // Admission can synchronously refresh the view after rebasing the foreground.
               currentDraftContext = undefined;
-              const result = requests.startWithPreferences(ctx, draft, selected);
+              const result = match ? { id: match.id } : requests.startDraftRequest(ctx, input, choice, selected);
               if ("error" in result) { currentDraftContext = current; return result.error; }
               staged?.dispose();
               staged = undefined;
@@ -273,12 +300,12 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             focused = value;
             if (!value) stopAnimation();
             if (modelPicker) modelPicker.focused = value;
-            if (staged) staged.focused = value;
+            if (staged) staged.focused = value && !choosingModel;
             workspace.focused = value && !staged && !choosingModel && !quick?.reading;
           },
           render: (width) => {
             animatedRun = undefined;
-            const lines = staged ? staged.render(width) : modelPicker ? modelPicker.render(width)
+            const lines = modelPicker ? modelPicker.render(width) : staged ? staged.render(width)
               : quick?.reading ? quick.render(width, focused, watchRun) : workspace.render(width, watchRun, !!quick && !quick.inWorkspace);
             if (!closed && focused && !choosingModel && isAnimating()) {
               animation ??= setTimeout(() => {
@@ -294,13 +321,13 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           invalidate: () => { workspace.invalidate(); modelPicker?.invalidate(); staged?.invalidate(); },
           handleInput(data) {
             if (closed || !focused) return;
-            if (staged) { staged.handleInput?.(data); return; }
             if (choosingModel) {
               // A confirmed picker remains visible while settings are persisted;
               // consume further keys instead of confirming twice or leaking input.
               if (finishModelPicker) modelPicker?.handleInput?.(data);
               return;
             }
+            if (staged) { staged.handleInput?.(data); return; }
             if (quick?.input(data)) {
               workspace.focused = !closed && focused && !quick?.reading && !choosingModel;
               tui.requestRender();

@@ -13,7 +13,7 @@ These are screenshots of Alacritty attached to an isolated tmux pane, not images
 | Ready, dark | [PNG](quick-ready-before.png) | [PNG](quick-ready-final.png) |
 | Draft preferences, light | [PNG](quick-preferences-before.png) | [PNG](quick-preferences-final.png) |
 
-To inspect the same scenes, run `bash test/pty/demo.sh dark`, type `Long fixture: compare scheduling` and press `Ctrl+\\`. For the checklist, use `light`, type `Review scheduling` and press `Alt+P`. Neither uses a real provider or your Pi profile.
+These screenshots show the earlier layout. See [draft request evidence](../draft-request-evidence/README.md) for the current entry flow. To inspect it yourself, run `bash test/pty/demo.sh dark`, type `Long fixture: compare scheduling`, press the Refine shortcut, then Enter. Use `light` for the other theme. Neither uses a real provider or your Pi profile.
 
 ## Reproduce the renderer captures
 

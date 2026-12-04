@@ -19,9 +19,9 @@ function captureStdout(isTTY = true) {
 
 describe("Pi extension integration (mocked TUI and provider)", () => {
 
-  it("registers the two editor shortcuts by default, without occupying keys for secondary actions", async () => {
+  it("registers only the Refine shortcut by default", async () => {
     const harness = await makeHarness({ useDefaultShortcuts: true });
-    expect([...harness.shortcuts.keys()]).toEqual(["ctrl+\\", "alt+p"]);
+    expect([...harness.shortcuts.keys()]).toEqual(["ctrl+\\"]);
   });
 
   it("applies the Desktop notifications toggle on save and writes one fixed OSC 777 message per completion", async () => {
@@ -110,6 +110,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.complete.mockImplementation(() => new Promise((res) => { resolve = res; }));
     harness.holdPanel();
     let view = shortcut(harness, "ctrl+\\")(harness.context);
+    harness.panelInput("\r");
     await vi.waitFor(() => expect(harness.complete).toHaveBeenCalledTimes(1));
     expect(harness.panelLines()[1]).toMatch(/Refine\s+fake-chat/);
     expect(harness.panelLines()[3]).toMatch(/[\u2801-\u28ff] Refining/);

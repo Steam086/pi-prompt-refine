@@ -39,8 +39,9 @@ interface PreferenceRow {
   cursor: "›" | "·" | " ";
   warning?: string;
   showStatus?: boolean;
-  prefixColor?: "text" | "muted";
+  prefixColor?: "text" | "muted" | "accent";
   sessionOverride?: boolean;
+  checkedAccent?: boolean;
   hideSource?: boolean;
 }
 
@@ -54,7 +55,7 @@ export function renderPreferenceRow(row: PreferenceRow, theme: Pick<Theme, "fg" 
   const sourceGap = sourceWidth && width >= sourceWidth + 2 ? 1 : 0;
   const contentWidth = width - sourceWidth - sourceGap;
   const prefixColor = row.prefixColor ?? "muted";
-  const checkbox = row.selected ? theme.fg(row.sessionOverride ? "accent" : "text", "[x]")
+  const checkbox = row.selected ? theme.fg(row.sessionOverride || row.checkedAccent ? "accent" : "text", "[x]")
     : row.selectionEditable === false ? "   " : theme.fg("muted", "[ ]");
   let prefix: string;
   if (contentWidth >= (warning ? 8 : 6) + 1) {

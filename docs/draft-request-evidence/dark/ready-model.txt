@@ -1,0 +1,30 @@
+
+[Extensions]
+  extension.ts, fixture-provider.ts
+
+
+ Ctrl+\  Refine
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Run original with another model                                                                 │
+│  Same original and conversation context · Default model unchanged                                │
+│  ──────────────────────────────────────────────────────────────────────────────────────────────  │
+│  Search: Type to filter                                                                          │
+│  Thinking level: medium · Extension setting                                                      │
+│  May use optimizer quota or incur charges.                                                       │
+│  fixture                                                                                         │
+│  › Offline writer · Current                                                                      │
+│    Offline reviewer · This task · Done · No thinking                                             │
+│                                                                                                  │
+│  fixture/writer                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│  Esc Cancel · Enter Run · ↑↓ Select · Shift+Tab Thinking                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────
+Review the scheduling options · 核对调度方案
+────────────────────────────────────────────────────────────────────────────────────────────────────
+/tmp/fixture/project
+0.0%/32k (auto)                                                                      writer • medium

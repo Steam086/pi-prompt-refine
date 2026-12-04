@@ -20,7 +20,7 @@
 - **Optimizer → Optimization prompt** 打开模板列表，实心圆标记当前模板。高亮模板后按 Enter，再按 `y` 采用，从下一 round 生效。按 `n` 新建命名模板，按 `e` 编辑，Tab 在名称和要求之间移动，Ctrl+S 后按 `y` 保存。新模板保存后可从列表选用。已有的 `systemPrompt` 显示为 **Custom (legacy)**，可随时切回。
 - 手工预配置可填写 `optimizationPrompts`，每项包含唯一的单行 `name` 和非空的 `instructions`。将 `activeOptimizationPrompt` 设为模板名称可预选该项，设为 `null` 使用 **Built-in**。省略该字段时，优先使用旧的 `systemPrompt`，否则使用内置策略。固定角色、字面保护和输出协议由程序提供。[预设示例](../examples/prompt-refine.json)
 - 在 **Settings → Keyboard shortcuts** 用 ↑／↓ 选择 **Refine / Open** 或 **Preferences**。按 Enter 后录入组合键，再按 Enter 暂存。`d` 禁用所选快捷键，`r` 恢复默认。按 Ctrl+S 保存，再运行 `/reload`。重载前，`?` 帮助仍显示当前生效的键位。用 `/hotkeys` 核对 Pi 的其他快捷键。
-- **Preferences** 对应 `prompt-refine.json` 中的 `preferencesKey`。省略时，macOS 优先用 `Ctrl+Q`；Pi 或 Refine 已占用时改用 `Alt+P`（若可用）。其他平台默认用 `Alt+P`。已有的显式键位（包括 `alt+p`）不变；可在设置中按 `r` 恢复平台默认，或用 `null` 禁用。禁用后仍可在 Prompts 按 `p`，或在 Revise 用 Tab 聚焦 Preferences 后按 Enter。其他高级绑定仍通过[配置文件](../examples/prompt-refine.json)修改。
+- **Preferences** 对应 `preferencesKey`。若显式设置，原键位可在编辑器中作为 **Refine / Open** 的别名使用。省略时不注册第二个编辑器快捷键；只在 Refine 面板内保留原有 Preferences 键（macOS 优先 `Ctrl+Q`，其他平台用 `Alt+P`，前提是无冲突）。在设置中按 `r` 恢复此行为，或用 `null` 禁用该键。禁用后仍可在 Prompts 按 `p`，或在 Revise 按 Tab 聚焦 Preferences 后用 Enter 打开。其他高级绑定见[配置文件示例](../examples/prompt-refine.json)。
 - 全局快捷键不接受 `Ctrl+I`，因为部分终端无法区分它和 Tab。Refine 会警告并跳过已有的冲突绑定，不覆盖原配置。手工改掉该键后运行 `/reload`。
 
 ## 历史保存与隐私

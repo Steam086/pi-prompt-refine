@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Drive the real Pi TUI with an in-process model fixture; no credentials or network.
+set -eu
+out=${1:?Pass a directory for terminal captures}
+theme=${2:-dark}
+mkdir -p "$out"
+box=$(mktemp -d)
+sock=$box/tmux
+t() { tmux -S "$sock" "$@"; }
+trap 't kill-server 2>/dev/null || true; rm -rf -- "$box"' EXIT
+# Keep Pi's truecolor escapes in the pane even with no client attached.
+t -f /dev/null new-session -d -x 100 -y 30 "COLORTERM=truecolor REFINE_FIXTURE_LOG='$box/events' bash test/pty/demo.sh '$theme' fullscreen"
+t set-option status off
+t set-option -w window-size manual
+t resize-window -x 100 -y 30
+key() { t send-keys "$@"; }
+screen() { t capture-pane -p; }
+frame() { screen | grep -nE '^(╭─+╮|╰─+╯)$'; }
+wait_for() {
+  for ((i=0;i<120;i++)); do
+    if screen | grep -Fq -- "$1"; then return; fi
+    sleep .05
+  done
+  printf 'Expected %s\n' "$1" >&2
+  screen >&2
+  return 1
+}
+resize_draft() {
+  local size=$1 horizontal
+  t resize-window -x "${size%x*}" -y "${size#*x}"
+  printf -v horizontal '%*s' "$((${size%x*} - 2))" ''
+  horizontal=${horizontal// /─}
+  wait_for "╭${horizontal}╮"
+  wait_for "╰${horizontal}╯"
+}
+count() { grep -cFx 'fixture stream' "$box/events" 2>/dev/null || true; }
+capture() {
+  screen | perl -pe 's{/tmp/tmp\.[[:alnum:]]+/project}{/tmp/fixture/project}g' > "$out/$1.txt"
+  t capture-pane -pe | perl -pe 's{/tmp/tmp\.[[:alnum:]]+/project}{/tmp/fixture/project}g' > "$out/$1.ansi"
+}
+
+wait_for 'Ctrl+\  Refine'
+key C-\\
+wait_for 'No current prompts.'
+key Escape
+sleep .2
+original='Review the scheduling options · 核对调度方案'
+key -l "$original"
+key C-\\
+wait_for 'This draft'
+wait_for 'Model  Offline writer · medium'
+wait_for '[ ] Minimal Changes'
+key Down Space
+wait_for '[x] Minimal Changes'
+for size in 80x24 100x30 120x36 160x45 200x50 64x24; do
+  resize_draft "$size"
+  wait_for 'Enter Refine'
+  wait_for 'Model  Offline writer · medium'
+  wait_for "$original"
+  wait_for 'm Model'
+  wait_for 'Space Toggle'
+  capture "draft-$size"
+  [[ -z $(count) ]]
+  if [[ $size == 64x24 ]]; then
+    if screen | grep -Fq 'Task requirements'; then
+      printf 'Preference detail should be hidden at %s\n' "$size" >&2
+      exit 1
+    fi
+  else
+    wait_for 'Task requirements'
+  fi
+done
+resize_draft 100x30
+draft_frame=$(frame)
+key m
+wait_for 'Applies to this run only.'
+key BTab
+wait_for 'Thinking: high'
+capture draft-model
+key Escape
+wait_for 'Model  Offline writer · medium'
+wait_for '[x] Minimal Changes'
+[[ $(frame) == "$draft_frame" ]]
+[[ -z $(count) ]]
+key m
+wait_for 'Applies to this run only.'
+key -l 'reviewer'
+wait_for 'not supported by this model'
+key Enter
+wait_for 'Model  Offline reviewer · off'
+wait_for '[x] Minimal Changes'
+[[ $(frame) == "$draft_frame" ]]
+[[ -z $(count) ]]
+key Enter Enter Enter
+wait_for 'Refining'
+capture refining
+wait_for 'Compare the scheduling options'
+wait_for 'm Model'
+[[ $(count) == 1 ]]
+key Escape
+sleep .15
+key C-\\
+wait_for 'Compare the scheduling options'
+[[ $(count) == 1 ]]
+key m
+wait_for 'Enter Run'
+capture ready-model
+key Enter
+wait_for 'Run 2/2'
+wait_for 'Review the scheduling design'
+capture ready
+[[ $(count) == 2 ]]
+key Left
+wait_for 'Compare the scheduling options'
+key a
+wait_for 'Prompt refined.'
+[[ $(count) == 2 ]]
+if grep -q '^user message_start$' "$box/events"; then exit 1; fi
+printf '%s: all sizes; two optimizer requests; no user message sent\n' "$theme"

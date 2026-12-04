@@ -19,16 +19,20 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
 
   it("opens /refine without requiring or borrowing a model", async () => {
     const harness = await makeHarness({ useDefaultShortcuts: true, configureModel: false });
-    await shortcut(harness, "ctrl+\\")(harness.context);
-    expect(harness.customCalls()).toBe(0);
-    expect(harness.notifications.at(-1)).toContain("/refine model");
+    harness.holdPanel();
+    const draft = shortcut(harness, "ctrl+\\")(harness.context);
+    harness.panelInput("\r");
+    expect(harness.customCalls()).toBe(1);
+    expect(harness.panelLines().join("\n")).toContain("No optimizer model selected. Press m");
+    harness.panelInput("\x1b"); await draft;
     harness.setEditorText("");
-    await harness.command("", harness.context);
+    const workspace = harness.command("", harness.context);
     const frame = harness.panelLines().join("\n");
     expect(frame).toContain("No current prompts.");
     expect(frame).not.toContain("Refine model:");
     expect(stripVTControlCharacters(frame)).toContain("n New draft");
     expect(frame).not.toContain("m Model");
+    harness.panelInput("q"); await workspace;
     expect(harness.complete).not.toHaveBeenCalled();
   });
 
@@ -95,7 +99,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect((harness.complete.mock.calls[0] as any[])[2]).toMatchObject({ reasoning: "high" });
   });
 
-  it("remembers comparison-only thinking across reload and runs it with Enter without changing defaults", async () => {
+  it("remembers comparison thinking within the task without writing defaults or leaking across reload", async () => {
     const harness = await makeHarness({ reasoning: true, thinkingLevel: "medium", config: { thinkingLevel: "low" } });
     const registry = harness.context.modelRegistry;
     const a = registry.getAvailable()[0]!;
@@ -103,32 +107,32 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     vi.mocked(registry.getAvailable).mockReturnValue([a, b]);
     vi.mocked(registry.find).mockImplementation((provider, id) => [a, b].find((model) => model.provider === provider && model.id === id));
     harness.holdPanel();
-    const runComparison = async (adjust: boolean) => {
+    const path = join(harness.agentDir, "prompt-refine.json");
+    const before = await readFile(path, "utf8");
+    const runComparison = async (level: string, adjust = false, remembered = false) => {
       const view = harness.command("", harness.context);
       harness.panelInput("m");
       await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Run original with another model"));
+      harness.panelInput("other-provider");
       if (adjust) harness.panelInput("\x1b[Z"); // low -> medium
-      expect(harness.panelLines().join("\n")).toContain("Thinking level: medium");
-      if (!adjust) expect(harness.panelLines().join("\n")).toContain("Last used for this model");
+      expect(harness.panelLines().join("\n")).toContain(`Thinking level: ${level}`);
+      if (remembered) expect(harness.panelLines().join("\n")).toContain("Last used for this model");
       harness.panelInput("\r");
       await vi.waitFor(() => expect(harness.panelLines().join("\n")).not.toContain("Run original with another model"));
       harness.panelInput("q");
       await view;
     };
     await trigger(harness);
-    await runComparison(true);
-    let saved = JSON.parse(await readFile(join(harness.agentDir, "prompt-refine.json"), "utf8"));
-    expect(saved.model).toEqual({ provider: a.provider, id: a.id });
-    expect(saved.thinkingLevel).toBe("low");
-    expect(saved.modelThinkingLevels[`${b.provider}/${b.id}`]).toBe("medium");
+    await runComparison("medium", true);
+    await runComparison("medium", false, true);
+    expect(await readFile(path, "utf8")).toBe(before);
     await harness.reload();
     await trigger(harness);
-    await runComparison(false);
-    expect(harness.complete.mock.calls.map((call) => (call as any[])[2].reasoning)).toEqual(["low", "medium", "low", "medium"]);
+    await runComparison("low");
+    expect(harness.complete.mock.calls.map((call) => (call as any[])[2].reasoning)).toEqual(["low", "medium", "medium", "low", "low"]);
     expect(harness.context.thinkingLevel).toBe("medium");
     expect(harness.editorWrites).toEqual([]);
-    saved = JSON.parse(await readFile(join(harness.agentDir, "prompt-refine.json"), "utf8"));
-    expect(saved.thinkingLevel).toBe("low");
+    expect(await readFile(path, "utf8")).toBe(before);
   });
 
   it("isolates picker edits by model across navigation and search, and discards them on cancel", async () => {
@@ -227,7 +231,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect((harness.complete.mock.calls[0] as any[])[2].reasoning).toBe(reasoning ? "high" : undefined);
   });
 
-  it("keeps comparison thinking in memory and warns if saving fails", async () => {
+  it("uses the comparison's thinking again without attempting to write configuration", async () => {
     const harness = await makeHarness({ reasoning: true, thinkingLevel: "low" });
     await trigger(harness);
     const path = join(harness.agentDir, "prompt-refine.json");
@@ -240,7 +244,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.panelInput("\x1b[Z");
     harness.panelInput("\r");
     await vi.waitFor(() => expect(harness.panelLines().join("\n")).not.toContain("Run original with another model"));
-    expect(harness.notifications.join(" ")).toContain("not persisted");
+    expect(harness.notifications.join(" ")).not.toContain("not persisted");
     expect((harness.complete.mock.calls[1] as any[])[2].reasoning).toBe("medium");
     harness.panelInput("m");
     await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Run original with another model"));

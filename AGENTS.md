@@ -36,6 +36,13 @@ See [UI conventions](docs/ui-conventions.md) for page-specific contracts. Extend
 - Keep type labels in detail views when they clarify what is shown.
 - Leave space between distinct groups, not between a parent and its children.
 
+### Request configuration and interaction design
+
+- Prefer one predictable entry point. Keep the common path to one execution confirmation, and make advanced options reachable without leaving the draft. Do not add intermediate screens just to present information.
+- Show request-specific model, thinking, and preferences before execution. Keep temporary overrides separate from defaults; they must not change persistent settings or the main agent.
+- Distinguish configuring an unsubmitted request from starting a new run of a submitted draft. Use an explicit execution action, not a side effect of browsing.
+- Preserve the draft, relevant context, focus, scroll position, and selections across nested selectors. Reuse the same selectors and admission paths; keep request panels compact and common actions visible in consistent key hints.
+
 ## Guardrails and checks
 
 - Write comments only when necessary. Prefer names, types, and code structure to express intent. Don't restate the implementation; use comments for information maintainers need but cannot reliably infer from the code, such as external constraints or public API contracts.

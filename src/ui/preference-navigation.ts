@@ -43,16 +43,20 @@ const tabLabels = (primary: string) => [` ${primary} `, " Defaults "];
 export const preferenceTabWidth = (primary: string) => visibleWidth(tabLabels(primary).join("  "));
 
 export function preferenceHeading(layout: PanelLayout, theme: Theme, title: string, primary: string, defaults: boolean,
-  clicks: PreferenceClicks, switchView: () => void): string {
+  clicks: PreferenceClicks, switchView: () => void, align: "start" | "end" = "end"): string {
   const labels = tabLabels(primary);
   const tabWidth = preferenceTabWidth(primary);
   const { innerWidth: width } = layout;
-  if (!layout.headerHeight || width < tabWidth) return defaults ? theme.fg("text", theme.bold("Defaults")) : title;
+  if (!layout.headerHeight || width < tabWidth + (align === "start" ? visibleWidth(title) + 1 : 0)) {
+    return align === "end" ? defaults ? theme.fg("text", theme.bold("Defaults")) : title
+      : title + theme.fg("text", defaults ? " Defaults" : ` ${primary}`);
+  }
   const active = Number(defaults);
-  const x = layout.inset + width - tabWidth;
+  const x = layout.inset + (align === "start" ? visibleWidth(title) : width - tabWidth);
   clicks.add(x + (defaults ? 0 : labels[0]!.length + 2), layout.topSeparatorHeight, labels[1 - active]!.length, switchView);
   const tabs = labels.map((label, i) => i === active
     ? theme.bg("selectedBg", theme.fg("text", theme.bold(label))) : theme.fg("muted", label)).join("  ");
+  if (align === "start") return title + tabs;
   const left = truncateToWidth(title, Math.max(0, width - tabWidth - 2), "…");
   return left + " ".repeat(width - tabWidth - visibleWidth(left)) + tabs;
 }

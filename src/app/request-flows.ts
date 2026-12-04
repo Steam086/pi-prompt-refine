@@ -11,8 +11,8 @@ import { composeRevision, PREFERENCE_SELECTION_LIMIT, uniquePreferences, type Se
 
 interface RequestFlowDependencies {
   controller: Pick<RefineController,
-    "capture" | "createDraft" | "getCandidate" | "getGeneration" | "getModel" | "getState" | "getTaskInput" |
-    "isCandidateCurrent" | "startNewOriginal" | "startRecord" | "trigger">;
+    "capture" | "getCandidate" | "getGeneration" | "getModel" | "getState" | "getTaskInput" |
+    "isCandidateCurrent" | "startNewOriginal" | "trigger">;
   readConfig: ConfigReader<"maxDraftChars" | "context" | "projectContext" | keyof OptimizationPromptConfig | "thinkingLevel">;
   useContext(ctx: ExtensionContext): void;
   setCompletionContext(ctx: ExtensionContext): void;
@@ -83,7 +83,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
   }
 
   function triggerOptimize(ctx: ExtensionContext, force = false, suppliedDraft?: string, keepEditor = false,
-    mode: "run" | "capture" | "shortcut" = "run"): TriggerResult | undefined {
+    mode: "run" | "capture" = "run"): TriggerResult | undefined {
     useContext(ctx);
     if (ctx.mode !== "tui") {
       notify(ctx, "Background prompt refinement is only available in TUI mode; no model request was sent.", "warning");
@@ -111,13 +111,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     projectWarnings = project?.warnings ?? [];
     const defaultsTooLong = (input.editingInstruction?.length ?? 0) > maxDraftChars;
     const tooMany = (input.preferences?.length ?? 0) > PREFERENCE_SELECTION_LIMIT;
-    let result = mode === "run" ? controller.trigger(input, { force }) : mode === "shortcut" ? controller.createDraft(input) : controller.capture(input);
-    if (mode === "shortcut" && result.kind === "captured" && !defaultsTooLong) {
-      // Start the captured source in place. If admission is rejected, keep it editable.
-      const started = controller.startRecord(result.recordId, selected, input.thinkingLevel);
-      if (started.kind === "started") result = started;
-      else notify(ctx, `Request not started (${started.kind}); draft kept as Unsent.`, "warning");
-    }
+    const result = mode === "run" ? controller.trigger(input, { force }) : controller.capture(input);
     if (result.kind !== "started") {
       ({ historySnapshot, projectLabel, projectWarnings } = previousContext);
     }
@@ -136,19 +130,30 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     return result;
   }
 
-  function startWithPreferences(ctx: ExtensionContext, draft: string, selected: readonly SelectedPreference[]): { id: number } | { error: string } {
+  function prepareDraftRequest(ctx: ExtensionContext, draft: string): { input: RefineRequestInput; choice?: RunModel } {
+    const model = controller.getModel();
+    const registered = model && ctx.modelRegistry.find(model.provider, model.id);
+    const choice = model && registered ? {
+      model, thinking: effectiveThinkingLevel(registered, readConfig().thinkingLevel, ctx.thinkingLevel),
+    } : undefined;
+    return { input: captureOriginalInput(ctx, draft, choice), choice };
+  }
+
+  function startDraftRequest(ctx: ExtensionContext, input: RefineRequestInput, choice: RunModel | undefined,
+    selected: readonly SelectedPreference[]): { id: number } | { error: string } {
     if (controller.getState().pendingSend) return { error: "Send pending. Wait, then try again." };
-    const check = checkOptimization(ctx, draft);
+    const model = choice?.model ?? input.model;
+    if (!model.id) return { error: "No optimizer model selected. Press m to choose one." };
+    const check = checkOptimization(ctx, input.draft, model);
     if ("error" in check) return check;
-    const { maxDraftChars, thinkingLevel } = readConfig();
+    const { maxDraftChars } = readConfig();
     if (selected.length > PREFERENCE_SELECTION_LIMIT) return { error: `Select at most ${PREFERENCE_SELECTION_LIMIT} preferences.` };
-    if (composeRevision(selected, "").length > maxDraftChars) {
-      return { error: `Editing requirements exceed ${maxDraftChars} characters; reduce the selection.` };
-    }
-    const input = captureOriginalInput(ctx, draft,
-      { model: modelRef(check.model), thinking: effectiveThinkingLevel(check.model, thinkingLevel, ctx.thinkingLevel) }, selected);
+    const instruction = composeRevision(selected, "");
+    if (instruction.length > maxDraftChars) return { error: `Editing requirements exceed ${maxDraftChars} characters; reduce the selection.` };
     setCompletionContext(ctx);
-    const result = controller.startNewOriginal(input);
+    const result = controller.startNewOriginal({ ...input, model: modelRef(check.model),
+      thinkingLevel: effectiveThinkingLevel(check.model, choice?.thinking, ctx.thinkingLevel),
+      preferences: selected.length ? [...selected] : undefined, editingInstruction: instruction || undefined });
     return result.kind === "started" ? { id: result.recordId }
       : { error: `Request not started (${result.kind}). Draft unchanged.` };
   }
@@ -229,6 +234,6 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     if (projectWarnings.length) notify(ctx, projectWarnings.join("\n"), "warning");
     updatePresentation();
   }
-  return { checkOptimization, captureOriginalInput, initialPreferences, startWithPreferences, triggerOptimize,
+  return { checkOptimization, captureOriginalInput, prepareDraftRequest, startDraftRequest, triggerOptimize,
     generateSameInput, reviseCandidate, contextLabel, clearContext, reportProject };
 }

@@ -4,7 +4,7 @@ For installation and your first rewrite, start with the [README](../README.md). 
 
 ## Work with drafts and results
 
-With a draft in the Pi editor, press `Ctrl+\` to refine it or reopen its quick preview above the editor. Refine highlights its border and title while it owns the keyboard. The editor stays visible but muted, without its cursor. Compact keeps the same height from Refining to Ready: up to 16 rows or 45% of the terminal, whichever is smaller. The rewritten prompt gets that space first. If the full prompt fits, Compact previews any built-in or custom result notes that fit in full below it. An oversized note does not block a shorter one later in the list.
+With a new draft in the Pi editor, press `Ctrl+\` to open **This draft** above the editor, then Enter to refine. If a run already matches the draft in the current round, the same shortcut reopens its preview without starting another request. Refine highlights its border and title while it owns the keyboard. The editor stays visible but muted, without its cursor. Compact keeps the same height from This draft to Ready: up to 16 rows or 45% of the terminal, whichever is smaller. The rewritten prompt gets that space first. If the full prompt fits, Compact previews any built-in or custom result notes that fit in full below it. An oversized note does not block a shorter one later in the list.
 
 Press `v` to expand the preview without losing your place. A footer hint like `v Expand [2 notes]` means two notes aren’t visible yet. If the expanded header says `Result notes below`, scroll down to `Result notes · preview only`.
 
@@ -26,9 +26,9 @@ In fullscreen mode, drag from within either pane to copy its visible text. The s
 
 | To… | Do this |
 | --- | --- |
-| Refine from the Pi editor | With an optimizer selected, type a new draft and press `Ctrl+\`. Each new draft starts with the captured session choices, including inherited global and project defaults. An exact match opens the existing task. |
+| Refine from the Pi editor | Press `Ctrl+\` on a new draft. Check the model, thinking, and current session preferences, including inherited defaults. Press Enter to run or Esc to keep editing. |
 | Rewrite an Unsent draft | Press `Enter` in the quick preview to start. To choose Preferences first, press `p`, toggle items with `Space`, then return with `Esc`. In the workspace, `Tab` opens the inline checklist. Press `Enter` to start the rewrite. |
-| Try a different model | Select the draft or a run and press `m`. In the quick preview, `m` also works while a request is queued or running. Choose a model and press `Enter` to run the same original without stopping the current request or changing your default model. |
+| Compare another model | Press `m` in Quick Preview, even if a run is queued, running, or failed. Choose a model and confirm with **Enter Run** to start another run of the original. Refine keeps the earlier runs and uses the same task context. |
 | Revise a result | Select the result and press `f`. Enter your revision instructions, then press `Ctrl+S` to request a new rewrite. |
 | Use a result | Press `a` to put it in the Pi editor **without sending**. Review and submit it yourself, or press `s` in result details to send directly. The first direct send after loading asks for confirmation. |
 | Stop a rewrite | Select its queued or running entry and press `x`. Closing the workspace does not stop it. |
@@ -55,7 +55,9 @@ From the **Library** list, press `n` to add an entry or use `e` and `x` to edit 
 
 On **Type** or **Scope**, press `Enter` or `Space` to cycle through the options in display order. The filled dot marks the current value. **Scope** is editable when adding an entry. Press `Esc` from the form to return to the library without saving. In the library, press `?` for shortcuts.
 
-With text in the Pi editor, press the Preferences shortcut to open **This draft**. The default is `Ctrl+Q` on macOS (`Alt+P` if Pi or Refine already uses it) and `Alt+P` elsewhere. The checkboxes start from the session's effective selection. Press Space or click a checkbox to change only this draft. On wide terminals the focused entry has a summary beside the list. Use `o` to read the full entry at any width, and Enter from the list to refine. Press → to open **Defaults** without changing this draft's checkboxes. Esc from **This draft** leaves the editor untouched and discards temporary choices without creating an Unsent draft. It does not undo defaults already saved. Use **Settings → Keyboard shortcuts → Preferences** to change or disable the shortcut.
+In **This draft**, press `m` to change the model and use Pi’s thinking-cycle key (normally Shift+Tab) to change its thinking level. **Enter Select** returns to the same checklist; it does not run the request or change the optimizer defaults. Esc in the picker abandons the model edit. Only Enter from the checklist runs the rewrite.
+
+Press Space or click to toggle a preference, `/` to search, or `o` to read the full entry. Wider panels show a summary beside the list. Press → to open **Defaults** and explicitly edit future defaults without changing this draft’s checkboxes. Esc from **This draft** discards temporary choices and leaves the editor untouched, with no record created. It does not undo defaults saved in the Defaults tab.
 
 For an existing result, press `f` to open **Revise**, then use the Preferences shortcut (or `Tab`, then `Enter`) to choose preferences for the revision draft. `Ctrl+S` in Revise or `Enter` on an Unsent original starts a rewrite; `Space` in a chooser never does.
 
@@ -108,6 +110,6 @@ Config and preferences are separate from history. The Pi agent directory can con
 
 ## If the shortcut does not work
 
-In [Rex for macOS](https://www.superlogical.com/rex/docs/reference/mac-settings), **Settings → Terminal → Keyboard → Option key** controls whether Option sends Alt or types special characters. Set the Option key you use to send Alt. If it types `π`, Pi receives text, not a shortcut. To use the macOS default `Ctrl+Q` instead, restore the **Preferences** default with `r` in **Settings → Keyboard shortcuts**, save, and run `/reload`. If your terminal or multiplexer intercepts it, choose a different unused shortcut there.
+If your terminal intercepts the Refine shortcut, choose a different combination under **Refine / Open**. An explicit **Preferences** binding still works as an alternate editor entry. Without an explicit binding, its platform key is only used inside Refine panels. In [Rex for macOS](https://www.superlogical.com/rex/docs/reference/mac-settings), set **Settings → Terminal → Keyboard → Option key** to send Alt if your binding uses Option. If it types `π`, Pi receives text, not a shortcut.
 
 Use `/refine` to open the workspace without a model call, or `/refine optimize <text>` to request a rewrite without the shortcut. If your draft is itself a reserved command name, use the explicit form, for example `/refine optimize model`. Check `/hotkeys` in Pi to see the loaded binding. Avoid testing `Ctrl+\` at a shell prompt: it may send `SIGQUIT`.

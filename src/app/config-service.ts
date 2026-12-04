@@ -83,11 +83,6 @@ export function createConfigService(initial: RefineConfig, deps: {
       remembered[modelKey(model)] = effective;
       return apply({ ...config, model: { ...model }, thinkingLevel: override, modelThinkingLevels: remembered });
     },
-    rememberComparisonThinking(model: ModelRef, thinking: ModelThinkingLevel): Promise<boolean> | undefined {
-      const key = modelKey(model);
-      if (config.modelThinkingLevels[key] === thinking) return undefined;
-      return apply({ ...config, modelThinkingLevels: { ...config.modelThinkingLevels, [key]: thinking } });
-    },
     async saveSystemPrompt(expected: string | undefined, text: string): Promise<"stale" | "empty" | "unchanged" | "saved" | "memory-only"> {
       if (config.systemPrompt !== expected) return "stale";
       if (!text.trim()) return "empty";

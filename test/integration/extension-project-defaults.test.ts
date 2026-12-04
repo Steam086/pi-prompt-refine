@@ -204,7 +204,7 @@ describe("project defaults through the extension", () => {
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     const entry = await store.save("global", { name: "Shortcut default", body: "Keep commands literal." });
     await store.setProjectDefault(entry, true); await h.reload();
-    h.setCustomAction("q");
+    h.setCustomAction(["\r", "q"]);
     await shortcut(h, "ctrl+\\")(h.context);
     await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(1);
@@ -220,11 +220,10 @@ describe("project defaults through the extension", () => {
     await store.setProjectDefault(entry, true); await h.reload();
     h.setEditorText("Short task"); h.holdPanel(); const view = shortcut(h, "ctrl+\\")(h.context);
     const output = () => h.panelLines(100).join("\n");
-    expect(output()).toContain("Unsent");
-    expect(h.notifications.some((notice) => notice.includes("Project defaults exceed"))).toBe(true);
+    expect(output()).toContain("This draft");
     h.panelInput("\r"); await flushPromises(); expect(h.complete).not.toHaveBeenCalled();
-    h.panelInput("p"); await vi.waitFor(() => expect(output()).toContain("Too long"));
-    h.panelInput("c"); h.panelInput("\x1b");
+    expect(output()).toContain("Editing requirements exceed 100 characters");
+    h.panelInput("c");
     h.panelInput("\r"); await flushPromises(); expect(h.complete).toHaveBeenCalledTimes(1);
     h.panelInput("q"); await view;
   });

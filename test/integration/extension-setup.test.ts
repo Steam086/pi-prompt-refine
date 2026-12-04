@@ -21,7 +21,7 @@ describe("startup hint", () => {
     const harness = await makeHarness({ config: { shortcuts: { ...DEFAULT_CONFIG.shortcuts, optimize }, preferencesKey } });
     expect(harness.notifications).toHaveLength(1);
     expect(harness.notifications[0]!.split("\n").map(line => line.replace(/ {2,}/g, " "))).toEqual([
-      `${label} Refine`, ...(preferencesLabel ? [`${preferencesLabel} Refine with preferences`] : []),
+      `${label} Refine`, ...(preferencesLabel ? [`${preferencesLabel} Refine / Open (alternate)`] : []),
     ]);
     for (const reason of ["new", "resume", "fork"]) {
       await harness.handlers.get("session_start")?.[0]?.({ reason }, harness.context);
@@ -37,7 +37,7 @@ describe("startup hint", () => {
     vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({
       "tui.editor.cursorUp": "alt+p", "app.exit": "alt+r",
     });
-    const h = await makeHarness({ config: { shortcuts: { ...DEFAULT_CONFIG.shortcuts, optimize: "alt+r" } } });
+    const h = await makeHarness({ config: { preferencesKey: "alt+p", shortcuts: { ...DEFAULT_CONFIG.shortcuts, optimize: "alt+r" } } });
     expect(h.shortcuts.has("alt+p")).toBe(false);
     expect(h.notifications.at(-1)).toBe("/refine optimize  Refine");
     expect(h.notifications).toContainEqual(expect.stringContaining("Alt+P: Also bound to Pi: tui.editor.cursorUp."));
@@ -59,6 +59,7 @@ describe("first optimizer model setup", () => {
     await h.command("model", h.context);
     h.holdPanel();
     const view = h.shortcuts.get("ctrl+\\")!(h.context);
+    h.panelInput("\r");
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(1));
     const call = h.complete.mock.calls[0]![1] as { messages: [{ content: [{ text: string }] }] };
     expect(JSON.parse(call.messages[0].content[0].text)).not.toHaveProperty("editing_instruction");

@@ -21,6 +21,7 @@ wait_for() {
     if screen | rg -Fq -- "$1"; then return; fi
     sleep .08
   done
+  printf 'Expected %s\n' "$1" >&2
   screen >&2
   return 1
 }
@@ -71,7 +72,7 @@ wait_for 'selected · This session'
 key Escape
 wait_for 'No current prompts.'
 key Right
-wait_for 'No records yet.'
+wait_for 'Context changes take effect next round'
 key Escape
 sleep .15
 key -l 'Focus returned'
@@ -81,7 +82,13 @@ if rg -qx 'fixture stream' "$box/events"; then exit 1; fi
 key -l '/refine'
 key Enter
 wait_for 'No current prompts.'
-key Left Tab Tab Enter
+key Left
+wait_for 'Context changes take effect next round'
+key Tab
+wait_for '› Default model'
+key Tab
+wait_for '› Keyboard shortcuts'
+key Enter
 wait_for '› Refine / Open'
 if screen | rg -Fq 'Unbound'; then exit 1; fi
 capture shortcut-settings
@@ -107,6 +114,8 @@ key Escape
 sleep .25
 key -l 'Review scheduling'
 key C-\\
+wait_for 'This draft'
+key Enter
 wait_for 'Refining'
 wait_for 'Esc Cancel'
 capture refining
@@ -131,7 +140,8 @@ assert_cursor short 0
 assert_reader_above_editor short 'Review scheduling' '● Refine · ← Run 2/2 → · Ready'
 rg -Fq '←→ Switch' "$out/short.txt"
 rg -Fq 'Esc to return' "$out/short.txt"
-if rg -q 'm Model|p Preferences|n New draft|w Workspace' "$out/short.txt"; then exit 1; fi
+rg -Fq 'm Model' "$out/short.txt"
+if rg -q 'p Preferences|n New draft|w Workspace' "$out/short.txt"; then exit 1; fi
 key -l '?'
 wait_for 'Refine · Help'
 wait_for 'w Workspace'
@@ -213,6 +223,8 @@ key Enter
 sleep .18
 key -l 'Long fixture'
 key C-\\
+wait_for 'This draft'
+key Enter
 wait_for 'Lines 1'
 capture long
 wait_for 'Fixture overlay'
@@ -246,9 +258,9 @@ sleep .18
 for pair in 80x24 160x50 240x60 48x18 40x12; do
   t resize-window -x "${pair%x*}" -y "${pair#*x}"
   sleep .18
-  wait_for '? Help'
   wait_for 'a Accept'
   capture "ready-$pair"
+  if [[ ${pair%x*} -ge 80 ]]; then wait_for '? Help'; fi
 done
 key v
 wait_for 'Esc Back'
@@ -271,6 +283,8 @@ t load-buffer "$box/paste"
 t paste-buffer -p
 sleep .2
 key C-\\
+wait_for 'This draft'
+key Enter
 wait_for 'a Accept'
 rg -q '^expanded paste matched$' "$box/events"
 key Escape

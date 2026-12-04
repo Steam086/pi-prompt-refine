@@ -52,10 +52,10 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
   const readConfig = configuration.read;
   const config = readConfig();
   function draftPreferenceBinding(ctx: ExtensionContext): KeyId | null {
-    if (ctx.mode !== "tui") return null;
+    if (ctx.mode !== "tui" || !config.preferencesKey) return null;
     const { key, problem } = resolvePreferenceShortcut(bindingsFrom(config), getKeybindings());
     if (problem) {
-      notify(ctx, `Refine with preferences shortcut disabled. ${problem} Change it in Settings → Keyboard shortcuts and /reload.`, "warning");
+      notify(ctx, `Alternate Refine shortcut disabled. ${problem} Change it in Settings → Keyboard shortcuts and /reload.`, "warning");
     }
     return key;
   }
@@ -115,7 +115,6 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
   });
   const models = createModelSelection({
     controller, readConfig, useContext, setCompletionContext, saveOptimizer,
-    rememberComparisonThinking: configuration.rememberComparisonThinking,
     startOriginal: (id, model, thinking, version) => operations.start(id, model, thinking, version),
     taskVersion: (id) => operations.version(id), optimizerVersion: () => modelService.optimizer().version,
     checkOptimization: (...args) => requests.checkOptimization(...args),
@@ -262,7 +261,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
         const direct = key && !piBindingOwner(getKeybindings(), key) ? formatBindingKey(key) : "/refine optimize";
         const setup = controller.getModel() ? "" : " · No optimizer model selected; use /refine model.";
         const hints: [string, string][] = [[direct, `Refine${setup}`]];
-        if (draftPreferencesKey) hints.push([formatBindingKey(draftPreferencesKey), "Refine with preferences"]);
+        if (draftPreferencesKey) hints.push([formatBindingKey(draftPreferencesKey), "Refine / Open (alternate)"]);
         const width = Math.max(...hints.map(([key]) => key.length));
         notify(ctx, hints.map(([key, label]) => `${key.padEnd(width)}  ${label}`).join("\n"));
       },

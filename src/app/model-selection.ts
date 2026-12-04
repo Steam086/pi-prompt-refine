@@ -1,4 +1,4 @@
-import { decodeKittyPrintable, isKeyRelease, parseKey, SelectList } from "@earendil-works/pi-tui";
+import { decodeKittyPrintable, isKeyRelease, isKeyRepeat, parseKey, SelectList } from "@earendil-works/pi-tui";
 import { getSupportedThinkingLevels, type Api, type Model, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { modelKey, type ModelRef, type ConfigReader } from "../config.js";
@@ -7,6 +7,7 @@ import { renderFramedModelPicker, type ModelChoice, type ModelPickerPosition } f
 import { REFINE_OVERLAY_OPTIONS } from "../workspace-overlay.js";
 import { muteInactiveEditor } from "../ui/inactive-editor.js";
 import type { RefineController } from "../controller.js";
+import type { RunModel } from "../request-types.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import { RESTORED_CONTEXT_HINT, type ModelPickerPresenter, type Notify, type NotifyCurrent, type NotifyIfSameSession } from "./contracts.js";
 import type { createRequestFlows } from "./request-flows.js";
@@ -33,6 +34,10 @@ export function modelPickerItems(models: Model<Api>[], query: string, selected?:
 }
 
 
+export type ModelPickerTarget = { kind: "default" | "settings" }
+  | { kind: "run"; id: number; follow(id: number): void }
+  | { kind: "draft"; selected?: RunModel; thinking: ReadonlyMap<string, ModelThinkingLevel>; select(choice: RunModel): void };
+
 interface ModelSelectionDependencies {
   saveOptimizer(model: ModelRef, thinking: ModelThinkingLevel | "inherit", expectedVersion?: number): Promise<boolean>;
   optimizerVersion(): number;
@@ -44,7 +49,6 @@ interface ModelSelectionDependencies {
   readConfig: ConfigReader<"modelThinkingLevels" | "thinkingLevel" | "favorites">;
   useContext(ctx: ExtensionContext): void;
   setCompletionContext(ctx: ExtensionContext): void;
-  rememberComparisonThinking(model: ModelRef, level: ModelThinkingLevel): Promise<boolean> | undefined;
   checkOptimization: ReturnType<typeof createRequestFlows>["checkOptimization"];
   taskPositions: Map<string, TaskPanelPosition>;
   notify: Notify;
@@ -53,19 +57,18 @@ interface ModelSelectionDependencies {
 }
 
 export function createModelSelection({ controller, readConfig, useContext, setCompletionContext,
-  rememberComparisonThinking, checkOptimization, taskPositions, notify, notifyCurrent,
+  checkOptimization, taskPositions, notify, notifyCurrent,
   notifyIfSameSession, saveOptimizer, startOriginal, optimizerVersion, taskVersion }: ModelSelectionDependencies) {
   const recentRunModels = new Map<string, string[]>();
   function registeredModels(ctx: ExtensionContext): Model<Api>[] {
     return ctx.modelRegistry.getAvailable();
   }
 
-  async function selectModel(ctx: ExtensionContext, runId?: number,
+  async function selectModel(ctx: ExtensionContext, target: ModelPickerTarget = { kind: "default" },
     present: ModelPickerPresenter = (factory) => ctx.ui.custom((tui, theme, keys, done) => {
       const component = factory(tui, theme, keys, done);
       return Object.assign(component, { dispose: muteInactiveEditor(tui, theme) });
-    }, { overlay: true, overlayOptions: REFINE_OVERLAY_OPTIONS }),
-    origin?: "settings", onRun?: (id: number) => void): Promise<void> {
+    }, { overlay: true, overlayOptions: REFINE_OVERLAY_OPTIONS })): Promise<void> {
     useContext(ctx);
     if (ctx.mode !== "tui") {
       notify(ctx, "Optimizer model selection is only available in TUI mode.", "warning");
@@ -73,6 +76,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
     }
 
     if (modelSwitchBlocked(ctx)) return;
+    const runId = target.kind === "run" ? target.id : undefined;
     const source = runId === undefined ? undefined : controller.getOriginalRecord(runId);
     const baseline = runId === undefined ? undefined : controller.getRecord(runId);
     if (runId !== undefined && !source) return;
@@ -80,7 +84,10 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
     const taskRecords = source ? controller.getHistory().filter((record) => record.taskId === source.taskId) : [];
     const taskModels = new Set(source ? taskRecords.map((record) => modelKey(record.input.model)) : controller.getTaskModels().map(modelKey));
     const recent = recentRunModels.get(ctx.sessionManager.getSessionId()) ?? [];
-    const { favorites } = readConfig();
+    const { favorites, modelThinkingLevels: savedThinking, thinkingLevel: defaultThinking } = readConfig();
+    const draft = target.kind === "draft" ? target : undefined;
+    const pickerModel = draft ? draft.selected?.model : controller.getModel();
+    const sessionThinking = ctx.thinkingLevel;
     const available = registeredModels(ctx).slice().sort((a, b) => {
       const rank = (model: ModelRef) => source
         ? (baseline && sameModel(model, baseline.input.model) ? 1000 : recent.includes(modelKey(model)) ? recent.indexOf(modelKey(model))
@@ -102,12 +109,12 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
       let list: SelectList;
       let items: ModelChoice[] = [];
       const position: ModelPickerPosition = { listStart: 0, detailPage: 0 };
-      const fromSettings = origin === "settings";
-      // Edits belong to individual models and stay local until confirmation.
+      const fromSettings = target.kind === "settings";
       const thinkingEdits = new Map<string, ModelThinkingLevel>();
+      const remembered = (model: ModelRef) => draft ? draft.thinking.get(modelKey(model))
+        : taskRecords.findLast(record => record.status !== "unsent" && sameModel(record.input.model, model))?.input.thinkingLevel;
       const thinkingOverride = (model: ModelRef): ModelThinkingLevel | undefined =>
-        thinkingEdits.get(modelKey(model)) ?? readConfig().modelThinkingLevels[modelKey(model)] ??
-        baseline?.input.thinkingLevel ?? readConfig().thinkingLevel;
+        thinkingEdits.get(modelKey(model)) ?? remembered(model) ?? savedThinking[modelKey(model)] ?? defaultThinking;
       const cycleThinkingKeys = keybindings.getKeys("app.thinking.cycle").map(formatBindingKey).join("/");
       const highlightedModel = (key = list?.getSelectedItem()?.value): Model<Api> | undefined =>
         available.find((candidate) => displayModel(modelRef(candidate)) === key);
@@ -116,14 +123,15 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
         const levels = getSupportedThinkingLevels(model);
         if (levels.length === 1 && levels[0] === "off") return "Thinking level: not supported by this model";
         const override = thinkingOverride(model);
-        const level = effectiveThinkingLevel(model, override, ctx.thinkingLevel);
-        const source = !thinkingEdits.has(modelKey(model)) && readConfig().modelThinkingLevels[modelKey(model)] !== undefined
-          ? "Last used for this model" : thinkingSource(override, ctx.thinkingLevel);
+        const level = effectiveThinkingLevel(model, override, sessionThinking);
+        if (draft) return `Thinking level: ${level}`;
+        const source = !thinkingEdits.has(modelKey(model)) && (remembered(model) ?? savedThinking[modelKey(model)]) !== undefined
+          ? "Last used for this model" : thinkingSource(override, sessionThinking);
         return `Thinking level: ${level} · ${source}`;
       };
       const rebuild = () => {
         const previous = list?.getSelectedItem()?.value;
-        items = modelPickerItems(available, query, controller.getModel()).map((item) => ({ ...item, usedInTask: taskModels.has(item.value) }));
+        items = modelPickerItems(available, query, pickerModel).map((item) => ({ ...item, usedInTask: !draft && taskModels.has(item.value) }));
         list = new SelectList(items, Math.min(10, Math.max(1, items.length)), {
           selectedPrefix: (text) => theme.fg("accent", text),
           selectedText: (text) => theme.fg("accent", text),
@@ -163,7 +171,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
             selectedKey: list.getSelectedItem()?.value,
             title: source ? "Run original with another model" : "Optimizer model",
             subtitle: source ? "Same original and conversation context · Default model unchanged" : "Optimizer only · Main session unchanged",
-            query, fromSettings, thinkingStatus: statusFor(model),
+            query, fromSettings, forDraft: !!draft, thinkingStatus: statusFor(model),
             thinkingKeys: canCycleThinking ? cycleThinkingKeys : "", run: !!source, position,
           }, width, tui.terminal.rows, theme, placement, this.focused);
         },
@@ -179,14 +187,14 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
             if (!model) return;
             const levels = getSupportedThinkingLevels(model);
             if (levels.length <= 1) return;
-            const current = effectiveThinkingLevel(model, thinkingOverride(model), ctx.thinkingLevel);
+            const current = effectiveThinkingLevel(model, thinkingOverride(model), sessionThinking);
             const currentIndex = levels.indexOf(current);
             thinkingEdits.set(modelKey(model), levels[(currentIndex + 1 + levels.length) % levels.length]!);
             tui.requestRender();
             return;
           }
           if (keybindings.matches(data, "tui.select.up") || keybindings.matches(data, "tui.select.down") || keybindings.matches(data, "tui.select.confirm")) {
-            list.handleInput(data);
+            if (!isKeyRepeat(data) || !keybindings.matches(data, "tui.select.confirm")) list.handleInput(data);
             tui.requestRender();
             return;
           }
@@ -227,16 +235,20 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
     const { model } = lookup;
 
     if (modelSwitchBlocked(ctx)) return;
-    if (source) {
+    if (draft) {
+      draft.select({ model: modelRef(model), thinking: effectiveThinkingLevel(model, selection.thinkingLevel, sessionThinking) });
+      return;
+    }
+    if (target.kind === "run" && source) {
       const current = controller.getOriginalRecord(runId!);
       if (!current || current.input.draft !== source.input.draft) return;
       const check = checkOptimization(ctx, source.input.draft, modelRef(model));
       if ("error" in check) { notify(ctx, check.error, "warning"); return; }
       setCompletionContext(ctx);
-      const thinking = effectiveThinkingLevel(check.model, selection.thinkingLevel, ctx.thinkingLevel);
-      const result = startOriginal(runId!, modelRef(model), thinking, sourceVersion);
+      const thinking = effectiveThinkingLevel(check.model, selection.thinkingLevel, sessionThinking);
+      const result = startOriginal(target.id, modelRef(model), thinking, sourceVersion);
       if (result.kind === "started" || result.kind === "duplicate") {
-        if (result.recordId !== undefined) onRun?.(result.recordId);
+        if (result.recordId !== undefined) target.follow(result.recordId);
         recentRunModels.set(startSessionId, [selection.modelKey, ...recent.filter((key) => key !== selection.modelKey)].slice(0, 12));
         if (result.kind === "duplicate") {
           if (result.recordId !== undefined) {
@@ -246,8 +258,6 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
           }
           notify(ctx, "This model is already running for the original prompt.", "info");
         }
-        const save = rememberComparisonThinking(model, thinking);
-        if (save) await save;
       } else notify(ctx, `Request not started (${result.kind}); existing work kept.`, "warning");
       return;
     }

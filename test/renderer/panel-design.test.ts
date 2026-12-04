@@ -138,7 +138,7 @@ async function exercisePanels(themeName: typeof themes[number], columns: number,
   expect(tui.getFocusedComponent()).toBe(hostEditor);
 
   h.setEditorText(draft);
-  const choices = shortcut(h, "alt+p")(h.context);
+  const choices = shortcut(h, "ctrl+\\")(h.context);
   await waitFor("Cache checks");
   const quickChoices = frame("Quick Preferences");
   press("/", ..."Cache", keys.enter);
@@ -155,6 +155,7 @@ async function exercisePanels(themeName: typeof themes[number], columns: number,
   const completion = deferred<ReturnType<typeof refinement>>();
   h.complete.mockReturnValueOnce(completion.promise);
   const quick = shortcut(h, "ctrl+\\")(h.context);
+  press(keys.enter);
   await waitFor("Refining");
   const refining = frame("Refining", true);
   const editorRow = () => screen().findIndex((line) => strip(line).includes(draft));

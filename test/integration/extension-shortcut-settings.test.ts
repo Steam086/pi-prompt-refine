@@ -56,7 +56,7 @@ it("starts a rewrite from a Workspace draft only on explicit submission", async 
 
 it("warns without registering a configured Ctrl+I shortcut or rewriting the file", async () => {
   const h = await makeHarness({ useDefaultShortcuts: true, config: { shortcuts: { ...DEFAULT_SHORTCUTS, optimize: "ctrl+i", view: "alt+v" } } });
-  expect([...h.shortcuts.keys()].sort()).toEqual(["alt+p", "alt+v", "ctrl+\\"]);
+  expect([...h.shortcuts.keys()].sort()).toEqual(["alt+v", "ctrl+\\"]);
   expect(h.notifications).toContainEqual(expect.stringContaining("Ctrl+I conflicts with Tab"));
   const config = JSON.parse(await readFile(join(h.agentDir, "prompt-refine.json"), "utf8"));
   expect(config.shortcuts.optimize).toBe("ctrl+i");
@@ -172,6 +172,6 @@ it("restores the macOS Preferences default in Settings and uses it inside Worksp
   press(esc, esc);
   await workspace;
   expect(h.shortcuts.has("alt+p")).toBe(false);
-  expect(h.shortcuts.has("ctrl+q")).toBe(true);
+  expect(h.shortcuts.has("ctrl+q")).toBe(false);
   expect(h.complete).not.toHaveBeenCalled();
 });

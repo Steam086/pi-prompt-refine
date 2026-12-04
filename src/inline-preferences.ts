@@ -284,7 +284,7 @@ export class InlinePreferences {
     const clean = sanitizeTerminalText;
     const muted = (text: string) => this.theme.fg("muted", clean(text));
     const { simple } = this.options;
-    const heading = simple ? "" : this.theme.fg("text", this.theme.bold(`${this.active ? "› " : ""}Preferences`)) + muted(" · ");
+    const heading = this.theme.fg("text", this.theme.bold(`${!simple && this.active ? "› " : ""}Preferences`)) + muted(" · ");
     const initialLoad = !this.loaded && this.progress.active;
     const showLoading = this.loaded ? this.progress.visible : initialLoad && target.selected.length > 0;
     const selectionCount = truncateToWidth(heading + muted(`${target.selected.length} selected${showLoading ? " · Loading…" : ""}`), width, "…");
@@ -338,7 +338,7 @@ export class InlinePreferences {
       if (result.length < height) onRow?.(key, result.length);
       result.push(renderPreferenceRow({ width, name: local?.name ?? item.name, scope: item.scope,
         selected: !!local, focused: active, cursor: active ? "›" : current ? "·" : " ", warning: warning || undefined,
-        showStatus: false, prefixColor: "text", hideSource: simple }, this.theme));
+        showStatus: false, prefixColor: simple && active ? "accent" : "text", checkedAccent: simple, hideSource: simple }, this.theme));
       if (spacious) {
         const summary = showDescription ? (local ?? item).metadata?.description : undefined;
         const detail = summary ? truncateToWidth(`      ${muted(summary.replace(/\s+/gu, " "))}`, width, "…") : "";

@@ -1,7 +1,7 @@
 import { CURSOR_MARKER, Editor, stripTerminalSequences, Text } from "@earendil-works/pi-tui";
 import { describe, expect, it, vi } from "vitest";
 import { PreferenceStore } from "../../src/preference-store.js";
-import { extensionHarnessEnvironment, refinement, shortcut } from "../support/extension-harness.js";
+import { extensionHarnessEnvironment, openQuickRun, refinement, shortcut } from "../support/extension-harness.js";
 import { deferred, flushPromises } from "../support/helpers.js";
 import { getThemeByName } from "../support/pi-theme.js";
 
@@ -25,7 +25,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const draftLine = () => screen().find(line => line.includes("Draft 中文"));
     expect(draftLine()).toContain("\x1b[7m");
 
-    const view = shortcut(h, "ctrl+\\")(h.context);
+    const view = openQuickRun(h);
     await flushPromises(); tui.renderNow();
     const widget = tui.getFocusedComponent();
     expect(widget).not.toBe(editor);
@@ -68,7 +68,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     h.setEditorText(draft);
     const original = h.getEditor();
     const editor = tui.getFocusedComponent();
-    const view = shortcut(h, "ctrl+\\")(h.context);
+    const view = openQuickRun(h);
     await flushPromises(); tui.renderNow();
     const screen = () => (tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines)
       .map(stripTerminalSequences).join("\n");
@@ -108,7 +108,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
       expect(h.notifications).toHaveLength(1);
       expect(h.complete).not.toHaveBeenCalled();
     }
-    const view = shortcut(h, kind === "draft" ? "alt+p" : "ctrl+\\")(h.context);
+    const view = kind === "draft" ? shortcut(h, "ctrl+\\")(h.context) : openQuickRun(h);
     if (kind === "next run") {
       await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
       input("p");
@@ -182,7 +182,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
       [first, alternate].find(model => model.provider === provider && model.id === id));
     const result = deferred<ReturnType<typeof refinement>>();
     h.complete.mockResolvedValueOnce(refinement("Short result")).mockReturnValueOnce(result.promise);
-    const open = () => shortcut(h, "ctrl+\\")(h.context);
+    const open = () => openQuickRun(h);
     const lines = () => h.widgetLines(100).map(stripTerminalSequences);
     const screen = () => lines().join("\n");
     const editorRow = () => {
@@ -245,7 +245,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, terminal, input } = h.renderer!;
     const editor = tui.getFocusedComponent();
-    const view = shortcut(h, "ctrl+\\")(h.context);
+    const view = openQuickRun(h);
     await flushPromises(); tui.renderNow();
     expect(tui.hasOverlay()).toBe(true);
     const widget = tui.getFocusedComponent();
@@ -287,7 +287,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
   it("keeps Preferences, model selection, and the new draft confirmation in the widget", async () => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, input } = h.renderer!;
-    const view = shortcut(h, "ctrl+\\")(h.context);
+    const view = openQuickRun(h);
     await flushPromises(); tui.renderNow();
     for (const [key, label] of [["p", "Preferences"], ["m", "Run original with another model"], ["n", "Start a new draft?"]]) {
       input(key!); tui.renderNow();
@@ -328,7 +328,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const { tui, input } = h.renderer!;
     const editor = tui.getFocusedComponent()!;
     const renderEditor = editor.render;
-    const view = shortcut(h, "ctrl+\\")(h.context);
+    const view = openQuickRun(h);
     await flushPromises(); tui.renderNow();
     expect(editor.render).not.toBe(renderEditor);
     input(key); tui.renderNow();
@@ -348,7 +348,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const candidate = Array.from({ length: 100 }, (_, i) => `Result paragraph ${i}`).join("\n");
     h.complete.mockResolvedValueOnce(refinement(candidate));
     const { tui, terminal, input } = h.renderer!;
-    const view = shortcut(h, "ctrl+\\")(h.context);
+    const view = openQuickRun(h);
     await flushPromises(); tui.renderNow();
     h.setEditorText("Draft changed elsewhere");
     input("a"); tui.renderNow();
@@ -372,7 +372,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, terminal, input } = h.renderer!;
     Object.assign(terminal, { columns: 80, rows: 14 });
-    const view = shortcut(h, "ctrl+\\")(h.context);
+    const view = openQuickRun(h);
     await flushPromises();
     h.setEditorText("An unrelated draft");
     tui.renderNow();
@@ -389,7 +389,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
   it("blocks Accept if other host content pushes the preview off screen", async () => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, input } = h.renderer!;
-    const view = shortcut(h, "ctrl+\\")(h.context);
+    const view = openQuickRun(h);
     await flushPromises(); tui.renderNow();
     const screen = () => {
       if (tui.mode === "fullscreen") return tui.getScreenLines().join("\n");
@@ -416,7 +416,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
   it("blocks replacement unless the full confirmation frame is visible, even if its hints remain on screen", async () => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, input } = h.renderer!;
-    const view = shortcut(h, "ctrl+\\")(h.context);
+    const view = openQuickRun(h);
     await flushPromises(); tui.renderNow();
     h.setEditorText("Draft changed elsewhere");
     input("a"); tui.renderNow();
@@ -447,7 +447,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, terminal, input } = h.renderer!;
     const editor = tui.getFocusedComponent();
-    const view = shortcut(h, "ctrl+\\")(h.context);
+    const view = openQuickRun(h);
     await flushPromises(); tui.renderNow();
     Object.assign(terminal, { columns: 14, rows: 6 });
     input("n"); tui.renderNow(); input("y");

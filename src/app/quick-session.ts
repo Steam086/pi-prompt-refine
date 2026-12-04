@@ -1,11 +1,11 @@
 import { stripVTControlCharacters } from "node:util";
-import { isKeyRelease, matchesKey, parseKey, type KeyId, type TUI, type TuiAltScreen, type TuiMainScreen } from "@earendil-works/pi-tui";
+import { isKeyRelease, isKeyRepeat, matchesKey, parseKey, type KeyId, type TUI, type TuiAltScreen, type TuiMainScreen } from "@earendil-works/pi-tui";
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatBindingKey } from "../key-hints.js";
-import { canChooseQuickModel, isQuickRunning, QuickReader, quickRevisionPreview, type QuickQuestion } from "../quick-preview.js";
+import { isQuickRunning, QuickReader, quickRevisionPreview, type QuickQuestion } from "../quick-preview.js";
 import type { AnimateRun } from "../ui/run-spinner.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import type { RefineWorkspace } from "../workspace.js";
@@ -187,7 +187,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         else accept(id, text);
       }
       else if (key === "f" && target.candidate) { workspace.openRevision(id, target.candidate.text); if (workspace.inQuickChild()) page = "revision"; }
-      else if (key === "enter" && target.status === "unsent") run(id);
+      else if (key === "enter" && !isKeyRepeat(data) && target.status === "unsent") run(id);
       else if (key === "r" && ["cancelled","interrupted","error"].includes(target.status)) {
         const validation = check(ctx, target.input.draft, target.input.model);
         if ("error" in validation) ctx.ui.notify(validation.error, "warning");
@@ -196,7 +196,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
           if (result.kind === "started") select(result.recordId);
           else ctx.ui.notify(`Retry unavailable (${result.kind}). Existing work kept.`, "warning");
         }
-      } else if (key === "m" && canChooseQuickModel(target, reader.expanded)) model(id);
+      } else if (key === "m") model(id);
       else if (reader.expanded || isQuickRunning(target)) return true;
       else if (key === "n") {
         const text = ctx.ui.getEditorText();

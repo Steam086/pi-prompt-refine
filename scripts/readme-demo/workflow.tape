@@ -10,6 +10,8 @@ Sleep 1.5s
 Type@85ms "fix it and test it"
 Sleep 2s
 Ctrl+\
+Wait+Screen /This draft/
+Enter
 Wait+Screen /Refining/
 Wait+Screen /a Accept/
 Wait+Screen /regression test for tab switching/

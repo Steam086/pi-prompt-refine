@@ -7,6 +7,8 @@ Enter
 Wait+Screen@30s /current diff/
 Type@20ms "review my code"
 Ctrl+\
+Wait+Screen /This draft/
+Enter
 Wait+Screen /a Accept/
 Wait+Screen /Review the scheduler diff/
 Type f

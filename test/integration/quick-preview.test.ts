@@ -3,11 +3,11 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { PreferenceStore } from "../../src/preference-store.js";
-import { extensionHarnessEnvironment, findPreference, refinement, shortcut, type Harness } from "../support/extension-harness.js";
+import { extensionHarnessEnvironment, findPreference, refinement, openQuickRun, shortcut, type Harness } from "../support/extension-harness.js";
 import { deferred, flushPromises } from "../support/helpers.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
-const open = (h: Harness) => shortcut(h, "ctrl+\\")(h.context);
+const open = openQuickRun;
 const screen = (h: Harness) => stripVTControlCharacters(h.panelLines(100).join("\n"));
 
 describe("quick preview transactions", () => {
@@ -231,8 +231,9 @@ describe("quick preview transactions", () => {
     const h = await makeHarness({ renderer: { mode, theme: "dark" } });
     h.holdPanel();
     const { tui, terminal, input } = h.renderer!;
-    const view = open(h);
+    const view = shortcut(h, "ctrl+\\")(h.context);
     await vi.waitFor(() => expect(tui.hasOverlay()).toBe(true));
+    input("\r");
     await flushPromises();
     tui.renderNow();
     const owner = tui.getFocusedComponent();

@@ -427,7 +427,7 @@ export function parseConfig(value: unknown): LoadedConfig {
         !["ctrl+s", "ctrl+e", "ctrl+c", "ctrl+\\", "tab", "shift+tab", "escape", "enter"].includes(key) &&
         !Object.values(config.shortcuts).some((shortcut) => shortcut && canonicalShortcut(shortcut) === key)) {
         config.preferencesKey = key as KeyId;
-      } else warnings.push("preferencesKey must be a non-function modified key without a reserved Revise or extension conflict; using the platform default.");
+      } else warnings.push("preferencesKey must be a non-function modified key without a reserved Revise or extension conflict; using the in-panel default without registering an alternate Refine shortcut.");
     }
   }
   config.timeoutMs = boundedInteger(value.timeoutMs, DEFAULT_CONFIG.timeoutMs, 1_000, 300_000, "timeoutMs", warnings);

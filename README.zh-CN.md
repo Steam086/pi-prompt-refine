@@ -6,7 +6,7 @@ Pi Prompt Refine 是 Pi Coding Agent 的提示词改写扩展。它用你选择�
 
 ![Pi 将「fix it and test it」改写为修复浮层高度并添加测试的要求。用户接受后，在输入框继续补写「Run the test locally.」。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
 
-输入「fix it and test it」，按 `Ctrl+\` 预览，看看 Refine 从前文找到了哪个问题。按 `a` 接受后，还可以在输入框继续写。演示和截图使用离线模型的预设回复，画面中的耗时仅作示意。
+输入「fix it and test it」，按 `Ctrl+\` 后再按 Enter 预览，看看 Refine 从前文找到了哪个问题。按 `a` 接受后，还可以在输入框继续写。演示和截图使用离线模型的预设回复，画面中的耗时仅作示意。
 
 ## 安装
 
@@ -46,10 +46,10 @@ pi install npm:pi-prompt-refine
 
 ## 快速开始
 
-1. 在 Pi 中执行 `/refine model`，选择改写模型。
+1. 用 `/refine model` 设置默认改写模型，也可以在下文的草稿面板里只为本次选择。
 2. 在 Pi 输入框写下草稿，例如「看看刚才说的错误处理，先给改进建议，别改代码。」
-3. 按 `Ctrl+\` 开始改写并打开快速预览。如果当前轮次已有匹配结果，同一快捷键会重新打开该结果。按 `v` 展开全文，按 `w` 进入工作台。
-4. 检查已完成的结果，按 `a` 将选中的改写放回 Pi 输入框。你可以继续编辑，准备好后再自行发送。
+3. 按 `Ctrl+\` 打开 **This draft**，再按 Enter 改写。也可以按 `m` 调整本次模型和思考强度，按 Space 切换偏好。同一快捷键会恢复本轮已有的匹配运行。
+4. 在预览中，可按 `m` 并用 Enter 确认对同一原稿再跑一次，按 `v` 展开结果。按 `a` 将选中的结果放回 Pi 输入框，准备好后自行发送。
 
 ## 常用命令
 
@@ -58,7 +58,7 @@ pi install npm:pi-prompt-refine
 | 输入框为空时按 `Ctrl+\` | 直接打开工作台，不调用模型。按 `n` 写新草稿。 |
 | `/refine` | 无论输入框里有没有草稿，都打开工作台。输入 `/refine ` 可查看子命令补全。 |
 | `/refine settings` | 直接打开 Refine 设置。 |
-| 编辑器中的 `Ctrl+Q`（macOS）或 `Alt+P`（其他平台） | 为当前草稿临时选择偏好。Space 勾选，Enter 改写，Esc 取消。 |
+| 在新草稿上按 `Ctrl+\` | 确认本次模型、思考强度和偏好。Enter 发起改写，Esc 原样返回。 |
 | `/refine optimize <文本>` | 快捷键不可用时，直接请求改写。 |
 | Refine 中的 `?` | 查看当前选中项可用的快捷键。在 **Settings → Keyboard shortcuts** 中修改 **Refine / Open** 或 **Preferences**。 |
 

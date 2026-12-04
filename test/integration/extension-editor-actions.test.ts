@@ -78,7 +78,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.setCustomAction("a");
     await shortcut(harness, "ctrl+\\")(harness.context);
     harness.setEditorText("my edited accepted prompt");
-    harness.setCustomAction("\x1c");
+    harness.setCustomAction(["\r", "\x1c"]);
     const panelsBefore = harness.customCalls();
     await shortcut(harness, "ctrl+\\")(harness.context);
     await flushPromises();
@@ -128,6 +128,8 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.complete.mockImplementationOnce(() => new Promise((resolve) => { finishB = resolve; }));
     harness.holdPanel();
     const view = shortcut(harness, "ctrl+\\")(harness.context);
+    expect(harness.complete).toHaveBeenCalledTimes(1);
+    harness.panelInput("\r");
     expect(harness.complete).toHaveBeenCalledTimes(2);
     expect(harness.panelLines().join("\n")).toMatch(/[\u2801-\u28ff] Refining/);
     expect(harness.getEditor()).toBe("Draft B");
@@ -158,13 +160,17 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     await trigger(harness);
     harness.setEditorText(reason === "too-long" ? "B".repeat(101) : "Draft B");
     if (reason === "unavailable") vi.mocked(harness.context.modelRegistry.getAvailable).mockReturnValue([]);
-    await shortcut(harness, "ctrl+\\")(harness.context);
+    harness.holdPanel();
+    const draft = shortcut(harness, "ctrl+\\")(harness.context);
+    harness.panelInput("\r");
     expect(harness.complete).toHaveBeenCalledTimes(1);
-    expect(harness.notifications.at(-1)).toContain("no request was sent");
-    harness.setCustomAction("o");
-    await harness.command("view", harness.context);
+    expect(harness.panelLines().join("\n")).toMatch(/draft exceeds|Optimizer model is missing or unavailable/i);
+    harness.panelInput("\x1b"); await draft;
+    const view = harness.command("view", harness.context);
+    harness.panelInput("o");
     expect(harness.panelLines().join("\n")).toContain("Draft A");
     expect(harness.panelLines().join("\n")).not.toContain("Draft B");
+    harness.panelInput("q"); await view;
   });
 
   it("uses the shortcut to inspect failures and retries the frozen input only on r",  async () => {
@@ -204,7 +210,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.getEditor()).toBe(draft);
   });
 
-  it("does not rerun accepted text but auto-starts new shortcut input after Pi submission", async () => {
+  it("does not rerun accepted text but confirms new shortcut input after Pi submission", async () => {
     const harness = await makeHarness({ useDefaultShortcuts: true });
     await trigger(harness);
     harness.setCustomAction(["a", "y"]);
@@ -215,6 +221,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.complete).toHaveBeenCalledTimes(1);
     harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Refined prompt" } }, harness.context);
     harness.setEditorText("brand new task");
+    harness.setCustomAction(["\r", "q"]);
     await shortcut(harness, "ctrl+\\")(harness.context);
     await flushPromises();
     expect(harness.complete).toHaveBeenCalledTimes(2);

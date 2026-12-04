@@ -42,13 +42,9 @@ export function createCommands({ controller, taskPositions, useContext, host, re
       const records = controller.getTaskDisplayRecords();
       const tasks = new Set(records.map(record => record.taskId));
       for (const task of remembered.keys()) if (!tasks.has(task)) remembered.delete(task);
-      let id = quickTarget(records, controller.getRoundId(), draft, position?.selectedId, remembered, position?.selectedTaskId)?.id;
-      if (id === undefined) {
-        const result = triggerOptimize(ctx, false, draft, true, "shortcut");
-        if (result?.kind !== "captured" && result?.kind !== "started") return;
-        id = result.recordId;
-      }
-      return showPreview(ctx, undefined, false, { kind: "task", id, remembered });
+      const match = quickTarget(records, controller.getRoundId(), draft, position?.selectedId, remembered, position?.selectedTaskId);
+      return showPreview(ctx, undefined, false, match ? { kind: "task", id: match.id, remembered }
+        : { kind: "draft-request", draft, remembered });
     },
     view: (ctx) => showPreview(ctx, undefined, true),
     dismiss: (ctx) => {
@@ -94,12 +90,5 @@ export function createCommands({ controller, taskPositions, useContext, host, re
     const explicitDraft = /^optimize\s+([\s\S]+)$/i.exec(text)?.[1];
     triggerOptimize(ctx, true, explicitDraft ?? text);
   }
-  function draftPreferences(ctx: ExtensionContext): void | Promise<void> {
-    if (ctx.mode !== "tui" || isInteracting()) return;
-    useContext(ctx);
-    const draft = ctx.ui.getEditorText();
-    if (!draft.trim()) { notify(ctx, "Type a draft first to choose preferences for one rewrite."); return; }
-    return showPreview(ctx, undefined, false, { kind: "draft-preferences", draft, remembered });
-  }
-  return { actions, command, getArgumentCompletions, draftPreferences };
+  return { actions, command, getArgumentCompletions };
 }
