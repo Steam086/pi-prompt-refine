@@ -21,9 +21,12 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const harness = await makeHarness({ useDefaultShortcuts: true, configureModel: false });
     harness.holdPanel();
     const draft = shortcut(harness, "ctrl+\\")(harness.context);
+    expect(harness.panelLines().join("\n")).toContain("No optimizer model");
     harness.panelInput("\r");
     expect(harness.customCalls()).toBe(1);
-    expect(harness.panelLines().join("\n")).toContain("No optimizer model selected. Press m");
+    expect(harness.panelLines().join("\n")).toContain("Optimizer model · This draft");
+    harness.panelInput("\x1b");
+    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("› Choose model…"));
     harness.panelInput("\x1b"); await draft;
     harness.setEditorText("");
     const workspace = harness.command("", harness.context);

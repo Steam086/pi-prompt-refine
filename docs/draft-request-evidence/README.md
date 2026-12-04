@@ -1,6 +1,6 @@
 # This draft：交付与验收
 
-新草稿走 `Ctrl+\ → Enter`。摘要显示本次模型、思考强度和已选偏好。按 `m` 可选模型，按 `p` 打开偏好清单，再用 Space 勾选。Esc 从清单回到摘要并保留勾选。模型选择器的 **Enter Select** 暂存配置并返回原视图。首次运行之后，预览中的 `m` 改用 **Enter Run**，对原稿另开一次运行。
+新草稿走 `Ctrl+\ → Enter`。确认区显示本次模型、思考强度和已选偏好。按 ↓ 再按 Enter，或直接按 `p`，可打开偏好清单。Space 勾选，`o` 看说明和全文。Esc 从清单回到确认区，保留原来的焦点和勾选。模型选择器的 **Enter Select** 暂存配置并返回原视图。首次运行之后，预览中的 `m` 改用 **Enter Run**，对原稿另开一次运行。
 
 ## 实际终端输出
 
@@ -8,8 +8,8 @@
 
 | 画面 | Dark | Light |
 | --- | --- | --- |
-| **This draft** 摘要，100×30 | [文本](dark/draft-100x30.txt) · [ANSI](dark/draft-100x30.ansi) | [文本](light/draft-100x30.txt) · [ANSI](light/draft-100x30.ansi) |
-| **This draft** 摘要，64×24 | [文本](dark/draft-64x24.txt) · [ANSI](dark/draft-64x24.ansi) | [文本](light/draft-64x24.txt) · [ANSI](light/draft-64x24.ansi) |
+| 草稿确认区，100×30 | [文本](dark/draft-100x30.txt) · [ANSI](dark/draft-100x30.ansi) | [文本](light/draft-100x30.txt) · [ANSI](light/draft-100x30.ansi) |
+| 草稿确认区，64×24 | [文本](dark/draft-64x24.txt) · [ANSI](dark/draft-64x24.ansi) | [文本](light/draft-64x24.txt) · [ANSI](light/draft-64x24.ansi) |
 | 首次请求的模型选择器；Shift+Tab 调到 `high`，尚未运行 | [文本](dark/draft-model.txt) · [ANSI](dark/draft-model.ansi) | [文本](light/draft-model.txt) · [ANSI](light/draft-model.ansi) |
 | **Refining**；切换到不支持 thinking 的模型后，单独确认执行 | [文本](dark/refining.txt) · [ANSI](dark/refining.ansi) | [文本](light/refining.txt) · [ANSI](light/refining.ansi) |
 | 从 **Ready** 按 `m`；确认键为 **Enter Run** | [文本](dark/ready-model.txt) · [ANSI](dark/ready-model.ansi) | [文本](light/ready-model.txt) · [ANSI](light/ready-model.ansi) |

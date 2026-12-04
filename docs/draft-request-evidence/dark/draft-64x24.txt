@@ -1,12 +1,8 @@
 ╭──────────────────────────────────────────────────────────────╮
-│  ● Refine · This draft                                       │
-│  ──────────────────────────────────────────────────────────  │
-│  Model        Offline writer · medium                        │
-│  Preferences  Minimal Changes                                │
-│                                                              │
-│                                                              │
-│                                                              │
-│  Enter Refine · m Model · p Preferences · Esc Cancel         │
+│  ● Refine · Offline writer · medium                          │
+│  › Refine draft                                              │
+│    Preferences… · Minimal Changes                            │
+│  Enter Refine · Esc · ↑↓ Move · p Preferences · m Model      │
 ╰──────────────────────────────────────────────────────────────╯
 ──────────────────────────────────────────────── Esc to return ─
 Review the scheduling options · 核对调度方案

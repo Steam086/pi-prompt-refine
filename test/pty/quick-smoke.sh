@@ -114,7 +114,7 @@ key Escape
 sleep .25
 key -l 'Review scheduling'
 key C-\\
-wait_for 'This draft'
+wait_for '› Refine draft'
 key Enter
 wait_for 'Refining'
 wait_for 'Esc Cancel'
@@ -223,7 +223,7 @@ key Enter
 sleep .18
 key -l 'Long fixture'
 key C-\\
-wait_for 'This draft'
+wait_for '› Refine draft'
 key Enter
 wait_for 'Lines 1'
 capture long
@@ -283,7 +283,7 @@ t load-buffer "$box/paste"
 t paste-buffer -p
 sleep .2
 key C-\\
-wait_for 'This draft'
+wait_for '› Refine draft'
 key Enter
 wait_for 'a Accept'
 rg -q '^expanded paste matched$' "$box/events"

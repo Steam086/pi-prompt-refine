@@ -48,7 +48,7 @@ The expanded preview lays out the baseline comparison, the public API constraint
 
 1. Set a default rewrite model with `/refine model`, or choose a model for one draft in the next steps.
 2. Type a draft in the Pi editor. For example, “Look at the error handling we just discussed. Suggest improvements, but leave the code as it is.”
-3. Press `Ctrl+\` to open **This draft** and check the request summary. Press Enter to refine, `m` to choose the model and thinking, or `p` to adjust this draft’s preferences. The same shortcut reopens a matching run in the current round.
+3. Press `Ctrl+\` to check the draft’s model and thinking, then press Enter to refine. Press `m` to choose a model, or use ↓ then Enter or `p` to open **Preferences**. The same Refine shortcut reopens a matching run in the current round.
 4. In the preview, use `m` then Enter to run the same original with another model, or `v` to expand the result. Press `a` to accept the selected result into the Pi editor. Edit and submit it yourself when you're ready.
 
 ## Essential commands

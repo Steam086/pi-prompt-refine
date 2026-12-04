@@ -47,17 +47,28 @@ sleep .2
 original='Review the scheduling options · 核对调度方案'
 key -l "$original"
 key C-\\
-wait_for 'This draft'
+wait_for '› Refine draft'
 wait_for 'Offline writer · medium'
-wait_for 'Preferences  None'
+wait_for 'Preferences…'
 wait_for 'p Preferences'
 if screen | grep -Eq 'Space Toggle|Defaults'; then exit 1; fi
-key p
+empty_frame=$(frame)
+key Down
+wait_for '› Preferences…'
+wait_for 'Enter Open preferences'
+[[ $(frame) == "$empty_frame" ]]
+key Enter
 wait_for '[ ] Minimal Changes'
 key Down Space
 wait_for '[x] Minimal Changes'
+key o
+wait_for 'Read preference'
+wait_for 'Keep changes focused'
 key Escape
-wait_for 'Preferences  Minimal Changes'
+wait_for '› [x] Minimal Changes'
+key Escape
+wait_for '› Preferences… · Minimal Changes'
+key Up
 for size in 80x24 100x30 120x36 160x45 200x50 64x24; do
   resize_draft "$size"
   wait_for 'Enter Refine'
@@ -65,23 +76,19 @@ for size in 80x24 100x30 120x36 160x45 200x50 64x24; do
   wait_for "$original"
   wait_for 'm Model'
   wait_for 'p Preferences'
-  wait_for 'Preferences  Minimal Changes'
+  wait_for 'Preferences… · Minimal Changes'
+  compact_frame=$(frame)
   capture "draft-$size"
   [[ -z $(count) ]]
   key p
   wait_for 'Space Toggle'
   wait_for '› [x] Minimal Changes'
-  if [[ $size == 64x24 ]]; then
-    if screen | grep -Fq 'Task requirements'; then
-      printf 'Preference detail should be hidden at %s\n' "$size" >&2
-      exit 1
-    fi
-  else
-    wait_for 'Task requirements'
-  fi
+  if screen | grep -Fq 'Keep changes focused'; then exit 1; fi
+  [[ $(frame) != "$compact_frame" ]]
   capture "preferences-$size"
   key Escape
-  wait_for 'Preferences  Minimal Changes'
+  wait_for 'Preferences… · Minimal Changes'
+  [[ $(frame) == "$compact_frame" ]]
 done
 resize_draft 100x30
 draft_frame=$(frame)
@@ -92,7 +99,7 @@ wait_for 'Thinking: high'
 capture draft-model
 key Escape
 wait_for 'Offline writer · medium'
-wait_for 'Preferences  Minimal Changes'
+wait_for 'Preferences… · Minimal Changes'
 [[ $(frame) == "$draft_frame" ]]
 [[ -z $(count) ]]
 key m
@@ -101,7 +108,7 @@ key -l 'reviewer'
 wait_for 'not supported by this model'
 key Enter
 wait_for 'Offline reviewer · off'
-wait_for 'Preferences  Minimal Changes'
+wait_for 'Preferences… · Minimal Changes'
 [[ $(frame) == "$draft_frame" ]]
 [[ -z $(count) ]]
 key Enter Enter Enter

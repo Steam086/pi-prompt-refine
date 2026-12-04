@@ -2,17 +2,10 @@
 
 exports[`Preferences for the editor's current draft > keeps the dock frame across selection, reading, Defaults, and resize (regular, dark) > Draft summary and Preferences at 100×30 1`] = `
 "╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  ● Refine · This draft                                                                           │
-│  ──────────────────────────────────────────────────────────────────────────────────────────────  │
-│  Model        Fake Chat · off                                                                    │
-│  Preferences  None                                                                               │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│  Enter Refine · m Model · p Preferences · Esc Cancel                                             │
+│  ● Refine · Fake Chat · off                                                                      │
+│  › Refine draft                                                                                  │
+│    Preferences…                                                                                  │
+│  Enter Refine · Esc Cancel · ↑↓ Move · p Preferences · m Model                                   │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -20,21 +13,21 @@ exports[`Preferences for the editor's current draft > keeps the dock frame acros
 │  ──────────────────────────────────────────────────────────────────────────────────────────────  │
 │  Model  Fake Chat · off                                                                          │
 │                                                                                                  │
-│  Preferences · 0 selected                            │                                           │
-│  Search: Clarify Prompt Intent 中文                  │ Clarify Prompt Intent 中文                │
-│  › [ ] Clarify Prompt Intent 中文                    │ Prompt rewriting                          │
-│                                                      │                                           │
-│                                                      │ Bring the goal into focus.                │
-│                                                      │                                           │
-│  Enter Refine · m Model · Space Toggle · Esc Back · o Read · ? Help · / Search · → Defaults      │
+│  Preferences · 0 selected                                                                        │
+│  Search: Clarify Prompt Intent 中文                                                              │
+│  › [ ] Clarify Prompt Intent 中文                                                                │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│  Enter Refine · Esc Back · Space Toggle · m Model · o Read · ? Help · / Search · → Defaults      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
 │  ● Refine · Read preference                                                                      │
 │  ──────────────────────────────────────────────────────────────────────────────────────────────  │
 │  Clarify Prompt Intent 中文                                                                      │
-│                                                                                                  │
 │  Library entry                                                                                   │
+│  Bring the goal into focus.                                                                      │
 │                                                                                                  │
 │  Instructions                                                                                    │
 │  Instruction 0: State the main intent. 中文😀                                                    │

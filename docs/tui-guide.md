@@ -4,7 +4,7 @@ For installation and your first rewrite, start with the [README](../README.md). 
 
 ## Work with drafts and results
 
-With a new draft in the Pi editor, press `Ctrl+\` to open **This draft** above the editor, then Enter to refine. If a run already matches the draft in the current round, the same shortcut reopens its preview without starting another request. Refine highlights its border and title while it owns the keyboard. The editor stays visible but muted, without its cursor. Compact keeps the same height from This draft to Ready: up to 16 rows or 45% of the terminal, whichever is smaller. The rewritten prompt gets that space first. If the full prompt fits, Compact previews any built-in or custom result notes that fit in full below it. An oversized note does not block a shorter one later in the list.
+With a new draft in the Pi editor, press `Ctrl+\` to open the draft confirmation above the editor. **Refine draft** starts focused. Press Enter to refine or ↓ to focus **Preferences**. If a run already matches the draft in the current round, the same shortcut reopens its preview without starting another request. Refine highlights its border and title while it owns the keyboard. The editor stays visible but muted, without its cursor. The confirmation uses six rows with borders when space permits. The checklist and compact result reader use up to 16 rows or 45% of the terminal. The rewritten prompt gets that space first. When the full prompt fits, Compact previews whole result notes in the remaining space.
 
 Press `v` to expand the preview without losing your place. A footer hint like `v Expand [2 notes]` means two notes aren’t visible yet. If the expanded header says `Result notes below`, scroll down to `Result notes · preview only`.
 
@@ -26,7 +26,7 @@ In fullscreen mode, drag from within either pane to copy its visible text. The s
 
 | To… | Do this |
 | --- | --- |
-| Refine from the Pi editor | Press `Ctrl+\` on a new draft to see the effective model, thinking, and preferences. Press Enter to run, `p` to adjust preferences, or Esc to keep editing. |
+| Refine from the Pi editor | Press `Ctrl+\` on a new draft, then Enter on **Refine draft**. Use ↓ then Enter or `p` to adjust preferences. Esc returns to the editor. |
 | Rewrite an Unsent draft | Press `Enter` in the quick preview to start. To choose Preferences first, press `p`, toggle items with `Space`, then return with `Esc`. In the workspace, `Tab` opens the inline checklist. Press `Enter` to start the rewrite. |
 | Compare another model | Press `m` in Quick Preview, even if a run is queued, running, or failed. Choose a model and confirm with **Enter Run** to start another run of the original. Refine keeps the earlier runs and uses the same task context. |
 | Revise a result | Select the result and press `f`. Enter your revision instructions, then press `Ctrl+S` to request a new rewrite. |
@@ -55,9 +55,9 @@ From the **Library** list, press `n` to add an entry or use `e` and `x` to edit 
 
 On **Type** or **Scope**, press `Enter` or `Space` to cycle through the options in display order. The filled dot marks the current value. **Scope** is editable when adding an entry. Press `Esc` from the form to return to the library without saving. In the library, press `?` for shortcuts.
 
-In **This draft**, press `m` to choose the model and use Pi’s thinking-cycle key (normally Shift+Tab) to change its thinking level. **Enter Select** stages that choice for this draft and returns to the same view. Esc in the picker abandons the model edit. **Enter Refine** starts the rewrite from either the summary or the checklist.
+Press `m` or choose the **Choose model…** row when no optimizer model is set. In the picker, use Pi’s thinking-cycle key (normally Shift+Tab) to change the thinking level. **Enter Select** stages the choice and returns to the same view. Esc in the picker abandons the model edit. **Enter Refine** starts the rewrite from the **Refine draft** row or from the checklist.
 
-Press `p` or click the **Preferences** summary to open the checklist. Press Space or click to toggle a preference, `/` to search, or `o` to read the full entry. Wider panels show a description beside the list. Press → to open **Defaults** for future drafts. Esc from the checklist returns to the summary and keeps this draft’s choices. Esc from the summary returns to the editor and discards temporary choices. Defaults saved in the Defaults tab take effect for future drafts.
+Focus **Preferences…** with ↓ and press Enter, press `p`, or click the row to open the checklist. Press Space or click to toggle a preference, `/` to search, or `o` to read its description and instructions. Press → to open **Defaults** for future drafts. Esc from the checklist restores the previous focus and keeps this draft’s choices. Esc from the confirmation returns to the editor and discards temporary choices.
 
 For an existing result, press `f` to open **Revise**, then use the Preferences shortcut (or `Tab`, then `Enter`) to choose preferences for the revision draft. `Ctrl+S` in Revise or `Enter` on an Unsent original starts a rewrite; `Space` in a chooser never does.
 

@@ -430,7 +430,7 @@ export function shortcut(harness: Harness, action: string): (ctx: ExtensionConte
 /** Open the quick reader for tests that exercise behavior after admission. */
 export function openQuickRun(harness: Harness): unknown {
   const view = shortcut(harness, "ctrl+\\")(harness.context);
-  if ([...harness.panelLines(), ...harness.widgetLines()].some(line => line.includes("This draft"))) {
+  if ([...harness.panelLines(), ...harness.widgetLines()].some(line => line.includes("› Refine draft"))) {
     (harness.renderer?.input ?? harness.panelInput)("\r");
   }
   return view;

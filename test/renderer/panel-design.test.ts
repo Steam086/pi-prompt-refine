@@ -139,11 +139,15 @@ async function exercisePanels(themeName: typeof themes[number], columns: number,
 
   h.setEditorText(draft);
   const choices = shortcut(h, "ctrl+\\")(h.context);
-  await waitFor(/Preferences +Cache checks/);
-  const quickChoices = frame("Draft summary");
-  press("p");
+  await waitFor("Preferences… · Cache checks");
+  const compactDraft = frame("Draft confirmation");
+  press(keys.down);
+  await waitFor("› Preferences… · Cache checks");
+  stable(frame("Draft confirmation with Preferences focus"), compactDraft);
+  press(keys.enter);
   await waitFor("[x] Cache checks");
-  stable(frame("Quick Preferences"), quickChoices);
+  const quickChoices = frame("Quick Preferences");
+  expect(quickChoices.height).toBeGreaterThan(compactDraft.height);
   press("/", ..."Cache", keys.enter);
   await waitFor("Cache checks");
   stable(frame("Quick Preferences filtered"), quickChoices);
@@ -151,8 +155,8 @@ async function exercisePanels(themeName: typeof themes[number], columns: number,
   await waitFor("Inherit");
   stable(frame("Quick Defaults"), quickChoices);
   press(keys.left, keys.esc);
-  await waitFor(/Preferences +Cache checks/);
-  stable(frame("Returned draft summary"), quickChoices);
+  await waitFor("› Preferences… · Cache checks");
+  stable(frame("Returned draft confirmation"), compactDraft);
   press(keys.esc);
   await choices;
   expect(h.complete).not.toHaveBeenCalled();

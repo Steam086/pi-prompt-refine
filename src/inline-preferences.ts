@@ -209,7 +209,10 @@ export class InlinePreferences {
         const local = target.selected.find((item) => preferenceKey(item) === preferenceKey(entry));
         if (this.progress.active && !local) return;
         const warning = !this.progress.active && local ? this.snapshotWarning(local) : undefined;
-        const parts = [entry.name, ...(warning ? [warning] : []), local ? "Selected snapshot" : "Library entry",
+        const description = this.options.simple && entry.metadata?.description;
+        const header = [entry.name, ...(warning ? [warning] : []), local ? "Selected snapshot" : "Library entry",
+          ...(description && description !== entry.name && description !== entry.body ? [description] : [])];
+        const parts = [header.join(this.options.simple ? "\n" : "\n\n"),
           ...(entry.metadata?.kind === "result" ? [RESULT_NOTE_HINT] : []),
           this.options.simple ? `Instructions\n${(local ?? entry).body}` : (local ?? entry).body];
         const source = this.library.entries.find((item) => preferenceKey(item) === preferenceKey(entry));
@@ -284,7 +287,8 @@ export class InlinePreferences {
     const clean = sanitizeTerminalText;
     const muted = (text: string) => this.theme.fg("muted", clean(text));
     const { simple } = this.options;
-    const heading = this.theme.fg("text", this.theme.bold(`${!simple && this.active ? "› " : ""}Preferences`)) + muted(" · ");
+    const heading = simple ? muted("Preferences · ")
+      : this.theme.fg("text", this.theme.bold(`${this.active ? "› " : ""}Preferences`)) + muted(" · ");
     const initialLoad = !this.loaded && this.progress.active;
     const showLoading = this.loaded ? this.progress.visible : initialLoad && target.selected.length > 0;
     const selectionCount = truncateToWidth(heading + muted(`${target.selected.length} selected${showLoading ? " · Loading…" : ""}`), width, "…");
