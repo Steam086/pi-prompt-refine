@@ -73,7 +73,7 @@ describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", 
       expect(accept).not.toHaveBeenCalled();
     } finally { workspace.dispose(); tui.stop(); vi.useRealTimers(); }
   });
-  it.each(["dark", "light"])("keeps empty Preview chrome concise through history navigation and resize (%s)", (themeName) => {
+  it.each(["dark", "light"])("keeps the empty state compact and the expanded Earlier tree stable through focus and resize (%s)", (themeName) => {
     vi.useFakeTimers();
     const { terminal, writes, input } = createRecordingTerminal({ rows: 40, columns: 120 });
     const tui = mode === "regular" ? new TuiMainScreen(terminal) : new TuiAltScreen(terminal);
@@ -100,6 +100,11 @@ describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", 
       expect(frame.join("\n")).not.toContain("\x1b[2J");
       return frame;
     };
+    const divider = theme.fg("muted", " │ ");
+    const panes = (frame: string[]) => frame.filter(line => line.includes(divider)).map(line => {
+      const [left, right] = line.split(divider);
+      return { column: visibleWidth(left!), left: stripVTControlCharacters(left!), right: stripVTControlCharacters(right!).replace(/│$/, "").trim() };
+    });
     try {
       tui.start();
       for (const [columns, rows] of [[120, 40], [40, 24], [20, 12], [120, 40]] as const) {
@@ -121,8 +126,30 @@ describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", 
           const empty = frame.find((line) => line.includes("No current prompts."))!;
           expect(stripVTControlCharacters(empty).match(/│/g)).toHaveLength(2); // Outer shell only, no empty tree split.
         }
-        input("\r"); expect(stripVTControlCharacters(render().join("\n"))).toContain("▾ Earlier");
-        input("\r"); expect(stripVTControlCharacters(render().join("\n"))).toContain("▸ Earlier");
+        const redraws = tui.fullRedraws;
+        input("\r");
+        const expanded = render();
+        expect(stripVTControlCharacters(expanded.join("\n"))).toContain("› ▾ Earlier");
+        input("\x1b[B");
+        const selected = render();
+        const before = panes(expanded), after = panes(selected);
+        if (columns === 120) {
+          const heading = before.findIndex(row => row.left.includes("› ▾ Earlier"));
+          expect(heading).toBeGreaterThanOrEqual(0);
+          expect(before[heading + 3]?.left).toContain("▾ Earlier · Original prompt");
+          expect(after[heading]?.left).toContain("▾ Earlier · 1 prompt");
+          expect(after[heading + 3]?.left).toContain("› ▾ Earlier · Original prompt");
+          expect(after.map(row => row.column)).toEqual(before.map(row => row.column));
+          expect(before.every(row => !row.right)).toBe(true);
+          expect(after.map(row => row.right)).toContainEqual(expect.stringContaining("Earlier 中文😀"));
+        } else {
+          expect(before).toEqual([]);
+          expect(after).toEqual([]);
+          expect(stripVTControlCharacters(selected.join("\n"))).toContain("› ▾ Earlier ·");
+        }
+        input("\x1b[A"); expect(render()).toEqual(expanded);
+        input("\r"); expect(render()).toEqual(frame);
+        expect(tui.fullRedraws).toBe(redraws);
         expect(run).not.toHaveBeenCalled();
         input("\x1b[C"); expect(stripVTControlCharacters(render().join("\n"))).toContain("Settings");
         input("\x1b[D"); expect(stripVTControlCharacters(render().join("\n")).replace(/│/g, "").replace(/\s+/g, " ")).toContain("No current prompts.");

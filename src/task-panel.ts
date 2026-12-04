@@ -840,10 +840,11 @@ export class TaskPanel {
       : layout.innerWidth < 38 && (this.inspecting || this.retainedEarlier) ? [] : tabs;
     const chrome = panelHeader(layout, header, visibleTabs, this.referenceOnly ? "" : footer);
     const height = Math.max(1, chrome.layout.bodyHeight - banners.length);
-    const split = !!selected && !this.inspecting && !this.retainedEarlier && layout.innerWidth >= 72;
+    const hasPromptRows = prompts > 0 || (this.earlierExpanded && earlierCount > 0);
+    const split = hasPromptRows && !this.inspecting && !this.retainedEarlier && layout.innerWidth >= 72;
     const leftWidth = split ? Math.min(layout.innerWidth >= 120 ? 48 : 36, Math.floor(layout.innerWidth / 3)) : layout.innerWidth;
     const rightWidth = split ? layout.innerWidth - leftWidth - 3 : layout.innerWidth;
-    const rowHeight = split && layout.innerWidth >= 100 && height >= 24 ? 3 : 1;
+    const rowHeight = split && layout.innerWidth >= 100 && chrome.layout.bodyHeight >= 24 ? 3 : 1;
     const empty = showEmpty && rows.length ? this.renderEmptyBody(leftWidth, height - Number(earlierCount > 0), newDraftInBody)
       .slice(0, Math.max(0, height - Number(earlierCount > 0))) : [];
     const list = !this.inspecting && !this.retainedEarlier && (split || !this.reading && !this.preferenceFocus) && rows.length
@@ -895,9 +896,9 @@ export class TaskPanel {
     } else {
       const reading = this.inspecting || this.reading || this.preferenceFocus;
       const showSummary = split || reading || !rows.length;
-      const right = !showSummary ? [] : selected ? this.pane(selected, rightWidth, height, true, false, true,
-        split ? origin(leftWidth + 3) : reading ? bodyOrigin : undefined, animateRun)
-        : this.renderEmptyBody(rightWidth, height, newDraftInBody, !earlierCount);
+      const right = selected && showSummary
+        ? this.pane(selected, rightWidth, height, true, false, true, split ? origin(leftWidth + 3) : reading ? bodyOrigin : undefined, animateRun)
+        : showSummary && !split ? this.renderEmptyBody(rightWidth, height, newDraftInBody, !earlierCount) : [];
       body = Array.from({ length: height }, (_, i) => {
         if (!split) return (showSummary ? right : list)[i] ?? "";
         const line = list[i] ?? "";

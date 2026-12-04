@@ -460,6 +460,41 @@ describe("prompt tree and inspection", () => {
     expect(f.position.selectedId).toBe(2);
   });
 
+  it("keeps the mixed tree split and row density when Earlier focus moves to an Unsent with a quota hint", () => {
+    const archived: RefineRecord = { ...record(2, 2), archivedAt: 1, status: "unsent", candidate: undefined };
+    const f = create("dark", false, [record(), archived]);
+    const panel = new TaskPanel({ ...f.actions, showOptimizerQuota: () => true }, f.theme, () => f.size.rows,
+      getKeybindings(), false, f.position, width => workspaceLayout(width, f.size.rows));
+    const render = () => panel.render(120);
+    const divider = f.theme.fg("muted", " │ ");
+    const tree = (frame: string[]) => frame.filter(line => line.includes(divider))
+      .map(line => stripVTControlCharacters(line.split(divider)[0]!));
+    const initial = render();
+    expect(tree(initial)).toContainEqual(expect.stringContaining("› └─ model-1"));
+    expect(initial.join("\n")).toContain("Result 1");
+    panel.handleInput("\x1b[B");
+    const collapsed = render();
+    expect(tree(collapsed)).toContainEqual(expect.stringContaining("› ▸ Earlier"));
+    expect(collapsed.join("\n")).not.toContain("Result 1");
+    panel.handleInput("\r");
+    const expanded = render();
+    const earlier = tree(expanded).findIndex(line => line.includes("› ▾ Earlier"));
+    expect(earlier).toBeGreaterThanOrEqual(0);
+    expect(tree(expanded)[earlier + 3]).toContain("○ Unsent · Earlier");
+    expect(expanded.join("\n")).not.toContain("May use optimizer quota");
+
+    panel.handleInput("\x1b[B");
+    const selected = render();
+    expect(selected.join("\n")).toContain(f.theme.fg("warning", "May use optimizer quota or incur charges"));
+    expect(tree(selected)[earlier + 3]).toContain("› ○ Unsent · Earlier");
+    expect(f.position.selectedTaskId).toBe(archived.taskId);
+    panel.handleInput("\x1b[A");
+    expect(render()).toEqual(expanded);
+    panel.handleInput("\r");
+    expect(render()).toEqual(collapsed);
+    expect(f.actions.run).not.toHaveBeenCalled();
+  });
+
   it.each([[85, 40], [46, 40], [85, 12], [46, 12]])("keeps the current draft in place when an archived run finishes at %i × %i", (width, rows) => {
     const current: RefineRecord = { ...record(2, 2), status: "unsent", candidate: undefined };
     const archived: RefineRecord = { ...record(), archivedAt: 1, status: "generating", candidate: undefined };
