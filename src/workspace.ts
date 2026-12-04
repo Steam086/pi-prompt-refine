@@ -69,6 +69,7 @@ export class RefineWorkspace implements Component, Focusable {
   private beforeInput = "";
   private readonly input: PromptInput;
   private readonly originalInput: PromptInput;
+  private cancellingOriginal = false;
   private originalTarget?: ReturnType<NonNullable<WorkspaceActions["original"]>>;
   private inputKind: "draft" | "revision" | "original" = "draft";
   private preferencePanel?: PreferencePanel;
@@ -151,8 +152,10 @@ export class RefineWorkspace implements Component, Focusable {
           this.inputError = error;
         } else {
           this.inputError = "";
-          if (input === this.originalInput) { this.originalTarget = undefined; this.switchMode(this.inputReturnMode); }
-          else this.switchMode("main");
+          if (input === this.originalInput) {
+            this.originalTarget = undefined;
+            this.openTasks();
+          } else this.switchMode("main");
         }
       };
     }
@@ -245,7 +248,7 @@ export class RefineWorkspace implements Component, Focusable {
   private openOriginal(id?: number): void {
     const target = this.actions.original?.(id);
     if (!target) return;
-    this.taskPanel?.openList();
+    if (id !== undefined) this.taskPanel?.openList();
     this.originalTarget = target;
     this.originalInput.editor.setText(target.text);
     this.inputKind = "original";
@@ -300,6 +303,7 @@ export class RefineWorkspace implements Component, Focusable {
     return this.mode === "main" && !this.preferencePanel && !!this.taskPanel?.copyingSinglePane;
   }
   isSettings(): boolean { return this.mode === "context"; }
+  keepsOpenOnIdle(): boolean { return this.isSettings() || this.cancellingOriginal; }
   openTasks(): void { this.taskPanel?.openList(); this.switchMode("main"); }
 
   openResult(fromTasks = false): void { this.returnToTasks = fromTasks; this.switchMode("result"); }
@@ -331,8 +335,13 @@ export class RefineWorkspace implements Component, Focusable {
     if (this.mode === "input") {
       if (this.inputKind === "revision") return this.revise.handleInput(data, this.lastWidth, refineKey);
       if (this.keys.matches(data, "tui.select.cancel") || refineKey) {
-        this.originalTarget?.cancel();
-        this.originalTarget = undefined;
+        if (this.originalTarget) {
+          // Discarding the only provisional record synchronously notifies the host that it is idle.
+          this.cancellingOriginal = true;
+          try { this.originalTarget.cancel(); }
+          finally { this.cancellingOriginal = false; }
+          this.originalTarget = undefined;
+        }
         this.switchMode(this.inputReturnMode); // Back never discards the independent input draft.
       } else {
         this.beforeInput = this.activeInput.editor.getExpandedText();

@@ -37,7 +37,7 @@ In **Settings → Keyboard shortcuts**, use ↑/↓ to select **Refine / Open** 
 
 Keep optional bindings in `prompt-refine.json` in your Pi agent directory. Refine rejects a global `Ctrl+I` binding because some terminals send the same input for Tab. If your configuration already uses `Ctrl+I`, change the conflicting entry in the file and run `/reload`.
 
-When the editor is empty or contains only whitespace, the shortcut opens **Prompts** in the workspace, just like `/refine`. Opening it doesn't create a draft or call a model. Browse the current round, or press `n` to write a draft in the workspace. Press `Enter` to save it as **Unsent**, then `Enter` again to run it. Press `P` for session preferences or `Esc` to return to the Pi editor.
+When the editor is empty or contains only whitespace, the shortcut opens **Prompts** in the workspace, just like `/refine`. Opening it doesn't create a draft or call a model. Browse the current round, or press `n` to write a draft in the workspace. `Esc` cancels the new draft and returns to the same position in **Prompts**, even if the list is empty. `Enter` saves it as **Unsent**; press `Enter` again to run it. Press `P` for session preferences or `Esc` to return to the Pi editor.
 
 An accepted result still in the editor reopens for reading. Use `n` in a task’s quick preview to start a fresh editor draft. Refine asks before clearing unrelated text and keeps a confirmed copy as an in-memory Unsent draft. A user message starting in Pi ends the round.
 

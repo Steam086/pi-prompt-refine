@@ -92,6 +92,56 @@ describe("native overlay workspace", () => {
     expect(h.sent).toEqual([]);
   });
 
+  it("returns from a new draft to empty Prompts before Esc closes the workspace", async () => {
+    const h = await makeHarness({ renderer: { mode: "regular", theme: "dark" } });
+    const { tui, input } = h.renderer!;
+    h.holdPanel();
+    const view = h.command("", h.context);
+    await vi.waitFor(() => expect(tui.hasOverlay()).toBe(true));
+    const before = h.panelLines();
+    expect(before.join("\n")).toContain("No current prompts.");
+    input("n");
+    expect(h.panelLines().join("\n")).toContain("Edit original prompt");
+    input("\x1b");
+    expect(tui.hasOverlay()).toBe(true);
+    expect(h.panelLines()).toEqual(before);
+    input("\x1b");
+    expect(tui.hasOverlay()).toBe(false);
+    await view;
+    expect(h.complete).not.toHaveBeenCalled();
+    expect(h.editorWrites).toEqual([]);
+    expect(h.sent).toEqual([]);
+  });
+
+  it("restores the selected prompt and scrolled list after cancelling a new draft", async () => {
+    const h = await makeHarness();
+    h.resize(16); h.holdPanel();
+    const view = h.command("", h.context);
+    const list = () => stripVTControlCharacters(h.panelLines(80).join("\n"));
+    for (let i = 1; i <= 12; i++) {
+      const draft = i === 4 ? `Draft 4\n${Array.from({ length: 20 }, (_, n) => `Line ${n + 1}`).join("\n")}` : `Draft ${i}`;
+      h.panelInput("n"); h.panelInput(`\x1b[200~${draft}\x1b[201~`); h.panelInput("\r");
+    }
+    expect(list()).toContain("Draft 12");
+    for (let i = 0; i < 8; i++) { h.panelInput("\x1b[B"); list(); }
+    const before = list();
+    expect(before).toMatch(/› ○ Unsent · Draft 4\b/);
+    expect(before).not.toContain("Draft 12");
+    h.panelInput("n"); h.panelInput("\x1b");
+    expect(list()).toBe(before);
+
+    h.panelInput("o");
+    const summary = () => stripVTControlCharacters(h.panelLines(60).join("\n"));
+    const firstPage = summary();
+    h.panelInput("\x1b[6~");
+    const scrolled = summary();
+    expect(scrolled).not.toBe(firstPage);
+    h.panelInput("n"); h.panelInput("\x1b");
+    expect(summary()).toBe(scrolled);
+    h.panelInput("\x1b"); await view;
+    expect(h.complete).not.toHaveBeenCalled();
+  });
+
   it("shows only the focused comparison result on terminal rows suitable for native selection", async () => {
     const h = await makeHarness({ renderer: { mode: "regular", theme: "dark" } });
     await trigger(h);

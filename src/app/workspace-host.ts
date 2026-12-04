@@ -249,7 +249,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         else if (resultView) workspace.openResult();
         settingsOpen = () => !quick?.reading && workspace.isSettings();
         closePreview = (reason) => {
-          if (reason === "idle" && (staged || choosingModel || workspace.isSettings())) refreshPreview?.();
+          if (reason === "idle" && (staged || choosingModel || workspace.keepsOpenOnIdle())) refreshPreview?.();
           else finish();
         };
         refreshPreview = () => {
