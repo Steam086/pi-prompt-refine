@@ -223,8 +223,8 @@ describe("prompt tree and inspection", () => {
     expect(plain[root + 6]).toContain("  └─ model-1");
     expect(plain.slice(root + 7, root + 9)).toEqual(["     #1 · openai-codex · 23s", ""]);
     expect(plain[root + 9]).toContain("▾ Earlier · 1 prompt");
-    expect(plain[root + 12]).toContain("Earlier · Original prompt");
-    expect(plain[root + 14]).toBe("  │");
+    expect(plain[root + 10]).toContain("Earlier · Original prompt");
+    expect(plain[root + 12]).toBe("  │");
     const unsent = plain.findIndex((line) => line.includes("○ Unsent"));
     expect(plain.slice(unsent, unsent + 3).join("\n")).not.toMatch(/[│├└]/);
     expect(cells[root + 1]).toContain(f.theme.fg("muted", "  │"));
@@ -480,19 +480,45 @@ describe("prompt tree and inspection", () => {
     const expanded = render();
     const earlier = tree(expanded).findIndex(line => line.includes("› ▾ Earlier"));
     expect(earlier).toBeGreaterThanOrEqual(0);
-    expect(tree(expanded)[earlier + 3]).toContain("○ Unsent · Earlier");
+    expect(tree(expanded)[earlier + 1]).toContain("○ Unsent · Earlier");
     expect(expanded.join("\n")).not.toContain("May use optimizer quota");
 
     panel.handleInput("\x1b[B");
     const selected = render();
     expect(selected.join("\n")).toContain(f.theme.fg("warning", "May use optimizer quota or incur charges"));
-    expect(tree(selected)[earlier + 3]).toContain("› ○ Unsent · Earlier");
+    expect(tree(selected)[earlier + 1]).toContain("› ○ Unsent · Earlier");
     expect(f.position.selectedTaskId).toBe(archived.taskId);
     panel.handleInput("\x1b[A");
     expect(render()).toEqual(expanded);
     panel.handleInput("\r");
     expect(render()).toEqual(collapsed);
     expect(f.actions.run).not.toHaveBeenCalled();
+  });
+
+  it("counts the one-line Earlier heading in the visible rows and Page Down distance", () => {
+    const records = Array.from({ length: 13 }, (_, i): RefineRecord => {
+      const id = i + 1;
+      const source = record(id, id);
+      return { ...source, status: "unsent", archivedAt: i || undefined, candidate: undefined,
+        input: { ...source.input, draft: `Draft ${id}` } };
+    });
+    const f = create("dark", true, records);
+    const panel = new TaskPanel(f.actions, f.theme, () => f.size.rows, getKeybindings(), true, f.position,
+      width => workspaceLayout(width, f.size.rows));
+    const render = () => stripVTControlCharacters(panel.render(120).join("\n"));
+    expect(render()).toContain("Draft 8");
+    expect(render()).not.toContain("Draft 7");
+    f.size.rows = 42;
+    const expanded = render();
+    expect(expanded).toContain("Draft 7");
+    expect(expanded).not.toContain("Draft 6");
+    expect(render()).toBe(expanded);
+    panel.handleInput("\x1b[6~");
+    const paged = render().split("\n");
+    const focused = paged.findIndex(line => line.includes("› ○ Unsent · Earlier"));
+    expect(focused).toBeGreaterThanOrEqual(0);
+    expect(paged[focused + 1]).toContain("Draft 6");
+    expect(f.position.selectedTaskId).toBe(6);
   });
 
   it.each([[85, 40], [46, 40], [85, 12], [46, 12]])("keeps the current draft in place when an archived run finishes at %i × %i", (width, rows) => {

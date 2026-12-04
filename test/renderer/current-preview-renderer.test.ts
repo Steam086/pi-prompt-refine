@@ -136,9 +136,9 @@ describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", 
         if (columns === 120) {
           const heading = before.findIndex(row => row.left.includes("› ▾ Earlier"));
           expect(heading).toBeGreaterThanOrEqual(0);
-          expect(before[heading + 3]?.left).toContain("▾ Earlier · Original prompt");
+          expect(before[heading + 1]?.left).toContain("▾ Earlier · Original prompt");
           expect(after[heading]?.left).toContain("▾ Earlier · 1 prompt");
-          expect(after[heading + 3]?.left).toContain("› ▾ Earlier · Original prompt");
+          expect(after[heading + 1]?.left).toContain("› ▾ Earlier · Original prompt");
           expect(after.map(row => row.column)).toEqual(before.map(row => row.column));
           expect(before.every(row => !row.right)).toBe(true);
           expect(after.map(row => row.right)).toContainEqual(expect.stringContaining("Earlier 中文😀"));

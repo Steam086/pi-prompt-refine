@@ -583,18 +583,30 @@ export class TaskPanel {
     const { rows, positions } = entries;
     const selectedKey = this.selectionKey();
     const selectedIndex = positions.get(selectedKey) ?? 0;
-    const capacity = Math.max(1, Math.floor(height / rowHeight));
-    const anchored = Math.min(positions.get(this.position.topRowKey ?? "") ?? this.top, Math.max(0, rows.length - capacity));
-    const keepsSelection = selectedIndex >= anchored && selectedIndex < anchored + capacity;
+    const baseCapacity = Math.max(1, Math.floor(height / rowHeight));
+    const earlierIndex = positions.get(EARLIER) ?? -1;
+    const canFitExtra = earlierIndex >= 0 && height > baseCapacity * rowHeight;
+    // The short heading frees an extra slot only when it falls inside the larger window.
+    const capacityAt = (start: number) => baseCapacity + Number(canFitExtra && earlierIndex >= start && earlierIndex <= start + baseCapacity);
+    const lastStart = Math.max(0, rows.length - capacityAt(Math.max(0, rows.length - baseCapacity - 1)));
+    const anchored = Math.min(positions.get(this.position.topRowKey ?? "") ?? this.top, lastStart);
+    const anchoredCapacity = capacityAt(anchored);
+    const keepsSelection = selectedIndex >= anchored && selectedIndex < anchored + anchoredCapacity;
     const sameSelection = this.listSelectionKey === undefined || this.listSelectionKey === selectedKey;
-    this.top = this.position.topRowKey && sameSelection && keepsSelection && (this.listCapacity === undefined || this.listCapacity === capacity)
-      ? anchored : selectionWindow(rows.length, selectedIndex, capacity, anchored, undefined, 0, this.navigationDirection).start;
+    if (this.position.topRowKey && sameSelection && keepsSelection && (this.listCapacity === undefined || this.listCapacity === anchoredCapacity)) {
+      this.top = anchored;
+    } else {
+      const startFor = (capacity: number) => selectionWindow(rows.length, selectedIndex, capacity, anchored, undefined, 0, this.navigationDirection).start;
+      const largerStart = canFitExtra ? startFor(baseCapacity + 1) : undefined;
+      this.top = largerStart !== undefined && capacityAt(largerStart) > baseCapacity ? largerStart : startFor(baseCapacity);
+    }
     this.listSelectionKey = selectedKey;
+    const capacity = capacityAt(this.top);
     this.listCapacity = capacity;
     const topRow = rows[this.top];
     this.position.topRowKey = topRow && this.rowKey(topRow);
     return rows.slice(this.top, this.top + capacity).flatMap((row) => {
-      if (row === EARLIER) return [this.earlierHeading(entries, width), ...Array<string>(rowHeight - 1).fill("")];
+      if (row === EARLIER) return [this.earlierHeading(entries, width)];
       const active = row === selected;
       const focusedTaskOriginal = row.original && row.record.taskId === selected?.record.taskId;
       const summarizeCompact = focusedTaskOriginal && !selected?.original && rowHeight === 1;
