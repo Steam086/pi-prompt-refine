@@ -100,9 +100,9 @@ describe("round workspace integration", () => {
     h.holdPanel();
     let view = shortcut(h, "ctrl+\\")(h.context);
     h.panelInput("\r");
+    await flushPromises();
     h.panelInput("w");
     expect(h.panelLines(100).join("\n")).toMatch(/›\s+└─ fake-chat/);
-    await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(1);
     expect(h.notifications).toHaveLength(1);
     h.panelInput("d"); h.panelInput("y"); // Remove the only submitted run.
@@ -115,8 +115,7 @@ describe("round workspace integration", () => {
     expect(h.panelLines(100).join("\n")).not.toContain("May use optimizer quota");
     expect(h.complete).toHaveBeenCalledTimes(1);
     h.panelInput("q"); await view;
-    view = shortcut(h, "ctrl+\\")(h.context);
-    h.panelInput("w");
+    view = h.command("", h.context);
     expect(h.panelLines().join("\n")).toContain("1 prompt ·");
     expect(h.panelLines().join("\n")).toContain("Refine model: fake-provider/fake-chat");
     expect(h.complete).toHaveBeenCalledTimes(1);
@@ -229,7 +228,8 @@ describe("round workspace integration", () => {
     view = shortcut(harness, "ctrl+\\")(harness.context);
     expect(harness.panelLines().join("\n")).toContain("Draft B");
     expect(harness.complete).toHaveBeenCalledTimes(1);
-    harness.panelInput("w"); harness.panelInput("i");
+    harness.panelInput("q"); await view;
+    view = harness.command("", harness.context); harness.panelInput("i");
     expect(harness.panelLines().join("\n")).toContain("Draft B");
     harness.panelInput("\x1b"); harness.panelInput("q"); harness.panelInput("q"); await view;
   });
@@ -455,8 +455,9 @@ describe("round workspace integration", () => {
     await trigger(harness);
     await vi.waitFor(() => expect(harness.complete).toHaveBeenCalledTimes(1));
     harness.holdPanel();
-    const view = shortcut(harness, "ctrl+\\")(harness.context);
-    harness.panelInput("w"); // Compare while a request is running from Workspace.
+    const view = harness.command("", harness.context);
+    harness.panelInput("\x1b[B");
+    expect(harness.panelLines().join("\n")).toMatch(/›\s+└─ fake-chat/);
     harness.panelInput("m");
     await flushPromises();
     await writeFile(join(harness.agentDir, "src", "later.ts"), "not read");
@@ -468,6 +469,7 @@ describe("round workspace integration", () => {
     expect(second.systemPrompt).toBe(first.systemPrompt);
     expect(second.messages[0].content).toEqual(first.messages[0].content);
     harness.panelInput("x"); // Stops only the selected first model.
+    expect((harness.complete.mock.calls[0] as any[])[2].signal.aborted).toBe(true);
     pending.get(a.id)!(refinement("Cancelled late result"));
     pending.get(b.id)!(refinement("Second result"));
     await flushPromises();

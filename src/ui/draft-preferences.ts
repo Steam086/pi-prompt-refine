@@ -1,9 +1,9 @@
-import { isKeyRelease, isKeyRepeat, parseKey, truncateToWidth, visibleWidth, type Component, type Focusable, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
+import { isKeyRelease, isKeyRepeat, mixColors, parseKey, truncateToWidth, visibleWidth, type Component, type Focusable, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { InlinePreferences } from "../inline-preferences.js";
 import { formatKeyHint, keyHelpSections, fittingKeyHints, type KeyHint } from "../key-hints.js";
-import { fittingHints, focusLabel, panelHeader } from "../panel-layout.js";
+import { fittingHints, panelHeader } from "../panel-layout.js";
 import { READING_WIDTH, sanitizeTerminalText } from "../presentation.js";
 import { preferenceKey, type PreferenceRepository, type SelectedPreference } from "../revision-preferences.js";
 import { quickPanelHeight, workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "../workspace-overlay.js";
@@ -12,13 +12,17 @@ import { PreferenceClicks, preferenceHeading } from "./preference-navigation.js"
 
 const LIST_TAB = "This draft";
 const CHECKLIST_WIDTH = 64;
+const MENU_WIDTH = 76;
+const PREFERENCES_ACTION = { id: "preferences", label: "Preferences", key: "p" } as const;
+const MODEL_ACTION = { id: "model", label: "Change model", key: "m" } as const;
+const DRAFT_ACTIONS = [{ id: "refine", label: "Refine draft", key: "Enter" }, PREFERENCES_ACTION, MODEL_ACTION] as const;
+const SETUP_ACTIONS = [{ ...MODEL_ACTION, label: "Choose model…" }, PREFERENCES_ACTION] as const;
+type DraftAction = (typeof DRAFT_ACTIONS | typeof SETUP_ACTIONS)[number];
+
 const REFINE: KeyHint = ["Enter", "Refine"];
 const MODEL: KeyHint = ["m", "Model"];
 const CHOOSE_MODEL: KeyHint = ["Enter", "Choose model"];
-const PREFERENCES: KeyHint = ["p", "Preferences"];
-const OPEN_PREFERENCES: KeyHint = ["Enter", "Open preferences"];
 const TOGGLE: KeyHint = ["Space", "Toggle"];
-const CANCEL: KeyHint = ["Esc", "Cancel"];
 const BACK: KeyHint = ["Esc", "Back"];
 const READ: KeyHint = ["o", "Read"];
 const HELP: KeyHint = ["?", "Help"];
@@ -48,20 +52,46 @@ function modelValue(name: string, thinking: ModelThinkingLevel | undefined, widt
   return room > 0 ? theme.fg("text", truncateToWidth(model, room, "…")) + level : truncateToWidth(model, width, "…");
 }
 
-function preferencesLine(selected: readonly SelectedPreference[], width: number, theme: Theme, active: boolean): string {
-  const row = summaryRow(width >= 14 ? "Preferences…" : "Prefs…", width, theme, active);
+function preferenceSummary(selected: readonly SelectedPreference[], room: number): string {
   const separator = " · ";
-  const room = width - visibleWidth(row + separator);
-  if (!selected.length || room < 1) return row;
+  room -= visibleWidth(separator);
+  if (!selected.length || room < 1) return "";
   const names = selected.map(({ name }) => sanitizeTerminalText(name).replaceAll("\n", " ")).join(", ");
-  if (visibleWidth(names) <= room) return row + theme.fg("muted", separator) + theme.fg("text", names);
   const count = `${selected.length} selected`;
   const compact = String(selected.length);
-  return visibleWidth(compact) > room ? row : row + theme.fg("muted", separator + (visibleWidth(count) <= room ? count : compact));
+  if (visibleWidth(names) <= room) return separator + names;
+  if (visibleWidth(count) <= room) return separator + count;
+  return visibleWidth(compact) <= room ? separator + compact : "";
 }
 
-function summaryRow(label: string, width: number, theme: Theme, active: boolean): string {
-  return active ? focusLabel(theme, width, label, true) : "  " + focusLabel(theme, Math.max(0, width - 2), label, false);
+function actionRow(action: DraftAction, selected: readonly SelectedPreference[], width: number, theme: Theme, active: boolean): string {
+  const key = visibleWidth(action.key) + 2 < width ? action.key : "";
+  const labelRoom = width - (key ? visibleWidth(key) + 1 : 0);
+  const label = truncateToWidth(`${active ? "❯" : " "} ${action.label}`, labelRoom, "…");
+  const detail = action.id === "preferences" ? preferenceSummary(selected, labelRoom - visibleWidth(label)) : "";
+  const text = theme.fg(active ? "accent" : "text", active ? theme.bold(label) : label);
+  const gap = " ".repeat(width - visibleWidth(label + detail + key));
+  const row = text + (detail ? theme.fg("muted", detail) : "") + gap + theme.fg(active ? "accent" : "dim", key);
+  // Pi's custom-message surface shares the accent hue in both built-in themes.
+  return active ? theme.bg("customMessageBg", row) : row;
+}
+
+function summaryHeading(info: ReturnType<DraftRequestOptions["model"]>, width: number, theme: Theme, focused: boolean): string {
+  const title = truncateToWidth("● Refine", width, "…");
+  const name = info.selected ? sanitizeTerminalText(info.name).replaceAll("\n", " ") : "No optimizer model";
+  const room = width - visibleWidth(title) - 2;
+  const thinking = info.thinking === undefined ? "" : ` · ${info.thinking}`;
+  const model = visibleWidth(name + thinking) <= room
+    ? theme.fg("muted", name) + theme.fg("dim", thinking)
+    : theme.fg("muted", truncateToWidth(name, room, "…"));
+  return theme.fg(focused ? "accent" : "muted", theme.bold(title))
+    + " ".repeat(width - visibleWidth(title + model)) + model;
+}
+
+function summaryHints(width: number, theme: Theme): string {
+  const text = ["↑↓ Move · Enter Select · Esc Cancel", "↑↓ · Enter · Esc", "Enter Esc", "Esc"]
+    .find((hint) => visibleWidth(hint) <= width) ?? "";
+  return text ? theme.fg("dim", text) : "";
 }
 
 function actionHints(primary: KeyHint, rest: KeyHint[], width: number, theme: Theme, focused: boolean): string {
@@ -69,14 +99,6 @@ function actionHints(primary: KeyHint, rest: KeyHint[], width: number, theme: Th
     focused ? theme.fg("accent", theme.bold(primary.filter(Boolean).join(" "))) : formatKeyHint(primary, theme),
     ...rest.map(hint => formatKeyHint(hint, theme)),
   ], width, theme.fg("muted", width < 19 ? " " : " · "));
-}
-
-function summaryHints(width: number, theme: Theme, focused: boolean, action: KeyHint): string {
-  const full = width >= 72;
-  const [key, label] = action;
-  const primary: KeyHint = full ? action : [width >= 30 ? key : "↵", width >= 22 ? label.split(" ")[0]! : ""];
-  return actionHints(primary, [full ? CANCEL : ["Esc", ""], ["↑↓", width >= 50 ? "Move" : ""],
-    width >= 46 ? PREFERENCES : ["p", width >= 33 ? "Prefs" : ""], width >= 46 ? MODEL : ["m", ""]], width, theme, focused);
 }
 
 function checklistHints(width: number, theme: Theme, focused: boolean, modelSelected: boolean, showDefaults: boolean): string {
@@ -95,7 +117,7 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
   let error: string | undefined;
   let focused = false;
   let view: DraftView = "summary";
-  let preferencesFocused = false;
+  let menuIndex = 0;
   let helpScroll = 0;
   let helpEnd = 0;
   let edge = 0;
@@ -123,6 +145,46 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
     if (model().selected) error = submit(selected);
     else openModel();
   };
+  const runAction = { refine: confirm, preferences: () => showView("preferences"), model: openModel };
+
+  const renderSummary = (width: number, rows: number, quickCap: number, info: ReturnType<DraftRequestOptions["model"]>) => {
+    const panelWidth = Math.min(width, MENU_WIDTH);
+    const framed = workspaceViewport(panelWidth, rows, placement, quickCap).framed;
+    const cap = Math.min(quickCap, 7 + (framed ? 2 : 0) + Number(!!error));
+    const viewport = workspaceViewport(panelWidth, rows, placement, cap);
+    edge = Number(viewport.framed);
+    const left = placement === "overlay" ? Math.floor((width - panelWidth) / 2) : 0;
+    const padding = viewport.width >= 24 ? 1 : 0;
+    const cols = viewport.width - padding * 2;
+    const { borderAccent, borderMuted, customMessageBg } = theme.colors;
+    const actions = info.selected ? DRAFT_ACTIONS : SETUP_ACTIONS;
+    const warning = error && theme.fg("warning", truncateToWidth(sanitizeTerminalText(error).replaceAll("\n", " "), cols, "…"));
+    const footer = viewport.rows >= 2 ? summaryHints(cols, theme) : "";
+    const available = viewport.rows - Number(!!footer) - Number(!!warning);
+    const header = available > 1 && available !== DRAFT_ACTIONS.length;
+    const divider = available >= 5;
+    const blank = available >= 6;
+    const menuRows = available - Number(header) - Number(divider) - Number(blank);
+    const visibleActions = menuRows >= actions.length ? actions : menuRows > 0 ? [actions[menuIndex]!] : [];
+    const body = [
+      ...(header ? [summaryHeading(info, cols, theme, focused)] : []),
+      ...(blank ? [""] : []),
+      ...visibleActions.map((action, row) => {
+        if (action.id === "preferences") clicks.add(left + padding, Number(header) + Number(blank) + row, cols, () => {
+          menuIndex = actions.indexOf(PREFERENCES_ACTION);
+          runAction.preferences();
+        });
+        return actionRow(action, selected, cols, theme, focused && actions[menuIndex] === action);
+      }),
+      ...Array<string>(Math.max(0, menuRows - visibleActions.length)).fill(""),
+      ...(warning ? [warning] : []),
+      ...(divider ? [theme.style("─".repeat(cols), { fg: mixColors(borderMuted, customMessageBg, .45) })] : []),
+      ...(footer ? [footer] : []),
+    ];
+    const border = focused ? mixColors(borderAccent, customMessageBg, .45) : borderMuted;
+    return workspaceFrame(panelWidth, rows, body.map((line) => " ".repeat(padding) + line), theme, placement, focused, cap,
+      { border: (line) => theme.style(line, { fg: border }) }).map((line) => " ".repeat(left) + line);
+  };
   return {
     get focused() { return focused; },
     set focused(value: boolean) { focused = value; picker.focused = value && view === "preferences"; },
@@ -144,16 +206,19 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
         if (back || key === "?") showView("preferences");
         else if (key === "up") helpScroll = Math.max(0, helpScroll - 1);
         else if (key === "down") helpScroll = Math.min(helpEnd, helpScroll + 1);
-      } else if ((view === "summary" || picker.hints === "select") && key === "m") openModel();
-      else if (view === "summary") {
+      } else if (view === "summary") {
+        const actions = model().selected ? DRAFT_ACTIONS : SETUP_ACTIONS;
         if (back || key === "q") cancel();
-        else if (key === "p") showView("preferences");
-        else if (key === "down" || key === "up") preferencesFocused = key === "down";
-        else if (!isKeyRepeat(data) && keys.matches(data, "tui.input.submit")) {
-          if (preferencesFocused) showView("preferences");
-          else confirm();
+        else if (key === "down") menuIndex = Math.min(menuIndex + 1, actions.length - 1);
+        else if (key === "up") menuIndex = Math.max(menuIndex - 1, 0);
+        else {
+          const action = keys.matches(data, "tui.input.submit")
+            ? (!isKeyRepeat(data) ? actions[menuIndex] : undefined)
+            : actions.find((item) => item.key === key);
+          if (action) runAction[action.id]();
         }
-      } else if (picker.hints === "select" && key === "right" && defaults.supported) switchDefaults();
+      } else if (picker.hints === "select" && key === MODEL_ACTION.key) runAction.model();
+      else if (picker.hints === "select" && key === "right" && defaults.supported) switchDefaults();
       else if (picker.hints === "select" && key === "?") {
         helpScroll = 0;
         showView("help");
@@ -167,47 +232,29 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
     render(width) {
       clicks.clear();
       const { rows } = tui.terminal;
-      const summary = view === "summary";
-      const quickCap = quickPanelHeight(rows);
-      const framed = workspaceViewport(width, rows, placement, quickCap).framed;
-      const summaryRows = 4 + (framed ? 2 : 0) + Number(!!error);
-      const cap = summary ? Math.min(quickCap, summaryRows) : quickCap;
+      const cap = quickPanelHeight(rows);
+      const modelInfo = model();
+      if (view === "summary") return renderSummary(width, rows, cap, modelInfo);
       edge = Number(workspaceViewport(width, rows, placement, cap).framed);
       const layout = workspaceLayout(width, rows, placement, cap);
       const cols = layout.innerWidth;
       const mode = picker.hints;
-      const modelInfo = model();
       const brand = theme.fg(focused ? "accent" : "muted", theme.bold("● Refine")) + theme.fg("muted", " ·");
       const page = view === "help" ? "Help" : mode === "read" ? "Read preference" : LIST_TAB;
-      const heading = summary ? brand + " " + (modelInfo.selected
-        ? modelValue(modelInfo.name, modelInfo.thinking, cols - visibleWidth(brand) - 1, theme)
-        : theme.fg("muted", "No optimizer model"))
-        : defaults.supported && (view === "defaults" || (view === "preferences" && mode !== "read"))
+      const heading = defaults.supported && (view === "defaults" || (view === "preferences" && mode !== "read"))
         ? preferenceHeading(layout, theme, brand, LIST_TAB, view === "defaults", clicks, switchDefaults, "start")
         : brand + theme.fg("text", ` ${page}`);
       const runHint = modelInfo.selected ? REFINE : CHOOSE_MODEL;
-      const hints = summary ? summaryHints(cols, theme, focused, preferencesFocused ? OPEN_PREFERENCES : runHint)
-        : view === "defaults" ? defaults.hints(cols, theme) : view === "preferences" && mode === "select"
+      const hints = view === "defaults" ? defaults.hints(cols, theme) : view === "preferences" && mode === "select"
         ? checklistHints(cols, theme, focused, modelInfo.selected, defaults.supported)
         : fittingKeyHints(view === "preferences" && mode === "search" ? [BACK, ["Enter", "Results"]]
           : [["Esc", cols < 8 ? "" : "Back"], ["↑↓", "Scroll"]], cols, theme);
-      const chrome = panelHeader(summary ? { ...layout, separatorHeight: 0 } : layout, [heading], [], hints);
+      const chrome = panelHeader(layout, [heading], [], hints);
       const { bodyHeight, inset, headerHeight, separatorHeight, topSeparatorHeight } = chrome.layout;
       const y = topSeparatorHeight + headerHeight + separatorHeight;
       const warning = error && theme.fg("warning", truncateToWidth(sanitizeTerminalText(error).replaceAll("\n", " "), cols, "…"));
       let body: readonly string[];
-      if (summary) {
-        const run = summaryRow(modelInfo.selected ? "Refine draft" : "Choose model…", cols, theme, focused && !preferencesFocused);
-        const prefs = preferencesLine(selected, cols, theme, focused && preferencesFocused);
-        const showBoth = bodyHeight >= (warning ? 3 : 2);
-        const choices = showBoth ? [run, prefs] : [preferencesFocused ? prefs : run];
-        body = warning ? (showBoth ? [...choices, warning] : [warning, ...choices]) : choices;
-        const preferenceRow = showBoth ? 1 : preferencesFocused ? Number(!!warning) : -1;
-        if (preferenceRow >= 0 && preferenceRow < bodyHeight) clicks.add(inset, y + preferenceRow, visibleWidth(prefs), () => {
-          preferencesFocused = true;
-          showView("preferences");
-        });
-      } else if (view === "defaults") body = defaults.render(cols, bodyHeight, theme, clicks, inset, y);
+      if (view === "defaults") body = defaults.render(cols, bodyHeight, theme, clicks, inset, y);
       else if (view === "help") {
         const lines = keyHelpSections([{ title: "This draft", hints: [runHint, MODEL, TOGGLE, BACK, READ, SEARCH,
           ["↑↓", "Move"], ["c", "Clear selection"], ...(defaults.supported ? [DEFAULTS] : [])] }], Math.min(cols, READING_WIDTH), theme);

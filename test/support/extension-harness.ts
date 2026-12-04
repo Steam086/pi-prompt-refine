@@ -187,6 +187,7 @@ export function extensionHarnessEnvironment() {
     const editorHintContainer = new Container();
     const theme = options.renderer ? getThemeByName(options.renderer.theme)! : {
       fg: (_color: string, text: string) => text, bg: (_color: string, text: string) => text, bold: (text: string) => text,
+      colors: getThemeByName("dark")!.colors, style: (text: string) => text,
       italic: (text: string) => text, underline: (text: string) => text, strikethrough: (text: string) => text,
     };
     let nativeEditor: Editor | undefined;
@@ -430,7 +431,7 @@ export function shortcut(harness: Harness, action: string): (ctx: ExtensionConte
 /** Open the quick reader for tests that exercise behavior after admission. */
 export function openQuickRun(harness: Harness): unknown {
   const view = shortcut(harness, "ctrl+\\")(harness.context);
-  if ([...harness.panelLines(), ...harness.widgetLines()].some(line => line.includes("› Refine draft"))) {
+  if ([...harness.panelLines(), ...harness.widgetLines()].some(line => line.includes("❯ Refine draft"))) {
     (harness.renderer?.input ?? harness.panelInput)("\r");
   }
   return view;

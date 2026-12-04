@@ -5,7 +5,7 @@ import { DEFAULT_SHORTCUTS } from "../../src/config.js";
 import { PreferenceStore } from "../../src/preference-store.js";
 import { preferenceKey, type PreferenceLibrary } from "../../src/revision-preferences.js";
 import { quickPanelHeight } from "../../src/workspace-overlay.js";
-import { extensionHarnessEnvironment, shortcut } from "../support/extension-harness.js";
+import { extensionHarnessEnvironment, refinement, shortcut } from "../support/extension-harness.js";
 import { deferred } from "../support/helpers.js";
 import { getThemeByName } from "../support/pi-theme.js";
 
@@ -24,12 +24,13 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.complete).not.toHaveBeenCalled();
     const view = direct(h.context);
     const summary = h.panelLines().join("\n");
-    expect(summary).toContain("Refine · Fake Chat · off");
-    expect(summary).toContain("› Refine draft");
-    expect(summary).toContain("Preferences…");
-    expect(summary).toContain("Enter Refine · Esc Cancel · ↑↓ Move · p Preferences · m Model");
-    expect(h.panelLines()).toHaveLength(6);
-    expect(summary).not.toMatch(/Defaults|\[ \]|\[x\]|Space Toggle/);
+    expect(summary).toContain("Fake Chat · off");
+    expect(summary).toContain("❯ Refine draft");
+    expect(summary).toMatch(/Preferences +p/);
+    expect(summary).toMatch(/Change model +m/);
+    expect(summary).toContain("↑↓ Move · Enter Select · Esc Cancel");
+    expect(h.panelLines()).toHaveLength(9);
+    expect(summary).not.toMatch(/Defaults|\[ \]|\[x\]|Space Toggle|w Workspace/);
     expect(h.complete).not.toHaveBeenCalled();
     h.panelInput(enter); h.panelInput(enter);
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("Refined prompt"));
@@ -57,13 +58,13 @@ describe("Preferences for the editor's current draft", () => {
     const input = h.renderer?.input ?? h.panelInput;
     const screen = () => (h.renderer ? h.widgetLines(88) : h.panelLines(88)).map(stripTerminalSequences).join("\n");
     const view = shortcut(h, "ctrl+\\")(h.context);
-    expect(screen()).toContain("Preferences… · Baseline");
+    expect(screen()).toContain("Preferences · Baseline");
     expect(screen()).not.toContain("One-time wording");
     input(" ");
-    expect(screen()).toContain("Preferences… · Baseline");
+    expect(screen()).toContain("Preferences · Baseline");
     input(down);
-    expect(screen()).toContain("› Preferences… · Baseline");
-    expect(screen()).toContain("Enter Open preferences");
+    expect(screen()).toContain("❯ Preferences · Baseline");
+    expect(screen()).toMatch(/❯ Preferences · Baseline +p/);
     expect(screen()).not.toContain("[x]");
     input(enter);
     await vi.waitFor(() => {
@@ -83,14 +84,14 @@ describe("Preferences for the editor's current draft", () => {
     input(enter); expect(h.complete).not.toHaveBeenCalled();
     input(esc);
     input(esc);
-    expect(screen()).toContain("› Preferences… · Baseline, One-time wording");
+    expect(screen()).toContain("❯ Preferences · Baseline, One-time wording");
     expect(screen()).not.toContain("[x]");
     input("p");
     expect(screen()).toContain("Search: One-time wording");
     expect(screen()).toContain("› [x] One-time wording");
     input(esc);
     input(up);
-    expect(screen()).toContain("› Refine draft");
+    expect(screen()).toContain("❯ Refine draft");
     input(enter);
     await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
     if (editor) expect(h.renderer!.tui.getFocusedComponent()).toBe(focus);
@@ -139,14 +140,16 @@ describe("Preferences for the editor's current draft", () => {
         const summary = screen();
         const summaryTop = summary.findIndex(line => line.startsWith("╭"));
         const summaryBottom = summary.findIndex(line => line.startsWith("╰"));
-        expect(summaryBottom - summaryTop + 1).toBe(6);
-        expect(summary.join("\n")).toContain("Preferences…");
+        expect(summaryBottom - summaryTop + 1).toBe(9);
+        expect(summary.join("\n")).toContain("Preferences");
         expect(summary.join("\n")).not.toMatch(/\[ \]|Defaults/);
         const styled = h.widgetLines(columns).join("\n");
-        expect(styled).toContain(palette.bg("selectedBg", palette.fg("text", palette.bold("› Refine draft"))));
-        expect(styled).toContain(palette.fg("muted", "Preferences…"));
+        const gap = " ".repeat(Math.min(columns!, 76) - 4 - visibleWidth("❯ Refine draftEnter"));
+        expect(styled).toContain(palette.bg("customMessageBg", palette.fg("accent", palette.bold("❯ Refine draft")) +
+          gap + palette.fg("accent", "Enter")));
+        expect(styled).toContain(palette.fg("text", "  Preferences"));
         input(down);
-        expect(h.widgetLines(columns).join("\n")).toContain(palette.bg("selectedBg", palette.fg("text", palette.bold("› Preferences…"))));
+        expect(h.widgetLines(columns).join("\n")).toContain(palette.getBgAnsi("customMessageBg") + palette.fg("accent", palette.bold("❯ Preferences")));
         input("p");
         await vi.waitFor(() => expect(screen().some(line => line.includes(name))).toBe(true));
         input("/"); input("\x15"); input(name); input(enter);
@@ -160,7 +163,8 @@ describe("Preferences for the editor's current draft", () => {
         const capture = mode === "regular" && columns === 100;
         expect(lines[top]).toBe(`╭${"─".repeat(columns - 2)}╮`);
         expect(frame).toHaveLength(quickPanelHeight(rows!));
-        expect(summary[summaryTop]).toBe(lines[top]); expect(summary[summaryBottom]).toBe(lines[bottom]);
+        expect(summary[summaryTop]).toBe(`╭${"─".repeat(Math.min(columns!, 76) - 2)}╮`);
+        expect(summary[summaryBottom]).toBe(`╰${"─".repeat(Math.min(columns!, 76) - 2)}╯`);
         expect(editor).toBeGreaterThan(bottom);
         expect(row).toBeDefined();
         expect(row).not.toContain("Global");
@@ -198,13 +202,13 @@ describe("Preferences for the editor's current draft", () => {
     const h = await makeHarness();
     h.holdPanel(); h.setEditorText(draft);
     const open = shortcut(h, "ctrl+\\")(h.context);
-    expect(h.panelLines(44).at(-2)).toMatch(/Enter Refine.*Esc.*↑↓.*p Prefs/);
+    expect(h.panelLines(44).at(-2)).toContain("↑↓ Move · Enter Select · Esc Cancel");
     h.resize(10);
     h.panelInput(down);
     const tiny = h.panelLines(44).join("\n");
-    expect(tiny).toContain("› Preferences…");
-    expect(tiny).toContain("Enter Open");
-    expect(tiny).not.toContain("› Refine draft");
+    expect(tiny).toContain("❯ Preferences");
+    expect(tiny).toContain("Enter Select");
+    expect(tiny).not.toContain("❯ Refine draft");
     h.resize(30);
     h.panelInput(enter);
     await vi.waitFor(() => expect(h.panelLines(44).join("\n")).toContain("[ ]"));
@@ -212,6 +216,85 @@ describe("Preferences for the editor's current draft", () => {
     h.panelInput(esc);
     h.panelInput(esc); await open;
     expect(h.complete).not.toHaveBeenCalled();
+  });
+
+  it.each(["dark", "light"] as const)("keeps all menu columns fixed across focus and resize (%s)", async themeName => {
+    const h = await makeHarness({ widgetHost: true, renderer: { mode: "fullscreen", theme: themeName }, reasoning: true });
+    const registry = h.context.modelRegistry;
+    const model = { ...registry.getAvailable()[0]!, name: "模型 👩‍💻 é " + "名称".repeat(9) + "\x1b[2J" };
+    vi.mocked(registry.getAvailable).mockReturnValue([model]);
+    vi.mocked(registry.find).mockReturnValue(model);
+    const { tui, terminal, input } = h.renderer!;
+    const theme = getThemeByName(themeName)!;
+    const editor = tui.getFocusedComponent();
+    h.setEditorText(draft);
+    const view = shortcut(h, "ctrl+\\")(h.context);
+    const labels = ["Refine draft", "Preferences", "Change model"];
+    for (const width of [200, 76, 75, 48, 47, 36, 24, 20]) {
+      Object.assign(terminal, { columns: width });
+      const original = h.widgetLines(width).map(stripTerminalSequences);
+      const labelRows = labels.map(label => original.findIndex(line => line.includes(label)));
+      expect(labelRows.every(row => row >= 0)).toBe(true);
+      expect(h.widgetLines(width).join("\n")).not.toContain("\x1b[2J");
+      const header = original.find(line => line.includes("● Refine"))!;
+      expect(header).toMatch(width >= 75 ? /模型 .* · medium/ : /模型 .*…/);
+      const keys = labelRows.map((row, index) => {
+        const text = original[row]!.replace(/│$/, "").trimEnd();
+        expect(text).toMatch([/Enter$/, / p$/, / m$/][index]!);
+        return visibleWidth(text);
+      });
+      expect(new Set(keys).size).toBe(1);
+      for (const focusedRow of labelRows) {
+        const styled = h.widgetLines(width);
+        const plain = styled.map(stripTerminalSequences);
+        expect(plain.map(line => line.replace("❯", " "))).toEqual(original.map(line => line.replace("❯", " ")));
+        expect(styled.every(line => visibleWidth(line) === Math.min(width, 76))).toBe(true);
+        expect(styled.filter(line => line.includes(theme.getBgAnsi("customMessageBg")))).toEqual([styled[focusedRow]]);
+        expect(plain[focusedRow]).toContain("❯");
+        input(down);
+      }
+      input(up); input(up);
+    }
+    expect(h.getEditor()).toBe(draft);
+    input(esc); await view;
+    expect(tui.getFocusedComponent()).toBe(editor);
+    expect(h.complete).not.toHaveBeenCalled();
+  });
+
+  it("restores the selected action after either way of opening a child and enables Workspace when the run settles", async () => {
+    const h = await makeHarness();
+    const result = deferred<ReturnType<typeof refinement>>();
+    h.complete.mockReturnValueOnce(result.promise);
+    h.setEditorText(draft); h.holdPanel();
+    const view = shortcut(h, "ctrl+\\")(h.context);
+    const screen = () => h.panelLines(100).map(stripTerminalSequences).join("\n");
+    const press = (...keys: string[]) => keys.forEach(h.panelInput);
+    const initial = screen();
+    press("w", "p");
+    await vi.waitFor(() => expect(screen()).toContain("[ ] Minimal Changes"));
+    press(esc);
+    expect(screen()).toBe(initial);
+    press(down, down);
+    expect(screen()).toContain("❯ Change model");
+    const modelAction = screen();
+    press(enter);
+    expect(screen()).toContain("Optimizer model · This draft");
+    press(esc);
+    await vi.waitFor(() => expect(screen()).toBe(modelAction));
+    press("m", enter);
+    await vi.waitFor(() => expect(screen()).toBe(modelAction));
+    expect(h.complete).not.toHaveBeenCalled();
+    press(up, up, enter, "w", "?");
+    expect(screen()).toContain("Refine · Help");
+    expect(screen()).not.toContain("w Workspace");
+    press(esc);
+    result.resolve(refinement("Updated instructions"));
+    await vi.waitFor(() => expect(screen()).toContain("Updated instructions"));
+    press("w");
+    expect(screen()).toMatch(/Prompts +Settings/);
+    press(esc, esc); await view;
+    expect(h.complete).toHaveBeenCalledTimes(1);
+    expect(h.getEditor()).toBe(draft);
   });
 
   it.each([false, true])("Esc leaves no draft or choice behind before direct Refine (toggled: %s)", async (toggle) => {
@@ -260,7 +343,7 @@ describe("Preferences for the editor's current draft", () => {
     await h.reload();
     h.setEditorText(draft + "π"); h.holdPanel();
     const view = shortcut(h, "ctrl+\\")(h.context);
-    await vi.waitFor(() => expect(h.panelLines(88).join("\n")).toContain("› Refine draft"));
+    await vi.waitFor(() => expect(h.panelLines(88).join("\n")).toContain("❯ Refine draft"));
     h.panelInput(esc); await view;
     expect(h.getEditor()).toBe(draft + "π");
     expect(h.complete).not.toHaveBeenCalled();
@@ -299,7 +382,7 @@ describe("Preferences for the editor's current draft", () => {
 
     h.setEditorText(draft);
     const view = shortcut(h, "ctrl+\\")(h.context);
-    expect(draftScreen()).toContain("Preferences… · Session wording");
+    expect(draftScreen()).toContain("Preferences · Session wording");
     expect(draftScreen()).not.toContain("Baseline");
     press("p");
     await vi.waitFor(() => expect(draftScreen()).toContain("[ ] Baseline"));
@@ -372,7 +455,7 @@ describe("Preferences for the editor's current draft", () => {
     expect((await store.load()).globalDefaults).toEqual([preferenceKey(entry)]);
 
     const next = open();
-    expect(screen()).toContain("Preferences… · Baseline");
+    expect(screen()).toContain("Preferences · Baseline");
     press("p");
     await vi.waitFor(() => {
       expect(screen()).toContain("[x] Baseline"); expect(screen()).not.toContain("Loading…");
@@ -387,7 +470,7 @@ describe("Preferences for the editor's current draft", () => {
 
     h.setEditorText("A different draft");
     const later = open();
-    expect(screen()).toContain("Preferences…");
+    expect(screen()).toContain("Preferences");
     press(esc); await later;
     expect((await store.load()).globalDefaults ?? []).toEqual([]);
     expect(h.complete).toHaveBeenCalledOnce();
@@ -419,7 +502,7 @@ describe("Preferences for the editor's current draft", () => {
     };
     const view = shortcut(h, "ctrl+\\")(h.context);
     try {
-      click("Preferences…");
+      click("Preferences");
       await vi.waitFor(() => expect(lines().join("\n")).toContain(`[ ] ${entry.name}`));
       click("[ ]", entry.name, true);
       expect(lines().join("\n")).toContain(`[ ] ${entry.name}`);
@@ -506,7 +589,7 @@ describe("Preferences for the editor's current draft", () => {
     const view = shortcut(h, "ctrl+\\")(h.context);
     h.panelInput(enter);
     const screen = h.panelLines(100).join("\n");
-    expect(screen).toContain("› Refine draft");
+    expect(screen).toContain("❯ Refine draft");
     expect(screen).toContain("Optimizer model is missing or unavailable");
     expect(h.complete).not.toHaveBeenCalled();
     h.panelInput(esc); await view;

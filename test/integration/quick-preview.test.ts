@@ -153,7 +153,8 @@ describe("quick preview transactions", () => {
     h.panelInput("?");
     expect(screen(h).split("\n")[3]).toContain("⠴ Refining");
     await tick(1);
-    h.panelInput("w");
+    h.panelInput("\x1c"); await view;
+    view = h.command("", h.context);
     const summary = screen(h);
     expect(summary.match(/[\u2801-\u28ff] Running/g)).toEqual(["⠦ Running"]);
     expect(summary.match(/◌ Running/g)).toHaveLength(4);
@@ -168,7 +169,7 @@ describe("quick preview transactions", () => {
     await tick(0);
     expect(screen(h)).not.toMatch(/[\u2801-\u28ff] Running/);
     expect(screen(h)).toContain(outcome === "Ready" ? "Final result" : "Failed");
-    h.panelInput("\x1c"); await view;
+    h.panelInput("q"); await view;
   });
 
   it("keeps pending and Help compact before auto-expanding the first Ready result", async () => {
@@ -466,7 +467,6 @@ describe("quick preview transactions", () => {
     h.holdPanel();
     const view = open(h);
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(1));
-    h.panelInput("w");
     h.panelInput("m");
     await vi.waitFor(() => expect(screen(h)).toContain("Thinking level: low"));
     h.panelInput("\x1b[Z");
@@ -477,7 +477,7 @@ describe("quick preview transactions", () => {
     expect(h.complete).toHaveBeenCalledTimes(2);
 
     h.context.thinkingLevel = "medium";
-    h.panelInput("\x1b");
+    h.panelInput("\x1b[D");
     expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 1\/2 → +fake-chat · low · \d+s/);
     expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
     h.panelInput("\x1b[C");

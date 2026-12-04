@@ -5,7 +5,7 @@ import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatBindingKey } from "../key-hints.js";
-import { isQuickRunning, QuickReader, quickRevisionPreview, type QuickQuestion } from "../quick-preview.js";
+import { canOpenQuickWorkspace, isQuickRunning, QuickReader, quickRevisionPreview, type QuickQuestion } from "../quick-preview.js";
 import type { AnimateRun } from "../ui/run-spinner.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import type { RefineWorkspace } from "../workspace.js";
@@ -177,7 +177,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         const group = runGroup(records(), target);
         const offset = group.findIndex(r => r.id === id) + (key === "right" ? 1 : -1);
         select(group[(offset + group.length) % group.length]!.id);
-      } else if (key === "w") { select(id); workspace.openTasks(); page = "workspace"; }
+      } else if (key === "w" && canOpenQuickWorkspace(target)) { select(id); workspace.openTasks(); page = "workspace"; }
       else if (key === "v" && !isQuickRunning(target) && (reader.expanded || target.candidate)) {
         expandOnReady = false;
         reader.expanded = !reader.expanded;

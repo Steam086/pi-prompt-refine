@@ -67,8 +67,9 @@ describe("first optimizer model setup", () => {
 
     h.setEditorText("A different draft");
     await createUnsent(h.events, "A different draft");
-    const selectedView = h.shortcuts.get("ctrl+\\")!(h.context);
-    h.panelInput("w"); h.panelInput("\t");
+    const selectedView = h.command("", h.context);
+    h.panelInput("\x1b[A"); h.panelInput("\x1b[A");
+    h.panelInput("\t");
     await vi.waitFor(() => {
       const frame = h.panelLines(160).join("\n");
       expect(frame).toContain("[ ] Translate Prompt to English");

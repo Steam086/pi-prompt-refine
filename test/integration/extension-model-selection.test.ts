@@ -26,7 +26,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.customCalls()).toBe(1);
     expect(harness.panelLines().join("\n")).toContain("Optimizer model · This draft");
     harness.panelInput("\x1b");
-    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("› Choose model…"));
+    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("❯ Choose model…"));
     harness.panelInput("\x1b"); await draft;
     harness.setEditorText("");
     const workspace = harness.command("", harness.context);

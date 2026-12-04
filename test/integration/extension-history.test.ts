@@ -258,9 +258,11 @@ describe("main request deletion shortcut", () => {
     let resolve!: (value: any) => void;
     harness.complete.mockImplementationOnce(() => new Promise((res) => { resolve = res; }));
     harness.holdPanel();
-    const view = shortcut(harness, "ctrl+\\")(harness.context);
+    const draft = shortcut(harness, "ctrl+\\")(harness.context);
     harness.panelInput("\r");
-    harness.panelInput("w");
+    harness.panelInput("\x1c"); await draft;
+    const view = harness.command("", harness.context);
+    harness.panelInput("\x1b[B");
     expect(harness.panelLines(100).join("\n")).toContain("x Stop");
     expect(harness.panelLines(100).join("\n")).not.toContain("d: Delete");
     harness.panelInput("d");

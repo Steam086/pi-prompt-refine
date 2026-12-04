@@ -30,6 +30,10 @@ export function isQuickRunning(record: TaskDisplayRecord): boolean {
   return record.status === "queued" || record.status === "generating";
 }
 
+export function canOpenQuickWorkspace(record: TaskDisplayRecord): boolean {
+  return record.status !== "unsent" && !isQuickRunning(record);
+}
+
 export function quickRevisionPreview(record: TaskDisplayRecord): string | undefined {
   return isQuickRunning(record) ? record.input.revision?.previousCandidate : undefined;
 }
@@ -47,7 +51,8 @@ function quickHints(record: TaskDisplayRecord, expanded: boolean, multiple: bool
   hints.push(["m", "Model"]);
   if (!expanded && (record.candidate || record.status === "unsent")) hints.push(["p", "Preferences"]);
   if (!expanded && !running) hints.push(["n", "New draft"]);
-  hints.push(["w", "Workspace"], ["↑↓", "Scroll · PgUp/PgDn Page · Home/End"]);
+  if (canOpenQuickWorkspace(record)) hints.push(["w", "Workspace"]);
+  hints.push(["↑↓", "Scroll · PgUp/PgDn Page · Home/End"]);
   return hints;
 }
 

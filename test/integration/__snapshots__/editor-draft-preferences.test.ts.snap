@@ -1,12 +1,15 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`Preferences for the editor's current draft > keeps the dock frame across selection, reading, Defaults, and resize (regular, dark) > Draft summary and Preferences at 100×30 1`] = `
-"╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  ● Refine · Fake Chat · off                                                                      │
-│  › Refine draft                                                                                  │
-│    Preferences…                                                                                  │
-│  Enter Refine · Esc Cancel · ↑↓ Move · p Preferences · m Model                                   │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+"╭──────────────────────────────────────────────────────────────────────────╮
+│ ● Refine                                                 Fake Chat · off │
+│                                                                          │
+│ ❯ Refine draft                                                     Enter │
+│   Preferences                                                          p │
+│   Change model                                                         m │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ ↑↓ Move · Enter Select · Esc Cancel                                      │
+╰──────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
 │  ● Refine · This draft    Defaults                                                               │

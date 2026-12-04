@@ -15,10 +15,10 @@ t set-option -w window-size manual
 t resize-window -x 100 -y 30
 key() { t send-keys "$@"; }
 screen() { t capture-pane -p; }
-frame() { screen | grep -nE '^(╭─+╮|╰─+╯)$'; }
+frame() { screen | rg -n '^(╭─+╮|╰─+╯)$'; }
 wait_for() {
   for ((i=0;i<120;i++)); do
-    if screen | grep -Fq -- "$1"; then return; fi
+    if screen | rg -Fq -- "$1"; then return; fi
     sleep .05
   done
   printf 'Expected %s\n' "$1" >&2
@@ -26,9 +26,17 @@ wait_for() {
   return 1
 }
 resize_draft() {
-  local size=$1 horizontal
-  t resize-window -x "${size%x*}" -y "${size#*x}"
-  printf -v horizontal '%*s' "$((${size%x*} - 2))" ''
+  local size=$1 width=${1%x*} horizontal editor i
+  t resize-window -x "$width" -y "${size#*x}"
+  printf -v editor '%*s' "$width" ''
+  editor=${editor// /─}
+  for ((i=0;i<120;i++)); do
+    if screen | rg -Fxq -- "$editor"; then break; fi
+    sleep .05
+  done
+  screen | rg -Fxq -- "$editor"
+  if (( width > 76 )); then width=76; fi
+  printf -v horizontal '%*s' "$((width - 2))" ''
   horizontal=${horizontal// /─}
   wait_for "╭${horizontal}╮"
   wait_for "╰${horizontal}╯"
@@ -47,15 +55,17 @@ sleep .2
 original='Review the scheduling options · 核对调度方案'
 key -l "$original"
 key C-\\
-wait_for '› Refine draft'
+wait_for '❯ Refine draft'
 wait_for 'Offline writer · medium'
-wait_for 'Preferences…'
-wait_for 'p Preferences'
-if screen | grep -Eq 'Space Toggle|Defaults'; then exit 1; fi
+wait_for '↑↓ Move · Enter Select · Esc Cancel'
+if screen | rg -q 'Space Toggle|Defaults|w Workspace|p Preferences|m Model'; then exit 1; fi
+capture initial-100x30
+resize_draft 76x24
+capture initial-76x24
+resize_draft 100x30
 empty_frame=$(frame)
 key Down
-wait_for '› Preferences…'
-wait_for 'Enter Open preferences'
+wait_for '❯ Preferences'
 [[ $(frame) == "$empty_frame" ]]
 key Enter
 wait_for '[ ] Minimal Changes'
@@ -67,27 +77,35 @@ wait_for 'Keep changes focused'
 key Escape
 wait_for '› [x] Minimal Changes'
 key Escape
-wait_for '› Preferences… · Minimal Changes'
-key Up
-for size in 80x24 100x30 120x36 160x45 200x50 64x24; do
+wait_for '❯ Preferences · Minimal Changes'
+key Down
+wait_for '❯ Change model'
+[[ $(frame) == "$empty_frame" ]]
+capture change-model-100x30
+key Enter
+wait_for 'Applies to this run only.'
+key Escape
+wait_for '❯ Change model'
+[[ $(frame) == "$empty_frame" ]]
+key Up Up
+for size in 80x24 100x30 120x36 160x45 200x50 64x24 48x18; do
   resize_draft "$size"
-  wait_for 'Enter Refine'
+  wait_for '❯ Refine draft'
   wait_for 'Offline writer · medium'
   wait_for "$original"
-  wait_for 'm Model'
-  wait_for 'p Preferences'
-  wait_for 'Preferences… · Minimal Changes'
+  wait_for '↑↓ Move · Enter Select · Esc Cancel'
+  wait_for 'Preferences · Minimal Changes'
   compact_frame=$(frame)
   capture "draft-$size"
   [[ -z $(count) ]]
   key p
-  wait_for 'Space Toggle'
+  wait_for 'Space'
   wait_for '› [x] Minimal Changes'
-  if screen | grep -Fq 'Keep changes focused'; then exit 1; fi
-  [[ $(frame) != "$compact_frame" ]]
+  if screen | rg -Fq 'Keep changes focused'; then exit 1; fi
+  if (( ${size#*x} >= 23 )); then [[ $(frame) != "$compact_frame" ]]; fi
   capture "preferences-$size"
   key Escape
-  wait_for 'Preferences… · Minimal Changes'
+  wait_for '❯ Refine draft'
   [[ $(frame) == "$compact_frame" ]]
 done
 resize_draft 100x30
@@ -99,7 +117,7 @@ wait_for 'Thinking: high'
 capture draft-model
 key Escape
 wait_for 'Offline writer · medium'
-wait_for 'Preferences… · Minimal Changes'
+wait_for 'Preferences · Minimal Changes'
 [[ $(frame) == "$draft_frame" ]]
 [[ -z $(count) ]]
 key m
@@ -108,12 +126,14 @@ key -l 'reviewer'
 wait_for 'not supported by this model'
 key Enter
 wait_for 'Offline reviewer · off'
-wait_for 'Preferences… · Minimal Changes'
+wait_for 'Preferences · Minimal Changes'
 [[ $(frame) == "$draft_frame" ]]
 [[ -z $(count) ]]
 key Enter Enter Enter
 wait_for 'Refining'
 capture refining
+key w
+wait_for 'Refining'
 wait_for 'Compare the scheduling options'
 wait_for 'm Model'
 [[ $(count) == 1 ]]
@@ -130,6 +150,10 @@ wait_for 'Run 2/2'
 wait_for 'Review the scheduling design'
 capture ready
 [[ $(count) == 2 ]]
+key w
+wait_for 'Prompts'
+key Escape
+wait_for 'Run 2/2'
 key Left
 wait_for 'Compare the scheduling options'
 key a

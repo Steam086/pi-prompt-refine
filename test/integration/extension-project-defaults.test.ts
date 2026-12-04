@@ -220,7 +220,7 @@ describe("project defaults through the extension", () => {
     await store.setProjectDefault(entry, true); await h.reload();
     h.setEditorText("Short task"); h.holdPanel(); const view = shortcut(h, "ctrl+\\")(h.context);
     const output = () => h.panelLines(100).join("\n");
-    expect(output()).toContain("› Refine draft");
+    expect(output()).toContain("❯ Refine draft");
     h.panelInput("\r"); await flushPromises(); expect(h.complete).not.toHaveBeenCalled();
     expect(output()).toContain("Editing requirements exceed 100 characters");
     h.panelInput("p"); h.panelInput("c"); h.panelInput("\x1b");

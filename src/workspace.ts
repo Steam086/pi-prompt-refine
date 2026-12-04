@@ -439,7 +439,7 @@ export class RefineWorkspace implements Component, Focusable {
     this.frameEdge = { x: Number(viewport.framed) + sideInset, y: Number(viewport.framed) };
     const content = preferences ? preferences.render(viewport.width, workspaceLayout(contentWidth, rows, placement, cap))
       : this.renderContent(viewport.width, animateRun);
-    const frame = workspaceFrame(contentWidth, rows, content, this.theme, placement, this.hasFocus, cap, copying);
+    const frame = workspaceFrame(contentWidth, rows, content, this.theme, placement, this.hasFocus, cap, { blankSides: copying });
     return sideInset ? frame.map(line => " ".repeat(sideInset) + line) : frame;
   }
 
