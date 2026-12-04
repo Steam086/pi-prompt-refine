@@ -38,8 +38,8 @@ describe("Settings budgets and limits", () => {
       [9, "History characters"], [10, "Output token limit"], [11, "Request timeout"], [12, "Draft character limit"]] as const) {
       f.workspace.openSettings(undefined, cursor);
       const wide = f.workspace.render(100).join("\n");
-      expect(wide).toContain(f.theme.fg("text", f.theme.bold(label.padEnd(22))));
-      expect(wide).toContain(formatKeyHint(["Ctrl+S", "Save"], f.theme, 1, "secondary"));
+      expect(wide).toContain(f.theme.fg("text", f.theme.bold(label)));
+      expect(wide).toContain(formatKeyHint(["Ctrl+S", "Save"], f.theme));
       for (const rows of [40, 12, 8, 5, 40]) for (const width of [1, 12, 20, 40, 100, 160]) {
         f.terminal.rows = rows;
         const frame = f.workspace.render(width);
@@ -77,7 +77,7 @@ describe("Settings budgets and limits", () => {
           const min = spec.min.toLocaleString("en-US");
           const max = spec.max.toLocaleString("en-US");
           const defaultValue = defaultNumberSettingValue(spec.field) / spec.scale;
-          expect(before).toContain(f.theme.fg("muted", `${min}–${max} ${spec.unit}  ·  Default ${presetLabel(defaultValue)}`));
+          expect(before).toContain(f.theme.fg("muted", `${min}–${max} ${spec.unit} · Default ${presetLabel(defaultValue)}`));
           expect(frame[field]).toContain(f.theme.fg("muted", `  ${spec.unit}`));
           expect(presets).toContain(f.theme.fg("text", f.theme.bold("  Presets")));
           expect(stripVTControlCharacters(presets)).toContain(choices.join("    "));
@@ -95,7 +95,7 @@ describe("Settings budgets and limits", () => {
     f.workspace.openSettings(undefined, Number(cursor));
     f.workspace.handleInput("\r");
     expect(f.text()).toContain(spec.label);
-    expect(f.text()).toContain("Tab: Presets");
+    expect(f.text()).toContain("Tab Presets");
     f.workspace.handleInput("\t");
     expect(f.actions.saveContext).not.toHaveBeenCalled();
     f.workspace.handleInput("\x1b[Z");
@@ -105,7 +105,7 @@ describe("Settings budgets and limits", () => {
     expect(f.actions.saveContext).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ [spec.field]: spec.min * spec.scale }));
     await vi.waitFor(() => expect(f.text()).toContain("Settings saved"));
     expect(f.text()).toContain(`› ${spec.label}`);
-    expect(f.text()).toContain("Esc: Close");
+    expect(f.text()).toContain("Esc Close");
     expect(f.text()).not.toContain("Unsaved settings changes");
     expect(f.saved[spec.field]).toBe(spec.min * spec.scale);
     f.workspace.handleInput("\r");
@@ -242,8 +242,7 @@ describe("Settings budgets and limits", () => {
       expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
       expect(frame.join("\n")).toContain(CURSOR_MARKER);
       if (width >= 20) {
-        const style = stripVTControlCharacters(frame.join("\n")).includes("Esc: Cancel") ? "secondary" : "secondary-compact";
-        expect(frame.join("\n")).toContain(formatKeyHint(["Esc", width < 24 ? "" : "Cancel"], f.theme, 1, style));
+        expect(frame.join("\n")).toContain(formatKeyHint(["Esc", width < 24 ? "" : "Cancel"], f.theme));
         expect(frame.join("\n")).toContain(f.theme.fg("warning", "").split("\x1b[39m")[0]);
         expect(stripVTControlCharacters(frame.join("\n"))).toContain("Enter 16–65536");
       }
@@ -265,12 +264,14 @@ describe("Settings budgets and limits", () => {
     const row = (label: string) => rows.find((line) => stripVTControlCharacters(line).includes(label))!;
     expect(rows.indexOf(row("Project context"))).toBeLessThan(rows.indexOf(row("Project instructions")));
     for (const label of ["Project instructions", "Directory tree", "Skill metadata", "Directory references"]) {
-      expect(row(label)).toContain(f.theme.fg("dim", label.padEnd(22)));
+      expect(row(label)).toContain(f.theme.fg("text", label));
       expect(stripVTControlCharacters(row(label))).toContain(" · inactive");
     }
-    expect(row("History messages")).toContain(f.theme.fg("text", "History messages".padEnd(22)));
+    expect(row("History messages")).toContain(f.theme.fg("text", "History messages"));
     expect(stripVTControlCharacters(row("History messages"))).toContain("12 messages");
-    expect(f.text()).toContain("Project context is off. Conversation history is unaffected.");
+    const inactive = "Project context is off. Conversation history is unaffected.";
+    expect(rows.join("\n")).toContain(f.theme.fg("muted", inactive));
+    expect(rows.join("\n")).not.toContain(f.theme.fg("warning", inactive));
     f.workspace.handleInput(" ");
     expect(f.text()).not.toContain("inactive");
     expect(f.text()).toMatch(/Directory references +\[x\] On/);

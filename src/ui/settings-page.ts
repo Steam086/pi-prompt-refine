@@ -413,7 +413,7 @@ export class SettingsPage {
     const compactClose: KeyHint = ["Esc", innerWidth < (dirty ? 19 : 17) ? "" : dirty ? "Discard" : "Close"];
     const groupHints: KeyHint[] = groups.length > 1 ? [["Tab", "Group"]] : [];
     const { tabs, footer } = this.hintLayout(layout,
-      [close, ["Ctrl+S", "Save"], ["↑↓", "Move"], ...enterHint(innerWidth >= 58 ? "Enter/Space" : "↵/Space"),
+      [close, ["Ctrl+S", "Save"], ["↑↓", "Move"], ...enterHint("Enter"),
         ["←→", "Tabs"], ...groupHints],
       [compactClose, ["^S", innerWidth >= 11 ? "Save" : ""], ["↑↓", ""], ...enterHint("↵", innerWidth < 28),
         ["←→", innerWidth >= 35 ? "Tabs" : ""], ...groupHints]);
@@ -426,64 +426,15 @@ export class SettingsPage {
     let focusStart = 0;
     let focusEnd = 0;
     let focusedDetail = "";
-    const labelWidth = 22;
-    const noteValueWidth = 24;
-    const valueRoom = innerWidth - labelWidth - 4;
-    const noteRoom = valueRoom - noteValueWidth - 2;
-    // Clip plain text before styling: ANSI resets from truncation would break the row background.
-    const clip = (value: string, width: number) => stripVTControlCharacters(truncateToWidth(value, width, "…"));
-    const pad = (value: string, width: number) => " ".repeat(Math.max(0, width - visibleWidth(value)));
-    const add = (index: number, label: string, value: string, note: string, affordance = "", dimmed = false,
-      options: { detail?: string; shortLabel?: string; shortValue?: string } = {}) => {
-      const active = index === this.cursor;
-      value = sanitizeTerminalText(value).replace(/\n/g, " ");
-      const suffix = affordance && innerWidth >= 20 ? ` ${affordance}` : "";
-      const suffixWidth = visibleWidth(suffix);
-      const quiet = dimmed ? "dim" : "muted";
-      let shownLabel = label;
-      let shownValue = value;
-      let gap = "";
-      let notes = "";
-      if (valueRoom >= 19) {
-        shownLabel += pad(label, labelWidth);
-        gap = "  ";
-        const showNote = !!note && visibleWidth(note) <= noteRoom && visibleWidth(value) + suffixWidth <= noteValueWidth;
-        shownValue = clip(value, (showNote ? noteValueWidth : valueRoom) - suffixWidth);
-        if (showNote) notes = pad(shownValue + suffix, noteValueWidth) + "  " + theme.fg(quiet, note);
-      } else {
-        const available = innerWidth - 2 - suffixWidth;
-        const fits = (name: string, val: string) => visibleWidth(name) + (val ? 2 + visibleWidth(val) : 0) <= available;
-        const shortValue = options.shortValue ?? value;
-        if (!fits(label, value)) {
-          if (fits(label, shortValue)) shownValue = shortValue;
-          else {
-            shownLabel = options.shortLabel ?? label;
-            if (!fits(shownLabel, value)) shownValue = shortValue;
-          }
-        }
-        if (shownValue && available >= 4) {
-          const reserve = Math.min(visibleWidth(shownValue), Math.max(1, Math.floor((available - 2) / 3)));
-          shownLabel = clip(shownLabel, available - 2 - reserve);
-          gap = ": ";
-          shownValue = clip(shownValue, available - 2 - visibleWidth(shownLabel));
-        } else {
-          shownLabel = clip(shownLabel, available);
-          shownValue = "";
-        }
-      }
-      const marker = active ? theme.fg("accent", innerWidth < 2 ? "›" : "› ") : "  ".slice(0, innerWidth);
-      const name = theme.fg(dimmed && !active ? "dim" : "text", active ? theme.bold(shownLabel) : shownLabel);
-      const current = shownValue ? theme.fg(active ? "accent" : quiet, shownValue) : "";
-      const rendered = marker + name + gap + current + (suffix ? theme.fg(quiet, suffix) : "") + notes;
-      if (active) {
-        focusStart = rows.length;
-        focusedDetail = [shownValue !== value ? value : "", options.detail ?? note].filter(Boolean).join("\n");
-      }
-      rows.push(active ? theme.bg("selectedBg", rendered + " ".repeat(Math.max(0, innerWidth - visibleWidth(rendered)))) : rendered);
-      if (active) focusEnd = rows.length;
+    type SettingRow = { index: number; label: string; value: string; note: string; affordance: string; disabled: boolean;
+      detail?: string; shortLabel?: string; shortValue?: string };
+    const entries: (SettingRow | string)[] = [];
+    const add = (index: number, label: string, value: string, note: string, affordance = "", disabled = false,
+      options: Pick<SettingRow, "detail" | "shortLabel" | "shortValue"> = {}) => {
+      entries.push({ index, label, value: sanitizeTerminalText(value).replaceAll("\n", " "), note, affordance, disabled, ...options });
     };
+    const enabled = this.selected.enabled ?? this.settingsContextEnabled;
     const addContext = () => {
-      const enabled = this.selected.enabled ?? this.settingsContextEnabled;
       const checkbox = (on: boolean) => on ? "[x] On" : "[ ] Off";
       // Inactive children remain editable; their choices take effect when project context is on.
       const projectValue = (value: string, on: boolean) => !enabled && on ? `${value} · inactive` : value;
@@ -496,21 +447,20 @@ export class SettingsPage {
       const ruleValue = mode === "first" && !enabled ? "First only" : instructionLabels[mode];
       const ruleDetail = enabled || mode === "off" ? instructionDescriptions[mode]
         : "Project context is off: no Pi-loaded rules (e.g. AGENTS.md) go to the optimizer.";
-      add(0, "Project instructions", projectValue(ruleValue, mode !== "off"), "AGENTS.md and Pi rules", "›", !enabled, {
+      add(0, "Project instructions", projectValue(ruleValue, mode !== "off"), "AGENTS.md and Pi rules", "›", false, {
         shortLabel: "Rules", shortValue: mode === "first" && enabled ? (innerWidth < 20 ? "First" : "First only") : undefined,
         detail: `${ruleDetail} Main agent unchanged.`,
       });
-      add(1, "Directory tree", projectCheckbox(this.selected.tree), "Default tree without history", "", !enabled, {
+      add(1, "Directory tree", projectCheckbox(this.selected.tree), "Default tree without history", "", false, {
         shortLabel: "Tree", detail: "Sends the default directory tree to the optimizer only if no history is included. @directory references are separate.",
       });
-      add(2, "Skill metadata", projectCheckbox(this.selected.skills), "Skill names and descriptions", "", !enabled, {
+      add(2, "Skill metadata", projectCheckbox(this.selected.skills), "Skill names and descriptions", "", false, {
         shortLabel: "Skills", detail: "Includes names and descriptions only; does not run skills.",
       });
       const references = this.selected.referencedDirectories ?? DEFAULT_CONFIG.projectContext.referencedDirectories.enabled;
-      add(7, "Directory references", projectCheckbox(references), "Names from @directory refs", "", !enabled, {
+      add(7, "Directory references", projectCheckbox(references), "Names from @directory refs", "", false, {
         shortLabel: "Dir refs", detail: "Sends names from @directory references, not file contents. Separate from the default tree.",
       });
-      if (!enabled) rows.push(theme.fg("warning", "Project context is off. Conversation history is unaffected."));
     };
     const addOptimizer = () => {
       if (!optimizer) return;
@@ -523,7 +473,8 @@ export class SettingsPage {
       });
     };
     for (const section of groups) {
-      if (groups.length > 1) rows.push(theme.fg("text", theme.bold(section.label)));
+      if (entries.length) entries.push("");
+      if (groups.length > 1) entries.push(theme.fg("text", theme.bold(section.label)));
       if (section.label === "Context") addContext();
       else if (section.label === "Optimizer") addOptimizer();
       else add(shortcutsRow, "Keyboard shortcuts", "", "", "›", false, { detail: "Change the Refine and Preferences shortcuts." });
@@ -554,20 +505,80 @@ export class SettingsPage {
         });
       }
     }
-    const details = focusedDetail ? wrapTextWithAnsi(sanitizeTerminalText(focusedDetail), innerWidth) : [];
-    const usualDetailHeight = contentHeight >= 12 ? 2 : contentHeight >= 3 ? 1 : 0;
+    const settings = entries.filter((entry): entry is SettingRow => typeof entry !== "string");
+    const tableWidth = Math.min(innerWidth, 108);
+    const labelWidth = Math.max(...settings.map(({ label }) => visibleWidth(label)));
+    const valueRoom = tableWidth - labelWidth - 4;
+    const widestValue = Math.max(...settings.map(({ value, affordance }) => visibleWidth(value) + (affordance ? 2 : 0)));
+    // Leave room for whole descriptions when possible; model IDs never dictate the table width.
+    const valueWidth = valueRoom >= 44 ? Math.min(widestValue, 34, valueRoom - 24) : valueRoom;
+    const noteRoom = valueRoom - valueWidth - 2;
+    const clip = (value: string, width: number) => stripVTControlCharacters(truncateToWidth(value, width, "…"));
+    const pad = (value: string, width: number) => " ".repeat(Math.max(0, width - visibleWidth(value)));
+    for (const entry of entries) {
+      if (typeof entry === "string") { rows.push(entry); continue; }
+      const { index, label, value, note, affordance, disabled, detail, shortLabel, shortValue = value } = entry;
+      const active = index === this.cursor;
+      const suffix = affordance && tableWidth >= 20 ? ` ${affordance}` : "";
+      const suffixWidth = visibleWidth(suffix);
+      let shownLabel = label;
+      let shownValue = value;
+      let gap = "";
+      let description = "";
+      if (valueRoom >= 19) {
+        gap = pad(label, labelWidth) + "  ";
+        const showNote = note && visibleWidth(note) <= noteRoom && visibleWidth(value) + suffixWidth <= valueWidth;
+        shownValue = clip(value, (showNote ? valueWidth : valueRoom) - suffixWidth);
+        if (showNote) description = pad(shownValue + suffix, valueWidth) + "  " + theme.fg("muted", note);
+      } else {
+        const available = Math.max(0, tableWidth - 2 - suffixWidth);
+        const fits = (name: string, val: string) => visibleWidth(name) + (val ? 2 + visibleWidth(val) : 0) <= available;
+        if (!fits(label, value)) {
+          if (fits(label, shortValue)) shownValue = shortValue;
+          else {
+            shownLabel = shortLabel ?? label;
+            if (!fits(shownLabel, value)) shownValue = shortValue;
+          }
+        }
+        if (shownValue && available >= 4) {
+          const reserve = Math.min(visibleWidth(shownValue), Math.max(1, Math.floor((available - 2) / 3)));
+          shownLabel = clip(shownLabel, available - 2 - reserve);
+          gap = ": ";
+          shownValue = clip(shownValue, available - 2 - visibleWidth(shownLabel));
+        } else {
+          shownLabel = clip(shownLabel, available);
+          shownValue = "";
+        }
+      }
+      const marker = active ? theme.fg("accent", tableWidth < 2 ? "›" : "› ") : "  ".slice(0, tableWidth);
+      const name = theme.fg(disabled ? "dim" : "text", active ? theme.bold(shownLabel) : shownLabel);
+      const current = shownValue ? theme.fg(disabled ? "dim" : active ? "accent" : "muted", shownValue) : "";
+      const row = marker + name + gap + current + (suffix ? theme.fg("muted", suffix) : "") + description;
+      if (active) {
+        focusStart = rows.length;
+        focusedDetail = [shownValue !== value ? value : "", detail ?? note].filter(Boolean).join("\n");
+      }
+      rows.push(active ? theme.bg("selectedBg", row + pad(row, tableWidth)) : row);
+      if (active) focusEnd = rows.length;
+    }
+    const contextOff = "Project context is off. Conversation history is unaffected.";
+    const contextNotice = !enabled && group === "Context" && contentHeight >= 4 && tableWidth >= 23
+      ? [theme.fg("muted", visibleWidth(contextOff) <= tableWidth ? contextOff : "Project context is off.")] : [];
+    const listAndDetailsHeight = contentHeight - contextNotice.length;
+    const details = focusedDetail ? wrapTextWithAnsi(sanitizeTerminalText(focusedDetail), tableWidth) : [];
+    const usualDetailHeight = listAndDetailsHeight >= 12 ? 2 : listAndDetailsHeight >= 3 ? 1 : 0;
     const fitDetails = group === "Optimizer" || this.cursor === 12;
     // In the shortest viewports, keep the selected row rather than spend a
     // detail or paging-hint row on its neighbors.
-    const listReserve = contentHeight <= 3 ? 1 : Math.min(3, Math.ceil(contentHeight / 2));
-    const detailCapacity = Math.max(0, contentHeight - listReserve);
+    const listReserve = listAndDetailsHeight <= 3 ? 1 : Math.min(3, Math.ceil(listAndDetailsHeight / 2));
+    const detailCapacity = Math.max(0, listAndDetailsHeight - listReserve);
     const detailHeight = fitDetails || details.length > usualDetailHeight ? Math.min(details.length, detailCapacity) : usualDetailHeight;
     const paged = detailHeight > 0 && details.length > detailHeight;
     const pageHint = paged && detailHeight >= 2 && innerWidth >= 13;
     const detailSize = detailHeight - Number(pageHint);
     this.detailPages = paged ? Math.ceil(details.length / detailSize) : 1;
     this.detailPage = Math.min(this.detailPage, this.detailPages - 1);
-    const listHeight = contentHeight - detailHeight;
+    const listHeight = listAndDetailsHeight - detailHeight;
     const maxStart = Math.max(0, rows.length - listHeight);
     let start = Math.min(this.settingsScrollTop, maxStart);
     if (focusStart < start) start = focusStart;
@@ -580,6 +591,10 @@ export class SettingsPage {
     if (pageHint) {
       const hint = `PgUp/PgDn · ${this.detailPage + 1}/${this.detailPages}`;
       body.push(theme.fg("muted", visibleWidth(hint) <= innerWidth ? hint : "PgUp/PgDn"));
+    }
+    if (contextNotice.length) {
+      while (body.length < listAndDetailsHeight) body.push("");
+      body.push(...contextNotice);
     }
     if (!layout.headerHeight && notice) body[0] = status;
     const lines = chrome.render(body, (text) => theme.fg("borderMuted", text));

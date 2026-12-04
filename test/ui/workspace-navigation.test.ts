@@ -24,7 +24,7 @@ describe("shared refine workspace", () => {
         expect(strip).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(` ${page} `))));
         for (const label of ["Prompts", "Settings"]) expect(strip).toContain(label);
         expect(strip).not.toMatch(/h History|u Usage|←|→/);
-        expect(stripVTControlCharacters(lines[1]!)).toContain(page === "Prompts" ? "Prompt refine" : page);
+        expect(stripVTControlCharacters(lines[1]!)).toContain(page === "Prompts" ? "Refine" : page);
         for (const obsolete of ["h", "u"]) {
           workspace.handleInput(obsolete);
           expect(workspace.render(100)).toEqual(lines);
@@ -167,8 +167,8 @@ describe("shared refine workspace", () => {
       for (const line of [...context, ...optimizer]) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
       if (rows === 40 && width === 100) {
         for (const frame of [context, optimizer]) {
-          expect(textOf(frame)).toContain(formatKeyHint(["↑↓", "Move"], theme, 1, "secondary"));
-          expect(stripVTControlCharacters(textOf(frame))).toContain("←→: Tabs");
+          expect(textOf(frame)).toContain(formatKeyHint(["↑↓", "Move"], theme));
+          expect(stripVTControlCharacters(textOf(frame))).toContain("←→ Tabs");
         }
         expect(textOf(context)).toContain(theme.fg("text", theme.bold("Context")));
         expect(textOf(optimizer)).toContain(theme.fg("text", theme.bold("Optimizer")));
@@ -187,11 +187,11 @@ describe("shared refine workspace", () => {
       const settings = workspace.render(100);
       expect(stripVTControlCharacters(textOf(settings))).toContain(`› ${label}`);
       workspace.handleInput(left);
-      expect(stripVTControlCharacters(workspace.render(100)[1]!)).toMatch(/^│ +Prompt refine +Prompts +Settings +│$/m);
+      expect(stripVTControlCharacters(workspace.render(100)[1]!)).toMatch(/^│ +Refine +Prompts +Settings +│$/m);
       workspace.handleInput(right);
       expect(workspace.render(100)).toEqual(settings);
       workspace.handleInput(right);
-      expect(stripVTControlCharacters(workspace.render(100)[1]!)).toContain("Prompt refine");
+      expect(stripVTControlCharacters(workspace.render(100)[1]!)).toContain("Refine");
       workspace.handleInput(left);
       expect(workspace.render(100)).toEqual(settings);
     }

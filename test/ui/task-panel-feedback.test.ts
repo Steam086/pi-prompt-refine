@@ -119,12 +119,12 @@ describe("short and narrow feedback", () => {
   it("describes the current arrow-key focus without changing the selected target", () => {
     const { panel, text, position } = create();
     expect(text(40)).not.toContain("↑↓ select");
-    expect(text(100)).toContain("Tab: Read");
+    expect(text(100)).toContain("Tab Read");
     panel.handleInput("\t");
     expect(text(40)).toContain("↑↓ scroll"); expect(text(100)).toContain("↑↓ scroll");
     panel.handleInput("\x1b[B");
     expect(position.selectedId).toBe(1);
-    expect(text(100)).toContain("Tab: Select");
+    expect(text(100)).toContain("Tab Select");
     panel.handleInput("\t"); expect(text(40)).not.toContain("↑↓ scroll");
   });
 });
@@ -183,7 +183,7 @@ describe("history storage details", () => {
     panel.handleInput("a"); panel.handleInput("m"); panel.handleInput("d");
     expect(actions.accept).not.toHaveBeenCalled(); expect(actions.chooseModel).not.toHaveBeenCalled();
     panel.handleInput("\x1b"); expect(position.selectedId).toBe(1);
-    expect(panel.render(100).join("\n")).toContain(theme.fg("text", theme.bold("Prompt refine")));
+    expect(panel.render(100).join("\n")).toContain(theme.fg("text", theme.bold("Refine")));
   });
 });
 
@@ -201,12 +201,17 @@ describe("top action hints", () => {
         const text = plain.join("\n");
         const layout = panelLayout(width, rows);
         const empty = frame.findIndex((line) => line.includes("No current"));
-        if (width === 120) expect(frame[empty]).toContain(f.theme.fg("muted", "No current prompts."));
+        if (width === 120) expect(frame[empty]).toContain(f.theme.fg("text", "No current prompts."));
         {
           const actionRow = plain.findIndex(line => /(?:^| )n(?::? New|\s|$)/.test(line));
           expect(actionRow, `${width}×${rows}, history ${archived}`).toBeGreaterThanOrEqual(0);
           if (width >= 40 && rows > 8) {
-            expect(actionRow).toBe(empty + 1);
+            if (archived) expect(actionRow).toBe(empty + 1);
+            else {
+              expect(actionRow).toBeGreaterThan(empty + 1);
+              expect(plain.slice(empty + 1, actionRow).map(line => line.trim()).join(" ")).toContain("Refine a prompt");
+              expect(frame[actionRow]).toContain(f.theme.fg("accent", f.theme.bold("n") + " New draft"));
+            }
             expect(plain.at(-1)).not.toMatch(/n:? New/);
           }
         }
@@ -215,10 +220,10 @@ describe("top action hints", () => {
           expect(text).not.toContain(unavailable);
         }
         expect(text).toMatch(width === 10 ? /\bEsc\b/ : /Esc:? Close/);
-        expect(text).not.toContain("Tab: Read");
+        expect(text).not.toContain("Tab Read");
         expect(text).not.toContain("Optimizer:");
         expect(text).not.toContain("Refine model:");
-        if (width === 120) expect(frame.join("\n")).toContain(formatKeyHint(["?", "Help"], f.theme, 1, "secondary"));
+        if (width === 120) expect(frame.join("\n")).toContain(formatKeyHint(["?", "Help"], f.theme));
         expect(frame.join("\n")).not.toContain("\x1b[2J");
         expect(frame).toHaveLength(layout.height);
         expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
@@ -253,7 +258,7 @@ describe("top action hints", () => {
           expect(back).toBeGreaterThan(content);
           expect(tabs).toBeGreaterThanOrEqual(0);
         }
-        expect(frame[back]).toContain(formatKeyHint(["Esc", "Close"], theme, 1, lines[back]!.includes("Esc:") ? "secondary" : "secondary-compact"));
+        expect(frame[back]).toContain(formatKeyHint(["Esc", "Close"], theme));
         expect(frame).toHaveLength(layout.height);
         expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
         expect(lines.filter((line) => /Esc:? Close/.test(line))).toHaveLength(1);

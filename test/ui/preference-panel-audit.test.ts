@@ -31,13 +31,17 @@ describe("selected-only preference audit", () => {
     const [snapshot, source] = output.split("Current library entry");
     for (const value of ["Selected snapshot", original.name, original.body, original.metadata!.description,
       "Prompt rewriting · manual", "Manually selected"]) expect(snapshot).toContain(value);
-    for (const value of [current.name, current.body, current.metadata!.description, "Task requirements · manual"]) {
+    for (const value of [current.name, current.metadata!.description, "Task requirements · manual"]) {
       expect(source).toContain(value);
       expect(snapshot).not.toContain(value);
     }
+    expect(source).toContain("Instructions");
+    expect(snapshot).not.toContain(current.body);
     expect(source).not.toContain(original.body);
     expect(output.split(original.body)).toHaveLength(2); // Never render the old snapshot twice.
-    const styled = f.panel.render(100).join("\n");
+    const initialStyle = f.panel.render(100).join("\n");
+    f.panel.handleInput(down);
+    const styled = initialStyle + "\n" + f.panel.render(100).join("\n");
     expect(styled).toContain(f.theme.fg("text", f.theme.bold("Selected snapshot")));
     expect(styled).toContain(f.theme.fg("text", f.theme.bold("Current library entry")));
     expect(styled).toContain(f.theme.fg("text", current.body));

@@ -54,7 +54,7 @@ describe("preference rendering and responsiveness", () => {
       if (listWidth >= 12) {
         const budget = listWidth - (full ? 7 : 1) - 1 - 6;
         const name = presentation.sanitizeTerminalText(entries[0]!.name);
-        expect(focused).toContain(f.theme.fg("text", f.theme.bold(truncateToWidth(name, budget, "…"))));
+        expect(focused).toContain(f.theme.fg("text", f.theme.bold(stripVTControlCharacters(truncateToWidth(name, budget, "…")))));
         expect(stripVTControlCharacters(focused)).toContain("…");
         expect(stripVTControlCharacters(focused)).toContain("› [x]");
       }
@@ -151,14 +151,14 @@ describe("preference rendering and responsiveness", () => {
     };
     check(["Enter", "Read"], ["Esc", "Back"], ["Space", "Toggle"], ["?", "Keys"], ["/", "Search"]);
     f.panel.handleInput(enter); check(["↑↓ / PgUp / PgDn", "Scroll"], ["Esc", "Back"]); f.panel.handleInput(esc);
-    f.panel.handleInput("n"); check(["Enter/Space", "Edit"], ["↑↓", "Fields"], ["Esc", "Back"], ["Ctrl+S", "Save to library"]);
+    f.panel.handleInput("n"); check(["Enter", "Edit"], ["↑↓", "Fields"], ["Esc", "Back"], ["Ctrl+S", "Save"]);
     f.panel.handleInput("Name"); f.panel.handleInput(enter);
     f.panel.handleInput(" "); check(["Enter", "Newline"], ["Esc", "Done"]);
-    f.panel.handleInput(esc); f.panel.handleInput(down); check(["Enter/Space", "Next option"]);
-    f.panel.handleInput(down); check(["Enter/Space", "Next option"]);
-    f.panel.handleInput(down); check(["Enter/Space", "Edit"]);
-    f.panel.handleInput(down); check(["Enter/Space", "Save"]);
-    expect(text(f.panel, 20)).toContain("Esc ^S Save ↑↓");
+    f.panel.handleInput(esc); f.panel.handleInput(down); check(["Enter", "Next option"]);
+    f.panel.handleInput(down); check(["Enter", "Next option"]);
+    f.panel.handleInput(down); check(["Enter", "Edit"]);
+    f.panel.handleInput(down); check(["Enter", "Save"]);
+    expect(text(f.panel, 20).split("\n").at(-1)?.trim()).toBe("Esc · ^S Save");
     f.panel.handleInput(esc); check(["Esc", "Back"], ["Enter", "Read"]);
     f.panel.handleInput("x"); check(["y", "Delete"], ["Esc", "Back"]);
   });
@@ -235,7 +235,7 @@ describe("preference rendering and responsiveness", () => {
     expect(text(f.panel)).toContain("Draft instr!uction");
     expect(text(f.panel)).toContain("Second line");
     expect(highlightedRow(f.panel)).toMatch(/Type:.*● Task requirements/);
-    expect(shortcuts()).toContain("Enter/Space Next option");
+    expect(shortcuts()).toContain("Enter Next option");
     f.panel.handleInput(esc);
     expect(text(f.panel)).not.toContain("Draft name");
     expect(text(f.panel)).not.toContain("Save new preference");
@@ -289,13 +289,14 @@ describe("preference rendering and responsiveness", () => {
     f.panel.invalidate();
     const lines = f.panel.render(100);
     const preview = lines.flatMap((line) => line.includes(" │ ") ? [line.split(" │ ")[1]!] : []);
-    expect(preview.slice(0, 8).map((line) => stripVTControlCharacters(line).trim())).toEqual([
-      a.name, "Prompt rewriting", "", "简短说明 😀", "", "Keep **literal** text.", "", "第二段�[2J",
+    expect(preview.slice(0, 10).map((line) => stripVTControlCharacters(line).trim())).toEqual([
+      a.name, "Prompt rewriting", "Global", "", "简短说明 😀", "", "Instructions", "Keep **literal** text.", "", "第二段�[2J",
     ]);
     expect(preview[0]).toContain(f.theme.fg("text", f.theme.bold(a.name)));
     expect(preview[1]).toContain(f.theme.fg("muted", "Prompt rewriting"));
-    expect(preview[3]).toContain(f.theme.fg("muted", entry.metadata.description));
-    expect(preview[5]).toContain(f.theme.fg("text", "Keep **literal** text."));
+    expect(preview[4]).toContain(f.theme.fg("muted", entry.metadata.description));
+    expect(preview[6]).toContain(f.theme.fg("muted", f.theme.bold("Instructions")));
+    expect(preview[7]).toContain(f.theme.fg("text", "Keep **literal** text."));
     const chrome = lines.join("\n");
     expect(chrome).not.toContain("\x1b[2J");
     expect(chrome).not.toContain(CURSOR_MARKER);
@@ -311,6 +312,30 @@ describe("preference rendering and responsiveness", () => {
     expect(f.panel.render(100).join("\n")).toContain(f.theme.fg("warning", "⚠ Select an Unsent original or open Revise to change preferences."));
     expect(f.updateSelection).not.toHaveBeenCalled();
     expect(f.repo.save).not.toHaveBeenCalled();
+  });
+
+  it.each(["dark", "light"])("scrolls long Library instructions independently of the selected row (%s)", async (name) => {
+    const entry = { ...a, name: "Long 中文😀", body: Array.from({ length: 45 }, (_, i) => `Instruction ${i} 中文😀`).join("\n") };
+    const f = setup([], "", name, [entry, b]); await loaded(f.panel);
+    const panes = () => f.panel.render(100).map(line => stripVTControlCharacters(line).split(" │ "));
+    const initial = panes();
+    const y = initial.findIndex(([left, right]) => left!.includes("Search:") && right === entry.name);
+    expect(y).toBeGreaterThan(0);
+    const x = visibleWidth(initial[y]![0]!) + 3;
+    expect(initial.map(([, right]) => right)).toContain("Instructions");
+    expect(initial.map(([, right]) => right).join("\n")).not.toContain("Instruction 44");
+    const wheel = { type: "wheel", button: "none", x, y, screenX: x, screenY: y, width: 100, height: 24,
+      shift: false, alt: false, ctrl: false, wheelDelta: 100 } as const;
+    expect(f.panel.handleMouse(wheel)).toEqual({ handled: true, render: true });
+    const end = panes();
+    expect(end.map(([left]) => left)).toEqual(initial.map(([left]) => left));
+    expect(end.map(([, right]) => right)).toContain("Instruction 44 中文😀");
+    expect(f.panel.handleMouse({ ...wheel, wheelDelta: -100 })).toEqual({ handled: true, render: true });
+    expect(panes()).toEqual(initial);
+    f.panel.handleInput(down);
+    expect(panes()[y]![1]).toBe(b.name);
+    expect(panes()[y]![0]?.length).toBe(initial[y]![0]?.length);
+    expect(f.updateSelection).not.toHaveBeenCalled();
   });
 
   it.each(["dark", "light"])("keeps load/write/validation failures visible and semantic at short sizes (%s)", async (name) => {

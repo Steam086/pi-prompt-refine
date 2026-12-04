@@ -6,7 +6,7 @@ import { selectTaskOriginal, taskGroups, type TaskDisplayRecord } from "./histor
 import { runId, taskId } from "./app/operation-contract.js";
 import type { HistoryStorageStatus } from "./history-store.js";
 import { fittingHints, panelConfirmation, panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
-import { confirmationKeyHints, fittingKeyHints, formatKeyHint, passiveHeaderHints, type KeyHint } from "./key-hints.js";
+import { confirmationKeyHints, fittingKeyHints, passiveHeaderHints, type KeyHint } from "./key-hints.js";
 import { sanitizeTerminalText } from "./presentation.js";
 import { selectionWindow } from "./selection-window.js";
 import type { InlinePreferences } from "./inline-preferences.js";
@@ -677,11 +677,22 @@ export class TaskPanel {
       highlight(this.content.muted(continuation) + gap + this.theme.fg(row.original ? "text" : "muted", clipped)),
       this.content.muted(continuation.trimEnd())];
   }
-  private renderEmptyBody(width: number, height: number, showNewDraft: boolean): readonly string[] {
-    const status = this.content.wrapped(this.content.muted("No current prompts."), width);
-    if (!showNewDraft) return status;
-    const newDraft = formatKeyHint(["n", width >= 11 ? "New draft" : width >= 5 ? "New" : ""], this.theme);
-    return status.length < height ? [...status, newDraft] : [newDraft];
+  private renderEmptyBody(width: number, height: number, showNewDraft: boolean, center = false): readonly string[] {
+    const title = wrapTextWithAnsi("No current prompts.", width).map(line => this.theme.fg("text", line));
+    const body = [...title];
+    if (showNewDraft) {
+      const action = this.theme.fg("accent", this.theme.bold("n") + (width >= 11 ? " New draft" : width >= 5 ? " New" : ""));
+      if (center) {
+        const guide = wrapTextWithAnsi("Refine a prompt or create a new draft.", width);
+        if (height >= title.length + guide.length + 3) body.push("", ...guide.map(line => this.content.muted(line)), "");
+      }
+      if (height <= title.length) body.length = 0;
+      body.push(action);
+    }
+    if (!center) return body;
+    const top = Math.max(0, Math.floor((height - body.length) / 2));
+    return [...Array<string>(top).fill(""), ...body.map(line =>
+      " ".repeat(Math.max(0, Math.floor((width - visibleWidth(line)) / 2))) + line)];
   }
   private earlierHeading(entries: TaskEntries, width: number): string {
     const symbol = this.earlierExpanded ? "▾" : "▸";
@@ -709,7 +720,7 @@ export class TaskPanel {
     if (this.document) return this.renderDocument(width);
     if (this.deletion) {
       const title = this.theme.fg("warning", this.theme.bold(`Delete ${this.deletion.label}?`));
-      const hints = confirmationKeyHints(["Esc / n", "Cancel"], ["y", "Delete"], layout.innerWidth, this.theme);
+      const hints = confirmationKeyHints(["Esc", "Cancel"], ["y", "Delete"], layout.innerWidth, this.theme);
       const details = this.content.wrapped("Running requests will be stopped. Queued requests and saved Refine history will be removed.",
         Math.min(layout.innerWidth, 56));
       return panelConfirmation(layout, title, hints, details, (text) => this.theme.fg("borderMuted", text));
@@ -755,7 +766,7 @@ export class TaskPanel {
       const focus: KeyHint[] = inline ? [["Tab", "Preferences"], ["o", (this.reading ? "Select" : "Read original").padEnd("Read original".length)]]
         : selected ? [["Tab", (this.reading ? "Select" : "Read").padEnd("Select".length)]] : [];
       footer = passiveHeaderHints(
-        [back, ...primary, ...usageHint, ["?", "Help"], ...preferences, ...focus, ...storage, ["←→", "Tabs"]],
+        [back, ...primary, ["?", "Help"], ...usageHint, ...preferences, ...focus, ...storage, ["←→", "Tabs"]],
         [actionWidth < 9 || stop && actionWidth < 36 || showEmpty && !newDraftInBody && actionWidth < 16 ? ["Esc", ""] : back,
           ...(showEmpty && !newDraftInBody && actionWidth < 16 && this.actions.editOriginal
             ? [["n", actionWidth < 11 ? "" : "New"] as const, ...compact(primary.filter(([key]) => key !== "n"))] : compact(primary)), ["?", "Help"],
@@ -801,7 +812,7 @@ export class TaskPanel {
       footer = fittingKeyHints([...core, ...contextual, help, ...scroll, ...secondary, ...remaining.filter((hint) => !contextual.includes(hint))],
         actionWidth, this.theme, actionWidth < 60 ? " " : " · ");
     }
-    const title = this.inspecting ? (other ? "Compare results" : "Prompt details") : "Prompt refine";
+    const title = this.inspecting ? (other ? "Compare results" : "Prompt details") : "Refine";
     const feedback = this.notice ? this.theme.fg(this.noticeColor, sanitizeTerminalText(this.notice)) : "";
     const selectedEarlier = selected?.record.archivedAt !== undefined;
     const earlier = this.retainedEarlier ? this.content.muted(layout.innerWidth >= 40 ? "Earlier · kept open" : "Earlier") : selectedEarlier ? this.content.muted("Earlier") : "";
@@ -833,7 +844,7 @@ export class TaskPanel {
     const leftWidth = split ? Math.min(layout.innerWidth >= 120 ? 48 : 36, Math.floor(layout.innerWidth / 3)) : layout.innerWidth;
     const rightWidth = split ? layout.innerWidth - leftWidth - 3 : layout.innerWidth;
     const rowHeight = split && layout.innerWidth >= 100 && height >= 24 ? 3 : 1;
-    const empty = showEmpty ? this.renderEmptyBody(leftWidth, height - Number(earlierCount > 0), newDraftInBody)
+    const empty = showEmpty && rows.length ? this.renderEmptyBody(leftWidth, height - Number(earlierCount > 0), newDraftInBody)
       .slice(0, Math.max(0, height - Number(earlierCount > 0))) : [];
     const list = !this.inspecting && !this.retainedEarlier && (split || !this.reading && !this.preferenceFocus) && rows.length
       ? [...empty, ...this.renderList(entries, selected, leftWidth, height - empty.length, rowHeight)] : [];
@@ -886,7 +897,7 @@ export class TaskPanel {
       const showSummary = split || reading || !rows.length;
       const right = !showSummary ? [] : selected ? this.pane(selected, rightWidth, height, true, false, true,
         split ? origin(leftWidth + 3) : reading ? bodyOrigin : undefined, animateRun)
-        : this.renderEmptyBody(rightWidth, height, newDraftInBody);
+        : this.renderEmptyBody(rightWidth, height, newDraftInBody, !earlierCount);
       body = Array.from({ length: height }, (_, i) => {
         if (!split) return (showSummary ? right : list)[i] ?? "";
         const line = list[i] ?? "";

@@ -57,18 +57,10 @@ export class InlinePreferences {
   }
   get preferenceLibrary(): PreferenceLibrary { return this.library; }
   get loading(): boolean { return this.progress.active; }
-  listHeight(): number {
+  get highlightedEntry(): RevisionPreference | undefined {
     const position = this.id === undefined ? undefined : this.positions.get(this.id);
     const target = this.id === undefined ? undefined : this.target(this.id);
-    if (!position || !target) return 1;
-    const entries = this.entries(target.selected, position);
-    return 1 + Number(position.searching || !!position.search.getValue()) + Math.max(1, entries.length);
-  }
-  get highlightedKey(): string | undefined {
-    const position = this.id === undefined ? undefined : this.positions.get(this.id);
-    const target = this.id === undefined ? undefined : this.target(this.id);
-    const entry = position && target && this.highlighted(target.selected, position);
-    return entry && preferenceKey(entry);
+    return position && target && this.highlighted(target.selected, position);
   }
   set focused(value: boolean) { this.hostFocused = value; this.updateFocus(); }
   private updateFocus(): void {
@@ -218,7 +210,8 @@ export class InlinePreferences {
         if (this.progress.active && !local) return;
         const warning = !this.progress.active && local ? this.snapshotWarning(local) : undefined;
         const parts = [entry.name, ...(warning ? [warning] : []), local ? "Selected snapshot" : "Library entry",
-          ...(entry.metadata?.kind === "result" ? [RESULT_NOTE_HINT] : []), (local ?? entry).body];
+          ...(entry.metadata?.kind === "result" ? [RESULT_NOTE_HINT] : []),
+          this.options.simple ? `Instructions\n${(local ?? entry).body}` : (local ?? entry).body];
         const source = this.library.entries.find((item) => preferenceKey(item) === preferenceKey(entry));
         if (local && warning && source) parts.push("Current library entry", source.body);
         const text = parts.join("\n\n");
@@ -295,7 +288,7 @@ export class InlinePreferences {
     const initialLoad = !this.loaded && this.progress.active;
     const showLoading = this.loaded ? this.progress.visible : initialLoad && target.selected.length > 0;
     const selectionCount = truncateToWidth(heading + muted(`${target.selected.length} selected${showLoading ? " · Loading…" : ""}`), width, "…");
-    const result = simple && height === 1 && !this.document ? [] : [selectionCount];
+    const result = simple && (height === 1 || this.document) ? [] : [selectionCount];
     const errors = [...new Set(Object.values(this.library.errors))];
     const warning = showWarning ? this.warning : "";
     if (warning && result.length < height) result.push(truncateToWidth(this.theme.fg("warning", `⚠ ${clean(warning)}`), width, "…"));
@@ -339,11 +332,12 @@ export class InlinePreferences {
       const item = entries[row]!;
       const key = preferenceKey(item);
       const local = target.selected.find((selected) => preferenceKey(selected) === key);
-      const active = this.active && key === position.key;
+      const current = this.active && key === position.key;
+      const active = current && !(simple && position.searching);
       const warning = local && this.snapshotWarning(local);
       if (result.length < height) onRow?.(key, result.length);
       result.push(renderPreferenceRow({ width, name: local?.name ?? item.name, scope: item.scope,
-        selected: !!local, focused: active, cursor: active ? "›" : " ", warning: warning || undefined,
+        selected: !!local, focused: active, cursor: active ? "›" : current ? "·" : " ", warning: warning || undefined,
         showStatus: false, prefixColor: "text", hideSource: simple }, this.theme));
       if (spacious) {
         const summary = showDescription ? (local ?? item).metadata?.description : undefined;

@@ -28,7 +28,7 @@ export function resultHeading(options: SummaryOptions, theme: PresentationTheme,
     : state.phase === "error" ? `! Failed · ${time}`
       : state.phase === "idle" ? "Refine"
         : state.pendingSend ? `◌ Send pending · ${time}` : `✓ Done · ${time}`;
-  const color = state.phase === "error" ? "warning" : state.phase === "ready" && !state.pendingSend ? "success" : "accent";
+  const color = state.phase === "error" ? "error" : state.phase === "ready" && !state.pendingSend ? "success" : "accent";
   const warning = state.budget && (state.budget.status !== "ok" || state.budget.message) ? theme.fg("warning", " ⚠") : "";
   return theme.fg(color, theme.bold(label)) + warning;
 }

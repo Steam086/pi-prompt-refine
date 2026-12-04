@@ -15,20 +15,28 @@ describe.each(["regular", "fullscreen"] as const)("centered quick reader fallbac
     tui.addChild(new Text("conversation\n".repeat(45), 0, 0));
     tui.addChild(editor); tui.addChild(footer); tui.setFocus(editor);
     const reader = new QuickReader();
+    const ready = record(1);
+    ready.candidate!.text = "First line\n".repeat(40) + "Last line";
+    const pending = { ...ready, status: "generating" as const, candidate: undefined };
+    let target: typeof ready = pending;
     const keys: string[] = [];
     const component = {
       focused: false,
-      render: (width: number) => reader.render(width, terminal.rows, record(1), undefined, false, 0, getThemeByName("dark")!),
+      render: (width: number) => reader.render(width, terminal.rows, target, undefined, false, 0, getThemeByName("dark")!, "overlay"),
       handleInput: (key: string) => { keys.push(key); },
       invalidate() {},
     };
     tui.start();
     const overlay = tui.showOverlay(component, REFINE_OVERLAY_OPTIONS);
     try {
-      for (const [columns, rows, footerText] of [[100, 40, "footer"], [100, 40, "widget\nfooter\nextra"], [60, 20, "footer"]] as const) {
+      for (const [columns, rows, footerText, run, height] of [
+        [100, 40, "footer", pending, 16], [100, 40, "widget\nfooter\nextra", ready, 16], [60, 20, "footer", ready, 9],
+      ] as const) {
+        target = run;
         Object.assign(terminal, { columns, rows }); footer.setText(footerText); tui.requestRender(); tui.renderNow();
         const bounds = overlay.getBounds()!;
-        expect(bounds.row).toBe(Math.floor((rows - bounds.height) / 2));
+        expect(bounds.height).toBe(height);
+        expect(bounds.row).toBe(Math.floor((rows - height) / 2));
         expect(overlay.isFocused()).toBe(true);
         input("a");
         expect(editor.getValue()).toBe("host draft");

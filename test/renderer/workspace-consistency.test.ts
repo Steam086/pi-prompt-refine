@@ -99,20 +99,20 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
             : theme.fg("muted", ` ${tab} `));
         }
         const bodyText = (line: string) => strip(line).slice(1, -1).trim();
-        expect(bodyText(line), name).toMatch(/^(?:Prompt refine|Usage|Settings|[A-Za-z]+ characters)/);
+        expect(bodyText(line), name).toMatch(/^(?:Refine|Usage|Settings|[A-Za-z]+ characters)/);
         const divider = lines.findIndex((line, i) => i > row && /^─+$/u.test(bodyText(line)));
         expect(divider, name).toBeGreaterThan(row);
         const hints = frameHints(lines);
         const hintStrip = hints.join("\n");
         expect(hints, name).toHaveLength(1);
         expect(frameHeader(lines).length, name).toBeLessThanOrEqual(2);
-        expect(hintStrip, name).not.toContain("\x1b[1m");
-        expect(hintStrip, name).toContain(`${theme.fg("muted", `${action[0]}:`)} ${theme.fg("muted", action[1])}`);
+        expect(hintStrip, name).toContain("\x1b[1m");
+        expect(hintStrip, name).toContain(`${theme.fg("text", theme.bold(action[0]))} ${theme.fg("muted", action[1])}`);
         expect(bodyText(lines[divider + 1]!), name).not.toBe("");
         expect(strip(hintStrip), name).not.toMatch(/\s(?:Space|←|→|d|m|f): /);
-        if (active === "Settings") expect(strip(hintStrip), name).toMatch(/↑↓: Move|Tab: Presets/);
-        if (active === "Prompts") expect(hintStrip).toContain(`${theme.fg("muted", "a:")} ${theme.fg("muted", "Editor only")}`);
-        if (active !== "Settings") expect(strip(hintStrip)).toContain("?: Help");
+        if (active === "Settings") expect(strip(hintStrip), name).toMatch(/↑↓ Move|Tab Presets/);
+        if (active === "Prompts") expect(hintStrip).toContain(`${theme.fg("text", theme.bold("a"))} ${theme.fg("muted", "Editor only")}`);
+        if (active !== "Settings") expect(strip(hintStrip)).toContain("? Help");
         expect(divider, name).toBe(row + 2);
         expect(lines.at(-2)!, name).toContain(hints[0]!);
         return lines;
@@ -236,7 +236,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(saveContext).not.toHaveBeenCalled();
         input("\x1b[A"); input("\x1b[A"); input("\x1b[A"); input("\r"); // From Optimization prompt to History characters.
         const number = passivePage("Settings / number", "Settings", ["Esc", "Cancel"]);
-        expect(strip(frameHints(number).join("\n"))).toMatch(/(?:Enter|↵): Stage/);
+        expect(strip(frameHints(number).join("\n"))).toMatch(/(?:Enter|↵) Stage/);
         const rule = number.findIndex((line, index) => index > 0 && /^─+$/u.test(strip(line).slice(1, -1).trim()));
         expect(strip(number[rule + 1])).toContain("› Value: 16000");
         input("\t"); input("\x1b[C");
@@ -249,7 +249,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(frame("Settings / validation").join("\n")).toContain(theme.fg("warning", "Enter 0–100000 characters (whole numbers)."));
         Object.assign(terminal, { columns: 32, rows: 9 }); workspace.invalidate();
         const short = frame("Settings / validation after resize", false).join("\n");
-        expect(short).toContain(`${theme.fg("muted", "Esc")} ${theme.fg("muted", "Cancel")}`);
+        expect(short).toContain(`${theme.fg("text", theme.bold("Esc"))} ${theme.fg("muted", "Cancel")}`);
         expect(short).toContain(theme.getFgAnsi("warning") + "Enter 0–100000");
         expect(strip(short)).toContain("› Value: -1");
         Object.assign(terminal, { columns, rows }); workspace.invalidate();

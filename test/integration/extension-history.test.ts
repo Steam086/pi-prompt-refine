@@ -260,7 +260,7 @@ describe("main request deletion shortcut", () => {
     harness.holdPanel();
     const view = shortcut(harness, "ctrl+\\")(harness.context);
     harness.panelInput("w");
-    expect(harness.panelLines(100).join("\n")).toContain("x: Stop");
+    expect(harness.panelLines(100).join("\n")).toContain("x Stop");
     expect(harness.panelLines(100).join("\n")).not.toContain("d: Delete");
     harness.panelInput("d");
     expect(harness.panelLines().join("\n")).toMatch(/Delete run #\d+\?/);

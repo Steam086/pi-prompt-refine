@@ -3,7 +3,7 @@ import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { HistoryStorageStatus } from "../history-store.js";
 import { fittingHints, panelHeader, type PanelLayout } from "../panel-layout.js";
 import { fittingKeyHints, keyHelpSections, type KeyHint } from "../key-hints.js";
-import { sanitizeTerminalText } from "../presentation.js";
+import { READING_WIDTH, sanitizeTerminalText } from "../presentation.js";
 import { truncatedOutputHint } from "../usage.js";
 import { pending, type TaskContent, type TaskRow } from "./task-content.js";
 
@@ -35,6 +35,7 @@ export function renderTaskDocument(
   layout: PanelLayout, page: TaskDocument,
   options: TaskDocumentOptions, theme: Theme, content: TaskContent,
 ): { lines: string[]; scroll: number; viewport: number } {
+  const width = Math.min(layout.innerWidth, READING_WIDTH);
   const body: string[] = [];
   let help: string[] = [];
   let title = "Available actions";
@@ -47,7 +48,7 @@ export function renderTaskDocument(
     else {
       body.push(content.muted(`${record.input.model.provider}/${record.input.model.id} · Thinking ${record.input.thinkingLevel ?? "default"}`));
       if (options.audit) body.push(content.muted("p Submitted preferences · read-only"));
-      body.push(...content.usageDetails(row, layout.innerWidth));
+      body.push(...content.usageDetails(row, width));
     }
   } else if (page.kind === "storage") {
     title = "History storage";
@@ -61,15 +62,15 @@ export function renderTaskDocument(
       "clear-error": "Could not clear file · saving paused until reload",
     };
     const failed = status.state.endsWith("error");
-    const warning = ["cleared", "disabled", "no-session-file", "unavailable"].includes(status.state);
+    const warning = status.state === "unavailable";
     const label = theme.fg(failed ? "error" : warning ? "warning" : "muted", labels[status.state]);
     const counts = [
       status.memoryOnlyIds.length ? theme.fg("warning", `${status.memoryOnlyIds.length} memory-only / pending`) : "",
       status.omittedIds.length ? theme.fg("warning", `${status.omittedIds.length} capacity omissions`) : "",
     ].filter(Boolean);
-    const separator = theme.fg("warning", " · ");
+    const separator = theme.fg("muted", " · ");
     const summary = status.state === "saving" || status.state === "saved"
-      ? fittingHints([truncateToWidth(label, layout.innerWidth, "…"), ...counts], layout.innerWidth, separator)
+      ? fittingHints([truncateToWidth(label, width, "…"), ...counts], width, separator)
       : [label, ...counts].join(separator);
     body.push(summary,
       "", content.heading("File"), theme.fg("text", sanitizeTerminalText(status.path ?? "Not available")),
@@ -118,12 +119,12 @@ export function renderTaskDocument(
     body.push(content.muted("Prompts shows the current round and Earlier records."), "");
     if (!options.inspecting && !options.retainedEarlier) hints.push(["← / →", "Switch Prompts and Settings"]);
     if (options.storage) hints.push(["b", "History storage status and file location"]);
-    help = [...keyHelpSections([{ title: "Shortcuts", hints }], layout.innerWidth, theme),
+    help = [...keyHelpSections([{ title: "Shortcuts", hints }], width, theme),
       ...content.wrapped(["", content.muted("Read-only help. Return with Esc before using these actions."),
         ...(options.shortcutHelp?.length ? ["", ...options.shortcutHelp.map(line => content.muted(line))] : []),
-      ].join("\n"), layout.innerWidth)];
+      ].join("\n"), width)];
   }
-  const lines = [...content.wrapped(body.join("\n"), layout.innerWidth), ...help];
+  const lines = [...content.wrapped(body.join("\n"), width), ...help];
   const footer = fittingKeyHints([["Esc", "Back"], ["↑↓", "Scroll"],
     ...(page.kind === "usage" && options.audit ? [["p", "Submitted preferences"] as const] : [])], layout.innerWidth, theme);
   const heading = content.heading(title);

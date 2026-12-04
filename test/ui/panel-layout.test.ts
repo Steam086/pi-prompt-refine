@@ -40,7 +40,7 @@ describe("workspace tabs", () => {
     vi.spyOn(theme, "bold").mockImplementation((text) => `\x1b[1m${text}\x1b[22m`);
     vi.spyOn(theme, "underline").mockImplementation((text) => `\x1b[4m${text}\x1b[24m`);
     for (const width of [12, 24, 30, 40, 100, 160]) for (const active of WORKSPACE_PAGES) {
-      const layout = panelGeometry(width, 40, width, false, false, 0);
+      const layout = panelGeometry(width, 40, { maxWidth: width, topSeparator: false, horizontalPadding: 0 });
       const tabs = workspaceTabs(layout, active, theme);
       const plain = stripVTControlCharacters(tabs.join("\n"));
       expect(plain).not.toMatch(/[←→]/);
@@ -58,14 +58,14 @@ describe("workspace tabs", () => {
 
   it.each(["dark", "light"])("shares flat one-row tabs between pages and groups (%s)", (name) => {
     const theme = getThemeByName(name)!;
-    const layout = panelGeometry(100, 40, 100, false, false, 0);
+    const layout = panelGeometry(100, 40, { maxWidth: 100, topSeparator: false, horizontalPadding: 0 });
     const groups = panelTabs(layout, ["Context", "Optimizer", "Advanced"], 0, theme);
     expect(groups.join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Context "))));
     expect(workspaceTabs(layout, "Prompts", theme).map(stripVTControlCharacters)).toEqual([
       " Prompts    Settings ",
     ]);
     for (const height of [1, 4, 8, 12, 40]) {
-      const compact = panelGeometry(12, height, 12, false, false, 0);
+      const compact = panelGeometry(12, height, { maxWidth: 12, topSeparator: false, horizontalPadding: 0 });
       const tabs = workspaceTabs(compact, "Settings", theme);
       expect(tabs).toHaveLength(compact.bodyHeight < 4 ? 0 : 1);
     }
@@ -74,7 +74,7 @@ describe("workspace tabs", () => {
 
 describe("frame action placement", () => {
   it("keeps child page shortcuts at the bottom when status wraps onto its own row", () => {
-    const layout = panelGeometry(36, 12, 36, false, false, 0);
+    const layout = panelGeometry(36, 12, { maxWidth: 36, topSeparator: false, horizontalPadding: 0 });
     const title = "Edit original prompt";
     const actions = "Esc Back · Enter Save";
     const render = (status: string) =>
@@ -90,7 +90,7 @@ describe("frame action placement", () => {
   });
 
   it("keeps tabbed headlines to two rows and fixes action columns below the content", () => {
-    const layout = panelGeometry(40, 12, 40, false, false, 0);
+    const layout = panelGeometry(40, 12, { maxWidth: 40, topSeparator: false, horizontalPadding: 0 });
     const body = ["Original 中文😀", "Result", "Last line"];
     const first = panelHeader(layout, ["Title", "Status"], [" Tabs "], "Esc Back · Enter Inspect");
     const next = panelHeader(layout, ["Title", ""], [" Tabs "], "Esc Back · Enter Select");

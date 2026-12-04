@@ -2,7 +2,8 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatKeyHint } from "../../src/key-hints.js";
 import { composeRevision, selectPreference } from "../../src/revision-preferences.js";
-import { workspaceHeight, workspaceLayout, workspaceViewport } from "../../src/workspace-overlay.js";
+import { quickPanelHeight, workspaceHeight, workspaceLayout, workspaceViewport } from "../../src/workspace-overlay.js";
+import { stripVTControlCharacters } from "node:util";
 import { a, altP, b, backTab, bringBack, ctrlS, down, enter, esc, left, loaded, right, save, tab, text, unsentWorkspaceSetup, workspaceSetup } from "../support/preference-panel.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -45,11 +46,11 @@ describe("Unsent preference selection", () => {
       const shell = workspaceViewport(width, f.terminal.rows).framed ? 1 : 0;
       for (const child of [false, true]) {
         if (child) { w.handleInput("p"); await loaded(w); }
-        const paneWidth = child ? layout.innerWidth >= 76 ? Math.floor(layout.innerWidth * 0.43) : layout.innerWidth
+        const paneWidth = child ? layout.innerWidth >= 76 ? Math.floor(Math.min(132, layout.innerWidth) * 0.43) : layout.innerWidth
           : layout.innerWidth >= 72 ? Math.min(48, Math.floor(layout.innerWidth / 3)) : layout.innerWidth;
         const labels = paneWidth >= 28 ? [" Global", "Project"] : ["G", "P"];
         const frame = w.render(width);
-        const rows = frame.filter((line) => labels.some((label) => line.includes(f.theme.fg("muted", label))));
+        const rows = frame.filter((line) => /\[[x ]\]/.test(line) && labels.some((label) => line.includes(f.theme.fg("muted", label))));
         expect(rows, JSON.stringify({ width, child, paneWidth })).toHaveLength(2);
         for (const [index, row] of rows.entries()) {
           const label = labels[index]!;
@@ -73,6 +74,29 @@ describe("Unsent preference selection", () => {
     expect(f.controller.getRecord(f.originals[0]!.id)!.input.preferences).toHaveLength(1);
     expect(f.run).not.toHaveBeenCalled(); expect(f.complete).not.toHaveBeenCalled();
     expect(f.repo.save).not.toHaveBeenCalled(); w.dispose();
+  });
+
+  it("shows a short summary in the capped Preferences child without changing its Enter-to-read behavior", async () => {
+    const f = unsentWorkspaceSetup(); const w = f.workspace;
+    f.library.entries[0]!.metadata = { kind: "task", activation: "manual", description: "Keep this brief." };
+    w.handleInput("p"); await loaded(w);
+    const frame = () => w.render(100, undefined, true).map(stripVTControlCharacters);
+    const list = frame();
+    expect(list).toHaveLength(quickPanelHeight(f.terminal.rows));
+    expect(list.join("\n")).toContain("Keep this brief.");
+    expect(list.join("\n")).not.toContain(a.body);
+    expect(list.at(-2)).toContain("o Read");
+    for (const open of ["o", enter]) {
+      w.handleInput(open);
+      const reading = frame();
+      expect(reading).toHaveLength(list.length);
+      expect(reading.join("\n")).toContain(a.body);
+      w.handleInput(enter); expect(frame()).toEqual(reading);
+      w.handleInput(esc); expect(frame()).toEqual(list);
+    }
+    expect(f.complete).not.toHaveBeenCalled();
+    expect(f.controller.getRecord(f.originals[0]!.id)!.input.preferences).toBeUndefined();
+    w.dispose();
   });
 
   it.each([{ name: "Esc", key: esc }, { name: "Tab", key: tab }, { name: "Shift+Tab", key: backTab }])("returns to tasks with $name without toggling, submitting or discarding selections", async ({ key }) => {
@@ -309,7 +333,7 @@ describe("Unsent preference selection", () => {
     w.openHistory(true);
     if (f.position.selectedTaskId !== f.originals[0]!.taskId) w.handleInput("\x1b[B");
     expect(f.position.selectedTaskId).toBe(f.originals[0]!.taskId);
-    expect(text(w, 160)).toContain("p: Preferences");
+    expect(text(w, 160)).toContain("p Preferences");
     w.handleInput("p"); await loaded(w);
     expect(text(w)).toContain("Preferences · Unsent original");
     w.handleInput(" "); w.handleInput(esc);

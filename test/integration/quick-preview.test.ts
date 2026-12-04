@@ -87,9 +87,9 @@ describe("quick preview transactions", () => {
     expect(screen(h)).toContain("v Expand [2 notes]");
     expect(screen(h)).not.toContain("Check the inputs.");
     h.panelInput("\x1b[B");
-    expect(screen(h)).toContain("Lines 2–2/5");
+    expect(screen(h)).toContain("Lines 2–3/5");
     h.panelInput("v");
-    expect(screen(h)).toContain("Lines 2–4/");
+    expect(screen(h)).toContain("Lines 2–3/");
     expect(screen(h)).toContain("Result notes below");
     expect(screen(h)).not.toContain("Refined prompt");
     h.panelInput("\x1b[F");
@@ -125,7 +125,7 @@ describe("quick preview transactions", () => {
     };
 
     let view = open(h);
-    expect(screen(h).split("\n")[3]).toMatch(/^│ Queued +│$/);
+    expect(screen(h).split("\n")[3]).toMatch(/^│  Queued +│$/);
     await tick(0);
     h.panelInput("\x1c"); await view;
 
@@ -136,7 +136,7 @@ describe("quick preview transactions", () => {
     await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(5);
     const before = screen(h).split("\n");
-    expect(before[1]).toContain("Prompt refine");
+    expect(before[1]).toMatch(/^│\s+Refine\s/);
     expect(before[2]).toContain("⠹ Refining · 0s");
     await tick(1);
     expect(screen(h).split("\n")).toEqual(before.map((line, i) => i === 2 ? line.replace("⠹", "⠸") : line));
@@ -179,13 +179,13 @@ describe("quick preview transactions", () => {
     const view = open(h);
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledOnce());
     expect(screen(h)).toMatch(/[\u2801-\u28ff] Refining/);
-    expect(h.panelLines(100)).toHaveLength(6);
+    expect(h.panelLines(100)).toHaveLength(16);
     h.panelInput("?");
     finish(refinement("First ready prompt"));
     await flushPromises();
     expect(screen(h)).toContain("Refine · Help");
     expect(screen(h)).not.toContain("v Back");
-    expect(h.panelLines(100).length).toBeLessThanOrEqual(12);
+    expect(h.panelLines(100)).toHaveLength(16);
     h.panelInput("\x1b");
     expect(screen(h)).toContain("First ready prompt");
     expect(screen(h)).toContain("v Back");
@@ -212,7 +212,7 @@ describe("quick preview transactions", () => {
     h.complete.mockResolvedValueOnce(output);
     h.panelInput("\x13");
     await vi.waitFor(() => expect(screen(h)).toContain("In Your Own Words: Intent after Revise."));
-    expect(h.panelLines(100)).toHaveLength(height + 1);
+    expect(h.panelLines(100)).toHaveLength(height);
     h.panelInput("\x1b"); await view;
     view = open(h);
     expect(screen(h)).toContain("Intent after Revise.");
@@ -388,7 +388,7 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1c"); await quick;
     h.setEditorText("");
     const workspace = open(h);
-    expect(screen(h)).toContain("Prompt refine");
+    expect(screen(h).split("\n")[1]).toMatch(/^│\s+Refine\s/);
     expect(screen(h)).toContain("Running");
     h.panelInput("\x1b"); await workspace;
     expect(h.complete.mock.calls[0]![2].signal.aborted).toBe(false);
@@ -396,7 +396,7 @@ describe("quick preview transactions", () => {
     result.resolve(refinement("Finished while hidden"));
     await flushPromises();
     const reopened = open(h);
-    expect(screen(h)).toContain("Prompt refine");
+    expect(screen(h).split("\n")[1]).toMatch(/^│\s+Refine\s/);
     expect(screen(h)).toContain("Finished while hidden");
     h.panelInput("\x1b"); await reopened;
     expect(h.complete).toHaveBeenCalledOnce();
@@ -558,7 +558,8 @@ describe("quick preview transactions", () => {
 
   it.each([false, true])("keeps a pending revision read-only in the same reader (expanded=%s)", async expanded => {
     const h = await makeHarness();
-    h.complete.mockResolvedValueOnce(refinement("Previous first\nPrevious second\nPrevious third"));
+    const previous = ["Previous first", ...Array.from({ length: 17 }, (_, i) => `Previous line ${i + 2}`), "Previous last"];
+    h.complete.mockResolvedValueOnce(refinement(previous.join("\n")));
     h.holdPanel();
     const view = open(h);
     await flushPromises();
@@ -576,12 +577,11 @@ describe("quick preview transactions", () => {
     expect(pending.split("\n")[1]).toContain("Refine · ← Run 2/2 →");
     expect(pending.split("\n")[3]).toMatch(/[\u2801-\u28ff] Revising/);
     expect(pending).toContain("Editor changed");
-    if (!expanded) {
-      expect(pending).toContain("Previous first");
-      expect(pending).toContain("Previous second…");
-      h.panelInput("\x1b[B");
-    }
-    expect(screen(h)).toContain("Previous third");
+    expect(pending).toContain("Previous first");
+    expect(pending).not.toContain("Previous last");
+    if (!expanded) expect(pending).toContain("Previous line 10…");
+    h.panelInput("\x1b[F");
+    expect(screen(h)).toContain("Previous last");
     expect(pending).toContain("Esc Cancel revision");
     expect(pending).not.toMatch(/a Accept|f Revise/);
     expect(h.panelLines(100)).toHaveLength(height);
@@ -607,7 +607,7 @@ describe("quick preview transactions", () => {
     const ready = screen(h);
     expect(ready).toContain("Refine · ← Run 2/2 → · Ready");
     expect(ready).toContain("Revised candidate");
-    expect(ready).not.toContain("Previous third");
+    expect(ready).not.toContain("Previous last");
     expect(ready).toContain(expanded ? "v Back" : "v Expand");
     expect(h.panelLines(100)).toHaveLength(height);
     if (expanded) { h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand"); }

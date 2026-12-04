@@ -89,7 +89,7 @@ describe("workspace terminal rendering", () => {
         tui.requestRender();
         const frame = renderFrame();
         const settings = frame.map(stripVTControlCharacters);
-        const save = settings.findIndex((line) => /(?:Ctrl\+S: Save|\^S Save)/.test(line));
+        const save = settings.findIndex((line) => /(?:Ctrl\+S Save|\^S Save)/.test(line));
         const back = settings.findIndex((line) => /Esc/.test(line));
         const selected = settings.findIndex((line) => line.includes("› "));
         expect(save).toBeGreaterThan(settings.findIndex((line) => line.includes(" Settings ")));
@@ -105,7 +105,7 @@ describe("workspace terminal rendering", () => {
           const frame = renderFrame();
           expect(frame).toHaveLength(initialHeight);
           expect(frame.every((line) => visibleWidth(line) <= columns)).toBe(true);
-          expect(frame.join("\n")).toContain(theme.fg("muted", stripVTControlCharacters(frame.join("\n")).includes("Esc:") ? "Esc:" : "Esc"));
+          expect(frame.join("\n")).toContain(theme.fg("text", theme.bold("Esc")));
         }
       }
       input("\x1b[C"); tui.renderNow();

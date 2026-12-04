@@ -1,6 +1,8 @@
-import { parseKey, truncateToWidth, visibleWidth, type KeybindingsManager } from "@earendil-works/pi-tui";
+import { stripVTControlCharacters } from "node:util";
+import { parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { fittingKeyHints } from "../key-hints.js";
+import { PREFERENCE_SOURCE_LABELS as scopeLabel } from "../preference-row.js";
 import { DelayedProgress } from "./delayed-progress.js";
 import type { PreferenceClicks } from "./preference-navigation.js";
 import { sanitizeTerminalText } from "../presentation.js";
@@ -8,8 +10,8 @@ import { preferenceDefaultState, preferenceGroupOrder, preferenceKey,
   type PreferenceLibrary, type PreferenceRepository, type PreferenceScope, type RevisionPreference } from "../revision-preferences.js";
 
 const scopes = ["project", "global"] as const;
-const scopeLabel = { project: "Project", global: "Global", builtin: "Built-in" } as const;
-const cellWidths = { project: 9, global: 8 };
+const NAME_WIDTH = 34;
+const cellWidths = { project: 11, global: 10 };
 const valueLabel = (value: boolean | undefined) => value === undefined ? "Inherit" : value ? "On" : "Off";
 
 export class PreferenceDefaultsView {
@@ -115,8 +117,8 @@ export class PreferenceDefaultsView {
     }
     if (key === "up") this.move(entries, this.index - 1);
     else if (key === "down") this.move(entries, this.index + 1);
-    else if (key === "pageup") this.move(entries, this.index - this.viewport);
-    else if (key === "pagedown") this.move(entries, this.index + this.viewport);
+    else if (key === "pageUp") this.move(entries, this.index - this.viewport);
+    else if (key === "pageDown") this.move(entries, this.index + this.viewport);
     else if (key === "home") this.move(entries, 0);
     else if (key === "end") this.move(entries, entries.length - 1);
     else if (key === "space" || keys.matches(data, "tui.input.submit")) {
@@ -129,9 +131,8 @@ export class PreferenceDefaultsView {
   }
 
   hints(width: number, theme: Theme): string {
-    const compact = width < 32;
-    return fittingKeyHints([["←", compact ? "" : "Back"], ["Tab", compact ? "" : "Column"],
-      ["Space", compact ? "" : "Change"], ["↑↓", "Browse"]], width, theme, compact ? " " : " · ");
+    return fittingKeyHints(width < 32 ? [["←", ""], ["Space", ""], ["Tab", ""], ["↑↓", ""]]
+      : [["←", "Back"], ["Tab", "Column"], ["Space", "Change"], ["↑↓", "Browse"]], width, theme);
   }
 
   render(width: number, height: number, theme: Theme, clicks: PreferenceClicks, x: number, y: number): string[] {
@@ -148,17 +149,24 @@ export class PreferenceDefaultsView {
 
     if (height === 1 && warning) return [truncateToWidth(feedback, width, "…")];
     const focused = this.focusedScope(entries[this.index]!);
-    const columns = width >= 23 ? scopes.filter((scope) => scope === "project" ? this.repository.setProjectDefault : this.repository.setGlobalDefault)
+    const columns = width >= 29 ? scopes.filter((scope) => scope === "project" ? this.repository.setProjectDefault : this.repository.setGlobalDefault)
       : [focused ?? this.preferredScope];
-    const nameWidth = Math.max(0, width - columns.reduce((sum, scope) => sum + cellWidths[scope], 0));
+    const nameWidth = Math.min(NAME_WIDTH, Math.max(0, width - columns.reduce((sum, scope) => sum + cellWidths[scope], 0)));
     const fit = (text: string, size: number) => {
-      const clipped = truncateToWidth(text, size, "…");
+      const clipped = stripVTControlCharacters(truncateToWidth(text, size, "…"));
       return clipped + " ".repeat(Math.max(0, size - visibleWidth(clipped)));
     };
-    const header = " ".repeat(nameWidth) + columns.map((scope) => theme.fg("muted", fit(` ${scopeLabel[scope]}`, cellWidths[scope]))).join("");
+    const header = theme.fg("muted", fit("  Preference", nameWidth)) +
+      columns.map((scope) => theme.fg("muted", fit(` ${scopeLabel[scope]}`, cellWidths[scope]))).join("");
     const showHeader = height >= 2;
     const showFeedback = height >= 3;
-    this.viewport = height - Number(showHeader) - Number(showFeedback);
+    const fullName = sanitizeTerminalText(entries[this.index]!.name).replaceAll("\n", " ");
+    const detailBudget = Math.max(0, height - Number(showHeader) - 1);
+    const nameLines = visibleWidth(fullName) + 2 > nameWidth
+      ? wrapTextWithAnsi(fullName, width).map(line => theme.fg("text", line)) : [];
+    const details = showFeedback ? (warning || this.feedback || this.progress.visible
+      ? [feedback, ...nameLines] : [...nameLines, feedback]).slice(0, detailBudget) : [];
+    this.viewport = height - Number(showHeader) - details.length;
     this.top = Math.max(0, Math.min(this.index, Math.max(this.top, this.index - this.viewport + 1), Math.max(0, entries.length - this.viewport)));
     const rows = entries.slice(this.top, this.top + this.viewport).map((entry, i) => {
       const index = this.top + i;
@@ -174,20 +182,22 @@ export class PreferenceDefaultsView {
       };
       if (allowed && nameWidth) clicks.add(x, row, nameWidth, () => select());
       let col = x + nameWidth;
-      return theme.fg("text", current ? theme.bold(name) : name) + columns.map((scope) => {
+      const rowCell = (cell: string) => current ? theme.bg("selectedBg", cell) : cell;
+      return rowCell(theme.fg("text", current ? theme.bold(name) : name)) + columns.map((scope) => {
         const { label, editable } = this.value(entry, scope);
         const active = current && focused === scope;
         const size = cellWidths[scope];
         if (allowed && editable) clicks.add(col, row, Math.min(size, width - col + x), () => select(scope));
         col += size;
-        const cell = theme.fg(editable ? "text" : "muted", fit(`${active ? "›" : " "}${label}`, size));
-        return active ? theme.bg("selectedBg", cell) : cell;
+        const value = fit(label, size - 1);
+        return rowCell(active ? theme.fg("accent", "›") + theme.fg("accent", theme.bold(value))
+          : " " + theme.fg(editable ? "text" : "muted", value));
       }).join("");
     });
     const result = [...(showHeader ? [!showFeedback && warning ? feedback : header] : []), ...rows];
     if (showFeedback) {
-      while (result.length < height - 1) result.push("");
-      result.push(feedback);
+      while (result.length < height - details.length) result.push("");
+      result.push(...details);
     }
     return result.map((line) => truncateToWidth(line, width, "…"));
   }

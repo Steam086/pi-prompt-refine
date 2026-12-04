@@ -278,7 +278,7 @@ describe("result reading panel", () => {
     expect(frameHints(panel.render(100))).toEqual([
       "  Esc Back · a Editor only · ? Help · s Send · e Edit · f Revise · i Input · m Model",
     ]);
-    expect(text.match(/Prompt refine/g)).toHaveLength(1);
+    expect(text.match(/\bRefine\b/g)).toHaveLength(1);
     panel.toggleOriginal();
     expect(panel.render(100).join("\n")).toContain(options.draft);
     panel.toggleOriginal();
@@ -305,7 +305,7 @@ describe("result reading panel", () => {
     const panel = create({ candidateText: undefined, state: { ...options.state, phase: "idle" }, thinkingLevel: "high", contextLabel: "Context: not captured" });
     const lines = panel.render(100);
     expect(lines[0]).toBe("  " + "─".repeat(96));
-    expect(lines[1]).toContain("Prompt refine");
+    expect(lines[1]).toContain("Refine");
     expect(lines[2]).toBe("  openai-codex/example-model · high");
     const layout = panelLayout(100, 40);
     const divider = lines.findIndex((line, index) => index > 0 && /^─+$/.test(line.trim()));
@@ -324,14 +324,14 @@ describe("result reading panel", () => {
     const theme = getThemeByName("dark")!;
     const styled = new PreviewPanel(options, theme, () => 40, vi.fn()).render(100);
     expect(styled[0]).toContain(theme.fg("borderMuted", "─".repeat(96)));
-    expect(styled[1]).toContain(theme.bold("Prompt refine"));
+    expect(styled[1]).toContain(theme.bold("Refine"));
   });
 
   it.each(["generating", "error", "ready"] as const)("keeps useful %s status without repeating the brand", (phase) => {
     const panel = create({ state: { ...options.state, phase }, candidateText: phase === "ready" ? options.candidateText : undefined });
     const lines = panel.render(100);
     const text = lines.join("\n");
-    expect(text.match(/Prompt refine/gi)).toHaveLength(1);
+    expect(text.match(/\bRefine\b/gi)).toHaveLength(1);
     expect(frameHeader(lines).join("\n")).toContain(phase === "generating" ? "Refining" : phase === "error" ? "Failed" : "Done");
     if (phase === "generating") {
       expect(text).toContain("x Stop");

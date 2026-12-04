@@ -216,7 +216,7 @@ describe("round workspace integration", () => {
     harness.panelInput("q"); await view;
     harness.setEditorText("");
     view = shortcut(harness, "ctrl+\\")(harness.context);
-    expect(harness.panelLines().join("\n")).toContain("Prompt refine");
+    expect(harness.panelLines().join("\n")).toContain("Refine");
     expect(harness.panelLines().join("\n")).toContain("Refined prompt");
     harness.panelInput("\x1b"); await view;
     harness.setEditorText("Draft B");
@@ -286,7 +286,7 @@ describe("round workspace integration", () => {
     harness.panelInput("\r"); await flushPromises();
     expect(harness.complete).toHaveBeenCalledTimes(1);
     expect(harness.notifications.at(-1)).toContain("already running");
-    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("x: Stop"));
+    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("x Stop"));
     harness.panelInput("x");
     expect((harness.complete.mock.calls[0] as any[])[2].signal.aborted).toBe(true);
     harness.panelInput("q"); await view;
@@ -300,7 +300,7 @@ describe("round workspace integration", () => {
     harness.panelInput("\r"); harness.panelInput("i");
     expect(harness.panelLines().join("\n")).toContain("Draft A");
     harness.panelInput(" adjusted"); harness.panelInput("\r");
-    expect(harness.panelLines().join("\n")).toContain("Prompt refine");
+    expect(harness.panelLines().join("\n")).toContain("Refine");
     expect(harness.complete).toHaveBeenCalledTimes(1);
     harness.panelInput("\r"); await flushPromises();
     expect(JSON.parse((harness.complete.mock.calls[1] as any[])[1].messages[0].content[0].text).draft).toBe("Draft A adjusted");

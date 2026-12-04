@@ -34,7 +34,7 @@ describe("shared refine workspace", () => {
     panel.toggleHelp();
     expect(textOf(workspace.render(100))).toContain(formatKeyHint(["r", "Refine current draft in this round (model call)"], theme));
     workspace.openSettings();
-    expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Ctrl+S", "Save"], theme, 1, "secondary"));
+    expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Ctrl+S", "Save"], theme));
     workspace.handleInput("\x1b[D");
     workspace.handleInput("i");
     expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Enter", "Refine"], theme));
@@ -66,7 +66,7 @@ describe("shared refine workspace", () => {
         if (width >= 40 && rows >= 16) {
           expect(stripVTControlCharacters(textOf(input))).toContain("Esc Back");
           expect(stripVTControlCharacters(textOf(input))).toContain("Enter Refine");
-          expect(stripVTControlCharacters(textOf(context))).toMatch(/(?:Ctrl\+S:|\^S) Save/);
+          expect(stripVTControlCharacters(textOf(context))).toMatch(/(?:Ctrl\+S|\^S) Save/);
         }
       }
     }
@@ -106,6 +106,10 @@ describe("shared refine workspace", () => {
         const layout = panelLayout(width, rows);
         expect(lines).toHaveLength(layout.height);
         const plain = lines.map(stripVTControlCharacters);
+        if (width === 80 && rows >= 24) {
+          expect(plain[1]).toMatch(/Input +Ln 46 +│$/);
+          expect(plain[2]).toContain("Not sent to main agent");
+        }
         const rule = plain.findIndex((line) => /^[│ ]*─+[│ ]*$/u.test(line));
         const body = rule >= 0 ? lines.slice(rule + 1, plain.at(-1)!.startsWith("╰") ? -1 : undefined) : lines;
         if (rule >= 0) {
@@ -216,7 +220,7 @@ describe("shared refine workspace", () => {
     expect(textOf(workspace.render(80))).toContain("No model configured");
     workspace.handleInput("\r");
     expect(actions.submit).toHaveBeenLastCalledWith(draft);
-    expect(textOf(workspace.render(80))).toContain("Prompt refine");
+    expect(textOf(workspace.render(80))).toContain("Refine");
     expect(actions.inputDraft.save).toHaveBeenCalledTimes(saves);
     workspace.handleInput("i");
     workspace.handleInput("\r");
@@ -243,10 +247,10 @@ describe("shared refine workspace", () => {
       workspace.handleInput(key);
       expect(textOf(workspace.render(100))).toContain("History storage");
     }
-    workspace.handleInput("\x1b"); expect(textOf(workspace.render(100))).toContain(theme.fg("text", theme.bold("Prompt refine")));
+    workspace.handleInput("\x1b"); expect(textOf(workspace.render(100))).toContain(theme.fg("text", theme.bold("Refine")));
     workspace.handleInput("?");
     workspace.handleInput("\x1b[C"); expect(textOf(workspace.render(100))).toContain("Available actions");
-    workspace.handleInput("\x1b"); expect(textOf(workspace.render(100))).toContain(theme.fg("text", theme.bold("Prompt refine")));
+    workspace.handleInput("\x1b"); expect(textOf(workspace.render(100))).toContain(theme.fg("text", theme.bold("Refine")));
     expect(actions.submit).not.toHaveBeenCalled(); expect(actions.saveContext).not.toHaveBeenCalled();
   });
 });

@@ -9,7 +9,7 @@ import { getThemeByName } from "../support/pi-theme.js";
 import { create, footer } from "../support/workspace.js";
 
 describe("SettingsPage navigation seam", () => {
-  it.each(["dark", "light"])("keeps the Settings strip passive, complete and compact across widths (%s)", (name) => {
+  it.each(["dark", "light"])("keeps the Settings strip compact with bold keys across widths (%s)", (name) => {
     const { workspace, theme, actions } = create(40, name, true);
     const bold = vi.spyOn(theme, "bold").mockImplementation((text) => `\x1b[1m${text}\x1b[22m`);
     workspace.openSettings();
@@ -19,17 +19,16 @@ describe("SettingsPage navigation seam", () => {
         const hints = footer(frame);
         const output = hints.join("\n");
         expect(hints).toHaveLength(count);
-        if (width >= 100) expect(strip(output)).toContain("←→: Tabs  Tab: Group");
+        if (width >= 100) expect(strip(output)).toContain("←→ Tabs · Tab Group");
         const compact = width === 40;
-        const style = compact ? "secondary-compact" : "secondary";
         const combined = [[compact ? "^S" : "Ctrl+S", "Save"], ["Esc", "Close"], ["↑↓", compact ? "" : "Move"]] as const;
         for (const hint of combined) {
-          expect(output).toContain(formatKeyHint(hint, theme, 1, style));
-          expect(output).not.toContain(theme.bold(hint[0]));
+          expect(output).toContain(formatKeyHint(hint, theme));
+          expect(output).toContain(theme.bold(hint[0]));
         }
-        if (!compact) expect(output).toContain(formatKeyHint([width >= 80 ? "Enter/Space" : "↵/Space", "Change"], theme, 1, style));
+        if (!compact) expect(output).toContain(formatKeyHint(["Enter", "Change"], theme));
         const tab = frame.findIndex((line) => line.includes(theme.bg("selectedBg", theme.fg("text", theme.bold(" Settings ")))));
-        const hintRow = frame.findIndex((line) => line.includes(formatKeyHint(combined[0], theme, 1, style)));
+        const hintRow = frame.findIndex((line) => line.includes(formatKeyHint(combined[0], theme)));
         expect(hintRow).toBeGreaterThanOrEqual(tab);
         expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
         expect(frame.join("\n")).toContain(theme.fg("text", theme.bold("Settings")));
@@ -38,13 +37,13 @@ describe("SettingsPage navigation seam", () => {
       }
       workspace.handleInput(" ");
       expect(workspace.render(160).join("\n")).toContain(theme.fg("warning", "Unsaved settings changes"));
-      expect(footer(workspace.render(160)).join("\n")).toContain(formatKeyHint(["Esc", "Discard…"], theme, 1, "secondary"));
+      expect(footer(workspace.render(160)).join("\n")).toContain(formatKeyHint(["Esc", "Discard…"], theme));
       expect(actions.saveContext).not.toHaveBeenCalled();
       expect(actions.submit).not.toHaveBeenCalled();
     } finally { bold.mockRestore(); workspace.dispose(); }
   });
 
-  it.each(["dark", "light"])("uses the same passive strip in numeric editing, including tiny fallbacks (%s)", (name) => {
+  it.each(["dark", "light"])("uses the same key emphasis in numeric editing, including tiny fallbacks (%s)", (name) => {
     const { workspace, theme, terminal, actions } = create(40, name, true);
     const bold = vi.spyOn(theme, "bold").mockImplementation((text) => `\x1b[1m${text}\x1b[22m`);
     workspace.openSettings(undefined, 8); workspace.handleInput("\r");
@@ -54,9 +53,9 @@ describe("SettingsPage navigation seam", () => {
         const hints = footer(frame);
         const shortcutText = hints.map(strip).join("\n");
         expect(shortcutText).toContain("Esc");
-        expect(shortcutText).toMatch(width === 12 ? /\^S/ : /(?:Ctrl\+S:|\^S) Save/);
-        if (width >= 100) expect(shortcutText).toContain("Enter: Stage  Tab: Presets  ↑↓: Browse");
-        expect(hints.join("\n")).not.toContain("\x1b[1m");
+        expect(shortcutText).toMatch(width === 12 ? /\^S/ : /(?:Ctrl\+S|\^S) Save/);
+        if (width >= 100) expect(shortcutText).toContain("Enter Stage · Tab Presets · ↑↓ Browse");
+        expect(hints.join("\n")).toContain(theme.bold("Esc"));
         if (width >= 100) expect(hints).toHaveLength(1);
         expect(frame.join("\n")).toContain(CURSOR_MARKER);
         expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
@@ -64,7 +63,7 @@ describe("SettingsPage navigation seam", () => {
       for (const rows of [8, 5]) {
         terminal.rows = rows;
         const frame = workspace.render(20);
-        expect(frame.join("\n")).toContain(formatKeyHint(["Esc", ""], theme, 1, "secondary-compact"));
+        expect(frame.join("\n")).toContain(formatKeyHint(["Esc", ""], theme));
         expect(frame.join("\n")).toContain(CURSOR_MARKER);
         expect(frame.every((line) => visibleWidth(line) <= 20)).toBe(true);
       }

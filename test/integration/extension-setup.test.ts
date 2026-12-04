@@ -166,8 +166,8 @@ describe("optimizer model picker", () => {
   it("keeps both reasoning and ordinary models when no search is entered", () => {
     const items = modelPickerItems([thinking, plain], "", thinking);
     expect(items.map((item) => item.value)).toEqual(["fake-provider/reasoner", "other/plain"]);
-    expect(items[0]?.label).toBe("fake-provider/reasoner [thinking] (current)");
-    expect(items[1]?.label).toBe("other/plain");
+    expect(items[0]).toMatchObject({ label: "Reasoner", current: true, thinkingCapable: true });
+    expect(items[1]).toMatchObject({ label: "Plain Chat", current: false, thinkingCapable: false });
   });
 
   it.each(["thinking", "THINKING", "reasoning", "思考", "推理"])("searches reasoning capability using %s", (query) => {

@@ -1,11 +1,11 @@
-import { matchesKey, parseKey, type Component, type Focusable, type KeybindingsManager, type KeyId, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { matchesKey, parseKey, visibleWidth, type Component, type Focusable, type KeybindingsManager, type KeyId, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { PreviewPanel } from "./preview.js";
 import { panelHeader, WORKSPACE_PAGES, type WorkspacePage } from "./panel-layout.js";
-import { quickPreferencesHeight, workspaceFrame, workspaceLayout, workspaceOverlayWidth, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
+import { quickPanelHeight, workspaceFrame, workspaceLayout, workspaceOverlayWidth, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
 import { fittingKeyHints, formatBindingKey } from "./key-hints.js";
 import { PromptInput } from "./prompt-input.js";
-import { sanitizeTerminalText } from "./presentation.js";
+import { READING_WIDTH, sanitizeTerminalText } from "./presentation.js";
 import type { AnimateRun } from "./ui/run-spinner.js";
 import { TaskPanel, type TaskPanelActions, type TaskPanelPosition } from "./task-panel.js";
 import type { HistoryStorageStatus } from "./history-store.js";
@@ -79,8 +79,10 @@ export class RefineWorkspace implements Component, Focusable {
   private preferencesKeyNotice = "";
   private lastWidth?: number;
   private outerWidth?: number;
-  private frameEdge = 0;
-  private readonly layout = (width: number) => workspaceLayout(this.outerWidth ?? width + 2, this.tui.terminal.rows, this.placement());
+  private frameEdge = { x: 0, y: 0 };
+  private quickPanel = false;
+  private get heightLimit() { return this.quickPanel ? quickPanelHeight(this.tui.terminal.rows) : undefined; }
+  private readonly layout = (width: number) => workspaceLayout(this.outerWidth ?? width + 2, this.tui.terminal.rows, this.placement(), this.heightLimit);
 
   private get activeInput(): PromptInput { return this.inputKind === "original" ? this.originalInput : this.input; }
 
@@ -414,14 +416,14 @@ export class RefineWorkspace implements Component, Focusable {
 
   handleMouse(event: TuiMouseEvent) {
     if (this.disposed || !this.hasFocus) return;
-    const inner = { ...event, x: event.x - this.frameEdge, y: event.y - this.frameEdge };
+    const inner = { ...event, x: event.x - this.frameEdge.x, y: event.y - this.frameEdge.y };
     if (this.preferencePanel) return this.preferencePanel.handleMouse(inner);
     if (!this.copyReadingText) return;
     const panel = this.mode === "main" ? this.taskPanel : undefined;
     return panel?.handleReadingMouse(inner, this.copyReadingText);
   }
 
-  render(width: number, animateRun?: AnimateRun, quickPreferences = false): string[] {
+  render(width: number, animateRun?: AnimateRun, quickPanel = false): string[] {
     if (width < 1) return [];
     const copying = this.copyingSinglePane;
     // Keep the normal wrap width while the overlay covers the terminal's outer columns.
@@ -429,11 +431,12 @@ export class RefineWorkspace implements Component, Focusable {
     this.outerWidth = contentWidth;
     const rows = this.tui.terminal.rows;
     const placement = this.placement();
-    const preferences = quickPreferences ? this.preferencePanel : undefined;
-    const cap = preferences ? quickPreferencesHeight(rows) : undefined;
+    this.quickPanel = quickPanel;
+    const preferences = quickPanel ? this.preferencePanel : undefined;
+    const cap = this.heightLimit;
     const viewport = workspaceViewport(contentWidth, rows, placement, cap);
     const sideInset = Math.floor((width - contentWidth) / 2);
-    this.frameEdge = Number(viewport.framed) + sideInset;
+    this.frameEdge = { x: Number(viewport.framed) + sideInset, y: Number(viewport.framed) };
     const content = preferences ? preferences.render(viewport.width, workspaceLayout(contentWidth, rows, placement, cap))
       : this.renderContent(viewport.width, animateRun);
     const frame = workspaceFrame(contentWidth, rows, content, this.theme, placement, this.hasFocus, cap, copying);
@@ -454,14 +457,16 @@ export class RefineWorkspace implements Component, Focusable {
     const cursor = this.activeInput.editor.getCursor();
     const action = this.inputKind === "original" ? "Save" : this.actions.inputCaptureOnly?.() ? "Add unsent" : "Refine";
     const title = theme.fg("text", theme.bold(this.inputKind === "original" ? "Edit original prompt" : "Input"));
+    const position = theme.fg("muted", `Ln ${cursor.line + 1}`);
+    const metadata = visibleWidth(title) + visibleWidth(position) + 2 <= innerWidth ? [position] : [];
     const status = theme.fg(this.inputError ? "warning" : "muted", sanitizeTerminalText(this.inputError || (this.inputKind === "original"
-      ? `Line ${cursor.line + 1} · Saves without running` : `Line ${cursor.line + 1} · Not sent to main agent`)));
+      ? "Saves without running" : "Not sent to main agent")));
     const header = [layout.headerHeight === 1 && this.inputError ? status : title, status];
     const hints = innerWidth < 30
       ? fittingKeyHints([["Esc", innerWidth >= 20 ? "Back" : ""], ["↵", action], ["⇧↵", "NL"]], innerWidth, theme, " ")
       : fittingKeyHints([["Esc", "Back"], ["Enter", action], ["Shift+Enter", "Newline"]], innerWidth, theme);
-    const chrome = panelHeader(layout, header, [], hints);
-    const body = this.activeInput.render(innerWidth, chrome.layout.bodyHeight);
+    const chrome = panelHeader(layout, header, this.inputError && layout.headerHeight < 2 ? [] : metadata, hints);
+    const body = this.activeInput.render(Math.min(innerWidth, READING_WIDTH), chrome.layout.bodyHeight);
     if (this.inputError && !layout.headerHeight) body.unshift(status);
     return chrome.render(body, (text) => theme.fg("borderMuted", text));
   }

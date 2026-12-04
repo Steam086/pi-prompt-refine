@@ -159,6 +159,45 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.complete).not.toHaveBeenCalled();
   });
 
+  it("navigates provider groups in display order and keeps a matching model focused as the search changes", async () => {
+    const h = await makeHarness({ reasoning: true });
+    const registry = h.context.modelRegistry;
+    const current = registry.getAvailable()[0]!;
+    const other = { ...current, provider: "other-provider", id: "shared", name: "Common B 中文😀" };
+    const sibling = { ...current, id: "shared", name: "Common A", reasoning: false };
+    const models = [current, other, sibling];
+    vi.mocked(registry.getAvailable).mockReturnValue(models);
+    vi.mocked(registry.find).mockImplementation((provider, id) => models.find((model) => model.provider === provider && model.id === id));
+    h.holdPanel();
+    const command = h.command("model", h.context);
+    const screen = () => stripVTControlCharacters(h.panelLines(120).join("\n"));
+    expect(screen()).toMatch(/fake-provider[^\n]*\n[^\n]*› Fake Chat · Current[^\n]*\n[^\n]*Common A[^\n]*\n[^\n]*other-provider[^\n]*\n[^\n]*Common B/);
+    h.panelInput("\x1b[B");
+    expect(screen()).toContain("› Common A");
+    expect(screen()).toContain("not supported by this model");
+    h.panelInput("\x1b[B");
+    expect(screen()).toContain("› Common B");
+    for (const key of "common") h.panelInput(key);
+    expect(screen()).not.toContain("Fake Chat");
+    expect(screen().indexOf("Common A")).toBeLessThan(screen().indexOf("Common B"));
+    expect(screen()).toContain("› Common B");
+    expect(screen()).toContain("other-provider/shared");
+    expect(screen()).not.toContain("fake-provider/shared");
+    for (const _ of "common") h.panelInput("\x7f");
+    expect(screen()).toContain("› Common B");
+    h.panelInput("中文😀");
+    expect(screen()).toContain("Search: 中文😀");
+    expect(screen()).not.toContain("Common A");
+    h.panelInput("\x7f");
+    expect(screen()).toContain("Search: 中文 ");
+    expect(screen()).toContain("› Common B 中文😀");
+    h.panelInput("\r");
+    await command;
+    const saved = JSON.parse(await readFile(join(h.agentDir, "prompt-refine.json"), "utf8"));
+    expect(saved.model).toEqual({ provider: other.provider, id: other.id });
+    expect(h.complete).not.toHaveBeenCalled();
+  });
+
   it("restores remembered thinking on default model selection and favorite cycling", async () => {
     const harness = await makeHarness({ reasoning: true, config: { thinkingLevel: "low", favorites: [
       { provider: "fake-provider", id: "fake-chat" }, { provider: "other-provider", id: "fake-chat" },
@@ -225,7 +264,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     input("\x1b[D"); input(" "); // Stage a change to project instructions.
     input("\t"); input("\x1b[B"); input("\x1b[B");
     expect(frame()).toContain("› Optimization prompt");
-    expect(frame()).toContain("Enter/Space: Edit");
+    expect(frame()).toContain("Enter Edit");
     input("\r"); input("e");
     expect(frame()).toContain(original);
     expect(frame()).toContain("Refine only · Applies next round");
@@ -269,7 +308,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(frame()).toContain("› Optimization prompt");
     expect(frame()).toContain("Unsaved settings changes");
     input("\x1b[D");
-    expect(frame()).toMatch(/^│ +Prompt refine +Prompts +Settings +│$/m);
+    expect(frame()).toMatch(/^│ +Refine +Prompts +Settings +│$/m);
     input("\x1b[C");
     expect(frame()).toContain("› Optimization prompt");
     input("\t");
@@ -359,12 +398,12 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     } else {
       harness.panelInput("m");
     }
-    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Choose optimizer model"));
+    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Optimizer model"));
     harness.panelInput("\r");
-    await vi.waitFor(() => expect(harness.panelLines().join("\n")).not.toContain("Choose optimizer model"));
+    await vi.waitFor(() => expect(harness.panelLines().join("\n")).not.toContain("Optimizer model"));
     expect(harness.customCalls()).toBe(1);
     const lines = harness.panelLines().join("\n");
-    expect(lines).not.toContain("Choose optimizer model");
+    expect(lines).not.toContain("Optimizer model");
     expect(lines).toContain(origin === "settings" ? "Unsaved settings changes" : "m Model");
     const saved = JSON.parse(await readFile(join(harness.agentDir, "prompt-refine.json"), "utf8"));
     expect(saved.model).toEqual({ provider: "fake-provider", id: "fake-chat" });
@@ -465,7 +504,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.panelInput("\t");
     expect(harness.panelLines().join("\n")).toMatch(/Default model +fake-provider\/fake-chat/);
     harness.panelInput("\r");
-    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Choose optimizer model"));
+    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Optimizer model"));
     const picker = () => stripVTControlCharacters(harness.panelLines(120).join("\n"));
     expect(picker()).toMatch(/Prompts +Settings[\s\S]*Esc Cancel.*Enter Save/);
     expect(picker()).toContain("Thinking: medium");
@@ -484,7 +523,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.panelInput("\t");
     harness.panelInput("\x1b[B");
     expect(harness.panelLines().join("\n")).toMatch(/Thinking +medium/);
-    expect(picker()).toContain("Enter/Space: Cycle");
+    expect(picker()).toContain("Enter Cycle");
     harness.panelInput("\r");
     await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Thinking level saved"));
     expect(harness.panelLines().join("\n")).toMatch(/Thinking +high/);
@@ -538,7 +577,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Settings saved"));
     const frame = () => stripVTControlCharacters(harness.panelLines().join("\n"));
     expect(frame()).toContain("› Default model");
-    expect(frame()).toContain("Esc: Close");
+    expect(frame()).toContain("Esc Close");
     expect(frame()).not.toContain("Unsaved settings changes");
     expect(harness.customCalls()).toBe(1);
     const saved = JSON.parse(await readFile(join(harness.agentDir, "prompt-refine.json"), "utf8"));
@@ -551,11 +590,11 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const harness = await makeHarness({ reasoning: true });
     const original = harness.context.modelRegistry.getAvailable()[0]!;
     const models = Array.from({ length: 30 }, (_, index) => ({ ...original,
-      id: `model-${index}-中文😀`.repeat(8), name: `Model ${index} 中文😀`.repeat(8) }));
+      id: `model-${index}-中文😀`.repeat(8) + `-ending-${index}`, name: `Model ${index} 中文😀`.repeat(8) }));
     vi.mocked(harness.context.modelRegistry.getAvailable).mockReturnValue([original, ...models]);
     harness.holdPanel();
     const picker = harness.command("model", harness.context);
-    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Choose optimizer model"));
+    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Optimizer model"));
     harness.panelInput("\x1b[B"); harness.panelInput("\x1b[Z");
     for (const rows of [8, 12, 24, 40, 80, 12, 40]) for (const width of [1, 20, 40, 100, 180]) {
       harness.resize(rows);
@@ -565,6 +604,16 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
       if (width >= 40 && rows >= 12) expect(lines.join("\n")).toContain("Model 0 中文😀");
       if (width >= 100 && rows >= 24) expect(lines.join("\n")).toContain("Thinking level:");
     }
+    harness.resize(24);
+    const content = () => stripVTControlCharacters(harness.panelLines(40).join("\n"));
+    expect(content()).toMatch(/PgUp\/PgDn · 1\/\d+/);
+    expect(content()).not.toContain("ending-0");
+    for (let i = 0; i < 12; i++) { harness.panelInput("\x1b[6~"); content(); }
+    expect(content()).toContain("ending-0");
+    expect(content()).toContain("› Model 0 中文😀");
+    harness.panelInput("\x1b[A");
+    expect(content()).toContain("› Fake Chat");
+    expect(content()).not.toContain("PgUp/PgDn");
     harness.panelInput("\x1b"); await picker;
     const saved = JSON.parse(await readFile(join(harness.agentDir, "prompt-refine.json"), "utf8"));
     expect(saved.model).toEqual({ provider: original.provider, id: original.id });
@@ -575,7 +624,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const harness = await makeHarness({ reasoning: true });
     harness.setCustomAction(["\x1b"]);
     await harness.command("model", harness.context);
-    expect(harness.panelLines().join("\n")).toContain("Choose optimizer model");
+    expect(harness.panelLines().join("\n")).toContain("Optimizer model");
     expect(harness.panelLines().join("\n")).toContain("Optimizer only · Main session unchanged");
     expect(harness.panelLines().join("\n")).toContain("Enter Confirm · ↑↓ Select");
     expect(harness.panelLines().join("\n")).toContain("Shift+Tab Thinking");

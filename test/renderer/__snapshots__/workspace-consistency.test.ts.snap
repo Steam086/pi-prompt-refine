@@ -3,7 +3,7 @@
 exports[`workspace consistency (regular) > dark theme > keeps shared chrome and action hierarchy at 60×20 > compact workspace flow 1`] = `
 "=== Preview ===
 ╭───────────────────────────────────────────────────────╮
-│  Prompt refine                  Prompts    Settings   │
+│  Refine                         Prompts    Settings   │
 │  1 prompt · 2 runs                                    │
 │  ───────────────────────────────────────────────────  │
 │    ▾ 本项目的原始要求                                 │
@@ -15,7 +15,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │                                                       │
 │                                                       │
 │                                                       │
-│  Esc: Close  Enter: Inspect  a: Editor only  ?: Help  │
+│  Esc Close · Enter Inspect · a Editor only · ? Help   │
 ╰───────────────────────────────────────────────────────╯
 
 === Settings ===
@@ -32,7 +32,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │    History messages        12 messages ›              │
 │  Pi-loaded rules (e.g. AGENTS.md) may go to the       │
 │  optimizer, even in Revise. Main agent unchanged.     │
-│  Esc: Close  Ctrl+S: Save  ↑↓: Move  ↵/Space: Change  │
+│  Esc Close · Ctrl+S Save · ↑↓ Move · Enter Change     │
 ╰───────────────────────────────────────────────────────╯
 
 === Settings / Optimizer ===
@@ -49,13 +49,13 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  › Draft character limit   16000 characters ›         │
 │  Oversized drafts and revision instructions are       │
 │  rejected, not truncated. Existing work is kept.      │
-│  Esc: Close  Ctrl+S: Save  ↑↓: Move  ↵/Space: Edit    │
+│  Esc Close · Ctrl+S Save · ↑↓ Move · Enter Edit       │
 ╰───────────────────────────────────────────────────────╯
 
 === Settings / number ===
 ╭───────────────────────────────────────────────────────╮
 │  History characters             Prompts    Settings   │
-│  0–100,000 characters  ·  Default 16,000              │
+│  0–100,000 characters · Default 16,000                │
 │  ───────────────────────────────────────────────────  │
 │  › Value: 16000             characters                │
 │                                                       │
@@ -66,13 +66,13 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │    Either limit set to 0 turns off history. Counts    │
 │    role labels as well as message text.               │
 │                                                       │
-│  Esc: Cancel  Ctrl+S: Save  ↵: Stage  Tab: Presets    │
+│  Esc Cancel · Ctrl+S Save · ↵ Stage · Tab Presets     │
 ╰───────────────────────────────────────────────────────╯
 
 === Settings / preset focus ===
 ╭───────────────────────────────────────────────────────╮
 │  History characters             Prompts    Settings   │
-│  0–100,000 characters  ·  Default 16,000              │
+│  0–100,000 characters · Default 16,000                │
 │  ───────────────────────────────────────────────────  │
 │    Value: 16000             characters                │
 │                                                       │
@@ -83,7 +83,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │    Either limit set to 0 turns off history. Counts    │
 │    role labels as well as message text.               │
 │                                                       │
-│  Esc: Back  Ctrl+S: Save  ↵: Use preset  Tab: Value   │
+│  Esc Back · Ctrl+S Save · ↵ Use preset · Tab Value    │
 ╰───────────────────────────────────────────────────────╯
 
 === Settings / validation ===
@@ -100,7 +100,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │    Either limit set to 0 turns off history. Counts    │
 │    role labels as well as message text.               │
 │                                                       │
-│  Esc: Cancel  Ctrl+S: Save  ↵: Stage  Tab: Presets    │
+│  Esc Cancel · Ctrl+S Save · ↵ Stage · Tab Presets     │
 ╰───────────────────────────────────────────────────────╯
 
 === Result details ===
@@ -196,8 +196,8 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  global · literal                                     │
 │  Library entry                                        │
 │                                                       │
+│  Instructions                                         │
 │  Keep literals                                        │
-│                                                       │
 │                                                       │
 │                                                       │
 │                                                       │

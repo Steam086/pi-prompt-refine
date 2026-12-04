@@ -17,6 +17,18 @@
 
 See the [documentation index](docs/index.md) for other topics.
 
+## TUI design principles
+
+**Minimal, Native, Quiet, Precise.** Treat Refine as part of Pi. Reuse Pi’s keyboard conventions, editor, display-cell helpers and semantic theme colors, not Web-style widgets or a separate palette.
+
+- Use the shared Quick and Workspace layouts. Keep the frame steady across content, focus, run state and tab changes. Keep the main session visible in quick flows; scroll long content inside the panel.
+- Prefer alignment, restrained reading widths and purposeful space over decoration. Keep related columns close. Use the same header, divider, tab, focus row and footer treatments across pages.
+- Use normal text for content, muted text for context, and accent for the primary action or focus. Reserve warning and error colors for risks and failures. Distinguish focus from checked, current, inactive and disabled states.
+- Preserve shortcuts and their effects. Keep the primary action and way back visible before secondary hints; put the rest in help or detail views.
+- Measure terminal cells, not string length. Verify ANSI, Unicode, resize, narrow/short viewports and scrolling in both Pi themes. Never clip essential text or actions just to preserve appearance.
+
+See [UI conventions](docs/ui-conventions.md) for page-specific contracts. Extend existing components before adding abstractions or dependencies.
+
 ## Guardrails and checks
 
 - Write comments only when necessary. Prefer names, types, and code structure to express intent. Don't restate the implementation; use comments for information maintainers need but cannot reliably infer from the code, such as external constraints or public API contracts.

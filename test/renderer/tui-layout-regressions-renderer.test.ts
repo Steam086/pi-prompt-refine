@@ -21,8 +21,8 @@ describe.each(["regular", "fullscreen"] as const)("TUI layout regressions (%s)",
     const theme = getThemeByName(name)!;
     const bold = vi.spyOn(theme, "bold").mockImplementation((text) => `\x1b[1m${text}\x1b[22m`);
     const options: ModelPickerOptions = {
-      items: Array.from({ length: 30 }, (_, i) => ({ value: `provider/model-${i}`, label: `model-${i} [thinking]`, description: `Model ${i} 中文😀` })),
-      selectedKey: "provider/model-12", query: "", title: "Choose optimizer model", subtitle: "Optimizer only · Main session unchanged",
+      items: Array.from({ length: 30 }, (_, i) => ({ provider: "provider", value: `provider/model-${i}`, label: `Model ${i} 中文😀`, thinkingCapable: true })),
+      selectedKey: "provider/model-12", query: "", title: "Optimizer model", subtitle: "Optimizer only · Main session unchanged",
       thinkingStatus: "Thinking level: high · Last used for this model", thinkingKeys: "Shift+Tab", run: false,
     };
     const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0, pendingSend: false },
@@ -66,9 +66,9 @@ describe.each(["regular", "fullscreen"] as const)("TUI layout regressions (%s)",
         if (columns >= 40) expect(strip(output)).toContain("Model 12 中文😀");
         if (columns >= 100) {
           const lines = strip(output).split("\n");
-          expect(lines.filter((line) => line.includes("provider/model-"))).toHaveLength(8);
-          expect(lines.findIndex((line) => line.includes("Thinking level:")) -
-            lines.findIndex((line) => line.includes("More models"))).toBe(2);
+          expect(lines.filter((line) => line.includes("provider/model-"))).toEqual([expect.stringContaining("provider/model-12")]);
+          expect(lines.filter((line) => line.includes("中文😀")).length).toBeGreaterThan(10);
+          expect(lines.findIndex((line) => line.includes("Thinking level:"))).toBeLessThan(lines.findIndex((line) => line.includes("More models")));
         }
         expect(output).toContain(formatKeyHint(["Esc", "Cancel"], theme));
         options.selectedKey = "provider/model-13"; options.thinkingStatus = "Thinking level: medium";

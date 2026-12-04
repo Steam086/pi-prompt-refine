@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SHORTCUTS } from "../../src/config.js";
 import { PreferenceStore } from "../../src/preference-store.js";
 import { preferenceKey, type PreferenceLibrary } from "../../src/revision-preferences.js";
+import { quickPanelHeight, workspaceLayout } from "../../src/workspace-overlay.js";
 import { extensionHarnessEnvironment, shortcut } from "../support/extension-harness.js";
 import { deferred } from "../support/helpers.js";
 import { getThemeByName } from "../support/pi-theme.js";
@@ -47,7 +48,7 @@ describe("Preferences for the editor's current draft", () => {
     const screen = () => (h.renderer ? h.widgetLines(88) : h.panelLines(88)).map(stripTerminalSequences).join("\n");
     const view = shortcut(h, "alt+p")(h.context);
     await vi.waitFor(() => {
-      expect(screen()).toContain("This Draft");
+      expect(screen()).toContain("This draft");
       expect(screen()).toContain("[x] Baseline");
       expect(screen()).toContain("[ ] One-time wording");
       expect(screen()).toContain("Enter Refine");
@@ -88,11 +89,12 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
 
-  it.each([["regular", "dark"], ["fullscreen", "light"]] as const)("keeps the dock frame and hides source labels (%s, %s)", async (mode, theme) => {
+  it.each([["regular", "dark"], ["fullscreen", "light"]] as const)("keeps the dock frame across selection, reading, Defaults, and resize (%s, %s)", async (mode, theme) => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme } });
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     const name = "Clarify Prompt Intent 中文";
-    await store.save("global", { name, body: "State the main intent." });
+    const body = Array.from({ length: 40 }, (_, i) => `Instruction ${i}: State the main intent. 中文😀`).join("\n");
+    await store.save("global", { name, body, metadata: { kind: "rewrite", activation: "manual", description: "Bring the goal into focus." } });
     await h.reload();
     h.setEditorText("Original draft");
     const { tui, terminal, input } = h.renderer!;
@@ -103,28 +105,70 @@ describe("Preferences for the editor's current draft", () => {
     const view = shortcut(h, "alt+p")(h.context);
     try {
       await vi.waitFor(() => expect(screen().some(line => line.includes(name))).toBe(true));
-      for (const columns of [64, 168, 240]) {
-        Object.assign(terminal, { columns });
+      for (const [columns, rows] of [[80, 24], [100, 30], [120, 36], [160, 45], [200, 50], [64, 24]]) {
+        Object.assign(terminal, { columns, rows });
+        const unfiltered = screen();
+        input("/"); input("\x15"); input(name); input(enter);
         const lines = screen();
         const top = lines.findIndex(line => line.startsWith("╭"));
         const bottom = lines.findIndex(line => line.startsWith("╰"));
         const editor = lines.findIndex(line => line.trim() === "Original draft");
-        const row = lines.find(line => line.includes(name));
+        const row = lines.find(line => line.includes(`[ ] ${name}`));
+        const frame = lines.slice(top, bottom + 1);
+        const preview = frame.join("\n");
+        const capture = mode === "regular" && columns === 100;
         expect(lines[top]).toBe(`╭${"─".repeat(columns - 2)}╮`);
-        expect(bottom).toBeGreaterThan(top);
+        expect(frame).toHaveLength(quickPanelHeight(rows!));
+        expect(unfiltered[top]).toBe(lines[top]); expect(unfiltered[bottom]).toBe(lines[bottom]);
         expect(editor).toBeGreaterThan(bottom);
+        expect(row).toBeDefined();
         expect(row).not.toContain("Global");
+        expect(preview).not.toContain("Instruction 0");
+        if (columns! >= 80) {
+          expect(preview).toMatch(/│ Prompt rewriting\s+│/);
+          expect(preview).toContain("Bring the goal into focus.");
+          expect(preview).toContain("o Read full preference");
+          const separator = frame.find(line => line.includes(" │ Prompt rewriting"))!;
+          const layout = workspaceLayout(columns!, rows!, "dock", quickPanelHeight(rows!));
+          const leftWidth = visibleWidth(separator.slice(0, separator.indexOf(" │ "))) - 1 - layout.inset;
+          expect(leftWidth).toBe(Math.floor(Math.min(100, layout.innerWidth) * 0.55));
+        } else {
+          expect(preview).not.toContain("Bring the goal into focus.");
+          expect(frame.at(-2)).toContain("o Read");
+        }
+        input("o"); input("\x1b[H");
+        let read = screen();
+        expect(read.join("\n")).toContain("Read preference");
+        expect(read.join("\n")).toContain("Instructions");
+        expect(read[top]).toBe(lines[top]); expect(read[bottom]).toBe(lines[bottom]);
+        const reader = read.slice(top, bottom + 1).join("\n");
+        input("\x1b[F"); read = screen();
+        expect(read.join("\n")).toContain("Instruction 39:");
+        expect(read.join("\n")).not.toContain("Instruction 0:");
+        input(enter); expect(h.complete).not.toHaveBeenCalled();
+        input(esc);
         input(right);
         const defaults = screen();
         expect(defaults[top]).toBe(lines[top]); expect(defaults[bottom]).toBe(lines[bottom]);
         expect(defaults[editor]).toBe(lines[editor]);
         expect(defaults.join("\n")).toContain("Inherit");
+        if (capture) expect([preview, reader, defaults.slice(top, bottom + 1).join("\n")].join("\n\n")).toMatchSnapshot("Preferences at 100×30");
         input(esc);
       }
     } finally {
       input(esc);
       await view;
     }
+  });
+
+  it("keeps the toggle binding in the 44-column draft chooser", async () => {
+    const h = await makeHarness();
+    h.holdPanel(); h.setEditorText(draft);
+    const open = shortcut(h, "alt+p")(h.context);
+    await vi.waitFor(() => expect(h.panelLines(44).join("\n")).toContain("[ ]"));
+    expect(h.panelLines(44).at(-2)).toMatch(/Esc.*↵ Refine.*Space/);
+    h.panelInput(esc); await open;
+    expect(h.complete).not.toHaveBeenCalled();
   });
 
   it.each([false, true])("Esc leaves no draft or choice behind before direct Refine (toggled: %s)", async (toggle) => {
@@ -173,7 +217,7 @@ describe("Preferences for the editor's current draft", () => {
     await h.reload();
     h.setEditorText(draft + "π"); h.holdPanel();
     const view = shortcut(h, "ctrl+q")(h.context);
-    await vi.waitFor(() => expect(h.panelLines(88).join("\n")).toContain("This Draft"));
+    await vi.waitFor(() => expect(h.panelLines(88).join("\n")).toContain("This draft"));
     h.panelInput(esc); await view;
     expect(h.getEditor()).toBe(draft + "π");
     expect(h.complete).not.toHaveBeenCalled();
@@ -197,7 +241,7 @@ describe("Preferences for the editor's current draft", () => {
     const draftRow = (name: string) => h.widgetLines(100).find((line) => line.includes(name) && /\[[x ]\]/.test(line));
 
     const workspace = h.command("", h.context);
-    await vi.waitFor(() => expect(workspaceScreen()).toContain("Prompt refine"));
+    await vi.waitFor(() => expect(workspaceScreen()).toMatch(/Prompts +Settings/));
     press("p");
     await vi.waitFor(() => expect(workspaceScreen()).toMatch(/\[x\] Baseline +Global/));
     expect(workspaceScreen()).toContain("Space Toggle");
@@ -224,7 +268,7 @@ describe("Preferences for the editor's current draft", () => {
     press(esc); await view;
 
     const reopened = h.command("", h.context);
-    await vi.waitFor(() => expect(workspaceScreen()).toContain("Prompt refine"));
+    await vi.waitFor(() => expect(workspaceScreen()).toMatch(/Prompts +Settings/));
     press("p");
     await vi.waitFor(() => expect(workspaceScreen()).toMatch(/\[ \] Baseline +S +Global/));
     press(esc, "q"); await reopened;
@@ -253,7 +297,7 @@ describe("Preferences for the editor's current draft", () => {
     expect(await store.load()).not.toHaveProperty("globalDefaults");
     expect(await store.load()).not.toHaveProperty("projectOverrides");
     const height = h.panelLines(100).length;
-    expect(stripTerminalSequences(screen()).split("\n").find((line) => line.includes("[ ] Baseline"))).toMatch(/Baseline\s*│$/);
+    expect(stripTerminalSequences(screen()).split("\n").find((line) => line.includes("[ ] Baseline"))).toMatch(/Baseline +│/);
     expect(screen(38)).toContain("→ Defaults");
 
     press(right, tab, " ");
@@ -331,20 +375,20 @@ describe("Preferences for the editor's current draft", () => {
       click("[ ]", entry.name);
       expect(lines().join("\n")).toContain(`[x] ${entry.name}`);
       const frame = lines().findIndex((line) => line.startsWith("╰"));
-      click("Defaults", "This Draft");
+      click("Defaults", "This draft");
       expect(lines().findIndex((line) => line.startsWith("╰"))).toBe(frame);
       click("Off", entry.name);
       await vi.waitFor(() => expect(lines().join("\n")).toContain("Global default saved: On"));
-      click("This Draft");
+      click("This draft");
       expect(lines().join("\n")).toContain(`[x] ${entry.name}`);
-      click("[x]", entry.name);
+      click("[x]", `[x] ${entry.name}`);
       expect(lines().join("\n")).toContain(`[ ] ${entry.name}`);
       const library = await store.load();
       expect(library.globalDefaults).toEqual([preferenceKey(entry)]);
       expect(library.projectOverrides).toBeUndefined();
     } finally {
       input(esc);
-      if (lines().some((line) => line.includes("Prompt Preferences"))) input(esc);
+      if (lines().some((line) => line.includes("Prompt preferences"))) input(esc);
       await view;
     }
     expect(h.complete).not.toHaveBeenCalled();
@@ -413,7 +457,7 @@ describe("Preferences for the editor's current draft", () => {
     await vi.waitFor(() => expect(h.panelLines(45).join("\n")).toContain("[ ] In Your Own Words"));
     h.panelInput(enter);
     const screen = h.panelLines(100).join("\n");
-    expect(screen).toContain("This Draft");
+    expect(screen).toContain("This draft");
     expect(screen).toContain("Optimizer model is missing or unavailable");
     expect(h.complete).not.toHaveBeenCalled();
     h.panelInput(esc); await view;

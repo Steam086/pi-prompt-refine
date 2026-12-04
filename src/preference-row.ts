@@ -1,7 +1,33 @@
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { stripVTControlCharacters } from "node:util";
+import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { sanitizeTerminalText } from "./presentation.js";
-import type { RevisionPreference } from "./revision-preferences.js";
+import { formatKeyHint } from "./key-hints.js";
+import { preferenceGroup, type RevisionPreference } from "./revision-preferences.js";
+
+export const PREFERENCE_SOURCE_LABELS = { project: "Project", global: "Global", builtin: "Built-in" } as const;
+
+export function renderPreferenceSummary(entry: RevisionPreference, width: number, height: number, theme: Theme, showReadHint = true): string[] {
+  if (height < 3) return [];
+  const name = truncateToWidth(sanitizeTerminalText(entry.name).replace(/\n/g, " "), width, "…");
+  const category = theme.fg("muted", truncateToWidth(preferenceGroup(entry), width, "…"));
+  const description = entry.metadata?.description;
+  const room = height - 2 - Number(showReadHint);
+  const summary = description && description !== entry.name && room > 0
+    ? wrapTextWithAnsi(sanitizeTerminalText(description), width) : [];
+  const lines = summary.slice(0, Math.min(4, room - Number(room > 1)));
+  if (lines.length && summary.length > lines.length) {
+    lines[lines.length - 1] = truncateToWidth(lines.at(-1)!, width - 1, "") + "…";
+  }
+  const result = [theme.fg("text", theme.bold(name)), category];
+  if (lines.length) {
+    if (room > 1) result.push("");
+    result.push(...lines.map((line) => theme.fg("muted", line)));
+    if (showReadHint && result.length < height - 1) result.push("");
+  }
+  if (showReadHint) result.push(formatKeyHint(["o", "Read full preference"], theme));
+  return result;
+}
 
 interface PreferenceRow {
   width: number;
@@ -49,10 +75,10 @@ export function renderPreferenceRow(row: PreferenceRow, theme: Pick<Theme, "fg" 
   const name = sanitizeTerminalText(row.name).replace(/\n/g, " ");
   const status = warning && row.showStatus !== false ? ` · ${sanitizeTerminalText(warning)}` : "";
   const nameWidth = Math.max(0, contentWidth - prefixWidth - badgeWidth);
-  const label = truncateToWidth(name, nameWidth, "…");
+  const label = stripVTControlCharacters(truncateToWidth(name, nameWidth, "…"));
   const content = prefix + theme.fg("text", focused ? theme.bold(label) : label)
     + (visibleWidth(name + status) <= nameWidth && status ? theme.fg("muted", status) : "");
-  const scopeLabel = { project: "Project", global: "Global", builtin: "Built-in" }[row.scope];
+  const scopeLabel = PREFERENCE_SOURCE_LABELS[row.scope];
   const source = fullSource ? scopeLabel : scopeLabel[0];
   const cell = content + " ".repeat(Math.max(0, contentWidth - visibleWidth(content) - badgeWidth))
     + badge + (sourceWidth ? " ".repeat(sourceGap) + theme.fg("muted", source.padStart(sourceWidth)) : "");

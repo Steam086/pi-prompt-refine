@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { stripVTControlCharacters as strip } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
+import { formatKeyHint } from "../../src/key-hints.js";
 import { QuickReader, quickTarget } from "../../src/quick-preview.js";
 import { getThemeByName } from "../support/pi-theme.js";
 import { record } from "../support/task-panel.js";
 
-const sizes = [[80,24], [120,40], [160,50], [48,18], [240,60], [40,12]] as const;
+const sizes = [[80,24,10], [100,30,13], [120,36,16], [160,45,16], [200,50,16], [48,18,8], [40,12,5]] as const;
+const inside = (line: string) => strip(line).replace(/^│|│$/g, "").trim();
 const document = Array.from({length: 40}, (_, i) => `第${i}段 🧑‍💻 é\t\x1b[2J ` + "https://example.test/long-path/".repeat(4)).join("\n");
 
 describe.each(["light", "dark"])("%s quick reader", name => {
@@ -33,19 +35,20 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const render = (width = 80) => reader.render(width, 40, run, { current: 1, total: 2 }, false, 2, theme);
     const compact = render();
     const footer = compact.at(-2)!;
-    expect(strip(footer)).toContain("a Accept  f Revise  v Expand  Esc Close  ? Help");
-    expect(footer).toContain(theme.fg("accent", "a Accept"));
-    expect(footer).toContain(theme.fg("text", "v Expand"));
-    for (const hint of ["f Revise", "Esc Close", "? Help"]) expect(footer).toContain(theme.fg("muted", hint));
-    expect(footer).toContain(theme.fg("muted", "←→ Switch"));
+    expect(inside(footer)).toBe("a Accept · f Revise · v Expand · Esc Close · ? Help · ←→ Switch");
+    expect(footer).toContain(theme.fg("accent", `${theme.bold("a")} Accept`));
+    expect(footer).toContain(theme.fg("text", `${theme.bold("v")} Expand`));
+    for (const hint of [["f", "Revise"], ["Esc", "Close"], ["?", "Help"], ["←→", "Switch"]] as const) {
+      expect(footer).toContain(formatKeyHint(hint, theme));
+    }
     const secondary = ["←→ Switch", "m Model", "p Preferences", "n New draft", "w Workspace", "↑↓ Scroll · PgUp/PgDn Page · Home/End"];
     for (const hint of secondary.slice(1)) expect(strip(footer)).not.toContain(hint);
-    expect(strip(render(27).at(-1)!)).toBe("a Accept  Esc Close  ? Help");
+    expect(inside(render(27).at(-1)!)).toBe("a Accept · Esc Close");
 
     reader.expanded = true;
     const expanded = render().map(strip);
     expect(expanded[1]).toContain("Refine · ← Run 1/2 → · Ready");
-    expect(expanded.at(-2)).toContain("a Accept  f Revise  v Back  Esc Back  ? Help");
+    expect(expanded.at(-2)).toContain("a Accept · f Revise · v Back · Esc Back · ? Help");
     reader.help = true;
     const expandedHelp = render().map(strip).join("\n");
     expect(expandedHelp).not.toContain("Run 1/2");
@@ -55,7 +58,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const compactHelp = render().map(strip).join("\n");
     for (const hint of secondary) expect(compactHelp).toContain(hint);
     const narrowHelp = render(27).map(strip);
-    expect(narrowHelp.at(-1)).toContain("↑↓ Scroll");
+    expect(narrowHelp.at(-1)).toContain("Esc Back");
     reader.scroll("end");
     expect(render(27).map(strip).join("\n")).toContain("Home/End");
     reader.help = false;
@@ -68,29 +71,28 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const reader = new QuickReader();
     const render = (width = 80, multiple = true) =>
       reader.render(width, 40, run, multiple ? { current: 1, total: 2 } : undefined, false, 2, theme);
-    const footer = (width: number, multiple = true) => strip(render(width, multiple).at(width >= 48 ? -2 : -1)!).replace(/^│ | │$/g, "").trimEnd();
-    run.candidate!.text = Array.from({ length: 7 }, (_, i) => `Prompt line ${i + 1}`).join("\n");
+    const footer = (width: number, multiple = true) => inside(render(width, multiple).at(width >= 48 ? -2 : -1)!);
+    run.candidate!.text = Array.from({ length: 11 }, (_, i) => `Prompt line ${i + 1}`).join("\n");
     const withoutNotes = render();
     run.candidate!.additional = [{ name: "In Your Own Words", text: "Only in expanded notes." }];
     const bold = vi.spyOn(theme, "bold").mockImplementation(text => `\x1b[1m${text}\x1b[22m`);
     try {
       const styled = render().at(-2)!;
-      expect(styled).toContain(theme.fg("text", "v Expand \x1b[1m[1 note]\x1b[22m"));
-      expect(styled).toContain(theme.fg("accent", "a Accept"));
+      expect(styled).toContain(theme.fg("text", `${theme.bold("v")} Expand ${theme.bold("[1 note]")}`));
+      expect(styled).toContain(theme.fg("accent", `${theme.bold("a")} Accept`));
     } finally { bold.mockRestore(); }
     const compact = render();
     expect(compact.slice(0, -2)).toEqual(withoutNotes.slice(0, -2));
     expect(compact).toHaveLength(withoutNotes.length);
-    expect(footer(62)).toBe("a Accept  v Expand [1 note]  Esc Close  ? Help  ←→ Switch");
-    expect(footer(55)).toBe("a Accept  v Expand [1 note]  Esc Close  ←→ Switch");
-    expect(footer(51)).toBe("a Accept  v Expand  Esc Close  ←→ Switch");
-    expect(footer(30)).toBe("a Accept  Esc Close  ←→ Switch");
-    expect(footer(27)).toBe("a Accept  Esc Close  ? Help");
+    expect(footer(62)).toBe("a Accept · v Expand [1 note] · Esc Close · ←→ Switch");
+    expect(footer(55)).toBe("a Accept · v Expand · Esc Close · ←→ Switch");
+    expect(footer(36)).toBe("a Accept · Esc Close · ←→ Switch");
+    expect(footer(27)).toBe("a Accept · Esc Close");
 
     run.candidate!.additional!.push({ name: "Summary", text: "Another note." });
-    expect(footer(74, false)).toBe("a Accept  f Revise  v Expand [2 notes]  Esc Close  ? Help  w Workspace");
-    expect(footer(73, false)).toBe("a Accept  f Revise  v Expand [2 notes]  Esc Close  ? Help");
-    expect(footer(80)).toContain("v Expand [2 notes]  Esc Close  ? Help  ←→ Switch");
+    expect(footer(82, false)).toBe("a Accept · f Revise · v Expand [2 notes] · Esc Close · ? Help · w Workspace");
+    expect(footer(70, false)).toBe("a Accept · f Revise · v Expand [2 notes] · Esc Close · ? Help");
+    expect(footer(80)).toContain("v Expand [2 notes] · Esc Close · ? Help · ←→ Switch");
 
     reader.expanded = true;
     const expanded = render().map(strip).join("\n");
@@ -107,7 +109,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     run.candidate!.text = "Rewrite **literally**";
     run.candidate!.additional = [
       { name: "Missing note" },
-      { name: "Full rationale", text: "Rationale line\n".repeat(7) + "Rationale end" },
+      { name: "Full rationale", text: "Rationale line\n".repeat(11) + "Rationale end" },
       { name: "Project checklist", text: "- Keep tests\n- Track changes" },
       { name: "Review Points", text: "Confirm the target." },
       { name: "In Your Own Words", text: "Keep the exact task." },
@@ -116,7 +118,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const render = (question?: { action: "replace"; text: string }) =>
       reader.render(80, 40, run, undefined, false, 0, theme, undefined, { question });
     const result = render();
-    expect(result).toHaveLength(11);
+    expect(result).toHaveLength(16);
     expect(result[3]).toContain(theme.fg("text", "Rewrite **literally**"));
     expect(result[4]).toContain(theme.fg("muted", theme.bold("Project checklist:")));
     expect(result.slice(5, 9).map(line => strip(line).slice(1, -1).trim())).toEqual([
@@ -139,23 +141,24 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     reader.expanded = true;
     const expanded = render().map(strip).join("\n");
     expect(expanded).toContain("Note unavailable for this run.");
-    expect(expanded).toContain("Rationale end");
     reader.scroll("end");
-    expect(render().map(strip).join("\n")).toContain("Keep the exact task.");
+    const end = render().map(strip).join("\n");
+    expect(end).toContain("Rationale end");
+    expect(end).toContain("Keep the exact task.");
     reader.expanded = false;
     expect(render()).toEqual(result);
   });
 
-  it.each([[160, 40, true], [38, 20, true], [80, 30, true], [80, 29, false], [16, 12, false]] as const)(
-    "shows a sanitized multiline note at %i×%i only if it fits (%s)", (width, rows, fits) => {
+  it.each([[160, 40, true, 16], [38, 20, true, 9], [80, 20, true, 9], [80, 19, false, 8], [16, 12, false, 5]] as const)(
+    "shows a sanitized multiline note at %i×%i only if it fits (%s)", (width, rows, fits, height) => {
       const theme = getThemeByName(name)!;
       const run = record(1);
       run.candidate!.text = "Prompt";
       run.candidate!.additional = [{ name: "Scope\ncheck", text: "中文 🧑‍💻\t\x1b[2J\r\nTail" }];
       const frame = new QuickReader().render(width, rows, run, undefined, false, 0, theme);
-      expect(frame).toHaveLength((width >= 48 ? 6 : 3) + (fits ? 3 : 0));
+      expect(frame).toHaveLength(height);
       expect(frame.every(line => !line.includes("\x1b[2J") && visibleWidth(line) <= width)).toBe(true);
-      const content = frame.map(line => strip(line).replace(/^│ | │$/g, "").trimEnd());
+      const content = frame.map(inside);
       const start = content.indexOf("Scope check:");
       if (fits) {
         expect(start).toBeGreaterThan(0);
@@ -167,74 +170,53 @@ describe.each(["light", "dark"])("%s quick reader", name => {
   it("fits one short note beside its label using the last row of a 24-line terminal", () => {
     const theme = getThemeByName(name)!;
     const run = record(1);
-    run.candidate!.text = "Prompt";
+    run.candidate!.text = "First\nSecond\nThird\nFourth";
     const wideText = "界".repeat(38);
     run.candidate!.additional = [{ name: "Wide", text: wideText }, { name: "Short", text: "Fits." }];
     const reader = new QuickReader();
     const render = (cols: number) => reader.render(cols, 24, run, undefined, false, 0, theme).map(strip);
     const narrow = render(80);
-    expect(narrow).toHaveLength(7);
-    expect(narrow[3]).toContain("Prompt");
-    expect(narrow[4]).toContain("Short: Fits.");
-    expect(narrow[5]).toContain("v Expand [1 more note]");
+    expect(narrow).toHaveLength(10);
+    expect(narrow[6]).toContain("Fourth");
+    expect(narrow[7]).toContain("Short: Fits.");
+    expect(narrow[8]).toContain("v Expand [1 more note]");
     expect(narrow.join("\n")).not.toMatch(/Wide:|界|…/);
     const wide = render(120);
-    expect(wide).toHaveLength(7);
-    expect(wide[4]).toContain(`Wide: ${wideText}`);
-    expect(wide[5]).toContain("v Expand [1 more note]");
+    expect(wide).toHaveLength(10);
+    expect(wide[7]).toContain(`Wide: ${wideText}`);
+    expect(wide[8]).toContain("v Expand [1 more note]");
     expect(wide.join("\n")).not.toContain("Short: Fits.");
     expect(render(80)).toEqual(narrow);
   });
 
-  it.each(["Help", "Expanded"])("grows Compact without shrinking across runs and refits after resize in %s", mode => {
+  it.each(["Help", "Expanded"])("preserves Compact geometry and run scroll after resize in %s", mode => {
     const theme = getThemeByName(name)!;
     const short = record(1), other = record(2), long = record(3);
     short.candidate!.text = "Short prompt";
     other.candidate!.text = "Prompt first\nPrompt second";
-    long.candidate!.text = Array.from({ length: 8 }, (_, i) => "Prompt line " + (i + 1)).join("\n");
+    long.candidate!.text = Array.from({ length: 13 }, (_, i) => "Prompt line " + (i + 1)).join("\n");
     for (const run of [other, long]) run.candidate!.additional = [{ name: "Short note", text: "First sentence." }];
     const reader = new QuickReader();
     const render = (run = short, width = 80, rows = 40) => reader.render(width, rows, run, { current: run.id, total: 3 }, false, 0, theme).map(strip);
-    expect(render()).toHaveLength(6);
+    expect(render()).toHaveLength(16);
     const switched = render(other);
-    expect(switched).toHaveLength(8);
+    expect(switched).toHaveLength(16);
     expect(switched.join("\n")).toMatch(/Prompt second[\s\S]*Short note: First sentence\./);
     const overflow = render(long);
-    expect(overflow).toHaveLength(12);
-    expect(overflow.join("\n")).toContain("Lines 1–7/8");
+    expect(overflow).toHaveLength(16);
+    expect(overflow.join("\n")).toContain("Lines 1–11/13");
     expect(overflow.join("\n")).not.toContain("Short note");
     reader.scroll("end");
-    expect(render(long).join("\n")).toContain("Lines 2–8/8");
-    expect(render()).toHaveLength(12);
-    expect(render(other)).toHaveLength(12);
+    expect(render(long).join("\n")).toContain("Lines 3–13/13");
 
     reader.help = mode === "Help";
     reader.expanded = mode === "Expanded";
-    render(other, 52, 20);
-    render(other);
+    expect(render(other, 52, 20)).toHaveLength(mode === "Help" ? 9 : 12);
+    expect(render(other)).toHaveLength(mode === "Help" ? 16 : 24);
     reader.help = reader.expanded = false;
-    const refit = render(other);
-    expect(refit).toEqual(switched);
-    expect(render()).toHaveLength(refit.length);
-    expect(render(long).join("\n")).toContain("Lines 2–8/8");
-  });
-
-  it("sizes the comparison from wrapped results and refits only when the terminal changes", () => {
-    const theme = getThemeByName(name)!;
-    const short = record(1), long = record(2);
-    short.candidate!.text = "Short result";
-    long.candidate!.text = "Wrapped result ".repeat(18).trim();
-    const reader = new QuickReader();
-    const render = (run: typeof short, width: number, rows: number) =>
-      reader.render(width, rows, run, { current: run.id, total: 2 }, false, 0, theme, "dock", { comparison: [short, long] });
-    const wide = render(short, 100, 40).length;
-    expect(wide).toBeGreaterThan(6);
-    expect(wide).toBeLessThan(12);
-    expect(render(long, 100, 40)).toHaveLength(wide);
-    expect(render(short, 100, 40)).toHaveLength(wide);
-    expect(render(short, 48, 30)).toHaveLength(9);
-    expect(render(long, 48, 30)).toHaveLength(9);
-    expect(render(short, 100, 40)).toHaveLength(wide);
+    expect(render(other)).toEqual(switched);
+    expect(render()).toHaveLength(16);
+    expect(render(long).join("\n")).toContain("Lines 3–13/13");
   });
 
   it("marks only the last Compact line when more prompt text is below it", () => {
@@ -244,8 +226,8 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const full = record(1), long = record(2);
     full.candidate!.text = ["First", "Second", "Third", "Fourth", exactLine].join("\n");
     long.candidate!.text = full.candidate!.text + "\nSixth\nSeventh";
-    const render = (run: typeof full, width = 54) => {
-      const lines = reader.render(width, 34, run, undefined, false, 0, theme);
+    const render = (run: typeof full, width = 56) => {
+      const lines = reader.render(width, 24, run, undefined, false, 0, theme);
       expect(lines.every(line => visibleWidth(line) <= width)).toBe(true);
       return lines.map(strip);
     };
@@ -270,19 +252,19 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     reader.scroll("home");
     const narrow = render(long, 22);
     expect(narrow[0]).not.toContain("Lines");
-    expect(narrow.at(-2)).toMatch(/…$/);
+    expect(inside(narrow.at(-2)!)).toMatch(/…$/);
   });
 
   it("does not count a continuation mark as readable result text", () => {
     const reader = new QuickReader();
     const run = record();
-    run.candidate!.text = "       X\nMore";
-    const render = () => reader.render(8, 12, run, undefined, false, 0, getThemeByName(name)!).map(strip);
-    expect(render()[1]).toBe("…");
+    run.candidate!.text = "\n       X\nMore";
+    const render = () => reader.render(8, 11, run, undefined, false, 0, getThemeByName(name)!).map(inside);
+    expect(render()[2]).toBe("…");
     expect(reader.acceptVisible).toBe(false);
 
     reader.scroll("end");
-    expect(render()[1]).toBe("More");
+    expect(render()[2]).toBe("More");
     expect(reader.acceptVisible).toBe(true);
   });
 
@@ -293,15 +275,15 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     run.candidate!.additional = [{ name: "Project summary", text: "One line." }];
     const reader = new QuickReader();
     const render = (rows: number) => reader.render(80, rows, run, undefined, false, 0, theme).map(strip).join("\n");
-    const withRoom = render(40);
+    const withRoom = render(27);
     expect(withRoom).toMatch(/Sixth[\s\S]*Project summary: One line\./);
-    expect(withRoom).toContain("v Expand  Esc Close");
+    expect(withRoom).toContain("v Expand · Esc Close");
     expect(withRoom).not.toMatch(/Lines \d|…|1 note/);
-    const promptOnly = render(37);
+    const promptOnly = render(25);
     expect(promptOnly).toContain("Sixth");
     expect(promptOnly).toContain("v Expand [1 note]");
     expect(promptOnly).not.toMatch(/Project summary|Lines \d|…/);
-    const overflow = render(34);
+    const overflow = render(24);
     expect(overflow).toContain("Lines 1–5/6");
     expect(overflow).toContain("Fifth…");
     expect(overflow).not.toMatch(/Sixth|Project summary/);
@@ -334,7 +316,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     reader.scroll("end");
     const end = render().map(strip);
     expect(end).toHaveLength(expanded.length);
-    expect(end.join("\n")).toMatch(/Prompt line 22\s+│\n│\s+│\n│ Result notes · preview only/);
+    expect(end.join("\n")).toMatch(/Prompt line 22\s+│\n│\s+│\n│  Result notes · preview only/);
     expect(end.join("\n")).toContain("Review the result.");
     expect(end.join("\n")).not.toContain("Result notes below");
     reader.scroll("home");
@@ -346,7 +328,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const bold = vi.spyOn(theme, "bold").mockImplementation(text => `\x1b[1m${text}\x1b[22m`);
     const run = record(1);
     const prompt = "Rewrite **literally**";
-    const longWord = "x".repeat(48);
+    const longWord = "x".repeat(46);
     run.candidate!.text = prompt;
     run.candidate!.additional = [
       { name: "Intent\n**literal**\x1b[2J", text: `只讨论 **范围** <tag>\r\n\r\n${longWord} Wrapped\t😀` },
@@ -402,7 +384,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const inactive = render(80);
     const inactiveNarrow = render(40);
     expect(inactive[0]).toContain(theme.getFgAnsi("borderMuted"));
-    expect(inactive.at(-2)).toContain(theme.fg("muted", "a Accept"));
+    expect(inactive.at(-2)).toContain(formatKeyHint(["a", "Accept"], theme));
     expect(inactiveNarrow[0]).toContain(theme.fg("muted", theme.bold("  Refine")));
     expect(inactive.join("\n")).toContain(theme.fg("muted", run.candidate!.text.split("\n")[0]!));
     expect(inactive.map(strip)).toEqual(active.map(line => strip(line).replace("● Refine", "  Refine")));
@@ -417,13 +399,18 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const render = (width: number) => new QuickReader().render(width, 40, run, { current: 2, total: 2 }, true, 2, theme);
     const wide = render(100);
     expect(wide.every(line => !line.includes("\n") && !line.includes("\x1b[2J") && visibleWidth(line) <= 100)).toBe(true);
-    expect(strip(wide[1]!)).toMatch(/^│ ● Refine · ← Run 2\/2 → · Ready · Lines 1–7\/\d+ · Editor changed +优化器 模型�\[2J · xhigh · 2s │$/);
+    expect(strip(wide[1]!)).toMatch(/^│  ● Refine · ← Run 2\/2 → · Ready · Lines 1–11\/\d+ · Editor changed +优化器 模型�\[2J · xhigh · 2s {2}│$/);
     expect(wide[1]).toContain(theme.fg("muted", "优化器 模型�[2J · xhigh · 2s"));
-    expect(strip(render(96)[1]!)).toMatch(/Editor changed +优化器 模型�\[2J · 2s │$/);
-    const narrow = strip(render(47)[0]!);
-    expect(narrow).toMatch(/^● Refine · ← Run 2\/2 → · Ready · Lines 1–10\/\d+ *$/);
+    expect(strip(render(92)[1]!)).toMatch(/Editor changed +优化器 模型�\[2J · 2s {2}│$/);
+    const narrow = inside(render(47)[0]!);
+    expect(narrow).toBe("● Refine · ← Run 2/2 → · Ready · Changed");
     expect(narrow).not.toContain("优化器");
     expect(strip(render(10)[0]!)).toContain("Refine");
+    run.input.model.id = "很长的模型名称".repeat(20);
+    const longModelHeader = render(100)[1]!;
+    expect(longModelHeader).toContain(theme.fg("success", "Ready"));
+    expect(longModelHeader).toContain(theme.fg("muted", "2s"));
+    expect(longModelHeader).not.toContain("很长的模型名称");
   });
 
   it("anchors run navigation before status through completion and keeps Switch in the footer", () => {
@@ -435,23 +422,23 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       reader.render(width, 40, run, position, false, 2, theme);
     const navigation = `${theme.fg("text", theme.bold("←"))} ${theme.fg("muted", "Run 2/2")} ${theme.fg("text", theme.bold("→"))}`;
 
-    for (const width of [80, 40, 30]) {
+    for (const width of [80, 40, 37]) {
       const framed = width >= 48;
       const running = render(width, pending);
       const finished = render(width);
       const titleRow = framed ? 1 : 0;
-      const prefix = (framed ? "│ " : "") + "● Refine · ← Run 2/2 →";
-      expect(strip(running[titleRow]!).startsWith(prefix)).toBe(true);
-      expect(strip(finished[titleRow]!).startsWith(prefix + " · Ready")).toBe(true);
+      const prefix = "● Refine · ← Run 2/2 →";
+      expect(inside(running[titleRow]!).startsWith(prefix)).toBe(true);
+      expect(inside(finished[titleRow]!).startsWith(prefix + " · Ready")).toBe(true);
       expect(finished[titleRow]).toContain(navigation);
       for (const lines of [running, finished]) {
-        expect(lines.at(framed ? -2 : -1)).toContain(theme.fg("muted", "←→ Switch"));
+        expect(lines.at(framed ? -2 : -1)).toContain(formatKeyHint(["←→", "Switch"], theme));
       }
     }
 
-    const position = { current: 10, total: 10 };
-    const running = render(30, pending, position).map(strip);
-    const finished = render(30, ready, position).map(strip);
+    const position = { current: 100, total: 100 };
+    const running = render(37, pending, position).map(strip);
+    const finished = render(37, ready, position).map(strip);
     expect(finished[0]).toContain("● Refine · Ready");
     for (const lines of [running, finished]) {
       expect(lines[0]).not.toMatch(/Run|←|→/);
@@ -464,7 +451,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const reader = new QuickReader();
     const ready = record(2);
     const pending = { ...ready, status: "generating" as const, candidate: undefined };
-    const header = (run = ready) => strip(reader.render(80, 18, run, { current: 2, total: 2 }, false, 2, theme)[0]!);
+    const header = (run = ready) => inside(reader.render(80, 18, run, { current: 2, total: 2 }, false, 2, theme)[1]!);
     expect(header(pending)).toMatch(/^● Refine · ← Run 2\/2 → /);
     reader.expanded = true;
     expect(header()).toMatch(/^● Refine · ← Run 2\/2 → · Ready /);
@@ -475,13 +462,13 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const run = record(1);
     const header = (target = run) => strip(new QuickReader().render(80, 40, target, undefined, false, 0, theme)[1]!);
     run.input.thinkingLevel = "off";
-    expect(header()).toMatch(/model-1 · off · 0s │$/);
-    expect(header({ ...run, status: "unsent", candidate: undefined })).toMatch(/model-1 · 0s │$/);
+    expect(header()).toMatch(/model-1 · off · 0s {2}│$/);
+    expect(header({ ...run, status: "unsent", candidate: undefined })).toMatch(/model-1 · 0s {2}│$/);
     delete run.input.thinkingLevel;
-    expect(header()).toMatch(/model-1 · 0s │$/);
+    expect(header()).toMatch(/model-1 · 0s {2}│$/);
   });
 
-  it("does not lock the initial placeholder or Help height before the first Ready result", () => {
+  it("keeps the same shell around queue, progress, Help, and errors as around Ready", () => {
     const reader = new QuickReader();
     const theme = getThemeByName(name)!;
     const ready = record(1);
@@ -490,24 +477,31 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const render = (run = ready) => reader.render(80, 40, run, undefined, false, 0, theme).map(strip);
     const queued = render({ ...pending, status: "queued" });
     const refining = render(pending);
-    expect(refining).toHaveLength(6);
-    expect(queued[3]).toMatch(/^│ Queued +│$/);
+    expect(refining).toHaveLength(16);
+    expect(queued[3]).toMatch(/^│  Queued +│$/);
     expect(refining[1]).toBe(queued[1]);
-    expect(refining[1]).toMatch(/^│ ● Refine +model-1 · xhigh · 0s │$/);
-    expect(refining[3]).toMatch(/^│ [\u2801-\u28ff] Refining +│$/);
-    expect(refining.at(-2)).toContain("Esc Cancel  ? Help");
+    expect(refining[1]).toMatch(/^│  ● Refine +model-1 · xhigh · 0s {2}│$/);
+    expect(refining[3]).toMatch(/^│  [\u2801-\u28ff] Refining +│$/);
+    expect(refining.at(-2)).toContain("Esc Cancel · ? Help");
     expect(refining.at(-2)).not.toMatch(/x Cancel|Esc Close/);
     reader.help = true;
     const help = render(pending);
     expect(help.join("\n")).toContain("Refine · Help");
-    expect(render()).toHaveLength(8);
     reader.help = false;
     const result = render();
-    expect(result).toHaveLength(9);
-    expect(result[0]).toBe(refining[0]);
-    expect(result[2]).toBe(refining[2]);
-    expect(result.at(-1)).toBe(refining.at(-1));
+    const failed = render({ ...pending, status: "error", error: "timeout" });
+    const unsent = render({ ...pending, status: "unsent" });
     expect(result.join("\n")).toContain("Fourth line");
+    expect(unsent[3]).toContain(ready.input.draft);
+    expect(unsent.at(-2)).toContain("Enter Start");
+    expect(inside(failed[3]!)).toBe("Model request timed out.");
+    expect(failed.at(-2)).toContain("r Retry · Esc Close");
+    for (const lines of [queued, help, result, failed, unsent]) {
+      expect(lines).toHaveLength(16);
+      expect(lines[0]).toBe(refining[0]);
+      expect(lines[2]).toBe(refining[2]);
+      expect(lines.at(-1)).toBe(refining.at(-1));
+    }
 
     for (const status of ["queued", "generating"] as const) {
       const revising = render({ ...pending, status, input: { ...pending.input, revision: {
@@ -515,7 +509,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       } } });
       expect(revising).toHaveLength(result.length);
       expect(revising[1]).toBe(refining[1]);
-      expect(revising[3]).toMatch(status === "queued" ? /^│ Queued +│$/ : /^│ [\u2801-\u28ff] Revising +│$/);
+      expect(revising[3]).toMatch(status === "queued" ? /^│  Queued +│$/ : /^│  [\u2801-\u28ff] Revising +│$/);
       expect(revising[4]).toContain("Frozen previous text");
       expect(revising.at(-2)).not.toMatch(/Accept|Revise/);
     }
@@ -535,7 +529,35 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     } finally { clock.mockRestore(); }
   });
 
-  it.each(sizes)("bounds Ready at %i×%i and preserves independent reading positions", (cols, rows) => {
+  it.each(["dock", "overlay"] as const)("keeps the short %s fallback scrollable and disables an unreadable confirmation", placement => {
+    const reader = new QuickReader();
+    const run = record(1);
+    run.candidate!.text = "First line\nSecond line\nLast line";
+    const pending = { ...run, status: "generating" as const, candidate: undefined,
+      input: { ...run.input, revision: { instruction: "Another pass", previousCandidate: run.candidate!.text } } };
+    const theme = getThemeByName(name)!;
+    const render = (target = run, question?: { action: "replace"; text: string }) =>
+      reader.render(40, 11, target, undefined, false, 0, theme, placement, { question }).map(inside);
+    const ready = render();
+    expect(ready).toHaveLength(4);
+    expect(ready[0]).toContain("Refine · Ready");
+    expect(ready[1]).toBe("First line");
+    expect(ready[2]).toBe("Second line…");
+    expect(ready[3]).toContain("Esc Close");
+    expect(reader.acceptVisible).toBe(true);
+    const revising = render(pending);
+    expect(revising[1]).toContain("Revising");
+    expect(revising[2]).toBe("First line…");
+    reader.scroll("end");
+    expect(render(pending)[2]).toBe("Last line");
+    const confirmation = render(run, { action: "replace", text: "Replace editor? The current text differs from the original prompt." });
+    expect(confirmation).toHaveLength(4);
+    expect(confirmation.slice(1)).toEqual(["Resize to confirm", "", "Esc Back"]);
+    expect(reader.confirmationVisible).toBe(false);
+    expect(reader.acceptVisible).toBe(false);
+  });
+
+  it.each(sizes)("bounds Ready at %i×%i and preserves independent reading positions", (cols, rows, budget) => {
     const reader = new QuickReader();
     const a = record(1), b = record(2);
     a.candidate!.text = "Short.";
@@ -547,9 +569,18 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       expect(lines.join("")).not.toContain("\x1b[2J");
       return lines.map(strip);
     };
-    const budget = Math.max(3, Math.floor(rows * .3));
-    expect(render(a).length).toBeLessThanOrEqual(budget);
-    expect(render()).toHaveLength(budget);
+    const short = render(a);
+    const long = render();
+    expect(short).toHaveLength(budget);
+    expect(long).toHaveLength(budget);
+    if (cols >= 48) {
+      const inset = " ".repeat(2 + Math.max(0, Math.floor((cols - 2 - 160) / 2)));
+      expect(short[1]!.startsWith("│" + inset + "● Refine")).toBe(true);
+      expect(short[2]!.trim()).toMatch(/^│ +─+ +│$/);
+      expect(short[3]!.startsWith("│" + inset + "Short.")).toBe(true);
+      expect(short.at(-2)!.startsWith("│" + inset + "a Accept")).toBe(true);
+      expect(long[2]).toBe(short[2]);
+    }
     reader.scroll("pageDown"); const page = render().join("\n");
     expect(page).not.toMatch(/Lines 1–/);
     expect(render(a).join("\n")).toContain("Short.");

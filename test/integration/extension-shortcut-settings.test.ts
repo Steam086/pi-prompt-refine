@@ -28,7 +28,7 @@ it("opens Workspace from a blank editor before model setup, even with an Unsent 
   h.panelInput(esc);
   await view;
   const reopened = shortcut(h, "ctrl+\\")(h.context);
-  expect(frame()).toContain("Prompt refine");
+  expect(frame()).toContain("Refine");
   expect(frame()).toContain("First draft");
   h.panelInput(esc);
   await reopened;

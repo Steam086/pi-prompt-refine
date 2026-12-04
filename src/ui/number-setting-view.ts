@@ -71,15 +71,15 @@ export function renderNumberSetting(layout: PanelLayout, draft: NumberSettingDra
   const exit = browsing ? "Back" : "Cancel";
   const submit = browsing ? "Use preset" : "Stage";
   const hints: KeyHint[] = [["Esc", exit], ["Ctrl+S", width >= 62 ? "Save value" : "Save"],
-    [width < (browsing ? 68 : 52) ? "↵" : browsing ? "Enter/Space" : "Enter", submit],
-    ["Tab", browsing ? "Value" : "Presets"], [browsing ? width >= 68 ? "←→ / ↑↓" : "←→" : "↑↓", "Browse"]];
+    [width < 52 ? "↵" : "Enter", submit],
+    ["Tab", browsing ? "Value" : "Presets"], ["↑↓", "Browse"]];
   const compact: KeyHint[] = [["Esc", width >= 18 ? exit : ""], ["^S", width >= 11 ? "Save" : ""],
-    ["↵", width >= 30 ? browsing ? "Use" : "Stage" : ""], ["Tab", ""], [browsing ? "←→" : "↑↓", ""]];
+    ["↵", width >= 30 ? browsing ? "Use" : "Stage" : ""], ["Tab", ""], ["↑↓", ""]];
   const footer = passiveHeaderHints(hints, compact, width, theme);
   const warning = error || saveError;
   const feedback = saving ? "Saving…" : warning;
   const range = `${format(spec.min)}–${format(spec.max)} ${spec.unit}`;
-  const limits = `${range}  ·  Default ${format(defaultNumberSettingValue(spec.field) / spec.scale)}`;
+  const limits = `${range} · Default ${format(defaultNumberSettingValue(spec.field) / spec.scale)}`;
   const status = theme.fg(!saving && warning ? "warning" : "muted", sanitizeTerminalText(feedback || (visibleWidth(limits) <= width ? limits : range)));
   const title = theme.fg("text", theme.bold(spec.label));
   const header = layout.headerHeight === 1 && feedback ? [status] : [title, status];

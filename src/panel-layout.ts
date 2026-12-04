@@ -10,14 +10,16 @@ export function panelLayout(width: number, rows: number, requestedHeight = Math.
 }
 
 /** Compose inner geometry independently of inline-panel/overlay height policy. */
-export function panelGeometry(width: number, height: number, maxWidth = READING_WIDTH, topSeparator = true, centered = false, horizontalPadding?: number) {
+export function panelGeometry(width: number, height: number, {
+  maxWidth = READING_WIDTH, topSeparator = true, centered = false, horizontalPadding, compact = false,
+}: { maxWidth?: number; topSeparator?: boolean; centered?: boolean; horizontalPadding?: number; compact?: boolean } = {}) {
   const panelWidth = Math.max(1, Math.min(width, maxWidth));
   const padding = horizontalPadding ?? (panelWidth >= 16 ? 2 : 0);
   const inset = (centered ? Math.max(0, Math.floor((width - panelWidth) / 2)) : 0) + padding;
   const innerWidth = Math.max(1, panelWidth - padding * 2);
   const headerHeight = height >= 12 ? 2 : height >= 3 ? 1 : 0;
-  const footerHeight = height >= 6 ? 2 : height >= 2 ? 1 : 0;
-  const separatorHeight = height >= 12 ? 1 : 0;
+  const footerHeight = !compact && height >= 6 ? 2 : height >= 2 ? 1 : 0;
+  const separatorHeight = height >= (compact ? 5 : 12) ? 1 : 0;
   // Separate the workspace from the transcript, but preserve content in tiny terminals.
   const topSeparatorHeight = topSeparator && height >= 4 ? 1 : 0;
   return { height, inset, innerWidth, headerHeight, footerHeight, separatorHeight, topSeparatorHeight,
@@ -66,7 +68,7 @@ export function panelHeader(base: PanelLayout, headings: string[], tabs: string[
   const statusRoom = width - titleWidth - HEADER_GAP.length;
   const separateStatus = statusWidth > 0 && (!!tab || statusWidth > statusRoom);
   const footer = base.footerHeight > 0 && visibleWidth(actions) > 0 ? [actions] : [];
-  if (tab) {
+  if (tab && base.headerHeight > 0) {
     const room = width - visibleWidth(tab) - 2;
     const clipped = truncateToWidth(title, Math.max(0, room), "…");
     header.push(clipped + " ".repeat(Math.max(0, width - visibleWidth(clipped) - visibleWidth(tab))) + tab);
@@ -79,8 +81,8 @@ export function panelHeader(base: PanelLayout, headings: string[], tabs: string[
     bodyHeight: base.height - base.topSeparatorHeight - base.separatorHeight - header.length - footer.length };
   return {
     layout,
-    render: (body: readonly string[], border: (text: string) => string, fitBody = false) =>
-      panelFrame(fitBody ? { ...layout, bodyHeight: Math.min(layout.bodyHeight, body.length) } : layout, header, body, footer, border),
+    render: (body: readonly string[], border: (text: string) => string) =>
+      panelFrame(layout, header, body, footer, border),
   };
 }
 

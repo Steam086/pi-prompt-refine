@@ -2,7 +2,7 @@ import { Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatKeyHint } from "../key-hints.js";
-import { resultNoteHint, resultNoteLines, sanitizeTerminalText } from "../presentation.js";
+import { READING_WIDTH, resultNoteHint, resultNoteLines, sanitizeTerminalText } from "../presentation.js";
 import { cacheHitRate, formatReferenceCost, totalInputTokens, truncatedOutputHint } from "../usage.js";
 import { runSpinnerFrame, type AnimateRun } from "./run-spinner.js";
 
@@ -68,8 +68,9 @@ export class TaskContent {
     if (record.acceptedAt !== undefined) return STATUS_BADGES.accepted;
     return STATUS_BADGES[record.kind];
   }
-  color(record: TaskDisplayRecord): "error" | "warning" | "accent" | "success" {
-    return record.status === "error" ? "error" : record.status === "unsent" || record.status === "cancelled" || record.status === "interrupted" ? "warning"
+  color(record: TaskDisplayRecord): "error" | "warning" | "accent" | "success" | "muted" {
+    return record.status === "error" ? "error" : record.status === "interrupted" ? "warning"
+      : record.status === "unsent" || record.status === "cancelled" ? "muted"
       : pending(record) ? "accent" : "success";
   }
   heading(text: string): string { return this.theme.fg("text", this.theme.bold(sanitizeTerminalText(text))); }
@@ -87,7 +88,7 @@ export class TaskContent {
   /** Measure content, never render a pane: rendering can clamp its reading position. */
   originalHeight(row: TaskRow, width: number, options: HeaderOptions): number {
     const body = row.record.input.draft || "Empty prompt · i Edit original";
-    const bodyWidth = options.taskPreview ? Math.min(width, TASK_PREVIEW_READING_WIDTH) : width;
+    const bodyWidth = Math.min(width, options.taskPreview ? TASK_PREVIEW_READING_WIDTH : READING_WIDTH);
     return this.paneHeader(row, width, options).length + (options.taskPreview ? 2 : 1)
       + this.wrapped(sanitizeTerminalText(body), bodyWidth).length;
   }
@@ -158,7 +159,7 @@ export class TaskContent {
     if (previewDetails) return this.previewDetails(row, width, height, header, options);
     const original = row.original || options.original || !record.candidate;
     const runPreview = options.taskPreview && !row.original;
-    const bodyWidth = options.taskPreview ? Math.min(width, TASK_PREVIEW_READING_WIDTH) : width;
+    const bodyWidth = Math.min(width, options.taskPreview ? TASK_PREVIEW_READING_WIDTH : READING_WIDTH);
     if (runPreview && original) header.push(...this.wrapped(this.heading("Original prompt"), bodyWidth));
     const body = [
       ...(!row.original && !runPreview ? [this.heading(original ? "Original prompt" : record.kind === "revise" ? "Revised result" : "Result"), ""] : []),
@@ -242,7 +243,7 @@ export class TaskContent {
   }
   private previewDetails(row: TaskRow, width: number, height: number, header: string[], options: PaneOptions): TaskPane {
     const { record } = row;
-    // The shared reading frame is capped at 100 columns; reserve at least 30 for references.
+    // Split only when the reference retains a useful reading width.
     const wide = width >= 90;
     const leftWidth = wide ? Math.floor((width - 3) * 0.65) : width;
     const rightWidth = wide ? width - leftWidth - 3 : width;

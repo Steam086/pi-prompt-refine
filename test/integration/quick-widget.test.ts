@@ -88,7 +88,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.sent).toEqual([]);
   });
 
-  it.each(["draft", "next run"] as const)("fits quick %s preferences, caps reading and keeps the list stable", async kind => {
+  it.each(["draft", "next run"] as const)("keeps quick %s preferences steady while filtering, switching tabs, and reading", async kind => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     const long = "Long instruction line.\n".repeat(50) + "End of custom instructions.";
@@ -130,7 +130,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     for (const key of "Dock choice") input(key);
     input("\r");
     const compact = lines().length;
-    expect(compact).toBeLessThan(16);
+    expect(compact).toBe(16);
     expect(screen()).toContain("Dock choice A");
     expect(screen()).toContain("Dock choice B");
     expect(screen()).not.toContain("End of custom instructions.");
@@ -171,7 +171,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.sent).toEqual([]);
   });
 
-  it("sizes model comparisons once without moving the editor as results finish or switch", async () => {
+  it("keeps Compact and the editor steady as comparison runs finish, switch, and reopen", async () => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { input, tui } = h.renderer!;
     const registry = h.context.modelRegistry;
@@ -193,6 +193,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     let view = open();
     await vi.waitFor(() => expect(screen()).toContain("Short result"));
     const height = lines().length;
+    expect(height).toBe(16);
     const row = editorRow();
     expect(row).toBeGreaterThan(0);
 
@@ -202,7 +203,8 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     await vi.waitFor(() => expect(screen()).toMatch(/alternate.*\n.*\n.*Refining/));
     expect(lines()).toHaveLength(height);
     expect(editorRow()).toBe(row);
-    result.resolve(refinement("Long result\nSecond line\nThird line\nEnd of longer result"));
+    const longerResult = ["Long result", ...Array.from({ length: 14 }, (_, i) => `Result line ${i + 2}`), "End of longer result"];
+    result.resolve(refinement(longerResult.join("\n")));
     await vi.waitFor(() => expect(screen()).toContain("Long result"));
     expect(screen()).not.toContain("End of longer result");
     expect(lines()).toHaveLength(height);
@@ -219,16 +221,21 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
 
     view = open();
     await vi.waitFor(() => expect(screen()).toContain("Short result"));
-    const comparisonHeight = lines().length;
-    const comparisonRow = editorRow();
-    expect(comparisonHeight).toBe(height + 3);
+    expect(lines()).toHaveLength(height);
+    expect(editorRow()).toBe(row);
+    input("\x1b[C");
+    expect(screen()).toContain("Long result");
+    expect(screen()).not.toContain("End of longer result");
+    input("\x1b[F");
+    expect(screen()).toContain("End of longer result");
+    expect(lines()).toHaveLength(height);
+    expect(editorRow()).toBe(row);
+    input("\x1b[D");
+    expect(screen()).toContain("Short result");
     input("\x1b[C");
     expect(screen()).toContain("End of longer result");
-    expect(lines()).toHaveLength(comparisonHeight);
-    expect(editorRow()).toBe(comparisonRow);
-    input("\x1b[D");
-    expect(lines()).toHaveLength(comparisonHeight);
-    expect(editorRow()).toBe(comparisonRow);
+    expect(lines()).toHaveLength(height);
+    expect(editorRow()).toBe(row);
     input("\x1b"); await view;
     expect(h.complete).toHaveBeenCalledTimes(2);
     expect(h.editorWrites).toEqual([]);
@@ -248,11 +255,11 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     input("v"); tui.renderNow();
     expect(tui.getFocusedComponent()).toBe(widget);
     expect(h.widgetLines(100)).toHaveLength(24);
-    expect(h.widgetLines(100).join("\n")).toContain("v Back");
+    expect(h.widgetLines(100).map(stripTerminalSequences).join("\n")).toContain("v Back");
     Object.assign(terminal, { columns: 40, rows: 12 });
     tui.renderNow();
     expect(h.widgetLines(40)).toHaveLength(5);
-    expect(h.widgetLines(40).at(-1)).toContain("Esc Back");
+    expect(stripTerminalSequences(h.widgetLines(40).at(-1)!)).toContain("Esc Back");
     Object.assign(terminal, { columns: 100, rows: 40 });
     tui.renderNow();
     input("f"); tui.renderNow();
@@ -345,6 +352,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     await flushPromises(); tui.renderNow();
     h.setEditorText("Draft changed elsewhere");
     input("a"); tui.renderNow();
+    expect(h.widgetLines(100)).toHaveLength(16);
     const displayed = h.widgetLines(100).join("\n");
     expect(displayed).toContain("Result paragraph 0");
     expect(displayed).toContain("Replace editor?");
@@ -357,6 +365,24 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     input("a"); tui.renderNow();
     input("y"); await view;
     expect(h.editorWrites).toEqual([candidate]);
+    expect(h.sent).toEqual([]);
+  });
+
+  it("shows both the excerpt and the replacement question at 80×14", async () => {
+    const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
+    const { tui, terminal, input } = h.renderer!;
+    Object.assign(terminal, { columns: 80, rows: 14 });
+    const view = shortcut(h, "ctrl+\\")(h.context);
+    await flushPromises();
+    h.setEditorText("An unrelated draft");
+    tui.renderNow();
+    input("a"); tui.renderNow();
+    const lines = h.widgetLines(80).map(stripTerminalSequences);
+    expect(lines).toHaveLength(6);
+    for (const text of ["Refined prompt", "Replace editor?", "y Replace"]) expect(lines.join("\n")).toContain(text);
+    expect(h.editorWrites).toEqual([]);
+    input("y"); await view;
+    expect(h.editorWrites).toEqual(["Refined prompt"]);
     expect(h.sent).toEqual([]);
   });
 
@@ -385,6 +411,36 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.editorWrites).toEqual(["Refined prompt"]);
     await view;
     expect(h.editorWrites).toEqual(["Refined prompt"]);
+  });
+
+  it("blocks replacement unless the full confirmation frame is visible, even if its hints remain on screen", async () => {
+    const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
+    const { tui, input } = h.renderer!;
+    const view = shortcut(h, "ctrl+\\")(h.context);
+    await flushPromises(); tui.renderNow();
+    h.setEditorText("Draft changed elsewhere");
+    input("a"); tui.renderNow();
+    const screen = () => {
+      if (tui.mode === "fullscreen") return stripTerminalSequences(tui.getScreenLines().join("\n"));
+      const { previousLines, previousViewportTop } = tui.captureRenderState();
+      return stripTerminalSequences(previousLines.slice(previousViewportTop, previousViewportTop + 40).join("\n"));
+    };
+    expect(screen()).toContain("Refine · Editor changed");
+    expect(screen()).toContain("Replace editor?");
+    const extra = { render: () => Array<string>(26).fill("Host content"), invalidate() {} };
+    tui.addChild(extra); tui.renderNow();
+    expect(screen()).not.toContain("Refine · Editor changed");
+    expect(screen()).toContain("Replace editor?");
+    expect(screen()).toContain("y Replace");
+    input("y"); tui.renderNow();
+    expect(h.editorWrites).toEqual([]);
+    expect(h.getEditor()).toBe("Draft changed elsewhere");
+    tui.removeChild(extra); tui.requestRender(true); tui.renderNow();
+    input("a"); tui.renderNow();
+    expect(screen()).toContain("Refine · Editor changed");
+    input("y"); await view;
+    expect(h.editorWrites).toEqual(["Refined prompt"]);
+    expect(h.sent).toEqual([]);
   });
 
   it("does not confirm when clipped and cleans up on session shutdown", async () => {

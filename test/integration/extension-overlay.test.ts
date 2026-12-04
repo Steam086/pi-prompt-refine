@@ -19,12 +19,12 @@ describe("native overlay workspace", () => {
     expect(h.customOptions).toEqual([expected]);
     const initial = h.panelLines();
     h.panelInput("m");
-    expect(h.panelLines().join("\n")).toContain("Choose optimizer model");
+    expect(h.panelLines().join("\n")).toContain("Optimizer model");
     expect(h.customCalls()).toBe(1);
     expect(h.panelLines()).toHaveLength(initial.length);
     expect(h.panelLines()[0]).toBe(initial[0]);
     h.panelInput("\x1b");
-    await vi.waitFor(() => expect(h.panelLines().join("\n")).not.toContain("Choose optimizer model"));
+    await vi.waitFor(() => expect(h.panelLines().join("\n")).not.toContain("Optimizer model"));
     expect(h.customOptions).toEqual([expected]);
     h.panelInput("q"); await view;
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
@@ -59,27 +59,27 @@ describe("native overlay workspace", () => {
       try {
         await vi.waitFor(() => expect(tui.hasOverlay()).toBe(true));
         if (page === "History") {
-          expect(text()).toMatch(/^│ +Prompt refine +Prompts +Settings +│$/m);
+          expect(text()).toMatch(/^│ +Refine +Prompts +Settings +│$/m);
           for (const [key, title] of [["\r", "Prompt details"], ["u", "Usage"], ["b", "History storage"], ["?", "Available actions"]] as const) {
             input(key);
             expect(text()).toContain(title);
             input("\x1b");
             expect(tui.hasOverlay()).toBe(true);
-            expect(text()).toMatch(/^│ +Prompt refine +Prompts +Settings +│$/m);
+            expect(text()).toMatch(/^│ +Refine +Prompts +Settings +│$/m);
           }
         } else if (page === "Settings") {
           input("\x1b[D");
           input("\x1b[A"); // Project context master switch.
           for (let i = 0; i < 5; i++) input("\x1b[B"); // History messages.
           input("\r");
-          expect(text()).toContain("Esc: Cancel");
+          expect(text()).toContain("Esc Cancel");
           input("\x1b");
           expect(tui.hasOverlay()).toBe(true);
-          expect(text()).toContain("Ctrl+S: Save");
+          expect(text()).toContain("Ctrl+S Save");
         } else {
-          expect(text()).toContain("Prompt refine");
+          expect(text()).toContain("Refine");
         }
-        expect(text()).toContain("Esc: Close");
+        expect(text()).toContain("Esc Close");
         input("\x1b");
         expect(tui.hasOverlay()).toBe(false);
       } finally {
@@ -251,7 +251,7 @@ describe("native overlay workspace", () => {
           r.tui.overlayFrames.length = 0;
           const open = origin === "settings" ? "\r" : "m";
           await input(open);
-          const title = origin === "original" || origin === "usage" ? "Run original with another model" : "Choose optimizer model";
+          const title = origin === "original" || origin === "usage" ? "Run original with another model" : "Optimizer model";
           const theme = getThemeByName(themeName)!;
           expect(h.panelLines(98).join("\n")).toContain(theme.fg("text", theme.bold(title)));
           expect(h.customCalls()).toBe(1);
@@ -276,7 +276,7 @@ describe("native overlay workspace", () => {
           expect(h.complete).toHaveBeenCalledTimes(requests);
           expect(await readFile(join(h.agentDir, "prompt-refine.json"), "utf8")).toBe(before);
           if (origin === "settings") expect(h.panelLines(98).join("\n")).toContain("Unsaved settings changes");
-          if (origin === "usage") expect(h.panelLines(98).join("\n")).toContain(theme.fg("text", theme.bold("Prompt refine")));
+          if (origin === "usage") expect(h.panelLines(98).join("\n")).toContain(theme.fg("text", theme.bold("Refine")));
           await input(open);
           expect(h.panelLines(98).join("\n")).toContain(title);
           await input("\r", "\r"); // Confirm once; consume input while persistence is pending.
@@ -311,7 +311,7 @@ describe("native overlay workspace", () => {
       const before = await readFile(join(h.agentDir, "prompt-refine.json"), "utf8");
       const view = h.command("view", h.context);
       h.panelInput("m"); h.panelInput("\x1b[Z");
-      expect(h.panelLines().join("\n")).toContain("Choose optimizer model");
+      expect(h.panelLines().join("\n")).toContain("Optimizer model");
       await h.handlers.get(event)?.[0]?.({ type: event }, h.context);
       await view;
       h.panelInput("\r"); h.panelInput("m");

@@ -1,15 +1,16 @@
-import { isKeyRelease, parseKey, type Component, type Focusable, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
+import { isKeyRelease, parseKey, truncateToWidth, type Component, type Focusable, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { InlinePreferences } from "../inline-preferences.js";
 import { fittingKeyHints, type KeyHint } from "../key-hints.js";
 import { panelHeader } from "../panel-layout.js";
-import { sanitizeTerminalText } from "../presentation.js";
-import type { PreferenceRepository, SelectedPreference } from "../revision-preferences.js";
-import { quickPreferencesHeight, workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "../workspace-overlay.js";
+import { READING_WIDTH, sanitizeTerminalText } from "../presentation.js";
+import { renderPreferenceSummary } from "../preference-row.js";
+import { preferenceKey, type PreferenceRepository, type SelectedPreference } from "../revision-preferences.js";
+import { quickPanelHeight, workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "../workspace-overlay.js";
 import { PreferenceDefaultsView } from "./preference-defaults-view.js";
-import { PreferenceClicks, preferenceHeading, preferenceTabWidth } from "./preference-navigation.js";
+import { PreferenceClicks, preferenceHeading, preferencePanes, preferenceTabWidth } from "./preference-navigation.js";
 
-const DRAFT_CHECKLIST_MAX_WIDTH = 80;
+const LIST_TAB = "This draft";
 
 interface DraftPreferencesOptions {
   initial: SelectedPreference[];
@@ -28,7 +29,6 @@ export function mountDraftPreferences({ initial, repository, tui, theme, keys, p
   let error: string | undefined;
   let focused = false;
   let showingDefaults = false;
-  let bodyDemand = Infinity;
   let edge = 0;
   const redraw = () => tui.requestRender();
   const clicks = new PreferenceClicks();
@@ -40,7 +40,8 @@ export function mountDraftPreferences({ initial, repository, tui, theme, keys, p
     if (!defaults.supported || defaults.saving) return;
     clicks.clear();
     showingDefaults = !showingDefaults;
-    if (showingDefaults) defaults.open(picker.highlightedKey);
+    const entry = picker.highlightedEntry;
+    if (showingDefaults) defaults.open(entry && preferenceKey(entry));
     picker.focused = focused && !showingDefaults;
     redraw();
   };
@@ -69,38 +70,43 @@ export function mountDraftPreferences({ initial, repository, tui, theme, keys, p
     render(width) {
       clicks.clear();
       const { rows } = tui.terminal;
-      const cap = quickPreferencesHeight(rows);
+      const cap = quickPanelHeight(rows);
       edge = Number(workspaceViewport(width, rows, placement, cap).framed);
-      const layout = { ...workspaceLayout(width, rows, placement, cap), separatorHeight: 0 };
+      const layout = workspaceLayout(width, rows, placement, cap);
       const cols = layout.innerWidth;
-      const compact = cols < 40;
       const mode = picker.hints;
-      const openHint: KeyHint[] = defaults.supported ? [["→", cols < 32 ? "" : "Defaults"]] : [];
-      const hints: KeyHint[] = mode === "select" ? compact ? [["Esc", ""], ["↵", "Refine"], ["Space", cols < 24 ? "" : "✓"], ...openHint]
-          : [["Esc", "Cancel"], ["Enter", "Refine"], ["Space", "Toggle"], ...openHint, ["/", "Search"], ["o", "Read"], ["c", "Clear"]]
-        : mode === "search" ? [["Esc", "Back"], ["Enter", "Results"]] : [["Esc", "Back"], ["↑↓", "Scroll"]];
-      const tabWidth = preferenceTabWidth("This Draft");
-      const titleText = cols < tabWidth ? "This Draft" : cols < tabWidth + 20 ? "" : "Prompt Preferences";
+      const entry = mode === "read" ? undefined : picker.highlightedEntry;
+      const warning = error ? [theme.fg("warning", truncateToWidth(`⚠ ${sanitizeTerminalText(error)}`, cols, "…"))] : [];
+      const listHeight = layout.height - layout.topSeparatorHeight - layout.separatorHeight
+        - Number(layout.headerHeight > 0) - Number(layout.footerHeight > 0) - warning.length;
+      const panes = preferencePanes(cols, listHeight, true, theme);
+      const compact = cols < 48;
+      const openHint: KeyHint[] = defaults.supported ? [["→", cols < 30 ? "" : "Defaults"]] : [];
+      const readHint: KeyHint[] = entry && !panes.rightWidth ? [["o", cols < 36 ? "" : "Read"]] : [];
+      const hints: KeyHint[] = mode === "select" ? compact
+        ? [["Esc", ""], ["↵", cols < 14 ? "" : "Refine"], ["Space", ""], ...readHint, ...openHint, ["/", ""]]
+        : [["Enter", "Refine"], ["Esc", "Cancel"], ["Space", "Toggle"], ...readHint, ...openHint, ["/", "Search"], ["c", "Clear"]]
+        : mode === "search" ? [["Esc", "Back"], ["Enter", "Results"]] : [["Esc", cols < 8 ? "" : "Back"], ["↑↓", "Scroll"]];
+      const tabWidth = preferenceTabWidth(LIST_TAB);
+      const titleText = mode === "read" ? "Read preference" : !defaults.supported || cols >= tabWidth + 20 ? "Prompt preferences"
+        : cols < tabWidth ? LIST_TAB : "";
       const title = theme.fg("text", theme.bold(titleText));
-      const heading = defaults.supported ? preferenceHeading(layout, theme, title, "This Draft", showingDefaults, clicks, switchView) : title;
-      const chrome = panelHeader(layout, [heading], [], showingDefaults ? defaults.hints(cols, theme)
-        : fittingKeyHints(hints, cols, theme, compact ? " " : " · "));
-      const { bodyHeight, inset, headerHeight } = chrome.layout;
-      if (!showingDefaults) bodyDemand = mode === "read" ? Infinity : Math.max(3, picker.listHeight() + Number(!!(error || picker.warning)));
-      const height = Math.min(bodyHeight, bodyDemand);
-      const y = headerHeight + layout.topSeparatorHeight;
-      let body: string[];
-      if (showingDefaults) body = defaults.render(Math.min(cols, DRAFT_CHECKLIST_MAX_WIDTH), height, theme, clicks, inset, y);
-      else if (error && height < 2) body = [theme.fg("warning", `⚠ ${sanitizeTerminalText(error)}`)];
+      const heading = defaults.supported && mode !== "read"
+        ? preferenceHeading(layout, theme, title, LIST_TAB, showingDefaults, clicks, switchView) : title;
+      const chrome = panelHeader(layout, [heading], [], showingDefaults ? defaults.hints(cols, theme) : fittingKeyHints(hints, cols, theme, cols < 36 ? " " : " · "));
+      const { bodyHeight, inset, headerHeight, separatorHeight, topSeparatorHeight } = chrome.layout;
+      const y = topSeparatorHeight + headerHeight + separatorHeight;
+      let body: readonly string[];
+      if (showingDefaults) body = defaults.render(cols, bodyHeight, theme, clicks, inset, y);
+      else if (mode === "read") body = picker.render(Math.min(cols, READING_WIDTH), bodyHeight, false, false);
       else {
-        const listWidth = mode === "read" ? cols : Math.min(cols, DRAFT_CHECKLIST_MAX_WIDTH);
-        const warning = error ? [theme.fg("warning", `⚠ ${sanitizeTerminalText(error)}`)] : [];
-        body = [...warning, ...picker.render(listWidth, height - warning.length, !error, false, (key, row) => {
-          clicks.add(inset, y + warning.length + row, listWidth, () => { picker.toggleRow(key); error = undefined; });
-        })];
+        const list = picker.render(panes.leftWidth, bodyHeight - warning.length, !error, false, (key, row) => {
+          clicks.add(inset, y + warning.length + row, panes.leftWidth, () => { picker.toggleRow(key); error = undefined; });
+        });
+        const summary = entry && panes.rightWidth ? renderPreferenceSummary(entry, panes.rightWidth, listHeight, theme, mode === "select") : [];
+        body = [...warning, ...panes.join(list, summary)];
       }
-      while (body.length < height) body.push("");
-      return workspaceFrame(width, rows, chrome.render(body, (line) => theme.fg("borderMuted", line), true), theme, placement, focused, cap);
+      return workspaceFrame(width, rows, chrome.render(body, (line) => theme.fg("borderMuted", line)), theme, placement, focused, cap);
     },
   };
 }

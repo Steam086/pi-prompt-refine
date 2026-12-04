@@ -1,11 +1,11 @@
 import { stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { TaskDisplayRecord } from "./history.js";
-import { fittingKeyHints, formatBindingKey, type KeyHint } from "./key-hints.js";
-import { fittingHints } from "./panel-layout.js";
+import { fittingKeyHints, formatBindingKey, formatKeyHint, type KeyHint } from "./key-hints.js";
+import { fittingHints, panelHeader } from "./panel-layout.js";
 import { READING_WIDTH, resultNoteLines, sanitizeTerminalText } from "./presentation.js";
 import type { ResultNote } from "./revision-preferences.js";
-import { workspaceHeight, type PanelPlacement } from "./workspace-overlay.js";
+import { quickPanelHeight, workspaceFrame, workspaceHeight, workspaceLayout, type PanelPlacement } from "./workspace-overlay.js";
 import { runSpinnerFrame, type AnimateRun } from "./ui/run-spinner.js";
 
 export function quickTarget(records: readonly TaskDisplayRecord[], round: number | undefined, text: string,
@@ -55,41 +55,45 @@ function quickHints(record: TaskDisplayRecord, expanded: boolean, multiple: bool
   return hints;
 }
 
+const HINT_SEPARATOR = " · ";
+
 function quickHelp(hints: KeyHint[], width: number): string {
   const lines: string[] = [];
   for (const hint of hints) {
     const text = hint.join(" ");
     const last = lines.at(-1);
-    const combined = `${last}  ·  ${text}`;
+    const combined = `${last}${HINT_SEPARATOR}${text}`;
     if (last !== undefined && visibleWidth(combined) <= width) lines[lines.length - 1] = combined;
     else lines.push(text);
   }
   return lines.join("\n");
 }
 
-function quickFooter(hints: KeyHint[], width: number, noteCount: number, shownNotes: number, theme: Theme, focused: boolean): string {
+function quickFooter(hints: KeyHint[], width: number, noteCount: number, shownNotes: number, theme: Theme, focused: boolean) {
   const remaining = noteCount - shownNotes;
   const badge = remaining > 0 ? `[${remaining}${shownNotes ? " more" : ""} ${remaining === 1 ? "note" : "notes"}]` : "";
-  const priority = ["a", "Enter", "r", "Esc", "←→", "v", "?", "f"];
+  const priority = ["a", "Enter", "r", "Esc", "←→", "v", "f", "?"];
   if (!hints.some(([key]) => key === "←→")) priority.push("w");
-  const shown = new Map<KeyHint, string>();
-  let room = width + 2;
+  const shown = new Map<string, string>();
+  let room = width + HINT_SEPARATOR.length;
   for (const key of priority) {
     const hint = hints.find(([shortcut]) => shortcut === key);
     if (!hint) continue;
-    const full = hint.join(" ");
-    const text = key === "Esc" && hint[1] === "Cancel revision" && visibleWidth(full) + 2 > room ? "Esc Cancel" : full;
-    const columns = visibleWidth(text) + 2;
-    if (columns > room) continue;
+    const labels = key === "Esc" ? [hint[1], ...(hint[1] === "Cancel revision" ? ["Cancel"] : []), ""] : [hint[1]];
+    const label = labels.find(text => visibleWidth(text ? `${key} ${text}` : key) + HINT_SEPARATOR.length <= room);
+    if (label === undefined) continue;
+    const expand = key === "v" && label === "Expand";
+    const columns = visibleWidth(label ? `${key} ${label}` : key) + HINT_SEPARATOR.length;
     room -= columns;
-    const expand = key === "v" && hint[1] === "Expand";
     const badgeWidth = badge && expand ? visibleWidth(badge) + 1 : 0;
     const showBadge = badgeWidth > 0 && badgeWidth <= room;
     if (showBadge) room -= badgeWidth;
-    const color = key === "a" && focused ? "accent" : expand ? "text" : "muted";
-    shown.set(hint, theme.fg(color, showBadge ? `${text} ${theme.bold(badge)}` : text));
+    const text = `${theme.bold(key)} ${label}`;
+    shown.set(key, key === "a" && focused ? theme.fg("accent", text) : expand
+      ? theme.fg("text", showBadge ? `${text} ${theme.bold(badge)}` : text) : formatKeyHint([key, label], theme));
   }
-  return hints.map(hint => shown.get(hint)).filter(Boolean).join("  ");
+  return { text: hints.map(([key]) => shown.get(key)).filter(Boolean).join(theme.fg("muted", HINT_SEPARATOR)),
+    acceptShown: shown.has("a") };
 }
 
 function quickHeader(title: string, details: string[], changed: boolean, record: TaskDisplayRecord, elapsed: number,
@@ -110,21 +114,6 @@ function quickHeader(title: string, details: string[], changed: boolean, record:
     time,
   ].find(text => visibleWidth(text) + 2 <= room);
   return right ? heading + " ".repeat(room - visibleWidth(right)) + muted(right) : heading;
-}
-
-function quickFrame(width: number, rows: number, theme: Theme, focused: boolean) {
-  const compactBudget = Math.max(3, Math.floor(rows * .3));
-  const framed = width >= 48 && compactBudget >= 6;
-  const inner = Math.max(1, width - (framed ? 4 : 0));
-  const title = theme.fg(focused ? "accent" : "muted", theme.bold(focused ? "● Refine" : "  Refine"));
-  const border = (s: string) => theme.fg(focused ? "borderAccent" : "borderMuted", s);
-  const line = (s: string) => {
-    const fit = truncateToWidth(s, inner, "");
-    return framed ? border("│") + " " + fit + " ".repeat(inner - visibleWidth(fit) + 1) + border("│") : fit;
-  };
-  return { compactBudget, framed, inner, title, line,
-    top: framed ? [border("╭" + "─".repeat(width - 2) + "╮")] : [],
-    bottom: framed ? [border("╰" + "─".repeat(width - 2) + "╯")] : [] };
 }
 
 const CONTINUATION_MARK = "…";
@@ -170,7 +159,6 @@ export class QuickReader {
   private offset = 0;
   private key = "";
   private wrapped?: { body: string | undefined; notes: readonly string[]; width: number; noteStart: number };
-  private compactSize?: { width: number; rows: number; height: number; comparison?: true };
 
   constructor(private readonly previewNotes = true, private readonly shortcutHelp: readonly string[] = []) {}
 
@@ -185,30 +173,15 @@ export class QuickReader {
     if (line) this.anchors.set(this.key, { paragraph: line.paragraph, line: line.line });
   }
 
-  private fitComparison(records: readonly TaskDisplayRecord[], wrapWidth: number, chrome: number, budget: number, theme: Theme): number | undefined {
-    let height: number | undefined;
-    for (const { status, candidate } of records) {
-      if (status !== "generated" || !candidate) continue;
-      let lines = 0;
-      for (const paragraph of sanitizeTerminalText(candidate.text).split("\n")) {
-        lines += wrapTextWithAnsi(paragraph, wrapWidth).length;
-        if (chrome + lines >= budget) return budget;
-      }
-      const notes = this.previewNotes ? compactNotePreview(candidate.additional, budget - chrome - lines, wrapWidth, theme).lines.length : 0;
-      height = Math.max(height ?? 0, chrome + Math.max(1, lines) + notes);
-    }
-    return height;
-  }
-
   render(width: number, rows: number, record: TaskDisplayRecord, runPosition: { current: number; total: number } | undefined,
-    changed: boolean, elapsed: number, theme: Theme, placement?: PanelPlacement,
-    { question, hideKey, animateRun, comparison }: {
-      question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun; comparison?: readonly TaskDisplayRecord[];
-    } = {}) {
-    if (this.compactSize && (this.compactSize.width !== width || this.compactSize.rows !== rows)) this.compactSize = undefined;
-    const { compactBudget, framed, inner, title, line, top, bottom } = quickFrame(width, rows, theme, this.focused);
-    const budget = this.expanded ? Math.max(3, workspaceHeight(rows, "dock")) : compactBudget;
-    const confirmationLimit = workspaceHeight(rows, placement);
+    changed: boolean, elapsed: number, theme: Theme, placement: PanelPlacement = "dock",
+    { question, hideKey, animateRun }: { question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun } = {}) {
+    const budget = this.expanded ? workspaceHeight(rows, "dock") : quickPanelHeight(rows);
+    const layout = workspaceLayout(width, rows, placement, budget);
+    const { innerWidth: inner } = layout;
+    // Reader metadata stays on the title row; there is no subtitle.
+    const bodyHeight = layout.bodyHeight + Math.max(0, layout.headerHeight - 1);
+    const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(this.focused ? "● Refine" : "  Refine"));
     const hints = quickHints(record, this.expanded, !!runPosition, hideKey);
     this.key = record.id + (this.help ? "-help" : "");
     const previous = quickRevisionPreview(record);
@@ -216,6 +189,9 @@ export class QuickReader {
     const replacing = question?.action === "replace";
     const preferences = record.input.preferences?.length ?? 0;
     const progress = running && !this.help && !question;
+    const progressInBody = progress && (previous === undefined || bodyHeight > 1);
+    const generating = progress && record.status === "generating";
+    const progressLine = generating ? `${runSpinnerFrame()} ${previous !== undefined ? "Revising" : labels.generating}` : labels.queued;
     let body = previous ?? record.candidate?.text ?? (running ? undefined :
       record.status === "unsent" ? record.input.draft : record.status === "error" ?
         (record.error === "timeout" ? "Model request timed out." : `Request failed: ${record.error ?? "failed"}`) :
@@ -233,33 +209,12 @@ export class QuickReader {
       const noteStart = notes.length ? this.lines.findIndex(({ styled, text }) => styled && stripTerminalSequences(text).trim()) : -1;
       this.wrapped = { body, notes, width: wrapWidth, noteStart };
     }
-    const questionLines = replacing ? wrapTextWithAnsi(question.text, wrapWidth) : [];
-    const baseChrome = framed ? 5 : 2;
-    const chrome = baseChrome + (progress ? 1 : 0);
+    const questionLines = replacing ? wrapTextWithAnsi(sanitizeTerminalText(question.text), wrapWidth) : [];
     const compact = !question && !this.expanded && !this.help;
-    if (compact && comparison && !this.compactSize?.comparison) {
-      const height = this.fitComparison(comparison, wrapWidth, baseChrome, budget, theme);
-      if (height !== undefined) this.compactSize = { width, rows, height: Math.max(height, this.compactSize?.height ?? 0), comparison: true };
-    }
-    const comparisonHeight = compact && this.compactSize?.comparison ? this.compactSize.height : undefined;
-    const compactReady = compact && record.status === "generated" && !!record.candidate;
-    const preview = compactReady && this.previewNotes
-      ? compactNotePreview(record.candidate?.additional, (comparisonHeight ?? budget) - chrome - this.lines.length, wrapWidth, theme)
+    const preview = compact && record.status === "generated" && this.previewNotes
+      ? compactNotePreview(record.candidate?.additional, bodyHeight - this.lines.length, wrapWidth, theme)
       : { lines: [], shown: 0 };
-    let height = Math.min(budget, chrome + Math.max(progress ? 0 : 1, Math.min(5, this.lines.length)));
-    if (question) {
-      const bodyHeight = replacing ? Math.min(5, this.lines.length) : this.lines.length;
-      height = this.expanded ? confirmationLimit : Math.min(confirmationLimit, chrome + questionLines.length + bodyHeight);
-    } else if (this.expanded) height = budget;
-    else if (comparisonHeight !== undefined) height = comparisonHeight;
-    else if (compactReady) {
-      height = Math.max(this.compactSize?.height ?? 0, Math.min(budget, chrome + this.lines.length + preview.lines.length));
-      this.compactSize = { width, rows, height };
-    } else if (compact && this.compactSize) {
-      height = Math.max(this.compactSize.height, Math.min(height, chrome + (this.lines.length ? 1 : 0)));
-    }
-    const bodyRoom = height - chrome - questionLines.length - preview.lines.length;
-    this.view = Math.max(progress ? 0 : 1, compact && !compactReady ? Math.min(5, bodyRoom) : bodyRoom);
+    this.view = Math.max(0, bodyHeight - Number(progressInBody) - questionLines.length - preview.lines.length);
     const anchor = this.anchors.get(this.key);
     const start = anchor ? this.lines.findIndex(line => line.paragraph === anchor.paragraph) : 0;
     const end = anchor ? this.lines.findLastIndex(line => line.paragraph === anchor.paragraph) : 0;
@@ -269,24 +224,22 @@ export class QuickReader {
       ? Math.max(0, this.lines.findIndex(hasVisibleText))
       : Math.max(0, Math.min(this.lines.length - this.view, anchoredLine));
     const overflow = this.view > 0 && this.lines.length > this.view;
-    const status = progress ? "" : question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
+    const status = progress ? (progressInBody ? "" : progressLine) : question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
       record.status === "generated" ? "success" : record.status === "error" ? "error" : "muted", labels[record.status]);
     const arrow = (key: string) => theme.fg("text", theme.bold(key));
     const navigation = runPosition && !this.help && !question
       ? ` · ${arrow("←")} ${theme.fg("muted", `Run ${runPosition.current}/${runPosition.total}`)} ${arrow("→")}` : "";
     const statusSuffix = status ? ` · ${status}` : "";
-    const statusForFit = progress ? ` · ${labels.generated}` : statusSuffix;
+    const statusForFit = progressInBody ? ` · ${labels.generated}` : statusSuffix;
     const showNavigation = navigation !== "" && visibleWidth(title + navigation + statusForFit) <= inner;
     const heading = title + (showNavigation ? navigation : "") + statusSuffix;
     const counts = overflow ? `Lines ${this.offset + 1}–${this.offset + this.view}/${this.lines.length}` : "";
     const notesBelow = !question && (this.wrapped?.noteStart ?? -1) >= this.offset + this.view;
     const header = quickHeader(heading, [notesBelow ? "Result notes below" : "", counts], changed && !replacing,
       record, elapsed, inner, theme);
-    const helpActions: KeyHint[] = overflow ? [["?", "Back"], ["↑↓", "Scroll"], ["Esc", "Back"]] : [["?", "Back"], ["Esc", "Back"]];
-    const confirmLabel = replacing ? "Replace" : "Confirm";
-    const actionLine = question ? fittingKeyHints([["Esc", "Back"], ["y", confirmLabel]], inner, theme, "  ") :
-      this.help ? fittingKeyHints(helpActions, inner, theme, "  ", "secondary-compact") :
-      quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0, preview.shown, theme, this.focused);
+    const helpActions: KeyHint[] = [["Esc", "Back"], ...(overflow ? [["↑↓", "Scroll"] as const] : [])];
+    const confirmationActions = fittingKeyHints([["Esc", "Back"], ["y", replacing ? "Replace" : "Confirm"]], Infinity, theme);
+    const footer = quickFooter(hints, inner, this.expanded ? 0 : record.candidate?.additional?.length ?? 0, preview.shown, theme, this.focused);
     const visible = this.lines.slice(this.offset, this.offset + this.view);
     const continues = compact && overflow && this.offset + this.view < this.lines.length;
     if (continues) {
@@ -294,28 +247,25 @@ export class QuickReader {
       visible[this.view - 1] = { ...last, text: continuationPrefix(last.text, wrapWidth) };
     }
     const excerptVisible = visible.some(hasVisibleText);
-    this.acceptVisible = !question && !this.help && !!record.candidate && excerptVisible && inner >= visibleWidth("a Accept");
-    this.confirmationVisible = !!question && height >= chrome + questionLines.length + 1 &&
-      (replacing ? excerptVisible : this.offset === 0 && this.lines.length <= this.view) && height <= confirmationLimit &&
-      visibleWidth(actionLine) >= visibleWidth(`Esc Back  y ${confirmLabel}`);
-    if (question && !this.confirmationVisible) {
-      return ["Resize to confirm", "Esc Back"].slice(0, confirmationLimit)
-        .map(text => theme.fg("muted", truncateToWidth(text, width, "")));
-    }
-    const generating = progress && record.status === "generating";
-    if (generating && width > 0) animateRun?.(record.id);
-    const progressLine = generating ? `${runSpinnerFrame()} ${previous !== undefined ? "Revising" : labels.generating}` : labels.queued;
-    return [...top, line(header),
-      ...(framed ? [line(theme.fg("borderMuted", "─".repeat(inner)))] : []),
-      ...(progress ? [line(theme.fg(generating ? "text" : "muted", progressLine))] : []),
-      ...Array.from({ length: this.view }, (_, i) => {
-        const wrappedLine = visible[i];
-        const text = (wrappedLine?.text ?? "") + (continues && i === this.view - 1 ? CONTINUATION_MARK : "");
-        return line(wrappedLine?.styled ? text + "\x1b[0m" : theme.fg(this.focused ? "text" : "muted", text));
+    this.acceptVisible = !question && !this.help && !!record.candidate && excerptVisible && layout.footerHeight > 0 && footer.acceptShown;
+    this.confirmationVisible = !!question && this.view > 0 && layout.footerHeight > 0 &&
+      (replacing ? excerptVisible : this.offset === 0 && this.lines.length <= this.view) && visibleWidth(confirmationActions) <= inner;
+    const resizeToConfirm = question && !this.confirmationVisible;
+    const actionLine = resizeToConfirm ? fittingKeyHints([["Esc", inner >= 8 ? "Back" : ""]], inner, theme) :
+      question ? confirmationActions : this.help ? fittingKeyHints(helpActions, inner, theme) : footer.text;
+    // Reserve the footer row even when the terminal is too narrow for any hint.
+    const chrome = panelHeader(layout, [header], [], actionLine || " ");
+    if (generating && width > 0 && this.focused && (progressInBody || layout.headerHeight)) animateRun?.(record.id);
+    const display = resizeToConfirm ? [theme.fg("muted", "Resize to confirm")] : [
+      ...(progressInBody ? [theme.fg(generating ? "text" : "muted", progressLine)] : []),
+      ...visible.map(({ text, styled }, index) => {
+        const line = text + (continues && index === this.view - 1 ? CONTINUATION_MARK : "");
+        return styled ? line + "\x1b[0m" : theme.fg(this.focused ? "text" : "muted", line);
       }),
-      ...preview.lines.map(line),
-      ...Array.from({ length: bodyRoom - this.view }, () => line("")),
-      ...questionLines.map(text => line(theme.fg("text", text))),
-      line(actionLine), ...bottom];
+      ...preview.lines,
+      ...(replacing ? Array<string>(this.view - visible.length).fill("") : []),
+      ...questionLines.map(text => theme.fg("text", text)),
+    ];
+    return workspaceFrame(width, rows, chrome.render(display, line => theme.fg("borderMuted", line)), theme, placement, this.focused, budget);
   }
 }

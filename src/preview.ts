@@ -4,7 +4,7 @@ import { fittingKeyHints, formatKeyHint, type KeyHint } from "./key-hints.js";
 import { panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
 import { formatRunUsage, formatTokenUsage } from "./usage.js";
 import type { ResultNote } from "./revision-preferences.js";
-import { resultNoteHint, resultNoteLines, resultHeading, sanitizeTerminalText, type SummaryOptions } from "./presentation.js";
+import { resultNoteHint, resultNoteLines, resultHeading, sanitizeTerminalText, READING_WIDTH, type SummaryOptions } from "./presentation.js";
 import { runSpinnerFrame, type AnimateRun } from "./ui/run-spinner.js";
 
 export interface PreviewOptions extends SummaryOptions {
@@ -201,7 +201,7 @@ export class PreviewPanel implements Component {
     if (this.cachedBody?.width === width) return this.cachedBody.lines;
     const { theme, options } = this;
     const lines: string[] = [];
-    const paragraph = (text: string, color: "text" | "muted" | "warning" = "text") => {
+    const paragraph = (text: string, color: "text" | "muted" | "warning" | "error" = "text") => {
       lines.push(...wrapTextWithAnsi(sanitizeTerminalText(text), width).map((line) => theme.fg(color, line)));
     };
     const usageLabel = this.helpVisible ? formatTokenUsage(options.state.usage) : options.state.usage ? formatRunUsage(options.state.usage) : undefined;
@@ -246,7 +246,7 @@ export class PreviewPanel implements Component {
         lines.push("");
       }
       if (options.state.phase === "error") {
-        paragraph(`Request failed; previous result kept. ${options.errorLabel ?? "Use g to generate again, or f to revise."}`, "warning");
+        paragraph(`Request failed; previous result kept. ${options.errorLabel ?? "Use g to generate again, or f to revise."}`, "error");
         lines.push("");
       }
       if (options.accepted) {
@@ -288,7 +288,7 @@ export class PreviewPanel implements Component {
       }
     } else if (options.state.phase === "generating" || options.state.phase === "error") {
       if (options.state.phase === "error") {
-        paragraph(options.errorLabel ?? "Request failed. Retry.", "warning");
+        paragraph(options.errorLabel ?? "Request failed. Retry.", "error");
         paragraph("Draft unchanged.", "muted");
         lines.push("");
       } else if (width >= 60) {
@@ -338,7 +338,7 @@ export class PreviewPanel implements Component {
     const heading = options.accepted
       ? theme.fg("success", theme.bold(`✓ Accepted · ${options.elapsedSeconds}s`))
       : options.state.phase === "idle" ? "" : resultHeading(options, theme, generating ? runSpinnerFrame() : undefined);
-    const header = [theme.fg("text", theme.bold("Prompt refine"))];
+    const header = [theme.fg("text", theme.bold("Refine"))];
     const model = options.state.model;
     // Keep model/thinking in the same place for idle, requests and saved candidates.
     const metadata = sanitizeTerminalText([
@@ -389,7 +389,7 @@ export class PreviewPanel implements Component {
     const hints = this.referenceOnly ? "" : fittingKeyHints(keys, innerWidth, theme, innerWidth < 30 ? " " : " · ");
     // ScrollView owns offsets/clamping. Explicit viewport composition also works in regular
     // mode, where ScrollView.render() alone returns the entire document without clipping.
-    const body = this.scroll.render(innerWidth);
+    const body = this.scroll.render(Math.min(innerWidth, READING_WIDTH));
     let chrome = panelHeader(layout, header, navigation, hints);
     const scrolling = body.length > chrome.layout.bodyHeight && !this.referenceOnly && layout.headerHeight > 1;
     const last = body.length;

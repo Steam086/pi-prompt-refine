@@ -7,8 +7,8 @@ import { panelGeometry, panelLayout } from "../../src/panel-layout.js";
 import { preferenceKey, selectPreference, type PreferenceRepository } from "../../src/revision-preferences.js";
 import { a, b, backTab, down, enter, esc, highlightedRow, left, loaded, right, setup, tab, text, up } from "../support/preference-panel.js";
 
-function defaultsSetup(theme: string, purpose: "revise" | "session" | "audit" = "revise") {
-  const f = setup([], "Keep free text.", theme);
+function defaultsSetup(theme: string, purpose: "revise" | "session" | "audit" = "revise", entries = [a, b]) {
+  const f = setup([], "Keep free text.", theme, entries);
   f.panel.dispose();
   const key = preferenceKey(a);
   f.library.globalDefaults = [key];
@@ -71,9 +71,50 @@ describe.each(["dark", "light"])("Defaults view (%s)", (themeName) => {
     f.panel.dispose();
   });
 
+  it("keeps Defaults columns together and distinguishes the active cell on ultrawide terminals", async () => {
+    const f = defaultsSetup(themeName); await loaded(f.panel);
+    const render = () => f.panel.render(200, panelGeometry(200, 24, { maxWidth: 160, topSeparator: false, centered: true }));
+    f.panel.handleInput(right);
+    const frame = render();
+    const header = frame.map(stripVTControlCharacters).find(line => /Preference +Project +Global/.test(line))!;
+    const row = frame.find(line => stripVTControlCharacters(line).includes(`› ${a.name}`))!;
+    const plain = stripVTControlCharacters(row);
+    expect(header.indexOf("Global") - header.indexOf("Preference")).toBeLessThan(50);
+    expect(visibleWidth(plain.slice(0, plain.indexOf("Inherit")))).toBe(header.indexOf("Project"));
+    expect(visibleWidth(plain.slice(0, plain.indexOf("On")))).toBe(header.indexOf("Global"));
+    expect(row).toContain(f.theme.fg("accent", "›"));
+    expect(row).toContain(f.theme.getBgAnsi("selectedBg"));
+    f.panel.handleInput(tab);
+    expect(render().map(stripVTControlCharacters).find(line => line.includes(`› ${a.name}`))).toMatch(/Inherit +›On/);
+    for (const [key, name] of [["\x1b[6~", b.name], ["\x1b[5~", a.name]] as const) {
+      f.panel.handleInput(key);
+      expect(highlightedRow(f.panel)).toContain(name);
+    }
+    expect(f.setProjectDefault).not.toHaveBeenCalled(); expect(f.setGlobalDefault).not.toHaveBeenCalled();
+    f.panel.dispose();
+  });
+
+  it("shows the full focused name for defaults with indistinguishable prefixes", async () => {
+    const entries = [a, b].map((entry, i) => ({ ...entry, name: "Cache policy · " + "范围".repeat(12) + (i ? " B" : " A") }));
+    const f = defaultsSetup(themeName, "session", entries);
+    try {
+      await loaded(f.panel);
+      f.panel.handleInput(right);
+      for (const entry of entries) {
+        const lines = f.panel.render(100);
+        const row = lines.find(line => stripVTControlCharacters(line).includes("› Cache policy"))!;
+        expect(row).toContain("…");
+        expect(row).not.toContain("\x1b[0m");
+        expect(lines).toContainEqual(expect.stringContaining(f.theme.fg("text", entry.name)));
+        f.panel.handleInput(down);
+      }
+      expect(f.setProjectDefault).not.toHaveBeenCalled();
+    } finally { f.panel.dispose(); }
+  });
+
   it("keeps session overrides and their styling separate from saved defaults", async () => {
     const f = defaultsSetup(themeName, "session"); await loaded(f.panel);
-    const wide = f.panel.render(140, panelGeometry(140, 24, 160)).map(stripVTControlCharacters);
+    const wide = f.panel.render(140, panelGeometry(140, 24, { maxWidth: 160 })).map(stripVTControlCharacters);
     expect(wide[1]?.trim()).toMatch(/^Preferences +Library +Defaults$/);
     expect(wide.join("\n")).toContain("1/2 · 1 selected · Future prompts in this session");
     expect(wide.join("\n")).toContain("Inherits defaults");

@@ -344,6 +344,10 @@ describe("three-action preference library", () => {
     f.panel.handleInput("x");
     expect(text(f.panel)).toContain("Delete library entry?");
     expect(text(f.panel)).toContain(b.name);
+    f.terminal.rows = 8;
+    expect(text(f.panel, 20)).toContain("Delete entry?");
+    expect(text(f.panel, 20)).toMatch(/Esc .*y Delete/);
+    f.terminal.rows = 40;
     f.panel.handleInput("n");
     f.panel.handleInput(enter); expect(text(f.panel)).toContain(b.body);
     expect(f.repo.remove).not.toHaveBeenCalled();

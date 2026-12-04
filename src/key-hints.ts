@@ -5,7 +5,6 @@ import { sanitizeTerminalText } from "./presentation.js";
 
 export type KeyHint = readonly [key: string, label: string];
 type HintTheme = Pick<Theme, "fg" | "bold">;
-type HintStyle = "primary" | "secondary" | "secondary-compact";
 
 /** Format a binding for display only; literal input and stored key IDs keep their original spelling. */
 export function formatBindingKey(key: string): string {
@@ -20,16 +19,15 @@ export function formatBindingKey(key: string): string {
   }).join("+");
 }
 
-/** Shared chrome: emphasize keys, never their descriptions; secondary hints use punctuation instead of weight. */
-export function formatKeyHint([key, label]: KeyHint, theme: HintTheme, keyWidth = 1, style: HintStyle = "primary"): string {
-  const prefix = !key ? "" : style === "primary" ? theme.fg("text", theme.bold(key))
-    : theme.fg("muted", key + (style === "secondary" && label ? ":" : ""));
+/** Emphasize the binding, not its description. */
+export function formatKeyHint([key, label]: KeyHint, theme: HintTheme, keyWidth = 1): string {
+  const prefix = key ? theme.fg("text", theme.bold(key)) : "";
   const gap = key && label ? " ".repeat(Math.max(1, keyWidth - visibleWidth(key) + 1)) : "";
   return prefix + gap + (label ? theme.fg("muted", label) : "");
 }
 
-export function fittingKeyHints(hints: KeyHint[], width: number, theme: HintTheme, separator = " · ", style: HintStyle = "primary"): string {
-  return fittingHints(hints.map((hint) => formatKeyHint(hint, theme, 1, style)), width, theme.fg("muted", separator));
+export function fittingKeyHints(hints: KeyHint[], width: number, theme: HintTheme, separator = " · "): string {
+  return fittingHints(hints.map((hint) => formatKeyHint(hint, theme)), width, theme.fg("muted", separator));
 }
 
 export function confirmationKeyHints(cancel: KeyHint, confirm: KeyHint, width: number, theme: HintTheme): string {
@@ -44,8 +42,7 @@ export function discardKeyHints(width: number, theme: HintTheme): string {
 }
 
 export function passiveHeaderHints(hints: KeyHint[], compact: KeyHint[], width: number, theme: HintTheme): string {
-  return width >= 40 ? fittingKeyHints(hints, width, theme, "  ", "secondary")
-    : fittingKeyHints(compact, width, theme, width < 30 ? " " : " · ", "secondary-compact");
+  return fittingKeyHints(width >= 40 ? hints : compact, width, theme, width < 30 ? " " : " · ");
 }
 
 export interface KeyHelpSection { title: string; hints: readonly KeyHint[] }

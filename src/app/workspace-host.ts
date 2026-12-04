@@ -279,7 +279,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           render: (width) => {
             animatedRun = undefined;
             const lines = staged ? staged.render(width) : modelPicker ? modelPicker.render(width)
-              : quick?.reading ? quick.render(width, focused, watchRun) : workspace.render(width, watchRun, quick?.inPreferences);
+              : quick?.reading ? quick.render(width, focused, watchRun) : workspace.render(width, watchRun, !!quick && !quick.inWorkspace);
             if (!closed && focused && !choosingModel && isAnimating()) {
               animation ??= setTimeout(() => {
                 animation = undefined;

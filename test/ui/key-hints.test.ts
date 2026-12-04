@@ -40,8 +40,8 @@ describe("fixed-column key hints", () => {
     const pairs: KeyHint[] = [["Esc", "Back"], ["Enter", "Optimize"], ["Tab", "Preferences"]];
     const compact: KeyHint[] = [["Esc", "Back"], ["↵", "Optimize"], ["Tab", "Preferences"]];
     const wide = passiveHeaderHints(pairs, compact, 60, styled);
-    expect(stripVTControlCharacters(wide)).toBe("Esc: Back  Enter: Optimize  Tab: Preferences");
-    expect(wide).not.toContain("\x1b[1m");
+    expect(stripVTControlCharacters(wide)).toBe("Esc Back · Enter Optimize · Tab Preferences");
+    expect(wide).toContain("\x1b[1m");
     expect(stripVTControlCharacters(passiveHeaderHints(pairs, compact, 20, styled))).toBe("Esc Back ↵ Optimize");
     expect(passiveHeaderHints(pairs, compact, 0, styled)).toBe("");
   });

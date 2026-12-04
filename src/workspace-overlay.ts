@@ -19,17 +19,17 @@ export function workspaceOverlayWidth(columns: number): number {
 
 export function workspaceHeight(rows: number, placement: PanelPlacement = "overlay"): number {
   if (placement === "dock") return Math.max(1, Math.min(Math.floor(rows * .6), rows - PI_DOCK_AND_TRANSCRIPT_ROWS));
-  // Pi's maxHeight only clips; render exactly this many rows, including the border.
+  // Pi's maxHeight only clips. Budget content and borders before rendering.
   // Match Pi's percentage rounding and minimum of one cell.
-  return Math.max(1, Math.floor((rows * HEIGHT_PERCENT) / 100));
+  return Math.max(1, Math.min(48, Math.floor((rows * HEIGHT_PERCENT) / 100)));
 }
 
-export function quickPreferencesHeight(rows: number): number {
+export function quickPanelHeight(rows: number): number {
   return Math.max(1, Math.min(16, Math.floor(rows * .45), rows - PI_DOCK_AND_TRANSCRIPT_ROWS));
 }
 
-export function workspaceViewport(width: number, rows: number, placement?: PanelPlacement, fitHeight?: number) {
-  const height = Math.min(workspaceHeight(rows, placement), fitHeight ?? Infinity);
+export function workspaceViewport(width: number, rows: number, placement?: PanelPlacement, heightLimit?: number) {
+  const height = Math.min(workspaceHeight(rows, placement), heightLimit ?? Infinity);
   // Tiny terminals spend every cell on the active content, not decoration.
   const framed = width >= (placement === "dock" ? 48 : 8) && height >= 6;
   return { height, framed, width: Math.max(1, width - (framed ? 2 : 0)),
@@ -37,21 +37,21 @@ export function workspaceViewport(width: number, rows: number, placement?: Panel
 }
 
 /** Shared inner geometry for a panel at the current terminal size. */
-export function workspaceLayout(width: number, rows: number, placement?: PanelPlacement, fitHeight?: number) {
-  const viewport = workspaceViewport(width, rows, placement, fitHeight);
-  return panelGeometry(viewport.width, viewport.rows, 160, false, true,
-    viewport.width >= 40 ? 2 : viewport.width >= 16 ? 1 : 0);
+export function workspaceLayout(width: number, rows: number, placement?: PanelPlacement, heightLimit?: number) {
+  const viewport = workspaceViewport(width, rows, placement, heightLimit);
+  const compact = heightLimit !== undefined;
+  const horizontalPadding = viewport.width >= (compact ? 16 : 40) ? 2 : viewport.width >= 16 ? 1 : 0;
+  return panelGeometry(viewport.width, viewport.rows, { maxWidth: 160, centered: true, topSeparator: false, horizontalPadding, compact });
 }
 
 export function workspaceFrame(width: number, rows: number, content: string[], theme: Theme,
-  placement?: PanelPlacement, focused = false, fitHeight?: number, blankSides = false): string[] {
-  const viewport = workspaceViewport(width, rows, placement, fitHeight);
+  placement?: PanelPlacement, focused = false, heightLimit?: number, blankSides = false): string[] {
+  const viewport = workspaceViewport(width, rows, placement, heightLimit);
   const fit = (line: string) => {
     const fitted = truncateToWidth(line, viewport.width, "");
     return fitted + "\x1b[0m" + " ".repeat(Math.max(0, viewport.width - visibleWidth(fitted)));
   };
-  const height = fitHeight === undefined ? viewport.rows : Math.min(viewport.rows, content.length);
-  const body = Array.from({ length: height }, (_, index) => fit(content[index] ?? ""));
+  const body = Array.from({ length: viewport.rows }, (_, index) => fit(content[index] ?? ""));
   if (!viewport.framed) return body;
   const border = (text: string) => theme.fg(focused ? "borderAccent" : "borderMuted", text);
   const edge = blankSides ? " " : border("│");

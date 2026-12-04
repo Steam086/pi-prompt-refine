@@ -1,0 +1,45 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Preferences for the editor's current draft > keeps the dock frame across selection, reading, Defaults, and resize (regular, dark) > Preferences at 100×30 1`] = `
+"╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Prompt preferences                                                     This draft    Defaults   │
+│  ──────────────────────────────────────────────────────────────────────────────────────────────  │
+│  0 selected                                          │ Clarify Prompt Intent 中文                │
+│  Search: Clarify Prompt Intent 中文                  │ Prompt rewriting                          │
+│  › [ ] Clarify Prompt Intent 中文                    │                                           │
+│                                                      │ Bring the goal into focus.                │
+│                                                      │                                           │
+│                                                      │ o Read full preference                    │
+│                                                      │                                           │
+│                                                      │                                           │
+│  Enter Refine · Esc Cancel · Space Toggle · → Defaults · / Search · c Clear                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Read preference                                                                                 │
+│  ──────────────────────────────────────────────────────────────────────────────────────────────  │
+│  Clarify Prompt Intent 中文                                                                      │
+│                                                                                                  │
+│  Library entry                                                                                   │
+│                                                                                                  │
+│  Instructions                                                                                    │
+│  Instruction 0: State the main intent. 中文😀                                                    │
+│  Instruction 1: State the main intent. 中文😀                                                    │
+│  Instruction 2: State the main intent. 中文😀                                                    │
+│  Esc Back · ↑↓ Scroll                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Prompt preferences                                                     This draft    Defaults   │
+│  ──────────────────────────────────────────────────────────────────────────────────────────────  │
+│    Preference                       Project    Global                                            │
+│  › Clarify Prompt Intent 中文      ›Inherit    Off                                               │
+│    Minimal Changes                  Inherit    Off                                               │
+│    Verify Results                   Inherit    Off                                               │
+│    Plan Only                        Inherit    Off                                               │
+│    Long-Running Task                Inherit    Off                                               │
+│    In Your Own Words                Inherit    Off                                               │
+│  Global entry · Applies to future drafts                                                         │
+│  ← Back · Tab Column · Space Change · ↑↓ Browse                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯"
+`;

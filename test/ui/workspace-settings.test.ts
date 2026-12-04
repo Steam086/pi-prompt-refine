@@ -36,7 +36,26 @@ describe("shared refine workspace", () => {
     const before = lines.findIndex((line) => line.includes("Directory tree"));
     workspace.handleInput("\x1b[B");
     expect(workspace.render(100).findIndex((line) => line.includes("Directory tree"))).toBe(before);
-    expect(textOf(workspace.render(100))).toContain(formatKeyHint(["↑↓", "Move"], theme, 1, "secondary"));
+    expect(textOf(workspace.render(100))).toContain(formatKeyHint(["↑↓", "Move"], theme));
+  });
+
+  it.each(["dark", "light"])("bounds the Settings table and aligns its sections on wide terminals in %s", (name) => {
+    const { workspace, theme } = create(50, name, true);
+    workspace.openSettings();
+    try {
+      for (const width of [100, 120, 160, 200]) {
+        const lines = workspace.render(width);
+        const body = lines.map((line) => stripVTControlCharacters(line).slice(1, -1));
+        const column = (label: string, value: string) => visibleWidth(body.find((line) => line.includes(label))!.split(value)[0]!);
+        expect(column("Directory tree", "[x] On")).toBe(column("Request timeout", "60 seconds"));
+        expect(column("Directory tree", "Default tree")).toBe(column("Request timeout", "Excludes queue time"));
+        const optimizer = body.findIndex((line) => line.trim() === "Optimizer");
+        expect(body[optimizer - 1]?.trim()).toBe("");
+        const focus = lines.find((line) => line.includes(theme.getBgAnsi("selectedBg")) && line.includes("Project instructions"))!;
+        const focusSurface = focus.split(theme.getBgAnsi("selectedBg"))[1]!.split("\x1b[49m")[0]!;
+        expect(visibleWidth(focusSurface)).toBe(Math.min(108, workspaceLayout(width, 50).innerWidth));
+      }
+    } finally { workspace.dispose(); }
   });
 
   it.each(["dark", "light"])("keeps a continuous highlight around clipped Unicode values in %s", (name) => {
@@ -87,7 +106,7 @@ describe("shared refine workspace", () => {
         terminal.rows = rows;
         const frame = workspace.render(width);
         const row = frame.find((line) => /› (?:Model|Default model)/.test(stripVTControlCharacters(line)))!;
-        expect(row).toContain(theme.bold(width >= 80 ? "Default model".padEnd(22) : "Model"));
+        expect(row).toContain(theme.bold(width >= 80 ? "Default model" : "Model"));
         expect(row).not.toContain(theme.bold("provider/"));
         expect(row).not.toContain(theme.bold("Model:"));
         expect(row.slice(row.indexOf("›"), row.indexOf("\x1b[49m"))).not.toContain("\x1b[0m");
@@ -101,8 +120,8 @@ describe("shared refine workspace", () => {
         const frame = workspace.render(width);
         const current = frame.find((line) => stripVTControlCharacters(line).includes("› Thinking"))!;
         const previous = frame.find((line) => /(?:Model|Default model)(?::| {2})/.test(stripVTControlCharacters(line)))!;
-        expect(current).toContain(theme.fg("text", theme.bold(width >= 100 ? "Thinking".padEnd(22) : "Thinking")));
-        expect(current).toContain(theme.fg("accent", width === 20 ? "Una…" : "Unavailable"));
+        expect(current).toContain(theme.fg("dim", theme.bold("Thinking")));
+        expect(current).toContain(theme.fg("dim", width === 20 ? "Una…" : "Unavailable"));
         expect(previous).toBeDefined();
         expect(previous).not.toContain("\x1b[1m");
       }
@@ -118,13 +137,12 @@ describe("shared refine workspace", () => {
     const main = workspace.render(100);
     workspace.openSettings();
     const settings = workspace.render(100);
-    expect(main[1]).toContain(theme.fg("text", theme.bold("Prompt refine")));
     expect(settings[1]).toContain(theme.fg("text", theme.bold("Settings")));
     expect(frameHeader(main).join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Prompts "))));
     expect(frameHeader(settings).join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Settings "))));
     expect(textOf(settings)).toContain(theme.fg("text", theme.bold("Context")));
     expect(footer(main)[0]).toContain(formatKeyHint(["a", "Editor only"], theme));
-    expect(footer(settings)[0]).toContain(formatKeyHint(["Enter/Space", "Change"], theme, 1, "secondary"));
+    expect(footer(settings)[0]).toContain(formatKeyHint(["Enter", "Change"], theme));
     expect(main).toHaveLength(settings.length);
   });
 
@@ -140,10 +158,9 @@ describe("shared refine workspace", () => {
         const layout = workspaceLayout(width, rows);
         const hints = footer(lines);
         const output = hints.join("\n");
-        const style = stripVTControlCharacters(output).includes(":") ? "secondary" : "secondary-compact";
-        const save = [style === "secondary" ? "Ctrl+S" : "^S", "Save"] as const;
-        if (layout.innerWidth >= 12) expect(output).toContain(formatKeyHint(save, theme, 1, style));
-        expect(output).toContain(formatKeyHint(["Esc", layout.innerWidth < 17 ? "" : "Close"], theme, 1, style));
+        const save = [layout.innerWidth >= 40 ? "Ctrl+S" : "^S", "Save"] as const;
+        if (layout.innerWidth >= 12) expect(output).toContain(formatKeyHint(save, theme));
+        expect(output).toContain(formatKeyHint(["Esc", layout.innerWidth < 17 ? "" : "Close"], theme));
         if (layout.separatorHeight) {
           const divider = plain.findIndex((line) => /^[│ ]*─+[│ ]*$/u.test(line));
           expect(divider).toBeGreaterThan(0);
@@ -298,7 +315,7 @@ describe("shared refine workspace", () => {
     workspace.handleInput("\x1b[A");
     expect(stripVTControlCharacters(textOf(workspace.render(40)))).toContain("› Draft: 16000 characters");
     workspace.handleInput("\r");
-    expect(stripVTControlCharacters(textOf(workspace.render(40)))).toMatch(/(?:Enter:|↵) Stage/);
+    expect(stripVTControlCharacters(textOf(workspace.render(40)))).toMatch(/(?:Enter|↵) Stage/);
     workspace.handleInput("\x15"); workspace.handleInput("42000"); workspace.handleInput("\r");
     expect(actions.saveContext).not.toHaveBeenCalled();
     workspace.handleInput("\x13");
@@ -318,7 +335,7 @@ describe("shared refine workspace", () => {
         expect(textOf(lines)).not.toMatch(/Ctrl\+S to save|Changes save on confirmation/);
         if (width === 100) {
           expect(frameHeader(lines).join("\n").includes(timing)).toBe(context);
-          expect(textOf(lines)).toContain(formatKeyHint(["Ctrl+S", "Save"], theme, 1, "secondary"));
+          expect(textOf(lines)).toContain(formatKeyHint(["Ctrl+S", "Save"], theme));
         }
       }
     }
@@ -328,7 +345,7 @@ describe("shared refine workspace", () => {
       const lines = workspace.render(100);
       expect(frameHeader(lines).join("\n")).toContain(theme.fg("warning", "Unsaved settings changes"));
       expect(textOf(lines)).not.toContain(timing);
-      expect(stripVTControlCharacters(textOf(lines))).toContain("Esc: Discard");
+      expect(stripVTControlCharacters(textOf(lines))).toContain("Esc Discard");
     }
   });
 
@@ -336,7 +353,7 @@ describe("shared refine workspace", () => {
     const { workspace } = create(40, "dark", true);
     workspace.openSettings(undefined, cursor);
     const hints = footer(workspace.render(100)).map((line) => stripVTControlCharacters(line).replace(/^│|│$/g, "").trim());
-    expect(hints).toEqual([`Esc: Close  Ctrl+S: Save  ↑↓: Move  Enter/Space: ${cursor === 3 ? "Choose" : "Change"}  ←→: Tabs  Tab: Group`]);
+    expect(hints).toEqual([`Esc Close · Ctrl+S Save · ↑↓ Move · Enter ${cursor === 3 ? "Choose" : "Change"} · ←→ Tabs · Tab Group`]);
   });
 
   it.each(["dark", "light"])("aligns Settings hints across groups, dirty/disabled states and resize in %s", (name) => {
@@ -352,21 +369,21 @@ describe("shared refine workspace", () => {
           const action = cursor === 3 ? "Choose" : cursor === 4 ? undefined : cursor === 5 ? "Edit" : cursor === 0 ? "Change" : "Toggle";
           const back = dirty ? "Discard" : "Close";
           expect(hints).not.toContain("\t");
-          if (width >= 100) expect(hints).toContain("←→: Tabs");
-          if (width >= 100) expect(hints.includes("Tab: Group")).toBe(optimizer);
-          expect(hints).toMatch(/(?:Ctrl\+S:|\^S) Save/);
+          if (width >= 100) expect(hints).toContain("←→ Tabs");
+          if (width >= 100) expect(hints.includes("Tab Group")).toBe(optimizer);
+          expect(hints).toMatch(/(?:Ctrl\+S|\^S) Save/);
           expect(hints).toMatch(new RegExp(`Esc:? ${back}`));
           if (width >= 80) expect(footerRows).toHaveLength(1);
           else expect(footerRows.length).toBeLessThanOrEqual(2);
           expect(lines).toHaveLength(panelLayout(width, 40).height);
           for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
           if (width >= 80) {
-            expect(hints).toContain(`Esc: ${back}`);
-            expect(hints).toContain("↑↓: Move");
-            if (action) expect(hints).toContain(`Enter/Space: ${action}`);
-            if (!action) expect(hints).not.toContain("Enter/Space:");
-            expect(footerRows[0]).toContain(formatKeyHint(["Ctrl+S", "Save"], theme, 1, "secondary"));
-            expect(footerRows[0]).toContain(formatKeyHint(["Esc", dirty ? "Discard…" : "Close"], theme, 1, "secondary"));
+            expect(hints).toContain(`Esc ${back}`);
+            expect(hints).toContain("↑↓ Move");
+            if (action) expect(hints).toContain(`Enter ${action}`);
+            if (!action) expect(hints).not.toContain("Enter");
+            expect(footerRows[0]).toContain(formatKeyHint(["Ctrl+S", "Save"], theme));
+            expect(footerRows[0]).toContain(formatKeyHint(["Esc", dirty ? "Discard…" : "Close"], theme));
           }
           // Cache hits must retain the packed frame unchanged.
           expect(workspace.render(width)).toEqual(lines);
@@ -397,13 +414,13 @@ describe("shared refine workspace", () => {
     expect(stripVTControlCharacters(footer(workspace.render(12)).at(-1)!).trim()).toBe("Esc ^S Save");
   });
 
-  it("keeps disabled context warnings visible and omits unavailable groups", () => {
+  it("keeps the inactive context notice visible and omits unavailable groups", () => {
     const { workspace, actions } = create();
     actions.contextEnabled = () => false;
     workspace.openSettings();
     const before = workspace.render(100);
     expect(textOf(before)).toContain("Project context is off");
-    expect(textOf(before)).not.toMatch(/Optimizer|Advanced|Tab:/);
+    expect(textOf(before)).not.toMatch(/Optimizer|Advanced|Tab Group/);
     expect(textOf(before)).toContain("Draft character limit");
     workspace.handleInput("\t");
     expect(workspace.render(100)).toEqual(before);
@@ -632,8 +649,8 @@ describe("shared refine workspace", () => {
     workspace.openSettings(undefined, 4);
     const output = textOf(workspace.render(100));
     expect(stripVTControlCharacters(output)).toContain("Unavailable — select model first");
-    expect(output).toContain(theme.fg("text", theme.bold("Thinking".padEnd(22))));
-    expect(output).toContain(theme.fg("accent", "Unavailable — select model first"));
+    expect(output).toContain(theme.fg("dim", theme.bold("Thinking")));
+    expect(output).toContain(theme.fg("dim", "Unavailable — select model first"));
     expect(output).not.toContain("Enter");
     expect(output).not.toContain("Cycle");
     for (const key of ["\r", " ", "\x1b[Z"]) workspace.handleInput(key);

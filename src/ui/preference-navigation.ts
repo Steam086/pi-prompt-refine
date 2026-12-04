@@ -19,6 +19,26 @@ export class PreferenceClicks {
   }
 }
 
+const PANE_GAP = " │ ";
+
+export function preferencePanes(width: number, height: number, quick: boolean, theme: Theme) {
+  const split = height >= (quick ? 4 : 5) && width >= (quick ? 64 : 76);
+  const listCap = quick ? 80 : 100;
+  const splitCap = quick ? 100 : 132;
+  const content = Math.min(width, split ? splitCap : listCap);
+  const leftWidth = split ? Math.floor(content * (quick ? 0.55 : 0.43)) : content;
+  const rightOffset = leftWidth + visibleWidth(PANE_GAP);
+  const rightWidth = split ? Math.min(90, content - rightOffset) : 0;
+  return { leftWidth, rightWidth, rightOffset, join: (left: readonly string[], right: readonly string[]) => {
+    if (!split) return left;
+    const divider = theme.fg("borderMuted", PANE_GAP);
+    return Array.from({ length: height }, (_, index) => {
+      const line = left[index] ?? "";
+      return line + " ".repeat(Math.max(0, leftWidth - visibleWidth(line))) + divider + (right[index] ?? "");
+    });
+  } };
+}
+
 const tabLabels = (primary: string) => [` ${primary} `, " Defaults "];
 export const preferenceTabWidth = (primary: string) => visibleWidth(tabLabels(primary).join("  "));
 

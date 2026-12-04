@@ -142,12 +142,12 @@ describe.each(["regular", "fullscreen"] as const)("native Refine overlay (%s)", 
         const resized = frame();
         if (dimensions !== sizes[0]) {
           // Resize keeps the Prompts reading focus; PageUp must not select another run.
-          expect(resized).toMatch(/\n│ +Prompt ref(?:ine|…)/);
+          expect(resized).toMatch(/\n│ +Refine/);
           pageTo("Result start", "up");
           expect(position.selectedId).toBe(1);
           input("\t");
         }
-        expect(frame()).toMatch(/\n│ +Prompt ref(?:ine|…)/);
+        expect(frame()).toMatch(/\n│ +Refine/);
         input("\r");
         pageTo("Result end");
         input("o");

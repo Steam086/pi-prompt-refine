@@ -285,7 +285,7 @@ describe("prompt tree and inspection", () => {
       expect(fg.mock.calls.some(([color, value]) => color !== "text" && value.includes(record.input.model.id))).toBe(false);
       expect(row).toContain(theme.fg("muted", record.id === 1 ? "└─ " : "├─ "));
     }
-    for (const [color, badge] of [["success", "✓ Done"], ["error", "! Timed out"], ["accent", "◌ Running"], ["warning", "× Cancelled"]] as const) {
+    for (const [color, badge] of [["success", "✓ Done"], ["error", "! Timed out"], ["accent", "◌ Running"], ["muted", "× Cancelled"]] as const) {
       expect(lines.join("\n")).toContain(theme.fg(color, badge));
     }
     expect(lines.join("\n")).toContain(theme.fg("muted", "Earlier · "));
@@ -517,15 +517,15 @@ describe("prompt tree and inspection", () => {
     }
     const full = f.panel.render(100);
     const history = "▸ Earlier · 1 prompt";
-    const title = full.find((line) => line.includes("Prompt refine"))!;
-    expect(title).toContain(f.theme.fg("text", f.theme.bold("Prompt refine")));
+    const title = full.find((line) => line.includes("Refine"))!;
+    expect(title).toContain(f.theme.fg("text", f.theme.bold("Refine")));
     expect(stripVTControlCharacters(full.join("\n"))).toContain(history);
     expect(visibleWidth(title)).toBe(panelLayout(100, f.size.rows).inset + panelLayout(100, f.size.rows).innerWidth);
     expect(stripVTControlCharacters(title)).not.toContain("Current round");
     expect(full.join("\n")).not.toContain("0 prompts");
     expect(full.join("\n")).not.toContain("0 runs");
     const usage = create(name, true, f.records);
-    expect(usage.panel.render(100).join("\n")).toContain(usage.theme.fg("text", usage.theme.bold("Prompt refine")));
+    expect(usage.panel.render(100).join("\n")).toContain(usage.theme.fg("text", usage.theme.bold("Refine")));
     expect(usage.text()).not.toContain("Current + history");
     usage.panel.handleInput("?");
     expect(usage.text()).toContain("Prompts shows the current round");
@@ -607,7 +607,7 @@ describe("prompt tree and inspection", () => {
     const subtitle = full.split("\n").find((line) => line.includes("Refine model:"))!;
     expect(subtitle).toContain(f.theme.fg("muted", sanitizeTerminalText(`Preferences: 1 · ${source.input.preferences[0]!.name}`)));
     expect(f.panel.render(40).find((line) => line.includes("Refine model:"))).not.toContain("Preferences:");
-    expect(f.text()).toContain("Enter: Optimize");
+    expect(f.text()).toContain("Enter Optimize");
     expect(full).not.toContain("\x1b[2J");
     for (const [width, rows] of [[100, 40], [40, 16], [20, 8], [12, 6], [100, 40]]) {
       f.size.rows = rows!;

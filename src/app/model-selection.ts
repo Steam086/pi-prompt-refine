@@ -1,9 +1,9 @@
-import { parseKey, SelectList, type SelectItem } from "@earendil-works/pi-tui";
+import { decodeKittyPrintable, isKeyRelease, parseKey, SelectList } from "@earendil-works/pi-tui";
 import { getSupportedThinkingLevels, type Api, type Model, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { modelKey, type ModelRef, type ConfigReader } from "../config.js";
 import { formatBindingKey } from "../key-hints.js";
-import { renderFramedModelPicker, type ModelChoice } from "../model-picker.js";
+import { renderFramedModelPicker, type ModelChoice, type ModelPickerPosition } from "../model-picker.js";
 import { REFINE_OVERLAY_OPTIONS } from "../workspace-overlay.js";
 import { muteInactiveEditor } from "../ui/inactive-editor.js";
 import type { RefineController } from "../controller.js";
@@ -14,24 +14,22 @@ import type { createRequestFlows } from "./request-flows.js";
 import { sameModel, modelRef, displayModel, effectiveThinkingLevel, resolveAvailableModel, thinkingSource } from "./model-utils.js";
 export { sameModel, modelRef, displayModel, effectiveThinkingLevel, thinkingSource } from "./model-utils.js";
 
-/** Availability/authentication is owned by Pi; this only searches and labels its chat models. */
-export function modelPickerItems(models: Model<Api>[], query: string, selected?: ModelRef): SelectItem[] {
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** Order providers by their first ranked model, even when that model is filtered out. */
+export function modelPickerItems(models: Model<Api>[], query: string, selected?: ModelRef): ModelChoice[] {
+  const providers = new Map<string, ModelChoice[]>();
   const normalized = query.trim().toLocaleLowerCase();
-  return models
-    .filter((model) => {
-      const capabilities = model.reasoning ? "thinking reasoning 思考 推理" : "";
-      const searchable = `${model.provider}/${model.id} ${model.name} ${capabilities}`.toLocaleLowerCase();
-      return !normalized || searchable.includes(normalized);
-    })
-    .map((model) => {
-      const identity = displayModel(modelRef(model));
-      const isSelected = selected && sameModel(model, selected);
-      return {
-        value: identity,
-        label: `${identity}${model.reasoning ? " [thinking]" : ""}${isSelected ? " (current)" : ""}`,
-        description: model.name,
-      };
-    });
+  for (const model of models) {
+    let group = providers.get(model.provider);
+    if (!group) providers.set(model.provider, group = []);
+    const value = modelKey(model);
+    const thinkingCapable = getSupportedThinkingLevels(model).length > 1;
+    const capabilities = thinkingCapable ? "thinking reasoning 思考 推理" : "";
+    if (normalized && !`${value} ${model.name} ${capabilities}`.toLocaleLowerCase().includes(normalized)) continue;
+    group.push({ value, label: model.name, provider: model.provider, thinkingCapable, current: !!selected && sameModel(model, selected) });
+  }
+  return [...providers.values()].flat();
 }
 
 
@@ -80,14 +78,14 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
     if (runId !== undefined && !source) return;
     if (source?.input.contextUnavailable) { notify(ctx, RESTORED_CONTEXT_HINT, "info"); return; }
     const taskRecords = source ? controller.getHistory().filter((record) => record.taskId === source.taskId) : [];
-    const taskModels = source ? taskRecords.map((record) => modelKey(record.input.model)) : controller.getTaskModels().map(modelKey);
+    const taskModels = new Set(source ? taskRecords.map((record) => modelKey(record.input.model)) : controller.getTaskModels().map(modelKey));
     const recent = recentRunModels.get(ctx.sessionManager.getSessionId()) ?? [];
     const { favorites } = readConfig();
     const available = registeredModels(ctx).slice().sort((a, b) => {
       const rank = (model: ModelRef) => source
         ? (baseline && sameModel(model, baseline.input.model) ? 1000 : recent.includes(modelKey(model)) ? recent.indexOf(modelKey(model))
           : favorites.some((favorite) => modelKey(favorite) === modelKey(model)) ? 100 : 200)
-        : taskModels.includes(modelKey(model)) ? 0 : favorites.some((favorite) => modelKey(favorite) === modelKey(model)) ? 1 : 2;
+        : taskModels.has(modelKey(model)) ? 0 : favorites.some((favorite) => modelKey(favorite) === modelKey(model)) ? 1 : 2;
       return rank(a) - rank(b);
     });
     if (available.length === 0) {
@@ -103,6 +101,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
       let query = "";
       let list: SelectList;
       let items: ModelChoice[] = [];
+      const position: ModelPickerPosition = { listStart: 0, detailPage: 0 };
       const fromSettings = origin === "settings";
       // Edits belong to individual models and stay local until confirmation.
       const thinkingEdits = new Map<string, ModelThinkingLevel>();
@@ -123,11 +122,8 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
         return `Thinking level: ${level} · ${source}`;
       };
       const rebuild = () => {
-        items = modelPickerItems(available, query, controller.getModel()).map((item) => {
-          const usedInTask = taskModels.includes(item.value);
-          return fromSettings ? { ...item, usedInTask }
-            : { ...item, description: `${usedInTask ? "This task · " : ""}${item.description ?? ""}` };
-        });
+        const previous = list?.getSelectedItem()?.value;
+        items = modelPickerItems(available, query, controller.getModel()).map((item) => ({ ...item, usedInTask: taskModels.has(item.value) }));
         list = new SelectList(items, Math.min(10, Math.max(1, items.length)), {
           selectedPrefix: (text) => theme.fg("accent", text),
           selectedText: (text) => theme.fg("accent", text),
@@ -135,15 +131,16 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
           scrollInfo: (text) => theme.fg("dim", text),
           noMatch: (text) => theme.fg("warning", text),
         });
-        const currentModel = controller.getModel();
-        const currentIndex = items.findIndex((item) => item.value === (currentModel ? displayModel(currentModel) : ""));
-        if (!source && currentIndex >= 0) list.setSelectedIndex(currentIndex);
+        const retainedIndex = items.findIndex((item) => item.value === previous);
+        const fallbackIndex = source ? 0 : items.findIndex((item) => item.current);
+        list.setSelectedIndex(retainedIndex >= 0 ? retainedIndex : fallbackIndex);
+        position.listStart = 0;
+        if (retainedIndex < 0) position.detailPage = 0;
         list.onSelect = (item) => {
           const model = highlightedModel(item.value);
           if (model) done({ modelKey: item.value, thinkingLevel: thinkingOverride(model) });
         };
-        list.onCancel = () => done(undefined);
-        list.onSelectionChange = () => tui.requestRender();
+        list.onSelectionChange = () => { position.detailPage = 0; };
       };
       rebuild();
 
@@ -161,17 +158,18 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
               const latest = running ?? runs.at(-1);
               const status = latest ? ({ generating: "Running", queued: "Queued", generated: "Done", error: "Failed", cancelled: "Cancelled", interrupted: "Interrupted", unsent: "Unsent" })[latest.status] : "";
               const favorite = favorites.some((model) => displayModel(model) === item.value);
-              return { ...item, description: [item.description, status, recent.includes(item.value) ? "Recent" : favorite ? "Favorite" : ""].filter(Boolean).join(" · ") };
+              return { ...item, runStatus: status, priorityLabel: recent.includes(item.value) ? "Recent" : favorite ? "Favorite" : undefined };
             }),
             selectedKey: list.getSelectedItem()?.value,
-            title: source ? "Run original with another model" : "Choose optimizer model",
+            title: source ? "Run original with another model" : "Optimizer model",
             subtitle: source ? "Same original and conversation context · Default model unchanged" : "Optimizer only · Main session unchanged",
             query, fromSettings, thinkingStatus: statusFor(model),
-            thinkingKeys: canCycleThinking ? cycleThinkingKeys : "", run: !!source,
+            thinkingKeys: canCycleThinking ? cycleThinkingKeys : "", run: !!source, position,
           }, width, tui.terminal.rows, theme, placement, this.focused);
         },
         invalidate: () => list.invalidate(),
         handleInput(data) {
+          if (isKeyRelease(data)) return;
           if (keybindings.matches(data, "tui.select.cancel")) {
             done(undefined);
             return;
@@ -192,15 +190,21 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
             tui.requestRender();
             return;
           }
-          if (keybindings.matches(data, "tui.editor.deleteCharBackward")) {
-            query = query.slice(0, -1);
+          const key = parseKey(data);
+          if (key === "pageUp" || key === "pageDown") {
+            position.detailPage = Math.max(0, position.detailPage + (key === "pageUp" ? -1 : 1));
+            tui.requestRender();
+            return;
+          }
+          if (key === "backspace" || keybindings.matches(data, "tui.editor.deleteCharBackward")) {
+            query = query.slice(0, graphemes.segment(query).containing(query.length - 1)?.index ?? 0);
             rebuild();
             tui.requestRender();
             return;
           }
-          const printable = parseKey(data);
-          if (printable && printable.length === 1 && printable >= " ") {
-            query += printable;
+          const text = decodeKittyPrintable(data) ?? data;
+          if (/^[^\p{Cc}\u2028\u2029]+$/u.test(text)) {
+            query += text;
             rebuild();
             tui.requestRender();
           }

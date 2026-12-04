@@ -10,7 +10,7 @@ import { workspaceLayout } from "../../src/workspace-overlay.js";
 import { create, record } from "../support/task-panel.js";
 
 describe("Tasks shortcut hierarchy", () => {
-  it.each(["dark", "light"])("keeps all Unsent hints muted and compact across widths (%s)", (name) => {
+  it.each(["dark", "light"])("keeps Unsent bindings bold and compact across widths (%s)", (name) => {
     const source = { ...record(), status: "unsent" as const, candidate: undefined };
     source.input.draft = "Original 中文😀\x1b[2J\n".repeat(60);
     const f = create(name, false, [source]);
@@ -33,17 +33,17 @@ describe("Tasks shortcut hierarchy", () => {
         expect(hintLines.length).toBeGreaterThanOrEqual(1);
         expect(hintLines.length).toBeLessThanOrEqual(hintRows);
         expect(strip(hints)).not.toMatch(/(?:p|i|n|m|d):/);
-        expect(hints).not.toContain("\x1b[1m");
-        const style = width === 40 ? "secondary-compact" : "secondary";
+        expect(hints).toContain("\x1b[1m");
+
         for (const [key, label] of expected.filter(([key]) => width > 40 || key === "Esc" || key === "Enter" || key === "?")) {
-          expect(frame.join("\n")).toContain(formatKeyHint([style === "secondary-compact" && key === "Enter" ? "↵" : key, label], f.theme, 1, style));
+          expect(frame.join("\n")).toContain(formatKeyHint([width === 40 && key === "Enter" ? "↵" : key, label], f.theme));
         }
         const tabs = lines.findIndex((line) => line.includes(" Prompts "));
         const divider = lines.findIndex((line, i) => i > tabs && line.trim().startsWith("─"));
         if (width >= 120) expect(divider).toBe(tabs + 2);
         expect(frame).toHaveLength(layout.height);
         expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
-        expect(frame.join("\n")).toContain(f.theme.fg("text", f.theme.bold("Prompt refine")));
+        expect(frame.join("\n")).toContain(f.theme.fg("text", f.theme.bold("Refine")));
         expect(frame.join("\n")).toContain(workspaceTabs(layout, "Prompts", f.theme).find((line) => strip(line).includes("Prompts"))!);
         expect(frame.join("\n")).toContain(f.theme.fg("muted", "Refine model: ") + f.theme.fg("text", "provider/模型😀�[2J"));
         expect(frame.join("\n")).not.toContain("\x1b[2J");
@@ -61,7 +61,7 @@ describe("Tasks shortcut hierarchy", () => {
     } finally { picker.dispose(); bold.mockRestore(); }
   });
 
-  it.each(["dark", "light"])("keeps Usage browsing hints passive and adjacent to its tabs through resize and focus (%s)", (name) => {
+  it.each(["dark", "light"])("keeps Usage browsing hints in one footer through resize and focus (%s)", (name) => {
     const f = create(name, true);
     f.records[0]!.archivedAt = 1;
     f.records[0]!.candidate!.text = "Literal 中文😀 **body**\x1b[2J\n".repeat(80);
@@ -81,10 +81,10 @@ describe("Tasks shortcut hierarchy", () => {
           const end = plain.findIndex((line, index) => index > tab && line.trim().startsWith("─"));
           const hints = frameHints(frame);
           expect(hints).toHaveLength(1);
-          expect(hints.map(strip).join(" ")).toMatch(/Esc:? Close.*(?:Enter:|↵) Inspect.*\??:? Help/);
-          if (width >= 80) expect(hints.map(strip).join(" ")).toContain(`Tab: ${reading ? "Select" : "Read"}`);
-          expect(hints.join("\n")).not.toContain("\x1b[1m");
-          expect(plain[tab]!.trim()).toMatch(/^Prompt refine/);
+          expect(hints.map(strip).join(" ")).toMatch(/Esc:? Close.*(?:Enter|↵) Inspect.*\??:? Help/);
+          if (width >= 80) expect(hints.map(strip).join(" ")).toContain(`Tab ${reading ? "Select" : "Read"}`);
+          expect(hints.join("\n")).toContain("\x1b[1m");
+          expect(plain[tab]!.trim()).toMatch(/^Refine/);
           expect(plain[end + 1]!.trim()).not.toBe("");
           expect(frame).toHaveLength(workspaceLayout(width, rows).height);
           expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
@@ -111,7 +111,7 @@ describe("Tasks shortcut hierarchy", () => {
     } finally { bold.mockRestore(); }
   });
 
-  it.each(["dark", "light"])("retains a passive Close hint in tiny Tasks and Usage canvases (%s)", (name) => {
+  it.each(["dark", "light"])("retains a Close hint in tiny Tasks and Usage canvases (%s)", (name) => {
     for (const usage of [false, true]) {
       const f = create(name, usage);
       const bold = vi.spyOn(f.theme, "bold").mockImplementation((text) => `\x1b[1m${text}\x1b[22m`);
@@ -124,7 +124,7 @@ describe("Tasks shortcut hierarchy", () => {
           const hint = workspaceLayout(width, rows).innerWidth < 9 ? /\bEsc\b/ : /Esc:? Close/;
           const close = frame.find((line) => hint.test(strip(line)));
           expect(close).toBeDefined();
-          expect(close).not.toContain("\x1b[1m");
+          expect(close).toContain("\x1b[1m");
           expect(frame).toHaveLength(workspaceLayout(width, rows).height);
           expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
           expect(f.position.selectedId).toBe(1);
@@ -138,8 +138,8 @@ describe("Tasks shortcut hierarchy", () => {
   it.each(["dark", "light"])("keeps Stop available for pending runs in Preview and Usage (%s)", (name) => {
     for (const usage of [false, true]) for (const status of ["queued", "generating"] as const) {
       const f = create(name, usage, [{ ...record(), status, candidate: undefined }]);
-      expect(f.panel.render(100).join("\n")).toContain(formatKeyHint(["x", "Stop"], f.theme, 1, "secondary"));
-      expect(f.text()).not.toContain("a: Editor only");
+      expect(f.panel.render(100).join("\n")).toContain(formatKeyHint(["x", "Stop"], f.theme));
+      expect(f.text()).not.toContain("a Editor only");
       expect(f.text()).not.toContain("Refine model:");
       f.size.rows = 8;
       const short = f.text(32);
@@ -159,7 +159,7 @@ describe("Tasks shortcut hierarchy", () => {
         Object.assign(f.actions, { deleteRecords: () => true });
         f.panel.handleInput("d");
         const confirmation = f.panel.render(100).join("\n");
-        expect(confirmation).toContain(formatKeyHint(["Esc / n", "Cancel"], f.theme));
+        expect(confirmation).toContain(formatKeyHint(["Esc", "Cancel"], f.theme));
         f.panel.handleInput("\x1b");
         expect(f.actions.run).not.toHaveBeenCalled();
       } finally { bold.mockRestore(); }

@@ -27,12 +27,12 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
     expect(frame()).toContain("Result · shared · alpha");
     expect(panel.render(84).join("\n")).toContain(f.theme.fg("text", "shared") + f.theme.fg("muted", " · alpha"));
     expect(frame()).toContain("Result 3");
-    expect(frame()).toContain("a: Editor only");
+    expect(frame()).toContain("a Editor only");
     expect(frame()).not.toContain("Thinking xhigh");
     panel.handleInput("\x1b[B");
     expect(frame()).toMatch(/›[^\n]*#2[^\n]*◌ Running/);
     expect(frame()).toContain("beta · Thinking");
-    expect(frame()).not.toContain("a: Editor only");
+    expect(frame()).not.toContain("a Editor only");
     panel.handleInput("\x1b[B"); panel.handleInput("\x1b[B");
     expect(frame()).toMatch(/›[^\n]*! Failed/);
     expect(frame()).toContain("privacy");

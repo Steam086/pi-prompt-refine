@@ -53,7 +53,7 @@ describe("explicit candidate revision", () => {
     expect(harness.panelLines(100).join("\n")).toContain("Prompt details");
     harness.panelInput("f"); expect(harness.panelLines(100).join("\n")).toContain("Retain this feedback");
     harness.panelInput("\x1b"); harness.panelInput("\x1b");
-    expect(harness.panelLines(100).join("\n")).toContain("Prompt refine");
+    expect(harness.panelLines(100).join("\n")).toContain("Refine");
     expect(harness.complete).toHaveBeenCalledTimes(1);
     expect(harness.editorWrites).toEqual([]); expect(harness.sent).toEqual([]);
     harness.panelInput("q"); await view;

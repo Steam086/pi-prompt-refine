@@ -147,7 +147,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.complete).not.toHaveBeenCalled();
 
     view = harness.command("view", harness.context);
-    expect(harness.panelLines()[1]).toContain("Prompt refine");
+    expect(harness.panelLines()[1]).toContain("Refine");
     harness.panelInput("i");
     harness.panelInput("\r");
     await flushPromises();
@@ -261,7 +261,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.panelLines().join("\n")).toContain("empty");
     harness.panelInput("irq"); // Letters are text, never main-page actions.
     harness.panelInput("\x1b");
-    expect(harness.panelLines()[1]).toContain("Prompt refine");
+    expect(harness.panelLines()[1]).toContain("Refine");
     harness.panelInput("i");
     expect(harness.panelLines().join("\n")).toContain("irq");
     expect(harness.complete).not.toHaveBeenCalled();
@@ -280,7 +280,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const view = harness.command("view", harness.context);
     const main = harness.panelLines();
     expect(main[0]).toMatch(/^╭─+╮$/);
-    expect(main[1]).toContain("Prompt refine");
+    expect(main[1]).toContain("Refine");
     harness.panelInput("t");
     expect(harness.panelLines()).toEqual(main);
     harness.panelInput("\x1b[D");
@@ -289,7 +289,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(settings[1]).toContain("Settings");
     expect(settings).toHaveLength(main.length);
     expect(settings[0]).toBe(main[0]);
-    const settingsHints = settings.findIndex((line) => line.includes("Ctrl+S: Save"));
+    const settingsHints = settings.findIndex((line) => line.includes("Ctrl+S Save"));
     const tabs = settings.findIndex((line) => line.includes(" Settings "));
     expect(tabs).toBeGreaterThan(0);
     expect(settingsHints).toBeGreaterThan(tabs);
