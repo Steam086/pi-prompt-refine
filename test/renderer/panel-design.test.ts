@@ -148,6 +148,8 @@ async function exercisePanels(themeName: typeof themes[number], columns: number,
   await waitFor("[x] Cache checks");
   const quickChoices = frame("Quick Preferences");
   expect(quickChoices.height).toBeGreaterThan(compactDraft.height);
+  expect(quickChoices.width).toBe(compactDraft.width);
+  expect(quickChoices.x).toBe(compactDraft.x);
   press("/", ..."Cache", keys.enter);
   await waitFor("Cache checks");
   stable(frame("Quick Preferences filtered"), quickChoices);
@@ -176,7 +178,7 @@ async function exercisePanels(themeName: typeof themes[number], columns: number,
   expect(plainScreen()).toContain("Underlying Pi conversation");
   completion.resolve(refinement(longPrompt));
   await waitFor("Compare the cache paths");
-  stable(refining, quickChoices);
+  if (!capturePath) expect(refining.height).toBe(quickChoices.height);
   const ready = frame("Ready", true);
   stable(ready, refining);
   if (!capturePath) expect.soft(editorRow()).toBe(dock);

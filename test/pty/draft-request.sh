@@ -102,6 +102,7 @@ for size in 80x24 100x30 120x36 160x45 200x50 64x24 48x18; do
   wait_for 'Space'
   wait_for '› [x] Minimal Changes'
   if screen | rg -Fq 'Keep changes focused'; then exit 1; fi
+  [[ $(frame | cut -d: -f2-) == $(cut -d: -f2- <<<"$compact_frame") ]]
   if (( ${size#*x} >= 23 )); then [[ $(frame) != "$compact_frame" ]]; fi
   capture "preferences-$size"
   key Escape

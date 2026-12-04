@@ -11,8 +11,7 @@ import { PreferenceDefaultsView } from "./preference-defaults-view.js";
 import { PreferenceClicks, preferenceHeading } from "./preference-navigation.js";
 
 const LIST_TAB = "This draft";
-const CHECKLIST_WIDTH = 64;
-const MENU_WIDTH = 76;
+const DRAFT_PANEL_WIDTH = 76;
 const PREFERENCES_ACTION = { id: "preferences", label: "Preferences", key: "p" } as const;
 const MODEL_ACTION = { id: "model", label: "Change model", key: "m" } as const;
 const DRAFT_ACTIONS = [{ id: "refine", label: "Refine draft", key: "Enter" }, PREFERENCES_ACTION, MODEL_ACTION] as const;
@@ -121,6 +120,7 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
   let helpScroll = 0;
   let helpEnd = 0;
   let edge = 0;
+  let leftInset = 0;
   const redraw = () => tui.requestRender();
   const clicks = new PreferenceClicks();
   const picker = new InlinePreferences(repository, () => ({ selected, save: (next) => { selected = next; error = undefined; return undefined; } }),
@@ -147,16 +147,22 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
   };
   const runAction = { refine: confirm, preferences: () => showView("preferences"), model: openModel };
 
+  const renderFrame = (width: number, rows: number, lines: string[], cap: number) => {
+    const { borderAccent, borderMuted, customMessageBg } = theme.colors;
+    const border = focused ? mixColors(borderAccent, customMessageBg, .45) : borderMuted;
+    const frame = workspaceFrame(width, rows, lines, theme, placement, focused, cap,
+      { border: (line) => theme.style(line, { fg: border }) });
+    return leftInset ? frame.map((line) => " ".repeat(leftInset) + line) : frame;
+  };
+
   const renderSummary = (width: number, rows: number, quickCap: number, info: ReturnType<DraftRequestOptions["model"]>) => {
-    const panelWidth = Math.min(width, MENU_WIDTH);
-    const framed = workspaceViewport(panelWidth, rows, placement, quickCap).framed;
+    const framed = workspaceViewport(width, rows, placement, quickCap).framed;
     const cap = Math.min(quickCap, 7 + (framed ? 2 : 0) + Number(!!error));
-    const viewport = workspaceViewport(panelWidth, rows, placement, cap);
+    const viewport = workspaceViewport(width, rows, placement, cap);
     edge = Number(viewport.framed);
-    const left = placement === "overlay" ? Math.floor((width - panelWidth) / 2) : 0;
     const padding = viewport.width >= 24 ? 1 : 0;
     const cols = viewport.width - padding * 2;
-    const { borderAccent, borderMuted, customMessageBg } = theme.colors;
+    const { borderMuted, customMessageBg } = theme.colors;
     const actions = info.selected ? DRAFT_ACTIONS : SETUP_ACTIONS;
     const warning = error && theme.fg("warning", truncateToWidth(sanitizeTerminalText(error).replaceAll("\n", " "), cols, "…"));
     const footer = viewport.rows >= 2 ? summaryHints(cols, theme) : "";
@@ -170,7 +176,7 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
       ...(header ? [summaryHeading(info, cols, theme, focused)] : []),
       ...(blank ? [""] : []),
       ...visibleActions.map((action, row) => {
-        if (action.id === "preferences") clicks.add(left + padding, Number(header) + Number(blank) + row, cols, () => {
+        if (action.id === "preferences") clicks.add(padding, Number(header) + Number(blank) + row, cols, () => {
           menuIndex = actions.indexOf(PREFERENCES_ACTION);
           runAction.preferences();
         });
@@ -181,9 +187,7 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
       ...(divider ? [theme.style("─".repeat(cols), { fg: mixColors(borderMuted, customMessageBg, .45) })] : []),
       ...(footer ? [footer] : []),
     ];
-    const border = focused ? mixColors(borderAccent, customMessageBg, .45) : borderMuted;
-    return workspaceFrame(panelWidth, rows, body.map((line) => " ".repeat(padding) + line), theme, placement, focused, cap,
-      { border: (line) => theme.style(line, { fg: border }) }).map((line) => " ".repeat(left) + line);
+    return renderFrame(width, rows, body.map((line) => " ".repeat(padding) + line), cap);
   };
   return {
     get focused() { return focused; },
@@ -191,7 +195,7 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
     returnsToEditor: () => view === "summary",
     invalidate: () => { clicks.clear(); picker.invalidate(); },
     dispose: () => { clicks.clear(); picker.dispose(); defaults.dispose(); },
-    handleMouse: (event) => focused ? clicks.handle({ ...event, x: event.x - edge, y: event.y - edge }) : undefined,
+    handleMouse: (event) => focused ? clicks.handle({ ...event, x: event.x - leftInset - edge, y: event.y - edge }) : undefined,
     handleInput(data) {
       if (isKeyRelease(data)) return;
       const key = parseKey(data);
@@ -229,8 +233,10 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
       }
       redraw();
     },
-    render(width) {
+    render(availableWidth) {
       clicks.clear();
+      const width = Math.min(availableWidth, DRAFT_PANEL_WIDTH);
+      leftInset = placement === "overlay" ? Math.floor((availableWidth - width) / 2) : 0;
       const { rows } = tui.terminal;
       const cap = quickPanelHeight(rows);
       const modelInfo = model();
@@ -269,13 +275,12 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
         if (warning) prefix.push(warning);
         else if (bodyHeight >= 8) prefix.push("");
         const listHeight = bodyHeight - prefix.length;
-        const listWidth = Math.min(cols, CHECKLIST_WIDTH);
-        const list = picker.render(listWidth, listHeight, !error, false, (key, row) => {
-          clicks.add(inset, y + prefix.length + row, listWidth, () => { picker.toggleRow(key); error = undefined; });
+        const list = picker.render(cols, listHeight, !error, false, (key, row) => {
+          clicks.add(inset, y + prefix.length + row, cols, () => { picker.toggleRow(key); error = undefined; });
         });
         body = [...prefix, ...list];
       }
-      return workspaceFrame(width, rows, chrome.render(body, (line) => theme.fg("borderMuted", line)), theme, placement, focused, cap);
+      return renderFrame(width, rows, chrome.render(body, (line) => theme.fg("borderMuted", line)), cap);
     },
   };
 }

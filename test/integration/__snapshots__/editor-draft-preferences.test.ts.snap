@@ -11,45 +11,45 @@ exports[`Preferences for the editor's current draft > keeps the dock frame acros
 │ ↑↓ Move · Enter Select · Esc Cancel                                      │
 ╰──────────────────────────────────────────────────────────────────────────╯
 
-╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  ● Refine · This draft    Defaults                                                               │
-│  ──────────────────────────────────────────────────────────────────────────────────────────────  │
-│  Model  Fake Chat · off                                                                          │
-│                                                                                                  │
-│  Preferences · 0 selected                                                                        │
-│  Search: Clarify Prompt Intent 中文                                                              │
-│  › [ ] Clarify Prompt Intent 中文                                                                │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│  Enter Refine · Esc Back · Space Toggle · m Model · o Read · ? Help · / Search · → Defaults      │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────╮
+│  ● Refine · This draft    Defaults                                       │
+│  ──────────────────────────────────────────────────────────────────────  │
+│  Model  Fake Chat · off                                                  │
+│                                                                          │
+│  Preferences · 0 selected                                                │
+│  Search: Clarify Prompt Intent 中文                                      │
+│  › [ ] Clarify Prompt Intent 中文                                        │
+│                                                                          │
+│                                                                          │
+│                                                                          │
+│  Enter Refine · Esc Back · Space Toggle · m Model · o Read · ? Help      │
+╰──────────────────────────────────────────────────────────────────────────╯
 
-╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  ● Refine · Read preference                                                                      │
-│  ──────────────────────────────────────────────────────────────────────────────────────────────  │
-│  Clarify Prompt Intent 中文                                                                      │
-│  Library entry                                                                                   │
-│  Bring the goal into focus.                                                                      │
-│                                                                                                  │
-│  Instructions                                                                                    │
-│  Instruction 0: State the main intent. 中文😀                                                    │
-│  Instruction 1: State the main intent. 中文😀                                                    │
-│  Instruction 2: State the main intent. 中文😀                                                    │
-│  Esc Back · ↑↓ Scroll                                                                            │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────╮
+│  ● Refine · Read preference                                              │
+│  ──────────────────────────────────────────────────────────────────────  │
+│  Clarify Prompt Intent 中文                                              │
+│  Library entry                                                           │
+│  Bring the goal into focus.                                              │
+│                                                                          │
+│  Instructions                                                            │
+│  Instruction 0: State the main intent. 中文😀                            │
+│  Instruction 1: State the main intent. 中文😀                            │
+│  Instruction 2: State the main intent. 中文😀                            │
+│  Esc Back · ↑↓ Scroll                                                    │
+╰──────────────────────────────────────────────────────────────────────────╯
 
-╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  ● Refine · This draft    Defaults                                                               │
-│  ──────────────────────────────────────────────────────────────────────────────────────────────  │
-│    Preference                       Project    Global                                            │
-│  › Clarify Prompt Intent 中文      ›Inherit    Off                                               │
-│    Minimal Changes                  Inherit    Off                                               │
-│    Verify Results                   Inherit    Off                                               │
-│    Plan Only                        Inherit    Off                                               │
-│    Long-Running Task                Inherit    Off                                               │
-│    In Your Own Words                Inherit    Off                                               │
-│  Global entry · Applies to future drafts                                                         │
-│  ← Back · Tab Column · Space Change · ↑↓ Browse                                                  │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────╯"
+╭──────────────────────────────────────────────────────────────────────────╮
+│  ● Refine · This draft    Defaults                                       │
+│  ──────────────────────────────────────────────────────────────────────  │
+│    Preference                       Project    Global                    │
+│  › Clarify Prompt Intent 中文      ›Inherit    Off                       │
+│    Minimal Changes                  Inherit    Off                       │
+│    Verify Results                   Inherit    Off                       │
+│    Plan Only                        Inherit    Off                       │
+│    Long-Running Task                Inherit    Off                       │
+│    In Your Own Words                Inherit    Off                       │
+│  Global entry · Applies to future drafts                                 │
+│  ← Back · Tab Column · Space Change · ↑↓ Browse                          │
+╰──────────────────────────────────────────────────────────────────────────╯"
 `;

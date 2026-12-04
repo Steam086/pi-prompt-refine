@@ -161,7 +161,8 @@ describe("Preferences for the editor's current draft", () => {
         const frame = lines.slice(top, bottom + 1);
         const preview = frame.join("\n");
         const capture = mode === "regular" && columns === 100;
-        expect(lines[top]).toBe(`╭${"─".repeat(columns - 2)}╮`);
+        expect(lines[top]).toBe(summary[summaryTop]);
+        expect(lines[bottom]).toBe(summary[summaryBottom]);
         expect(frame).toHaveLength(quickPanelHeight(rows!));
         expect(summary[summaryTop]).toBe(`╭${"─".repeat(Math.min(columns!, 76) - 2)}╮`);
         expect(summary[summaryBottom]).toBe(`╰${"─".repeat(Math.min(columns!, 76) - 2)}╯`);
@@ -477,8 +478,8 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
 
-  it("clicks between the docked tabs, toggles a draft checkbox, and changes only the clicked default", async () => {
-    const h = await makeHarness({ widgetHost: true, renderer: { mode: "fullscreen", theme: "dark" } });
+  it.each(["dock", "overlay"] as const)("clicks tabs and checkboxes and changes only the clicked default (%s)", async (placement) => {
+    const h = await makeHarness({ widgetHost: placement === "dock", renderer: { mode: "fullscreen", theme: "dark" } });
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     const entry = await store.save("global", { name: "Mouse preference 中文", body: "Keep the first paragraph." });
     await h.reload();
@@ -502,15 +503,16 @@ describe("Preferences for the editor's current draft", () => {
     };
     const view = shortcut(h, "ctrl+\\")(h.context);
     try {
+      await vi.waitFor(() => expect(lines().join("\n")).toContain("❯ Refine draft"));
       click("Preferences");
       await vi.waitFor(() => expect(lines().join("\n")).toContain(`[ ] ${entry.name}`));
       click("[ ]", entry.name, true);
       expect(lines().join("\n")).toContain(`[ ] ${entry.name}`);
       click("[ ]", entry.name);
       expect(lines().join("\n")).toContain(`[x] ${entry.name}`);
-      const frame = lines().findIndex((line) => line.startsWith("╰"));
+      const frame = lines().findIndex((line) => line.trimStart().startsWith("╰"));
       click("Defaults", "This draft");
-      expect(lines().findIndex((line) => line.startsWith("╰"))).toBe(frame);
+      expect(lines().findIndex((line) => line.trimStart().startsWith("╰"))).toBe(frame);
       click("Off", entry.name);
       await vi.waitFor(() => expect(lines().join("\n")).toContain("Global default saved: On"));
       click("This draft");
