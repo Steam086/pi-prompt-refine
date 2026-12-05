@@ -5,7 +5,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { selectTaskOriginal, taskGroups, type TaskDisplayRecord } from "./history.js";
 import { runId, taskId } from "./app/operation-contract.js";
 import type { HistoryStorageStatus } from "./history-store.js";
-import { fittingHints, focusHeading, panelConfirmation, panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
+import { compactFocusHeading, fittingHints, focusHeading, panelConfirmation, panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
 import { confirmationKeyHints, fittingKeyHints, passiveHeaderHints, type KeyHint } from "./key-hints.js";
 import { sanitizeTerminalText } from "./presentation.js";
 import { selectionRange } from "./selection-window.js";
@@ -957,7 +957,7 @@ export class TaskPanel {
         : editorDraft && editorDraftFocused && showSummary
           ? this.editorDraftPane(editorDraft.text, rightWidth, height, split ? origin(leftWidth + 3) : bodyOrigin)
           : showSummary && !split ? this.renderEmptyBody(rightWidth, height, newDraftInBody, !earlierCount) : [];
-      const listHeading = split ? focusHeading(this.theme, leftWidth, "Prompt list", !this.reading && !this.referenceOnly, { showMarker: false }) : "";
+      const listHeading = split ? compactFocusHeading(this.theme, leftWidth, "Prompt list", !this.reading && !this.referenceOnly) : "";
       body = Array.from({ length: height }, (_, i) => {
         if (!split) return (showSummary ? right : list)[i] ?? "";
         const line = i === 0 ? listHeading : list[i - 1] ?? "";

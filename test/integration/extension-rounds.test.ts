@@ -108,7 +108,7 @@ describe("round workspace integration", () => {
     h.panelInput("\r");
     await flushPromises();
     h.panelInput("w");
-    expect(h.panelLines(100).join("\n")).toContain("Result · fake-chat");
+    expect(h.panelLines(100).join("\n")).toContain("Result  · fake-chat");
     expect(h.complete).toHaveBeenCalledTimes(1);
     expect(h.notifications).toHaveLength(1);
     h.panelInput("d"); h.panelInput("y"); // Remove the only submitted run.
@@ -187,7 +187,7 @@ describe("round workspace integration", () => {
     await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(1);
     h.panelInput("w");
-    expect(h.panelLines(100).join("\n")).toContain("Result · fake-chat");
+    expect(h.panelLines(100).join("\n")).toContain("Result  · fake-chat");
     expect(h.panelLines(100).join("\n")).toContain("○ Unsent · Saved draft");
     h.panelInput("q"); h.panelInput("q"); await view;
   });

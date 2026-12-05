@@ -49,13 +49,13 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
     try {
       tui.start();
       const initial = right(render());
-      expect(initial[0]?.startsWith(theme.fg("muted", theme.bold("Original prompt")))).toBe(true);
-      expect(initial[0]).toContain(theme.fg("muted", "1 run · 0 active"));
+      const stats = "  " + theme.fg("muted", "1 run · 0 active");
+      expect(initial[0]).toBe(theme.fg("muted", theme.bold(" Original prompt ")) + stats);
       expect(initial[1]).toContain(theme.fg("muted", "Preferences: 2 · Neutral Prompt Tone, Prompt Bullet Structure"));
       expect(initial[2]).toContain(theme.fg("muted", "─".repeat(88)));
       expect(strip(initial[3]!).trim()).toBe("");
       expect(initial.slice(4).every((line) => visibleWidth(strip(line).trimEnd()) <= 88)).toBe(true);
-      expect(writes.join("")).toContain(theme.fg("muted", theme.bold("Original prompt")));
+      expect(writes.join("")).toContain(theme.fg("muted", theme.bold(" Original prompt ")));
       input("\t"); render(); // Read the same original without changing the task target.
       for (const [columns, rows] of [[45, 14], [80, 24], [100, 40], [160, 14], [240, 40], [160, 40]]) {
         Object.assign(terminal, { columns, rows }); view.invalidate(); render();
@@ -65,7 +65,7 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       expect(read).toContain("PREVIEW_END");
       for (let line = 0; line < 60; line++) { input("\x1b[A"); render(); }
       const top = right(render());
-      expect(top[0]?.startsWith(theme.getBgAnsi("customMessageBg") + theme.fg("accent", theme.bold("Original prompt")))).toBe(true);
+      expect(top[0]).toBe(theme.bg("customMessageBg", theme.fg("accent", theme.bold(" Original prompt "))) + stats);
       expect(strip(top[0]!)).toBe(strip(initial[0]!));
       expect(top.slice(1)).toEqual(initial.slice(1));
       const redraws = tui.fullRedraws;
@@ -130,7 +130,7 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       expect(hints[0]).toContain("\x1b[1m");
       expect(strip(initial[divider + 1]!).trim()).not.toBe("");
       expect(writes.join("")).toContain(formatKeyHint(["Esc", "Close"], theme));
-      expect(writes.join("")).toContain(theme.fg("accent", theme.bold("Prompt list")));
+      expect(writes.join("")).toContain(theme.bg("customMessageBg", theme.fg("accent", theme.bold(" Prompt list "))));
       expect(writes.join("")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Prompts "))));
       const tree = left(initial);
       expect(tree.join("\n")).not.toContain("Original prompt");
@@ -147,7 +147,7 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       expect(tree[root + 3]).toMatch(/└─ model-1 +✓ Accepted$/);
       expect(tree.join("\n")).not.toMatch(/#\d/);
       const summary = initial.map(line => line.split(theme.fg("muted", " │ "))[1] ?? "").join("\n");
-      expect(summary).toContain(theme.fg("muted", theme.bold("Original prompt")));
+      expect(summary).toContain(theme.fg("muted", theme.bold(" Original prompt ")));
       expect(strip(summary)).toContain("保留后续原文");
       expect(strip(writes.join(""))).toContain("├─ 模型😀");
       input("\x1b[B");

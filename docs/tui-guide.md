@@ -24,7 +24,7 @@ In the quick preview, `Esc` cancels a running rewrite and returns to the editor,
 
 Use Left and Right to switch between **Prompts** and **Settings**. Prompts lists the current round first. Select **Earlier** and press `Enter` to show or hide older records. A collapsed group shows any running or queued requests. Both `/refine history` and `/refine usage` expand Earlier. Use `?` for the current actions and `Esc` to go back one level or close the workspace. Settings asks before discarding staged changes.
 
-In **Prompts**, press `Tab` on a run to move between browsing the list and scrolling its preview. On wide terminals, the active pane’s heading uses the theme’s accent color and a violet background. The selected row stays highlighted.
+In **Prompts**, press `Tab` on a run to move between browsing the list and scrolling its preview. On wide terminals, a short violet highlight follows the focused title. The selected row stays highlighted.
 
 Select a run and press `Enter` to read its result and notes. On wide terminals, the original and revision instructions appear beside the result. Press `o` to move reading focus or, on narrow terminals, switch documents. `a` still accepts the inspected result while you read the reference. Press `u` for the selected record’s token and cache counts, reference cost and context details. **Context** shows the selected sources, window omissions, and whether Refine attempted the Provider call. In Usage, `p` opens the submitted preference snapshot.
 

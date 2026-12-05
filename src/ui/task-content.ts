@@ -3,7 +3,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { stripVTControlCharacters } from "node:util";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatKeyHint } from "../key-hints.js";
-import { focusHeading } from "../panel-layout.js";
+import { compactFocusHeading, focusHeading } from "../panel-layout.js";
 import { READING_WIDTH, resultNoteHint, resultNoteLines, sanitizeTerminalText } from "../presentation.js";
 import { cacheHitRate, formatReferenceCost, totalInputTokens, truncatedOutputHint } from "../usage.js";
 import { runSpinnerFrame, type AnimateRun } from "./run-spinner.js";
@@ -100,9 +100,12 @@ export class TaskContent {
     const sameModelName = records.some(({ input }) => input.model.id === record.input.model.id && input.model.provider !== record.input.model.provider);
     const provider = sameModelName ? this.muted(` · ${record.input.model.provider}`) : "";
     if (focused !== undefined) {
-      const label = `${title} · ${stripVTControlCharacters(model)}`;
-      const qualified = label + stripVTControlCharacters(provider);
-      return focusHeading(this.theme, width, (visibleWidth(qualified) <= width ? qualified : label).replace(/\n/g, " "), focused, { showMarker: false });
+      const heading = compactFocusHeading(this.theme, width, title, focused);
+      const room = width - visibleWidth(heading);
+      const label = ` · ${stripVTControlCharacters(model)}`.replace(/\n/g, " ");
+      const qualified = label + stripVTControlCharacters(provider).replace(/\n/g, " ");
+      const metadata = visibleWidth(qualified) <= room ? qualified : label;
+      return room > 3 ? heading + this.muted(truncateToWidth(metadata, room, "…")) : heading;
     }
     const heading = this.heading(title) + this.muted(" · ") + model;
     const line = [heading + provider, model + provider, heading].find((label) => visibleWidth(label) <= width) ?? model;
@@ -123,19 +126,21 @@ export class TaskContent {
     const titleText = previewDetails || runPreview ? this.theme.fg("text", sanitizeTerminalText(title)) : this.heading(title);
     const resultPreview = runPreview && record.status === "generated" && !!record.candidate;
     const statusWidth = row.original ? visibleWidth(status) : RUN_BADGE_WIDTH + warningWidth;
-    const besideTitle = visibleWidth(titleText) + statusWidth + 3 <= width;
+    const originalHeading = row.original && headingFocused !== undefined
+      ? compactFocusHeading(this.theme, width, title, headingFocused) : undefined;
+    const besideTitle = visibleWidth(originalHeading ?? titleText) + statusWidth + (originalHeading ? 2 : 3) <= width;
     if (animation && !row.original && record.status === "generating" && animation.fixedRows > (besideTitle ? 0 : 1) && width > warningWidth + 1) {
       animation.redraw(record.id);
       status = this.styledBadge(record, runSpinnerFrame());
     }
     const header = resultPreview ? [this.resultPreviewHeading(row, width, titleText, headingFocused)]
-      : row.original && headingFocused !== undefined
-        ? [focusHeading(this.theme, width, title, headingFocused, { showMarker: false, status: besideTitle ? `   ${status}` : "" }), ...(besideTitle ? [] : [status])]
+      : originalHeading
+        ? (besideTitle ? [originalHeading + "  " + status] : [originalHeading, status])
         : besideTitle
       ? [titleText + (previewDetails ? this.muted(" · ") : " ".repeat(width - visibleWidth(titleText) - visibleWidth(status))) + status]
       : [truncateToWidth(titleText, width, "…"), row.original ? status : truncateToWidth(status, width, "…")];
     if (!row.original && !resultPreview && headingFocused !== undefined) {
-      header.unshift(focusHeading(this.theme, width, "Preview", headingFocused, { showMarker: false }));
+      header.unshift(compactFocusHeading(this.theme, width, "Preview", headingFocused));
     }
     const identityLines = header.length;
     if (row.original && !options.inline && (record.input.preferences?.length || record.status === "unsent" && options.preferences)) {
@@ -199,7 +204,7 @@ export class TaskContent {
   }
   editorDraftPane(text: string, width: number, height: number, scroll: number, focused = true): TaskPane {
     const bodyWidth = Math.min(width, TASK_PREVIEW_READING_WIDTH);
-    const fixed = height > 1 ? [focusHeading(this.theme, width, "Original prompt", focused, { showMarker: false })] : [];
+    const fixed = height > 1 ? [compactFocusHeading(this.theme, width, "Original prompt", focused)] : [];
     if (height >= 6) fixed.push(this.muted("─".repeat(bodyWidth)), "");
     else if (height >= 3) fixed.push("");
     return this.documentPane(fixed, this.theme.fg("text", sanitizeTerminalText(text)), bodyWidth, height, scroll);

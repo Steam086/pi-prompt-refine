@@ -213,8 +213,8 @@ describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", 
       expect(right(end)).toContain(last);
       input("\t");
       const focused = render();
-      expect(right(focused)[0]?.trim()).toMatch(/^(?:› )?Original prompt$/);
-      expect(panes(focused)[0]?.[1]).toContain(theme.getBgAnsi("customMessageBg"));
+      expect(right(focused)[0]).toBe(" Original prompt");
+      expect(panes(focused)[0]?.[1]).toContain(theme.bg("customMessageBg", theme.fg("accent", theme.bold(" Original prompt "))));
       input("\x1b[A");
       const scrolled = render();
       expect(right(scrolled)).not.toEqual(right(end));

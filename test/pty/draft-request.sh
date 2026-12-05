@@ -150,7 +150,7 @@ wait_for 'Prompt list'
 wait_for 'Tab Read'
 wait_for 'Compare the scheduling options'
 key Tab
-wait_for 'Result · reviewer'
+wait_for 'Result  · reviewer'
 wait_for '↑↓ Scroll result'
 key Tab
 wait_for 'Tab Read'

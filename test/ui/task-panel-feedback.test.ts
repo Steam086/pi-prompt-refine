@@ -138,7 +138,6 @@ describe("short and narrow feedback", () => {
       width => workspaceLayout(width, size.rows));
     const divider = theme.fg("muted", " │ ");
     const selected = theme.getBgAnsi("selectedBg");
-    const focus = theme.getBgAnsi("customMessageBg");
     for (const { width, rows, long } of [{ width: 120, rows: 40, long: true }, { width: 82, rows: 12, long: false }]) {
       size.rows = rows;
       position.selectedId = run.id;
@@ -148,14 +147,16 @@ describe("short and narrow feedback", () => {
       const headingAt = first.findIndex(line => line.includes(divider) && stripVTControlCharacters(line).includes("Prompt list"));
       expect(headingAt).toBeGreaterThanOrEqual(0);
       const heading = stripVTControlCharacters(first[headingAt]!);
-      expect(heading.split(" │ ")[0]?.trimEnd()).toBe(" ".repeat(workspaceLayout(width, size.rows).inset) + "Prompt list");
-      expect(heading.split(" │ ")[1]?.trimEnd()).toBe("Result · model-12");
+      const inset = " ".repeat(workspaceLayout(width, size.rows).inset);
+      expect(heading.split(" │ ")[0]?.trimEnd()).toBe(inset + " Prompt list");
+      expect(heading.split(" │ ")[1]?.trimEnd()).toBe(" Result  · model-12");
       const expectFocus = (lines: string[], reading: boolean) => {
         const [list, preview] = lines[headingAt]!.split(divider);
-        expect(list).toContain(theme.fg(reading ? "muted" : "accent", theme.bold("Prompt list")));
-        expect(preview).toContain(theme.fg(reading ? "accent" : "muted", theme.bold("Result · model-12")));
-        expect(reading ? preview : list).toContain(focus);
-        expect(reading ? list : preview).not.toContain(focus);
+        const listTitle = theme.fg(reading ? "muted" : "accent", theme.bold(" Prompt list "));
+        const resultTitle = theme.fg(reading ? "accent" : "muted", theme.bold(" Result "));
+        expect(list?.trimEnd()).toBe(inset + (reading ? listTitle : theme.bg("customMessageBg", listTitle)));
+        expect(preview?.trimEnd()).toBe((reading ? theme.bg("customMessageBg", resultTitle) : resultTitle)
+          + theme.fg("muted", " · model-12"));
         expect(stripVTControlCharacters(lines[headingAt]!)).toBe(heading);
       };
       expectFocus(first, false);
