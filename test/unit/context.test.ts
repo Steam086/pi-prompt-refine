@@ -375,6 +375,15 @@ describe("buildRefineInput", () => {
     expect(prompt).toContain("Carry their conditions into the request for the main agent to evaluate");
   });
 
+  it("keeps terminology grounded in the fixed protocol when the default wording style is replaced", () => {
+    const custom = buildRefineSystemPrompt(false, "Use short sentences.");
+    expect(custom).toContain("In the edited request, prefer an established term");
+    expect(custom).toContain("Do not turn possible implementations into requirements");
+    const style = "name it naturally in the request instead of merely polishing the paraphrase";
+    expect(buildRefineSystemPrompt(false)).toContain(style);
+    expect(custom).not.toContain(style);
+  });
+
   it("defaults to proportionate edits and preserves the source when no edit is useful or requested", () => {
     expect(REFINE_SYSTEM_PROMPT).toContain("Improve clarity and structure in proportion to the request");
     expect(REFINE_SYSTEM_PROMPT).toContain("preserving intent, tone, and uncertainty");

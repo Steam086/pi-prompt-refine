@@ -161,7 +161,7 @@ async function runObservation(output: string, c: SemanticCase, arm: Arm, model: 
 
 it("alternates which arm runs first across the notes pairs", () => {
   const pairOrder = schedule.filter(({ c }) => c.comparison.group === "C").map(({ arm }) => arm.label);
-  expect(pairOrder).toHaveLength(44);
+  expect(pairOrder).toHaveLength(52);
   for (let i = 0; i < pairOrder.length; i += 4) {
     expect(pairOrder.slice(i, i + 4)).toEqual(["notes-off", "notes-on", "notes-on", "notes-off"]);
   }

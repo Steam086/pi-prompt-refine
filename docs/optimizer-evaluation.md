@@ -11,6 +11,7 @@
 | 连续修订、合法编辑和要求复活 | [连续修订对照](experiments/revision-semantics-experiment.md) |
 | 内置 Preferences 与基础术语策略 | [合成样例与运行说明](benchmarks/p0-preferences/README.md)。离线检查请求边界；模型是否保持原意须另行授权运行并审阅正文与附注。 |
 | 统一语义评分 | [12 题合成 benchmark 设计](benchmarks/project-semantic-fidelity-v1/README.md) · [判题规则](benchmarks/project-semantic-fidelity-v1/judge.md) |
+| 术语进入正文的实际效果 | [真实模型的策略前后与附注开关对照](experiments/terminological-precision.md)，含保留歧义、普通请求及未参与调词的样例。 |
 | 历史下游格式遵循 | [IFEval 实验及局限](experiments/README.md) |
 
 归档、重做和撤回推送这三个用例按已审阅的完整表述判定。遇到其他措辞，测试会报 `Manual review required`，并列出候选和审阅标准。对照草稿与对话判断动作、顺序和授权是否保留。[用例与标准](../test/live/refine-policy-history.cases.ts)
