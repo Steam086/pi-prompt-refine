@@ -90,7 +90,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     close();
     ctx.ui.notify(`Prompt refined. ${undoHint}`, "info");
   };
-  const acceptNote = (noteText: string, editor: string) => {
+  const useNoteAsDraft = (noteText: string, editor: string) => {
     if (!controller.applyResultNote(noteText, editor, value => ctx.ui.setEditorText(value))) {
       ctx.ui.notify("Could not put the result note in the editor.", "warning");
       return;
@@ -182,7 +182,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         if (!confirmed) return true;
         if (action === "replace") {
           if (noteText === undefined) accept(id, text);
-          else acceptNote(noteText, text);
+          else useNoteAsDraft(noteText, text);
         } else {
           if (editorChanged(target, text) && operations.create(text).kind !== "captured") {
             ctx.ui.notify("Could not protect the current draft. Editor unchanged.", "warning"); return true;
@@ -213,7 +213,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
             const editor = ctx.ui.getEditorText();
             const replacement = sanitizeTerminalText(text);
             if (replacement !== editor && editorChanged(target, editor)) replaceEditor(id, editor, replacement);
-            else acceptNote(replacement, editor);
+            else useNoteAsDraft(replacement, editor);
           }
         } else if (key) reader.scroll(key);
         return true;

@@ -8,14 +8,10 @@ import { PreferenceDefaultsFile } from "./preference-defaults.js";
 export const BUILTIN_PREFERENCES: readonly RevisionPreference[] = [
   {
     scope: "builtin", id: "domain-terminology", version: 1, name: "Domain Terminology",
-    body: `Teach the technical vocabulary that would help the user describe or make decisions about their current task. Start from their own draft and the concrete code, paths, examples, or behavior in the supplied context. Honor the latest corrections on Revise. A path alone does not establish what a file contains.
+    body: `Explain established terms that help the user describe or understand this task. Draw from the original draft, the refined prompt, or directly relevant concepts not named in either.
 
-Use the user's conversational language for explanations and keep established terms searchable in their original spelling. If the description could name materially different problems, list two or three plausible problems, each with its established term and one observable sign that distinguishes it. Explain the most likely fit and the remaining uncertainty.
-
-Rank up to six established terms by how much they could change the design or evaluation. For each, give a plain definition, the detail it names, and a concrete request the user could make using that term. Mention a neighboring field when it has a useful analogy, including where that analogy breaks. Surface any decision-relevant omission as a question. End with a brief rephrasing using the supported terms and preserving scope and uncertainty. Give fewer terms when the evidence is thin. Leave external citations to the follow-up. Do not claim to have read files or opened links.
-
-When deeper verification would help, use copy_text for a standalone follow-up request the user can paste into Pi. Ground it in the relevant description and exact file references. Ask the main agent to inspect relevant files within the user's scope and distinguish plausible problems if needed. Ask it to rank 8 to 12 terms when supported, with a plain definition, the detail it names, a real linked example, and a concrete request for each. Ask for up to three relevant neighboring fields, what transfers, where each analogy breaks, and which terms apply. Ask for important omissions and a rewritten description. Ask the agent to open every cited link, confirm that it uses the term in that sense, and omit any citation it cannot verify. Keep this follow-up read-only and within the user's scope.`,
-    metadata: { kind: "result", activation: "manual", description: "Learn the technical terms that fit this draft and get a follow-up for source verification when useful." },
+Write in the user's conversational language. Use Key Terms when useful: usually two to four terms, each in its searchable spelling with a one-sentence plain-language definition. Use Ambiguities only for materially ambiguous or easily confused terms: distinguish the meanings briefly and leave the choice open when the supplied context does not settle it. If neither section is useful, say so in one short sentence. Do not pad the list, restate the task, or propose follow-up work.`,
+    metadata: { kind: "result", activation: "manual", description: "Explain useful terms and distinguish meanings that could change how you understand the task." },
   },
   {
     scope: "builtin", id: "minimal-changes", version: 1, name: "Minimal Changes",

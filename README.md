@@ -32,7 +32,7 @@ Press `f` in the preview to narrow “review my code” to a performance review.
 
 ![The This draft Preferences checklist has Minimal Changes and Verify Results selected before the rewrite.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/preferences.png)
 
-Open **Preferences** from the Refine menu to combine built-ins with your own saved instructions. For a bug fix, select **Minimal Changes** and **Verify Results** to request a focused fix and relevant checks. Add **Review Points** to see open decisions before sending.
+Open **Preferences** from the Refine menu to combine built-ins with your own saved instructions. For a bug fix, select **Minimal Changes** and **Verify Results** to request a focused fix and relevant checks. Add **Review Points** to see open decisions or **Domain Terminology** for brief definitions. In Quick Preview, open a numbered note to copy it or use it as a draft. Accepting the rewrite leaves the notes out.
 
 ### Model comparison
 

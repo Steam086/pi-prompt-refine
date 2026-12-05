@@ -32,7 +32,7 @@ pi install npm:pi-prompt-refine
 
 ![改写前，当前草稿的 Preferences 列表已勾选 Minimal Changes 和 Verify Results。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/preferences.png)
 
-从 Refine 菜单进入 **Preferences**，可以组合内置偏好和自己保存的要求。修复 bug 时可选 **Minimal Changes** 和 **Verify Results**，要求主 Agent 聚焦修复并做相关检查。再选 **Review Points**，可在发送前查看待定事项。
+从 Refine 菜单进入 **Preferences**，可以组合内置偏好和自己保存的要求。修复 bug 时可选 **Minimal Changes** 和 **Verify Results**，要求主 Agent 聚焦修复并做相关检查。选 **Review Points** 可查看待定事项，选 **Domain Terminology** 可查看术语释义。在快速预览中按数字键打开附注，可复制或用作草稿。接受改写正文不会附带这些内容。
 
 ### 模型对比
 

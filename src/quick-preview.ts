@@ -224,7 +224,7 @@ export class QuickReader {
     const noteIndex = this.noteIndex;
     const replacing = question?.action === "replace";
     const note = noteIndex === undefined || this.help || (question && !replacing) ? undefined : resultNotes?.[noteIndex];
-    const noteText = note?.copyText ?? note?.text;
+    const noteText = note?.text;
     const titleLabel = note && noteIndex !== undefined ? `Note ${QUICK_NOTE_KEYS[noteIndex]}` : "Refine";
     const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(`${this.focused ? "● " : "  "}${titleLabel}`));
     const hints = quickHints(record, this.expanded, !!runPosition, noteHint, hideKey);
@@ -243,7 +243,7 @@ export class QuickReader {
         (record.error === "timeout" ? "Model request timed out." : `Request failed: ${record.error ?? "failed"}`) :
       `Optimizer: ${record.input.model.id} · ${preferences} preference${preferences === 1 ? "" : "s"}`);
     const wrapWidth = Math.min(READING_WIDTH, inner);
-    if (this.help) body = [quickHelp(hints, wrapWidth), ...this.shortcutHelp].join("\n");
+    if (this.help) body = [quickHelp(hints, wrapWidth), ...(noteHint ? ["Inside a note: a Use as Draft · Enter Copy · Esc Back"] : []), ...this.shortcutHelp].join("\n");
     if (question && !replacing) body = question.text;
     if (note) body = noteText ?? "Note unavailable for this run.";
     const notes = this.expanded && !this.help && !note && (!question || replacing)
@@ -298,20 +298,23 @@ export class QuickReader {
     }
     const excerptVisible = visible.some(hasVisibleText);
     const actionable = !question && !this.help && excerptVisible && layout.footerHeight > 0;
-    const noteAccept = theme.fg(this.focused ? "accent" : "muted", `${theme.bold("a")} Accept`);
+    const draftLabel = inner >= visibleWidth("a Use as Draft Esc") ? "Use as Draft" : "Draft";
+    const useAsDraft = theme.fg(this.focused ? "accent" : "muted", `${theme.bold("a")} ${draftLabel}`);
     const noteCopy = formatKeyHint(["Enter", "Copy"], theme);
     const fullBack = formatKeyHint(["Esc", "Back"], theme);
-    const compactFooter = visibleWidth(noteText ? noteAccept + HINT_SEPARATOR + fullBack : fullBack) > inner;
+    const primaryWidth = visibleWidth(noteText ? useAsDraft + HINT_SEPARATOR + fullBack : fullBack);
+    const compactFitsCopy = !!noteText && visibleWidth(`${useAsDraft} Esc ${noteCopy}`) <= inner;
+    const compactFooter = primaryWidth > inner ||
+      (compactFitsCopy && primaryWidth + visibleWidth(HINT_SEPARATOR + noteCopy) > inner);
     const noteBack = compactFooter ? formatKeyHint(["Esc", ""], theme) : fullBack;
     const noteSeparator = compactFooter ? " " : HINT_SEPARATOR;
-    const acceptAndBack = noteAccept + noteSeparator + noteBack;
-    const noteAcceptShown = actionable && !!noteText && visibleWidth(acceptAndBack) <= inner;
-    this.acceptVisible = note ? noteAcceptShown : actionable && !!record.candidate && footer.acceptShown;
-    this.noteText = noteAcceptShown ? sanitizeCopiedText(noteText) : undefined;
+    const draftShown = actionable && !!noteText && visibleWidth(useAsDraft + noteSeparator + noteBack) <= inner;
+    this.acceptVisible = note ? draftShown : actionable && !!record.candidate && footer.acceptShown;
+    this.noteText = draftShown ? sanitizeCopiedText(noteText) : undefined;
     const noteFooter = note ? fittingHints([
-      ...(noteAcceptShown ? [noteAccept] : []),
+      ...(draftShown ? [useAsDraft] : []),
       noteBack,
-      ...(noteAcceptShown ? [noteCopy] : []),
+      ...(draftShown ? [noteCopy] : []),
       ...(noteHint ? [formatKeyHint(noteHint, theme)] : []),
       ...(overflow ? [formatKeyHint(["↑↓", "Scroll"], theme)] : []),
     ], inner, theme.fg("muted", noteSeparator)) : "";

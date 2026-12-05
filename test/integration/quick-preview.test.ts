@@ -120,12 +120,12 @@ describe("quick preview transactions", () => {
     for (const note of [...builtins, customNote]) await store.setGlobalDefault(note, true);
     await h.reload();
 
-    const payload = '{\n\t"follow_up": "核对目标 😀"\n}';
-    const followUp = "Read @src/cache.ts and verify a linked example of cache invalidation.";
+    const payload = '请求示例：\n{\n\t"follow_up": "核对目标 😀"\n}';
+    const term = "Cache invalidation marks stale entries.";
     const output = refinement("Rewritten draft");
     output.content[0]!.text = JSON.stringify({ prompt: "Rewritten draft", additional: [
-      { id: "r4", text: "JSON for the follow-up.", copy_text: payload },
-      { id: "r3", text: "Cache invalidation marks stale entries.", copy_text: followUp }, { id: "r1", text: "Review the target." },
+      { id: "r4", text: payload },
+      { id: "r3", text: term }, { id: "r1", text: "Review the target." },
     ] });
     h.complete.mockResolvedValueOnce(output);
     await trigger(h);
@@ -145,9 +145,9 @@ describe("quick preview transactions", () => {
     h.panelInput("\r");
     expect(copy).not.toHaveBeenCalled();
     expect(screen(h)).toContain("Note 4 · Follow-up JSON");
+    expect(screen(h)).toContain("请求示例：");
     expect(screen(h)).toContain('"follow_up": "核对目标 😀"');
-    expect(screen(h)).not.toContain("JSON for the follow-up.");
-    expect(screen(h)).toContain("a Accept · Esc Back · Enter Copy");
+    expect(screen(h)).toContain("a Use as Draft · Esc Back · Enter Copy");
     copy.mockRejectedValueOnce(new Error("clipboard unavailable"));
     h.panelInput("\r");
     await vi.waitFor(() => expect(h.renderer!.writes).toContain(`\x1b]52;c;${Buffer.from(payload).toString("base64")}\x07`));
@@ -159,15 +159,15 @@ describe("quick preview transactions", () => {
     h.panelInput("2");
     expect(screen(h)).toContain("Note 2 · What Changed");
     expect(screen(h)).toContain("Note unavailable for this run.");
-    expect(screen(h)).not.toMatch(/Enter Copy|a Accept/);
+    expect(screen(h)).not.toMatch(/Enter Copy|Use as Draft/);
     h.panelInput("a");
     h.panelInput("\r");
     expect(copy).toHaveBeenCalledTimes(2);
     h.panelInput("3");
     expect(screen(h)).toContain("Note 3 · Domain Terminology");
-    expect(screen(h)).toContain(followUp);
+    expect(screen(h)).toContain(term);
     h.panelInput("\r");
-    expect(copy).toHaveBeenLastCalledWith(followUp);
+    expect(copy).toHaveBeenLastCalledWith(term);
     await flushPromises();
     h.panelInput("1");
     expect(screen(h)).toContain("Review the target.");
@@ -187,23 +187,26 @@ describe("quick preview transactions", () => {
     const preference = BUILTIN_PREFERENCES.find(entry => entry.id === "domain-terminology")!;
     await new PreferenceStore(h.agentDir, h.context.cwd, BUILTIN_PREFERENCES).setGlobalDefault(preference, true);
     await h.reload();
-    const followUp = 'Inspect the cache.\n\tCheck "核验".';
-    const renderedFollowUp = followUp.replaceAll("\t", "    ");
+    const note = "Key Terms\nCache hit：\t直接从缓存读取。";
+    const editorText = note.replace("\t", "    ");
     const output = refinement("Refined prompt", "Suggested name");
     output.content[0]!.text = JSON.stringify({ prompt: "Refined prompt", title: "Suggested name",
-      additional: [{ id: "r1", text: "Glossary", copy_text: followUp }] });
+      additional: [{ id: "r1", text: note }] });
     h.complete.mockResolvedValueOnce(output);
     h.holdPanel();
     const view = open(h);
     await vi.waitFor(() => expect(screen(h)).toContain("1 View note"));
     h.panelInput("1"); h.panelInput("a");
     expect(h.editorWrites).toEqual([]);
-    expect(screen(h)).toContain("Inspect the cache.");
+    expect(screen(h)).toContain("Cache hit：    直接从缓存读取。");
+    h.panelInput("\r");
+    await vi.waitFor(() => expect(h.notifications).toContain("Result note copied."));
+    expect(copyToClipboard).toHaveBeenLastCalledWith(note);
     if (changed) {
       h.setEditorText("An unrelated draft");
       h.panelInput("a");
       expect(screen(h)).toContain("Replace editor?");
-      expect(screen(h)).toContain("Inspect the cache.");
+      expect(screen(h)).toContain("Cache hit：    直接从缓存读取。");
       expect(screen(h)).not.toContain("Refined prompt");
       h.setEditorText("A newer unrelated draft");
       h.panelInput("y");
@@ -215,7 +218,7 @@ describe("quick preview transactions", () => {
     } else h.panelInput("a");
     await view;
 
-    expect(h.editorWrites).toEqual([renderedFollowUp]);
+    expect(h.editorWrites).toEqual([editorText]);
     expect(h.sent).toEqual([]);
     expect(h.setSessionName).not.toHaveBeenCalled();
     expect(h.complete).toHaveBeenCalledOnce();

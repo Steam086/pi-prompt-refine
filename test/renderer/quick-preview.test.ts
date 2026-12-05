@@ -370,21 +370,22 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     } finally { bold.mockRestore(); }
   });
 
-  it("keeps note reading within the current frame and prioritizes Accept at narrow widths", () => {
+  it("keeps note reading within the current frame and prioritizes Use as Draft at narrow widths", () => {
     const theme = getThemeByName(name)!;
     const run = record(1);
     run.candidate!.text = Array.from({ length: 20 }, (_, index) => `Prompt line ${index + 1}`).join("\n");
     const payload = "核对 🧑‍💻\n" + "Follow-up details\n".repeat(15) + "Last line";
-    run.candidate!.additional = [{ name: "Follow-up", text: "Brief preview", copyText: payload }];
+    run.candidate!.additional = [{ name: "Follow-up", text: payload }];
     const reader = new QuickReader();
     const render = (width = 52, rows = 18) => reader.render(width, rows, run, undefined, false, 0, theme);
     render(); reader.scroll("down");
     const prompt = render();
     reader.noteIndex = 0;
+    expect(render(36).map(strip).join("\n")).toContain("a Use as Draft Esc Enter Copy");
     const note = render();
     expect(note).toHaveLength(prompt.length);
     expect(note.map(strip).join("\n")).toContain("核对 🧑‍💻");
-    expect(note.at(-2)).toContain(theme.fg("accent", `${theme.bold("a")} Accept`));
+    expect(note.at(-2)).toContain(theme.fg("accent", `${theme.bold("a")} Use as Draft`));
     expect(note.at(-2)).toContain(formatKeyHint(["Enter", "Copy"], theme));
     expect(reader.acceptVisible).toBe(true);
     expect(reader.noteText).toBe(payload);
@@ -393,9 +394,12 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(resized.map(strip).join("\n")).toContain("Last line");
     expect(resized.every(line => visibleWidth(line) <= 28)).toBe(true);
     expect(reader.acceptVisible).toBe(true);
+    expect(resized.map(strip).join("\n")).toContain("a Use as Draft");
     expect(resized.map(strip).join("\n")).not.toContain("Enter Copy");
     expect(reader.noteText).toBe(payload);
-    expect(render(11, 12).map(strip).join("\n")).not.toMatch(/a Accept|Enter Copy/);
+    expect(render(11, 12).map(strip).join("\n")).toContain("a Draft Esc");
+    expect(reader.noteText).toBe(payload);
+    expect(render(10, 12).map(strip).join("\n")).not.toMatch(/a (?:Use as Draft|Draft)|Enter Copy/);
     expect(reader.noteText).toBeUndefined();
     reader.noteIndex = undefined;
     expect(render()).toEqual(prompt);

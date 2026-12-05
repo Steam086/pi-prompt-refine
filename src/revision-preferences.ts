@@ -47,7 +47,7 @@ export const PREFERENCE_BODY_LIMIT = 16_000;
 export const PREFERENCE_SELECTION_LIMIT = 50;
 
 export const RESULT_NOTE_TEXT_LIMIT = 2000;
-export const RESULT_NOTE_HINT = "Shown in Result only. Open the numbered note in Quick to copy or accept it.";
+export const RESULT_NOTE_HINT = "Shown in Result only. Open the numbered note in Quick to copy it or use it as a draft.";
 export function preferenceGroup(entry: Pick<RevisionPreference, "metadata">): string {
   switch (entry.metadata?.kind) {
     case "rewrite": return "Prompt rewriting";
@@ -59,7 +59,7 @@ export function preferenceGroup(entry: Pick<RevisionPreference, "metadata">): st
 export function preferenceGroupOrder(entry: RevisionPreference): number {
   return ["rewrite", "task", undefined, "result"].indexOf(entry.metadata?.kind);
 }
-export interface ResultNote { name: string; text?: string; copyText?: string }
+export interface ResultNote { name: string; text?: string }
 export interface ResultNoteRequest extends Pick<ResultNote, "name"> { body: string }
 export function resultNoteRequests(selected: readonly SelectedPreference[] = []): ResultNoteRequest[] {
   return uniquePreferences(selected).filter(entry => entry.metadata?.kind === "result").map(({ name, body }) => ({ name, body }));

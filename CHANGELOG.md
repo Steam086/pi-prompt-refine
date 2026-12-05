@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Result notes now have one text for reading, copying and **Use as Draft**. **Accept** still puts only the refined prompt in the editor.
+- The rewrite policy preserves accurate terms and unresolved meanings even with notes off. **Domain Terminology** now gives brief definitions and distinctions instead of research prompts.
+
 - The Prompts tree uses single-line excerpts as titles instead of repeated `Earlier` and `Original prompt` labels. The reading pane still shows the full original.
 - The Workspace Preview tree shows each run’s recorded thinking level beside its model when space allows, without run numbers in the list.
 

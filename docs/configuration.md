@@ -20,7 +20,7 @@
 
 - 用 `/refine model` 选择默认优化模型。Pi 管理 Provider 认证，主模型保持独立。模型、thinking 和策略各有保存确认。
 - **Optimizer → Optimization prompt** 打开模板列表，实心圆标记当前模板。高亮模板后按 Enter，再按 `y` 采用，从下一 round 生效。按 `n` 新建命名模板，按 `e` 编辑，Tab 在名称和要求之间移动，Ctrl+S 后按 `y` 保存。新模板保存后可从列表选用。已有的 `systemPrompt` 显示为 **Custom (legacy)**，可随时切回。
-- 手工预配置可填写 `optimizationPrompts`，每项包含唯一的单行 `name` 和非空的 `instructions`。将 `activeOptimizationPrompt` 设为模板名称可预选该项，设为 `null` 使用 **Built-in**。省略该字段时，优先使用旧的 `systemPrompt`，否则使用内置策略。固定角色、字面保护和输出协议由程序提供。[预设示例](../examples/prompt-refine.json)
+- 手工预配置可填写 `optimizationPrompts`，每项包含唯一的单行 `name` 和非空的 `instructions`。将 `activeOptimizationPrompt` 设为模板名称可预选该项，设为 `null` 使用 **Built-in**。省略该字段时，优先使用旧的 `systemPrompt`，否则使用内置策略。模板可以调整措辞风格，但不能覆盖固定的字面保护、术语准确性和输出协议。[预设示例](../examples/prompt-refine.json)
 - 在 **Settings → Interface → Keyboard shortcuts** 用 ↑／↓ 选择 **Refine / Open** 或 **Preferences**。按 Enter 后录入组合键，再按 Enter 暂存。`d` 禁用所选快捷键，`r` 恢复默认。按 Ctrl+S 保存，再运行 `/reload`。重载前，`?` 帮助仍显示当前生效的键位。用 `/hotkeys` 核对 Pi 的其他快捷键。
 - **Preferences** 对应可选的 `preferencesKey`。显式配置后，同一个组合键可在编辑器中打开 **Refine / Open**，也可在 Revise 中打开偏好。默认入口是 Prompts 的 `p` 和 Revise 的 `Tab` → `Enter`。在设置中按 `r` 恢复默认，或按 `d` 以 `null` 禁用额外组合键。其他高级绑定见[配置文件示例](../examples/prompt-refine.json)。
 - 全局快捷键不接受 `Ctrl+I`，因为部分终端无法区分它和 Tab。Refine 会警告并跳过已有的冲突绑定，不覆盖原配置。手工改掉该键后运行 `/reload`。

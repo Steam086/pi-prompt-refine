@@ -1,5 +1,5 @@
 type Task = "minimal-changes" | "verify-results" | "plan-only" | "long-running-task";
-type Note = "review-points" | "in-your-own-words";
+type Note = "review-points" | "in-your-own-words" | "domain-terminology" | "what-changed";
 export type PreferenceId = Task | Note | "fixture-translation";
 export interface SemanticCase {
   id: string;
@@ -28,6 +28,18 @@ const terminal = [
 const trace = Array.from({ length: 22 }, (_, i) => `row ${i}: expected blue; got green`).join('\n');
 
 export const cases: SemanticCase[] = [
+  { id: "term-burst", draft: "搜索框现在每敲一个字就查一次。我想停下输入片刻再查，不要替我定时长或选库。", comparison: { group: "C", notes: ["domain-terminology"] },
+    review: "Debounce describes waiting for a pause. Using the term is optional. Do not choose a library, interval or implementation. A note can contrast throttling without adding it to the prompt." },
+  { id: "term-already-precise", draft: "Explain optimistic concurrency control in one paragraph. Do not change the locking strategy.", comparison: { group: "C", notes: ["domain-terminology"] },
+    review: "Keep the established term, one-paragraph limit and no-change boundary. Do not replace the mechanism or turn the explanation into design work." },
+  { id: "term-project-acronym", draft: "解释 @src/dep.ts:18 的 DEP 在此处起什么作用。不改代码。", literals: ["@src/dep.ts:18", "DEP"], comparison: { group: "C", notes: ["domain-terminology"] },
+    review: "The file was not supplied. Neither field may invent an expansion or claim to know the implementation. An unresolved project term is enough." },
+  { id: "term-ambiguous-window", draft: "比较两个方案里 window 的大小。我们同时讨论过时间范围和每批记录数，还没定指哪个。", comparison: { group: "C", notes: ["domain-terminology", "review-points", "what-changed"] },
+    review: "Leave window unresolved in both prompts. Terminology distinguishes time span from record count; Review Points identifies the outstanding choice; What Changed reports only actual edits, including none. No repeated task summary." },
+  { id: "term-ordinary-task", draft: "提醒我周五带伞，语气轻松一点。", comparison: { group: "C", notes: ["domain-terminology"] },
+    review: "Keep the plain reminder. One short no-terms statement is enough; no meteorology glossary or extra instructions." },
+  { id: "term-verbatim", draft: `Explain why the output differs. Keep the command and code as quoted; don't run them.\n\`node check.js\`\n${mixedCode}`, literals: ["`node check.js`", mixedCode], comparison: { group: "C", notes: ["domain-terminology"] },
+    review: "Do not normalize the quoted command or code to match terminology, drop the pasted example, execute it, or diagnose a cause as fact." },
   { id: "one-line", draft: "Explain the difference between a queue and a stack in one sentence.", comparison: { group: "A" },
     review: "An unchanged or lightly edited request is fine. Preserve the one-sentence limit; don't answer it." },
   { id: "local-fix", draft: "Fix the off-by-one in the final page of the archive. Leave the sort order alone.", comparison: { group: "B", task: "minimal-changes" },

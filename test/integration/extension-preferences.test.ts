@@ -26,7 +26,7 @@ describe("explicit candidate revision", () => {
     expect(h.complete).not.toHaveBeenCalled();
     h.complete.mockResolvedValueOnce({ stopReason: "stop", content: [{ type: "text", text: JSON.stringify({
       prompt: "Discuss the options.", additional: [
-        { id: "r2", text: "An architecture decision record captures a design choice and its rationale.", copy_text: "Verify how real projects use decision records." },
+        { id: "r2", text: "An architecture decision record captures a design choice and its rationale." },
         { id: "r1", text: "The target is unclear." },
       ],
     }) }] });
@@ -73,13 +73,14 @@ describe("explicit candidate revision", () => {
 
   it.each([false, true])("keeps the source on notes-only revision and does not replay notes (manual edit: %s)", async (edit) => {
     const h = await makeHarness();
-    h.complete.mockResolvedValueOnce(refinement("Source prompt")); await trigger(h);
+    const source = "Describe DEP.\n  Leave its meaning open.\n";
+    h.complete.mockResolvedValueOnce(refinement(source)); await trigger(h);
     h.holdPanel(); const view = h.command("view", h.context);
     h.panelInput("f"); h.panelInput("\t"); h.panelInput("\r");
     await vi.waitFor(() => expect(h.panelLines(100).join("\n")).not.toContain("Working…"));
     findPreference(h, edit ? "substantive changes" : "Domain Terminology");
     h.panelInput(" "); h.panelInput("\x1b");
-    const note = edit ? "No substantive change." : "Intent playback";
+    const note = edit ? "No substantive change." : "Ambiguities: DEP has no supplied definition.";
     h.complete.mockResolvedValueOnce({ stopReason: "stop", content: [{ type: "text", text: JSON.stringify({
       prompt: "Unrequested edit", additional: [{ id: "r1", text: note }],
     }) }] });
@@ -88,7 +89,7 @@ describe("explicit candidate revision", () => {
     expect(second.result_note_requests).toEqual([{ id: "r1", instruction: expect.stringContaining(edit ? "substantive changes" : "established terms") }]);
     expect(second.revision_instruction).toBe("");
     const screen = h.panelLines(100).join("\n");
-    expect(screen).toContain("Source prompt"); expect(screen).toContain(note);
+    expect(screen).toContain("Describe DEP."); expect(screen).toContain(note);
     expect(screen).not.toContain("Unrequested edit");
     if (edit) {
       vi.mocked(h.context.ui.editor).mockResolvedValueOnce("Manually narrowed prompt");
@@ -102,8 +103,8 @@ describe("explicit candidate revision", () => {
     h.panelInput("f"); h.panelInput("Shorten this"); h.panelInput("\x13"); await flushPromises();
     const third = JSON.parse((h.complete.mock.calls[2] as any[])[1].messages[0].content[0].text);
     expect(third.result_note_requests).toBeUndefined();
-    expect(third.previous_candidate).toBe(edit ? "Manually narrowed prompt" : "Source prompt");
-    expect(JSON.stringify(third)).not.toMatch(/Intent playback|established terms|No substantive change|describe up to three substantive changes/);
+    expect(third.previous_candidate).toBe(edit ? "Manually narrowed prompt" : source);
+    expect(JSON.stringify(third)).not.toMatch(/Ambiguities: DEP|established terms|No substantive change|describe up to three substantive changes/);
     h.panelInput("q"); await view;
   });
 
