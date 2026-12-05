@@ -28,7 +28,7 @@ describe("shared refine workspace", () => {
   it.each(["dark", "light"])("shares footer key styles with the reading and input pages in %s", (name) => {
     const { workspace, panel, theme } = create(40, name, true);
     const main = textOf(workspace.render(100));
-    for (const hint of [["a/s", "To editor"], ["e", "Edit"], ["f", "Revise"], ["Esc", "Back"], ["?", "Help"]] as const) {
+    for (const hint of [["a", "To editor"], ["e", "Edit"], ["f", "Revise"], ["Esc", "Back"], ["?", "Help"]] as const) {
       expect(main).toContain(formatKeyHint(hint, theme));
     }
     panel.toggleHelp();

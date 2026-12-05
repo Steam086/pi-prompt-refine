@@ -48,7 +48,7 @@ describe("multi-model preview and Prompts", () => {
     harness.panelInput("q"); harness.panelInput("q");
     await view;
   });
-  it.each([["reference", "a"], ["reference", "s"], ["comparison", "s"]] as const)("applies the selected result from %s with %s", async (surface, key) => {
+  it.each(["reference", "comparison"] as const)("applies the selected result from %s with a", async (surface) => {
     const harness = await makeHarness();
     await trigger(harness);
     harness.complete.mockResolvedValueOnce(refinement("Second candidate"));
@@ -63,17 +63,18 @@ describe("multi-model preview and Prompts", () => {
     expect(harness.panelLines().join("\n")).toContain("Prompt details");
     if (surface === "comparison") {
       harness.panelInput("c"); harness.panelInput("\t");
-      expect(harness.panelLines(100).join("\n")).toContain("a/s #1 to editor");
+      expect(harness.panelLines(100).join("\n")).toContain("a #1 to editor");
     } else {
       harness.panelInput("o");
       const reference = harness.panelLines(24).join("\n");
       expect(reference).toContain("Draft A");
       expect(reference).not.toContain("Second candidate");
-      expect(reference).toContain("a/s Editor");
+      expect(reference).toContain("a Editor");
     }
+    harness.panelInput("s");
     expect(harness.editorWrites).toEqual([]);
     expect(harness.sent).toEqual([]);
-    harness.panelInput(key);
+    harness.panelInput("a");
     await view;
     expect(harness.getEditor()).toBe(surface === "comparison" ? "Refined prompt" : "Second candidate");
     expect(harness.sent).toEqual([]);

@@ -379,10 +379,10 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
                 return;
               }
               const keys: Record<string, PreviewAction> = {
-                a: "accept", e: "edit", s: "accept", x: "dismiss", d: "dismiss", z: "restore",
+                a: "accept", e: "edit", x: "dismiss", d: "dismiss", z: "restore",
                 r: "optimize", m: "model", q: "close",
               };
-              const action = key && (key !== "s" || workspace.isResult()) ? keys[key] : undefined;
+              const action = key ? keys[key] : undefined;
               if (action === "close") { leaveWorkspace(); return; }
               if (action === "model") { openModelPicker(); return; }
               if (action) {

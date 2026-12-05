@@ -279,7 +279,6 @@ export class RefineWorkspace implements Component, Focusable {
     return this.mode === "main" && !this.preferencePanel && !!this.taskPanel?.copyingSinglePane;
   }
   isSettings(): boolean { return this.mode === "context"; }
-  isResult(): boolean { return this.mode === "result"; }
   keepsOpenOnIdle(): boolean { return this.isSettings() || this.cancellingOriginal; }
   openTasks(): void { this.taskPanel?.openList(); this.switchMode("main"); }
 

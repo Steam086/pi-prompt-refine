@@ -28,7 +28,7 @@ Scroll within the workspace to read long results. The frame stays stable as you 
 
 To use a smaller workspace window, open **Settings → Interface → Workspace size** and select **Compact**. Press `Ctrl+S`, then close and reopen Refine. **Max** is the default. The shortcut still opens the draft menu or quick preview above the editor when there is a draft. With an empty editor, it opens the workspace.
 
-In details, press `c` to compare existing results for the same original. `Tab` moves the highlighted heading and changes which run `a`, `s` and `f` act on. The footer shows which run `a` or `s` will place in the editor. `Esc` returns to that run’s details.
+In details, press `c` to compare existing results for the same original. `Tab` moves the highlighted heading and changes which run `a` and `f` act on. The footer shows which run `a` will place in the editor. `Esc` returns to that run’s details.
 
 In fullscreen mode, drag from within either pane to copy its visible text. The starting pane owns the selection, and the keyboard target stays selected. In regular mode, press `v` in Compare to show only the selected result, drag with the terminal’s native selection, then press `Esc` to return to Compare at the same reading position.
 
@@ -38,7 +38,7 @@ In fullscreen mode, drag from within either pane to copy its visible text. The s
 | Rewrite an Unsent draft | Press `Enter` in the quick preview to start. To choose Preferences first, press `p`, toggle items with `Space`, then return with `Esc`. In the workspace, `Tab` opens the inline checklist. Press `Enter` to start the rewrite. |
 | Compare another model | Press `m` in Quick Preview, even if a run is queued, running, or failed. Choose a model and confirm with **Enter Run** to start another run of the original. Refine keeps the earlier runs and uses the same task context. |
 | Revise a result | Select the result and press `f`. Enter your revision instructions, then press `Ctrl+S` to request a new rewrite. |
-| Use a result | Press `a` to place it in Pi’s editor. In details, Compare, and `/refine view`, `s` does the same. Review and submit from Pi’s editor. |
+| Use a result | Press `a` to place it in Pi’s editor. Review and submit from Pi’s editor. |
 | Stop a rewrite | Select its queued or running entry and press `x`. Closing the workspace does not stop it. |
 
 In **Settings → Interface → Keyboard shortcuts**, use ↑/↓ to select **Refine / Open** or **Preferences**. Press Enter, type the combination, and confirm with Enter. Use `d` to disable the selected shortcut or `r` to restore its default. Save with `Ctrl+S`, then run `/reload` in Pi. Until reload, help shows the active shortcut.

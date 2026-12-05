@@ -10,7 +10,7 @@ const { makeHarness } = extensionHarnessEnvironment();
 
 describe("explicit candidate revision", () => {
 
-  it.each(["a", "s"])("keeps built-in result notes visible and uses only the prompt for %s", async action => {
+  it("keeps built-in result notes visible and uses only the prompt for acceptance", async () => {
     const h = await makeHarness();
     h.holdPanel();
     const view = h.command("", h.context);
@@ -36,7 +36,7 @@ describe("explicit candidate revision", () => {
     expect(packet.editing_instruction).toBeUndefined();
     h.panelInput("\r");
     await vi.waitFor(() => expect(screen()).toMatch(/Review Points[\s\S]*The target is unclear\.[\s\S]*In Your Own Words[\s\S]*You want a discussion\./));
-    h.panelInput(action); await view;
+    h.panelInput("a"); await view;
     expect(h.complete).toHaveBeenCalledTimes(1);
     expect(h.getEditor()).toBe("Discuss the options.");
     expect(h.sent).toEqual([]);
@@ -392,7 +392,7 @@ describe("explicit candidate revision", () => {
 
   it("permits preference management after applying a result and closes it on session invalidation", async () => {
     const h = await makeHarness(); await trigger(h); h.holdPanel();
-    let view = h.command("view", h.context); h.panelInput("s"); await view;
+    let view = h.command("view", h.context); h.panelInput("a"); await view;
     view = h.command("", h.context); h.panelInput("P");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("[ ] In Your Own Words"));
     expect(h.panelLines(100).join("\n")).toContain("selected · This session");

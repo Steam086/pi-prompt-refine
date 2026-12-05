@@ -158,7 +158,7 @@ describe("project defaults through the extension", () => {
     await store.setProjectDefault(old, true); await h.reload();
     await h.command("optimize Previous prompt", h.context); await flushPromises();
     h.holdPanel(); let view = h.command("view", h.context);
-    h.panelInput("s"); await view; await flushPromises();
+    h.panelInput("a"); await view; await flushPromises();
     expect(h.getEditor()).toBe("Refined prompt");
     expect(h.sent).toEqual([]);
     h.handlers.get("message_start")![0]!({ message: { role: "user", content: h.getEditor() } }, h.context);

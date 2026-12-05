@@ -288,19 +288,19 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.sent).toEqual([]);
   });
 
-  it.each([false, true])("applies s to the editor with overwrite confirmation (Pi busy: %s)", async (busy) => {
+  it.each([false, true])("applies a to the editor with overwrite confirmation (Pi busy: %s)", async (busy) => {
     const harness = await makeHarness({ busy });
     await trigger(harness);
     harness.setEditorText("unrelated main draft");
     harness.setConfirm(false);
-    await panelAction(harness, "s");
+    await panelAction(harness, "a");
     expect(harness.context.ui.confirm).toHaveBeenCalledExactlyOnceWith("Draft changed",
       expect.stringContaining("unrelated main draft"));
     expect(harness.getEditor()).toBe("unrelated main draft");
     expect(harness.editorWrites).toEqual([]);
 
     harness.setConfirm(true);
-    await panelAction(harness, "s");
+    await panelAction(harness, "a");
     expect(harness.getEditor()).toBe("Refined prompt");
     expect(harness.context.ui.confirm).toHaveBeenCalledTimes(2);
     expect(harness.editorWrites).toEqual(["Refined prompt"]);
@@ -310,12 +310,12 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.complete).toHaveBeenCalledOnce();
   });
 
-  it("protects the editor if the conversation changes during s confirmation", async () => {
+  it("protects the editor if the conversation changes during acceptance confirmation", async () => {
     const harness = await makeHarness();
     await trigger(harness);
     harness.setEditorText("unrelated main draft");
     harness.deferConfirm();
-    harness.setCustomAction("s");
+    harness.setCustomAction("a");
     const view = harness.command("view", harness.context);
     await vi.waitFor(() => expect(harness.context.ui.confirm).toHaveBeenCalledTimes(1));
     expect(harness.sendUserMessage).not.toHaveBeenCalled();
@@ -327,7 +327,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.getEditor()).toBe("unrelated main draft");
   });
 
-  it("keeps s scoped to results and waits for a Pi user message to archive the round", async () => {
+  it("applies results with a and waits for a Pi user message to archive the round", async () => {
     const harness = await makeHarness();
     await trigger(harness);
     harness.holdPanel();
@@ -336,8 +336,10 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.editorWrites).toEqual([]);
     harness.panelInput("q"); await list;
     const result = harness.command("view", harness.context);
-    expect(harness.panelLines().join("\n")).toContain("a/s To editor");
-    harness.panelInput("s"); await result;
+    harness.panelInput("s");
+    expect(harness.editorWrites).toEqual([]);
+    expect(harness.panelLines().join("\n")).toContain("a To editor");
+    harness.panelInput("a"); await result;
     expect(harness.getEditor()).toBe("Refined prompt");
     expect(harness.context.ui.confirm).not.toHaveBeenCalled();
     expect(harness.sendUserMessage).not.toHaveBeenCalled();

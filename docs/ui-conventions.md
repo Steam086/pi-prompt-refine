@@ -24,7 +24,7 @@ See the [terminal screenshots and comparative renders](design-evidence/README.md
 | Browsing and Settings | Use bold keys and regular `muted` descriptions, separated by ` · ` between actions. Keep shortcuts on one row and drop whole secondary hints as space runs out. Give the main action and the way back priority. Prompts and Preferences show more shortcuts with `?`. In Settings, drop whole side notes before clipping the name or value. Keep context disclosure and other decision-relevant notes readable in the selected setting's details. |
 | Shortcut labels | Display configured bindings as `Ctrl+S`, `Alt+P` or `Shift+Tab` without changing their key IDs. Keep literal commands like `a` and `?` as typed. |
 | Shortcut help | Group related actions under bold headings. Align bold accent keys and muted descriptions in two columns, with wrapped lines aligned under their description. Stack keys above their descriptions on narrow terminals. [Help layout](../src/key-hints.ts) |
-| Details, editors, choosers and confirmations | Use neutral bold keys and regular `muted` descriptions. Show actions available at the current focus. Use one editor action hint for `a` and `s` where both keys apply the result. |
+| Details, editors, choosers and confirmations | Use neutral bold keys and regular `muted` descriptions. Show actions available at the current focus. Use `a` to accept the selected result into Pi’s editor. |
 
 In empty Prompts, put `n New draft` in the body instead of repeating it in the footer. Prioritize the action over the empty message when height is limited. Keep Preferences in the footer and put the collapsible Earlier group in the body when records exist. Show the model when a draft is ready to optimize, not on the empty screen.
 

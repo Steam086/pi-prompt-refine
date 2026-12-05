@@ -119,7 +119,7 @@ describe("session naming", () => {
     expect(harness.setSessionName).not.toHaveBeenCalled();
   });
 
-  it.each(["generation", "accept confirmation", "s confirmation"])("preserves a manual name set during %s", async (boundary) => {
+  it.each(["generation", "accept confirmation"])("preserves a manual name set during %s", async (boundary) => {
     const harness = await makeHarness();
     if (boundary === "generation") {
       let resolve!: (value: any) => void;
@@ -133,7 +133,7 @@ describe("session naming", () => {
       await trigger(harness);
       harness.setEditorText("Changed draft");
       harness.deferConfirm();
-      await panelAction(harness, boundary === "s confirmation" ? "s" : "a");
+      await panelAction(harness, "a");
       harness.manualName("Manual project name");
       harness.resolveConfirm(true);
       await flushPromises();
@@ -198,7 +198,6 @@ describe("session naming", () => {
       await trigger(harness);
       expect(harness.widgetLines().join("\n")).toContain("1 failed");
       await panelAction(harness, "a");
-      await panelAction(harness, "s");
       expect(harness.editorWrites).toEqual([]);
       expect(harness.sent).toEqual([]);
       expect(harness.setSessionName).not.toHaveBeenCalled();
@@ -224,10 +223,10 @@ describe("session naming", () => {
       expect(harness.editorWrites).toEqual([]);
     });
 
-  it("names the session when s applies the result, before the user submits", async () => {
+  it("names the session on acceptance, before the user submits", async () => {
     const harness = await makeHarness();
     await trigger(harness);
-    await panelAction(harness, "s");
+    await panelAction(harness, "a");
     expect(harness.editorWrites).toEqual(["Refined prompt"]);
     expect(harness.sent).toEqual([]);
     expect(harness.setSessionName).toHaveBeenCalledExactlyOnceWith("Draft refinement workflow");

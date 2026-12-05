@@ -214,7 +214,7 @@ export class PreviewPanel implements Component {
       if (options.accepted) paragraph("Read-only snapshot. Edit or send from the main editor.");
       const helpLine = (...items: KeyHint[]) => lines.push(...wrapTextWithAnsi(items.map((hint) => formatKeyHint(hint, theme)).join(" · "), width));
       if (this.hasActionableCandidate()) {
-        helpLine(["a/s", "Accept into Pi editor"], ["e", "Edit candidate (no model call)"]);
+        helpLine(["a", "Accept into Pi editor"], ["e", "Edit candidate (no model call)"]);
         if (!options.contextUnavailable) helpLine(["f", "Revise current result with new instructions (model call)"]);
         if (!options.contextUnavailable) paragraph("Inside Revise: Tab to Preferences or full requirements", "muted");
       }
@@ -360,7 +360,7 @@ export class PreviewPanel implements Component {
       : options.accepted
         ? [["r", innerWidth < 30 ? "Refine" : "Refine draft"], ...(options.canRestore ? [["z", "Restore"] as KeyHint] : [])]
         : this.hasActionableCandidate()
-          ? [[innerWidth < 14 ? "a" : "a/s", innerWidth < 26 ? "Editor" : "To editor"], ["e", "Edit"],
+          ? [["a", innerWidth < 26 ? "Editor" : "To editor"], ["e", "Edit"],
             ...(!options.contextUnavailable ? [["f", "Revise"] as KeyHint] : [])]
           : [["r", options.state.phase === "error" ? "Retry" : "Refine"], ["m", "Model"], ["i", "Input"]];
     const back: KeyHint = ["Esc", innerWidth < 20 && !!primary.length ? "" : "Back"];

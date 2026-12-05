@@ -141,7 +141,7 @@ describe("shared refine workspace", () => {
     expect(frameHeader(main).join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Prompts "))));
     expect(frameHeader(settings).join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Settings "))));
     expect(textOf(settings)).toContain(theme.fg("text", theme.bold("Context")));
-    expect(footer(main)[0]).toContain(formatKeyHint(["a/s", "To editor"], theme));
+    expect(footer(main)[0]).toContain(formatKeyHint(["a", "To editor"], theme));
     expect(footer(settings)[0]).toContain(formatKeyHint(["Enter", "Change"], theme));
     expect(main).toHaveLength(settings.length);
   });

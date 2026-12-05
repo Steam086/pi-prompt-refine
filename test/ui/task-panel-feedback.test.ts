@@ -70,13 +70,13 @@ describe("short and narrow feedback", () => {
     for (const width of [20, 40, 80, 100]) {
       const output = text(width);
       const destination = width <= 40 ? "Editor" : "To editor";
-      expect(output).toContain(`a/s ${destination}`);
+      expect(output).toContain(`a ${destination}`);
       if (width > 20) {
         expect(output).toContain("?");
         expect(output).toContain("Esc Back");
       }
       const styled = panel.render(width).join("\n");
-      const hints = [["a/s", destination]];
+      const hints = [["a", destination]];
       if (width > 20) hints.push(["Esc", "Back"]);
       for (const [key, label] of hints) {
         expect(styled).toContain(theme.fg("text", theme.bold(key!)) + " " + theme.fg("muted", label!));
@@ -93,12 +93,12 @@ describe("short and narrow feedback", () => {
     expect(position.selectedId).toBe(1);
     panel.handleInput("\x1b");
     size.rows = 8;
-    expect(text(40)).toContain("a/s Editor");
+    expect(text(40)).toContain("a Editor");
     expect(text(40)).toContain("?"); expect(text(40)).not.toContain("Enter Inspect");
     panel.handleInput("o");
     size.rows = 24;
     expect(text(20)).toContain("Original prompt");
-    expect(text(20)).toContain("a/s Editor");
+    expect(text(20)).toContain("a Editor");
     panel.handleInput("a"); expect(actions.accept).toHaveBeenCalledWith(1);
   });
 

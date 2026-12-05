@@ -164,7 +164,7 @@ describe("native overlay workspace", () => {
       await vi.waitFor(() => expect(readScreen().join("\n")).toContain(lines[0]));
       input("c");
       expect(readScreen().join("\n")).toContain("Compare results");
-      expect(readScreen().join("\n")).toContain("a/s #2 to editor");
+      expect(readScreen().join("\n")).toContain("a #2 to editor");
       input("\x1b[6~");
       const compared = readScreen().filter(line => /Candidate B line \d/.test(line));
       expect(compared.length).toBeGreaterThan(2);

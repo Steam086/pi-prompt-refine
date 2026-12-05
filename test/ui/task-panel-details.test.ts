@@ -168,7 +168,7 @@ describe("prompt tree and inspection", () => {
       expect(output).toContain(theme.fg("text", label));
       expect(output).not.toContain(theme.bold(label));
     }
-    for (const [key, label] of [["o", "Reference"], ["u", "Usage"], ["a/s", "To editor"]] as const) {
+    for (const [key, label] of [["o", "Reference"], ["u", "Usage"], ["a", "To editor"]] as const) {
       expect(output).toContain(heading(key));
       expect(output).toContain(muted(label));
       expect(output).not.toContain(theme.bold(label));
@@ -401,7 +401,7 @@ describe("prompt tree and inspection", () => {
     second.input.revision = { instruction: "Reference unique to run #2", previousCandidate: "Result 1" };
     const { panel, text, actions, position, records } = create("dark", false, [first, second]);
     panel.handleInput("\r"); panel.handleInput("c"); panel.handleInput("\t");
-    expect(text()).toContain("a/s #2 to editor");
+    expect(text()).toContain("a #2 to editor");
     panel.handleInput("u");
     expect(text()).toContain("Usage · #2");
     expect(text()).toMatch(/Input \(total\)\s+200/);
@@ -418,7 +418,7 @@ describe("prompt tree and inspection", () => {
     panel.handleInput("\x1b");
     expect(text()).toContain("Compare results");
     expect(position.selectedId).toBe(2);
-    panel.handleInput("s");
+    panel.handleInput("a");
     expect(actions.accept).toHaveBeenCalledExactlyOnceWith(2);
   });
 

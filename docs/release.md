@@ -32,7 +32,7 @@ npm publish "$archive" --dry-run --ignore-scripts --registry=https://registry.np
 
 Use a separate Pi profile, a synthetic draft and the exact candidate. Record the revision, OS, terminal, Node and Pi versions. For changes to native input or layout, check the shortcut, unfinished Chinese IME composition, resize, focus and Esc from both top-level tabs and child pages. Check that choosing or editing Preferences leaves the draft unsent. [TUI guide](tui-guide.md)
 
-Real-provider checks require separate approval for the model and quota. For a changed rewrite flow, exercise the first shortcut run, accepting into the editor with `a` and `s`, capturing a second draft as Unsent, and cancelling an editor replacement confirmation. For changes to the rewrite policy, use the [semantic acceptance cases](optimizer-evaluation.md).
+Real-provider checks require separate approval for the model and quota. For a changed rewrite flow, exercise the first shortcut run, accepting into the editor with `a`, capturing a second draft as Unsent, and cancelling an editor replacement confirmation. For changes to the rewrite policy, use the [semantic acceptance cases](optimizer-evaluation.md).
 
 ## Publish and verify
 

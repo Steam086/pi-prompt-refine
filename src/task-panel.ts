@@ -436,7 +436,7 @@ export class TaskPanel {
       else this.notice = "Select a queued or running request to stop";
       return true;
     }
-    if (key === "a" || (key === "s" && this.inspecting)) {
+    if (key === "a") {
       if (row && !row.original && row.record.candidate) this.actions.accept?.(row.record.id);
       else this.notice = "Select a request with a result to accept";
       return true;
@@ -737,7 +737,7 @@ export class TaskPanel {
     const editorHint = other && run ? layout.innerWidth < 42 ? `#${run.id}` : `#${run.id} to editor`
       : this.inspecting ? layout.innerWidth < 60 ? "Editor" : this.original ? "Result to editor" : "To editor"
       : "Editor only";
-    const editorAction: KeyHint = [this.inspecting ? "a/s" : "a", editorHint];
+    const editorAction: KeyHint = ["a", editorHint];
     const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [key === "Enter" ? "↵" : key, label]);
     const actionWidth = layout.innerWidth;
     const showEmpty = passiveHints && !this.reading && !prompts;
