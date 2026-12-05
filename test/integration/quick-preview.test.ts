@@ -1,10 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import { copyToClipboard } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
 import { PreferenceStore } from "../../src/preference-store.js";
 import { extensionHarnessEnvironment, findPreference, refinement, openQuickRun, shortcut, type Harness } from "../support/extension-harness.js";
 import { deferred, flushPromises } from "../support/helpers.js";
+
+vi.mock(import("@earendil-works/pi-coding-agent"), async original => ({
+  ...await original(), copyToClipboard: vi.fn(async (_text: string) => {}),
+}));
 
 const { makeHarness } = extensionHarnessEnvironment();
 const open = openQuickRun;
@@ -37,7 +42,7 @@ describe("quick preview transactions", () => {
     let view = open(h);
     await vi.waitFor(() => expect(screen(h)).toContain("Project checklist: Check the inputs."));
     expect(screen(h)).toContain("v Expand [1 more note]");
-    expect(screen(h)).not.toMatch(/Detailed rationale|Result notes · preview only/);
+    expect(screen(h)).not.toMatch(/Detailed rationale|Result notes/);
     const before = await readFile(file, "utf8");
     const sessionWrites = h.sessionWrites.length;
     const settings = (label: string) => {
@@ -58,11 +63,11 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1b"); await view;
 
     view = open(h);
-    expect(screen(h)).toContain("Result notes · preview only");
+    expect(screen(h)).toContain("1. Review Points");
     expect(screen(h)).toContain("Review all options.");
     h.panelInput("v"); expect(screen(h)).toContain("v Expand [1 more note]");
     expect(screen(h)).toContain("Project checklist: Check the inputs.");
-    expect(screen(h)).not.toContain("Result notes · preview only");
+    expect(screen(h)).not.toContain("Result notes");
     h.panelInput("?"); expect(screen(h)).toContain("Help");
     h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand [1 more note]");
     h.panelInput("\x1b"); await view;
@@ -77,7 +82,7 @@ describe("quick preview transactions", () => {
     await vi.waitFor(() => expect(screen(h)).toContain("Settings saved"));
     const hiddenSave = await readFile(file, "utf8");
     expect(JSON.parse(hiddenSave).quickPreviewNotes).toBe("hidden");
-    h.panelInput("\x1b"); expect(screen(h)).toContain("Result notes · preview only");
+    h.panelInput("\x1b"); expect(screen(h)).toContain("1. Review Points");
     h.panelInput("\x1b"); expect(screen(h)).toContain("Project checklist: Check the inputs.");
     expect(screen(h)).toContain("v Expand [1 more note]");
     h.panelInput("\x1b"); await view;
@@ -102,6 +107,76 @@ describe("quick preview transactions", () => {
     expect(h.editorWrites).toEqual([]);
     expect(h.sent).toEqual([]);
     expect(h.sessionWrites).toHaveLength(sessionWrites);
+  });
+
+  it("switches among numbered notes and copies only the rendered selection", async () => {
+    const h = await makeHarness({ config: { quickPreviewNotes: "hidden" } });
+    const copy = vi.mocked(copyToClipboard);
+    copy.mockClear();
+    h.holdPanel();
+    await new PreferenceStore(h.agentDir, h.context.cwd).save("global", { name: "Follow-up JSON", body: "Write a reusable JSON object.",
+      metadata: { kind: "result", activation: "manual", description: "Structured follow-up" } });
+    const preferences = h.command("", h.context);
+    h.panelInput("p");
+    await vi.waitFor(() => expect(screen(h)).toContain("Review Points"));
+    for (const name of ["Review Points", "What Changed", "In Your Own Words", "Follow-up JSON"]) {
+      findPreference(h, name);
+      if (name === "What Changed") h.panelInput("\x1b[B");
+      expect(screen(h)).toContain("› [ ] " + name);
+      h.panelInput(" ");
+      expect(screen(h)).toContain("[x] " + name);
+    }
+    h.panelInput("\x1b"); h.panelInput("q"); await preferences;
+
+    const payload = '{\n\t"follow_up": "核对目标 😀"\n}';
+    const output = refinement("Rewritten draft");
+    output.content[0]!.text = JSON.stringify({ prompt: "Rewritten draft", additional: [
+      { id: "r4", text: "JSON for the follow-up.", copy_text: payload },
+      { id: "r3", text: "Intent summary." }, { id: "r1", text: "Review the target." },
+    ] });
+    h.complete.mockResolvedValueOnce(output);
+    const view = open(h);
+    await vi.waitFor(() => expect(screen(h)).toContain("1–4 Notes"));
+    const compact = screen(h);
+    expect(compact).not.toContain("Review the target.");
+    const sessionWrites = h.sessionWrites.length;
+    h.panelInput("\r");
+    expect(copy).not.toHaveBeenCalled();
+
+    h.panelInput("1");
+    expect(screen(h)).toContain("Note 1 · Review Points");
+    expect(screen(h)).toContain("Review the target.");
+    h.panelInput("4");
+    h.panelInput("\r");
+    expect(copy).not.toHaveBeenCalled();
+    expect(screen(h)).toContain("Note 4 · Follow-up JSON");
+    expect(screen(h)).toContain('"follow_up": "核对目标 😀"');
+    expect(screen(h)).not.toContain("JSON for the follow-up.");
+    expect(screen(h)).toContain("Enter Copy · Esc Back");
+    copy.mockRejectedValueOnce(new Error("clipboard unavailable"));
+    h.panelInput("\r");
+    await vi.waitFor(() => expect(h.notifications).toContain("Could not copy the result note."));
+    h.panelInput("\r");
+    await vi.waitFor(() => expect(h.notifications).toContain("Result note copied."));
+    expect(copy.mock.calls).toEqual([[payload], [payload]]);
+
+    h.panelInput("2");
+    expect(screen(h)).toContain("Note 2 · What Changed");
+    expect(screen(h)).toContain("Note unavailable for this run.");
+    expect(screen(h)).not.toContain("Enter Copy");
+    h.panelInput("\r");
+    expect(copy).toHaveBeenCalledTimes(2);
+    h.panelInput("3");
+    expect(screen(h)).toContain("Intent summary.");
+    h.panelInput("\r");
+    expect(copy).toHaveBeenLastCalledWith("Intent summary.");
+    h.panelInput("\x1b");
+    expect(screen(h)).toBe(compact);
+    expect(h.complete).toHaveBeenCalledOnce();
+    expect(h.editorWrites).toEqual([]);
+    expect(h.sent).toEqual([]);
+    expect(h.sessionWrites).toHaveLength(sessionWrites);
+    h.panelInput("\x1b"); await view;
   });
 
   it.each(["Failed", "Ready"] as const)("animates only visible running requests, stopping at %s", async outcome => {
@@ -287,7 +362,7 @@ describe("quick preview transactions", () => {
     expect(result_note_requests).toEqual([{ id: "r1", instruction: expect.stringContaining("restate the goal") }]);
     expect(revision_instruction).toBe("");
     expect(screen(h)).toContain("Refined prompt");
-    expect(screen(h)).not.toMatch(/Ignore this unrequested edit|Result notes · preview only/);
+    expect(screen(h)).not.toMatch(/Ignore this unrequested edit|Result notes/);
     h.panelInput("a"); await view;
     expect(h.editorWrites).toEqual(["Refined prompt"]);
     expect(h.sent).toEqual([]);

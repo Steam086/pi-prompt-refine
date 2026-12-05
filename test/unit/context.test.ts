@@ -421,6 +421,7 @@ describe("result note output boundaries", () => {
     expect(prompt).toContain('"additional", an array with one object per requested ID');
     expect(prompt).toContain(`within ${RESULT_NOTE_TEXT_LIMIT} characters`);
     expect(prompt).toContain("Keep note instructions and content out of all other fields");
+    expect(prompt).toContain('optional "copy_text" string in that note object');
     expect(prompt).toContain('Omit "additional" when no notes are requested');
     expect(prompt).toContain('For a revision requesting only notes, copy previous_candidate verbatim into "prompt"');
   });
@@ -463,6 +464,17 @@ describe("result note output boundaries", () => {
       .toEqual({ text: "Candidate", additional: [{ name: "First", text: "One" }, { name: "Second", text: "Two" }] });
     expect(parseRefineOutput(JSON.stringify({ prompt: "Candidate", additional: [{ id: "r1", text: "oops" }] })))
       .toEqual({ text: "Candidate" });
+  });
+  it("accepts optional copy text on a valid note and drops it with ambiguous or invalid notes", () => {
+    const copyText = '{\n  "key": "值"\n}';
+    const first = { id: "r1", text: "A reusable example", copy_text: copyText };
+    const second = { id: "r2", text: "View the result" };
+    expect(parse([first, { ...second, copy_text: "x".repeat(RESULT_NOTE_TEXT_LIMIT + 1) }])).toEqual({
+      text: "Candidate", additional: [{ name: "First", text: first.text, copyText }, { name: "Second", text: second.text }],
+    });
+    expect(parse([first, { ...first, copy_text: "another example" }, { id: "r2", copy_text: copyText }])).toEqual({
+      text: "Candidate", additional: [{ name: "First" }, { name: "Second" }],
+    });
   });
   it("keeps an exact-limit note when a sibling is missing, duplicated or exceeds 2000 UTF-16 code units", () => {
     const text = "😀".repeat(1000);

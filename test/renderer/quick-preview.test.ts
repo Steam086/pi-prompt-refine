@@ -91,15 +91,15 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(footer(27)).toBe("a Accept · Esc Close");
 
     run.candidate!.additional!.push({ name: "Summary", text: "Another note." });
-    expect(footer(82, false)).toBe("a Accept · f Revise · v Expand [2 notes] · Esc Close · ? Help · m Model");
-    expect(footer(70, false)).toBe("a Accept · f Revise · v Expand [2 notes] · Esc Close · m Model");
-    expect(footer(80)).toContain("v Expand [2 notes] · Esc Close · ←→ Switch · m Model");
+    expect(footer(82, false)).toBe("a Accept · f Revise · v Expand [2 notes] · 1–2 Notes · Esc Close · m Model");
+    expect(footer(70, false)).toBe("a Accept · v Expand [2 notes] · 1–2 Notes · Esc Close · m Model");
+    expect(footer(80)).toMatch(/v Expand \[2 notes\] · 1–2 Notes · Esc Close .*←→ Switch/);
 
     reader.expanded = true;
     const expanded = render().map(strip).join("\n");
     expect(expanded).not.toMatch(/\[2 notes\]|Result notes below/);
-    expect(expanded).toContain("Result notes · preview only");
-    expect(expanded).toContain("In Your Own Words");
+    expect(expanded).toContain("Result notes");
+    expect(expanded).toContain("1. In Your Own Words");
     expect(expanded).toContain("Only in expanded notes.");
     expect(expanded).toContain("Another note.");
   });
@@ -121,9 +121,9 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const result = render();
     expect(result).toHaveLength(16);
     expect(result[3]).toContain(theme.fg("text", "Rewrite **literally**"));
-    expect(result[4]).toContain(theme.fg("muted", theme.bold("Project checklist:")));
+    expect(result[4]).toContain(theme.fg("muted", theme.bold("3. Project checklist:")));
     expect(result.slice(5, 9).map(line => strip(line).slice(1, -1).trim())).toEqual([
-      "- Keep tests", "- Track changes", "Review Points: Confirm the target.", "In Your Own Words: Keep the exact task.",
+      "- Keep tests", "- Track changes", "4. Review Points: Confirm the target.", "In Your Own Words: Keep the exact task.",
     ]);
     expect(strip(result.at(-2)!)).toContain("v Expand [2 more notes]");
     expect(result.map(strip).join("\n")).not.toMatch(/Missing note|Rationale|Lines \d|…/);
@@ -160,10 +160,10 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       expect(frame).toHaveLength(height);
       expect(frame.every(line => !line.includes("\x1b[2J") && visibleWidth(line) <= width)).toBe(true);
       const content = frame.map(inside);
-      const start = content.indexOf("Scope check:");
+      const start = content.indexOf("1. Scope check:");
       if (fits) {
         expect(start).toBeGreaterThan(0);
-        expect(content.slice(start, start + 3)).toEqual(["Scope check:", "中文 🧑‍💻    �[2J", "Tail"]);
+        expect(content.slice(start, start + 3)).toEqual(["1. Scope check:", "中文 🧑‍💻    �[2J", "Tail"]);
         expect(frame[start + 1]).toContain(theme.fg("muted", "中文 🧑‍💻    �[2J"));
       } else expect(content.join("\n")).not.toMatch(/Scope check|中文|Tail|…/);
     });
@@ -278,7 +278,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const render = (rows: number) => reader.render(80, rows, run, undefined, false, 0, theme).map(strip).join("\n");
     const withRoom = render(27);
     expect(withRoom).toMatch(/Sixth[\s\S]*Project summary: One line\./);
-    expect(withRoom).toContain("v Expand · Esc Close");
+    expect(withRoom).toContain("v Expand · 1 View note · Esc Close");
     expect(withRoom).not.toMatch(/Lines \d|…|1 note/);
     const promptOnly = render(25);
     expect(promptOnly).toContain("Sixth");
@@ -306,7 +306,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const expanded = render();
     expect(strip(expanded[3]!)).toBe(compact[3]);
     expect(expanded[1]).toContain(theme.fg("muted", "Result notes below"));
-    expect(expanded.map(strip).join("\n")).not.toContain("Result notes · preview only");
+    expect(expanded.map(strip).join("\n")).not.toContain("1. Summary");
     const narrow = render(40).map(strip);
     expect(narrow[0]).toContain("← Run 1/2 → · Ready");
     expect(narrow[0]).not.toContain("Result notes below");
@@ -317,7 +317,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     reader.scroll("end");
     const end = render().map(strip);
     expect(end).toHaveLength(expanded.length);
-    expect(end.join("\n")).toMatch(/Prompt line 22\s+│\n│\s+│\n│  Result notes · preview only/);
+    expect(end.join("\n")).toMatch(/Prompt line 22\s+│\n│\s+│\n│  Result notes\s+│/);
     expect(end.join("\n")).toContain("Review the result.");
     expect(end.join("\n")).not.toContain("Result notes below");
     reader.scroll("home");
@@ -346,16 +346,16 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       const start = body.indexOf(prompt);
       expect(start).toBeGreaterThan(0);
       expect(body.slice(start, start + 12)).toEqual([
-        prompt, "", "Result notes · preview only", "", "Intent **literal**�[2J", "只讨论 **范围** <tag>",
-        "", longWord, "Wrapped    😀", "", "Limits", "Note unavailable for this run.",
+        prompt, "", "Result notes", "", "1. Intent **literal**�[2J", "只讨论 **范围** <tag>",
+        "", longWord, "Wrapped    😀", "", "2. Limits", "Note unavailable for this run.",
       ]);
       expect(active[start]).toContain(theme.fg("text", prompt));
-      expect(active[start + 2]).toContain(theme.fg("muted", "Result notes") + theme.fg("dim", " · preview only"));
-      expect(active[start + 4]).toContain(theme.fg("accent", theme.bold("Intent **literal**�[2J")));
+      expect(active[start + 2]).toContain(theme.fg("muted", "Result notes"));
+      expect(active[start + 4]).toContain(theme.fg("accent", theme.bold("1. Intent **literal**�[2J")));
       expect(active[start + 5]).toContain(theme.fg("text", "只讨论 **范围** <tag>"));
       expect(active[start + 7]).toContain(theme.getFgAnsi("text") + longWord);
       expect(active[start + 8]).toContain(theme.getFgAnsi("text") + "Wrapped    😀");
-      expect(active[start + 10]).toContain(theme.fg("accent", theme.bold("Limits")));
+      expect(active[start + 10]).toContain(theme.fg("accent", theme.bold("2. Limits")));
       expect(active[start + 11]).toContain(theme.fg("warning", "Note unavailable for this run."));
       reader.focused = false;
       const inactive = render();
@@ -368,6 +368,34 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       expect(render().map(strip).join("\n")).toContain("Note line");
       expect(reader.acceptVisible).toBe(true);
     } finally { bold.mockRestore(); }
+  });
+
+  it("keeps note reading within the current frame and exposes copy only with readable content and actions", () => {
+    const theme = getThemeByName(name)!;
+    const run = record(1);
+    run.candidate!.text = Array.from({ length: 20 }, (_, index) => `Prompt line ${index + 1}`).join("\n");
+    const payload = "核对 🧑‍💻\n" + "Follow-up details\n".repeat(15) + "Last line";
+    run.candidate!.additional = [{ name: "Follow-up", text: "Brief preview", copyText: payload }];
+    const reader = new QuickReader();
+    const render = (width = 52, rows = 18) => reader.render(width, rows, run, undefined, false, 0, theme);
+    render(); reader.scroll("down");
+    const prompt = render();
+    reader.noteIndex = 0;
+    const note = render();
+    expect(note).toHaveLength(prompt.length);
+    expect(note.map(strip).join("\n")).toContain("核对 🧑‍💻");
+    expect(note.at(-2)).toContain(theme.fg("accent", `${theme.bold("Enter")} Copy`));
+    expect(reader.acceptVisible).toBe(false);
+    expect(reader.copyText).toBe(payload);
+    reader.scroll("end");
+    const resized = render(28, 15);
+    expect(resized.map(strip).join("\n")).toContain("Last line");
+    expect(resized.every(line => visibleWidth(line) <= 28)).toBe(true);
+    expect(reader.copyText).toBe(payload);
+    expect(render(12, 12).map(strip).join("\n")).not.toContain("Enter Copy");
+    expect(reader.copyText).toBeUndefined();
+    reader.noteIndex = undefined;
+    expect(render()).toEqual(prompt);
   });
 
   it("uses the border or frameless title to show keyboard focus without moving text", () => {

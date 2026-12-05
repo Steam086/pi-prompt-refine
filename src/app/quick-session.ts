@@ -1,11 +1,11 @@
 import { stripVTControlCharacters } from "node:util";
 import { isKeyRelease, isKeyRepeat, matchesKey, parseKey, type KeyId, type TUI, type TuiAltScreen, type TuiMainScreen } from "@earendil-works/pi-tui";
-import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
+import { copyToClipboard, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatBindingKey } from "../key-hints.js";
-import { canOpenQuickWorkspace, isQuickRunning, QuickReader, type QuickQuestion } from "../quick-preview.js";
+import { canOpenQuickWorkspace, isQuickRunning, QUICK_NOTE_KEYS, QuickReader, type QuickQuestion } from "../quick-preview.js";
 import type { AnimateRun } from "../ui/run-spinner.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import type { RefineWorkspace } from "../workspace.js";
@@ -54,9 +54,10 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
   let useDraftHeight = !fromChecklist;
   let expandOnReady = notesMode === "expanded";
   let page: "reader" | "workspace" | "revision" | "preferences" = "reader";
+  let copyingNote = false;
   const task = { ...selection };
   let pendingWrite: { question: QuickQuestion; editor: string; version: number } | undefined;
-  let frame: { version: number; rows: number; columns: number; lines: readonly string[] } | undefined;
+  let frame: { version: number; rows: number; columns: number; lines: readonly string[]; copyText?: string } | undefined;
   const currentSession = () => ctx.sessionManager.getSessionId() === session && controller.getSessionId() === session;
   const records = () => controller.getTaskDisplayRecords().filter(r => r.input.roundId === round && r.archivedAt === undefined);
   const record = () => round !== undefined && currentSession() && controller.getRoundId() === round
@@ -69,6 +70,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     const target = record();
     Object.assign(position, { selectedId: id, selectedTaskId: target?.status === "unsent" ? target.taskId : undefined, scroll: 0 });
     if (target) task.remembered.set(target.taskId, id);
+    reader.noteIndex = undefined;
     pendingWrite = undefined;
     frame = undefined;
   };
@@ -98,7 +100,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     get returnsToEditor() {
       if (page !== "reader") return false;
       const target = record();
-      return !reader.help && !pendingWrite && !!target &&
+      return !reader.help && reader.noteIndex === undefined && !pendingWrite && !!target &&
         (isQuickRunning(target) ? !target.input.revision : !reader.expanded);
     },
     valid: () => !!record(),
@@ -131,7 +133,8 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       const lines = reader.render(width, rows, target, runPosition, editorChanged(target, text),
         (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0,
         theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun, useDraftHeight });
-      frame = reader.acceptVisible || reader.confirmationVisible ? { rows, columns, lines, version: controller.getRunVersion(id) } : undefined;
+      frame = reader.acceptVisible || reader.confirmationVisible || reader.copyText !== undefined
+        ? { rows, columns, lines, version: controller.getRunVersion(id), copyText: reader.copyText } : undefined;
       return lines;
     },
     input(data: string): boolean {
@@ -162,6 +165,30 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
           if (text) ctx.ui.setEditorText("");
           close();
         }
+        return true;
+      }
+      const noteIndex = QUICK_NOTE_KEYS.findIndex(digit => digit === key);
+      if (!reader.help && target.status === "generated" && noteIndex >= 0 && target.candidate?.additional?.[noteIndex]) {
+        if (reader.noteIndex !== noteIndex) {
+          reader.noteIndex = noteIndex;
+          frame = undefined;
+        }
+        return true;
+      }
+      if (reader.noteIndex !== undefined && key !== "left" && key !== "right") {
+        if (key === "escape" || key === "q") {
+          reader.noteIndex = undefined;
+          frame = undefined;
+        } else if (key === "enter") {
+          const text = frame?.copyText;
+          if (text !== undefined && !copyingNote && !isKeyRepeat(data) && visibleFrame(id)) {
+            copyingNote = true;
+            void copyToClipboard(text).then(
+              () => { if (currentSession()) ctx.ui.notify("Result note copied.", "info"); },
+              () => { if (currentSession()) ctx.ui.notify("Could not copy the result note.", "warning"); },
+            ).finally(() => { copyingNote = false; });
+          }
+        } else if (key) reader.scroll(key);
         return true;
       }
       if (key === "?") reader.help = !reader.help;

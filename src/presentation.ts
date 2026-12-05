@@ -7,8 +7,11 @@ export const READING_WIDTH = 100;
 export type PresentationTheme = Pick<Theme, "fg" | "bold">;
 
 export function sanitizeTerminalText(text: string): string {
-  return text.replace(/\r\n/g, "\n").replace(/\t/g, "    ")
-    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, "�");
+  return sanitizeCopiedText(text).replace(/\t/g, "    ");
+}
+
+export function sanitizeCopiedText(text: string): string {
+  return text.replace(/\r\n/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "�");
 }
 
 export interface SummaryOptions {
@@ -38,12 +41,16 @@ export function resultNoteHint(notes: readonly ResultNote[] | undefined, theme: 
   return theme.fg("muted", ` · ${notes.length} ${notes.length === 1 ? "note" : "notes"} below`);
 }
 
-/** Literal, read-only run metadata, laid out in the result's existing scroll pane. */
-export function resultNoteLines(notes: readonly ResultNote[] | undefined, theme: PresentationTheme): string[] {
+export function resultNoteLabel(note: ResultNote, shortcut?: string): string {
+  const name = sanitizeTerminalText(note.name).replaceAll("\n", " ").trim();
+  return shortcut ? `${shortcut}. ${name}` : name;
+}
+
+export function resultNoteLines(notes: readonly ResultNote[] | undefined, theme: PresentationTheme, shortcuts: readonly string[] = []): string[] {
   if (!notes?.length) return [];
-  const lines = ["", theme.fg("muted", "Result notes") + theme.fg("dim", " · preview only")];
-  for (const note of notes) {
-    lines.push("", theme.fg("accent", theme.bold(sanitizeTerminalText(note.name).replace(/\n/g, " "))));
+  const lines = ["", theme.fg("muted", "Result notes") + (shortcuts.length ? "" : theme.fg("dim", " · preview only"))];
+  for (const [index, note] of notes.entries()) {
+    lines.push("", theme.fg("accent", theme.bold(resultNoteLabel(note, shortcuts[index]))));
     if (note.text) {
       for (const line of sanitizeTerminalText(note.text).split("\n")) lines.push(line ? theme.fg("text", line) : "");
     } else lines.push(theme.fg("warning", "Note unavailable for this run."));

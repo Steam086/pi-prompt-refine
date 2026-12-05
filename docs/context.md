@@ -28,4 +28,6 @@ Revise 把原稿、上一候选和本次修订要求分别传入。历史编辑�
 
 只有正常结束、没有工具调用且返回有效 JSON 正文的响应才能产生候选。若 Provider 区分输出阶段，优先解析 `final_answer` 文本，跳过 `commentary`。可选标题或附注无效时保留有效正文。附注顺序和名称取自本次选择，仅请求附注的 Revise 会保留上一候选的正文。[响应阶段选择](../src/app/provider-response.ts) · [输出解析](../src/context.ts)
 
+`additional` 中的每项由 `id`、预览正文 `text` 和可选的 `copy_text` 组成。`copy_text` 是独立的字符串，同样限 2000 个 UTF-16 代码单元。快速预览选中附注时优先显示并复制 `copy_text`，缺省或无效时使用 `text`。它随当前运行保留在内存中，复制目标由界面决定。[快速预览](../src/app/quick-session.ts)
+
 首次改写严重遗失原稿中粘贴的 TUI 参考时，可以回退到原稿并提示用户。触发条件和显式删除参考的例外见[保留规则](../src/reference-preservation.ts)及[回归测试](../test/unit/reference-preservation-guard.test.ts)。通用语义质量通过[样例验收](optimizer-evaluation.md)评估。

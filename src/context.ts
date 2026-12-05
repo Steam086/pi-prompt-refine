@@ -209,6 +209,8 @@ const REFINE_OUTPUT_CONTRACT = `Return exactly one JSON object with a non-empty 
 
 When result_note_requests is provided, include "additional", an array with one object per requested ID. Copy the ID into "id" and write the corresponding note in "text". Follow each note's own instruction. Use short, relevant, user-facing plain text within ${RESULT_NOTE_TEXT_LIMIT} characters. Do not disclose unrelated context, secrets, or hidden reasoning. Keep note instructions and content out of all other fields. When output space is tight, keep notes brief to fit the complete prompt.
 
+If a note calls for reusable text that differs from its explanation, include it as an optional "copy_text" string in that note object, within the same character limit. Include only the text intended for the clipboard. Omit "copy_text" when space is tight or the note's "text" can be copied directly.
+
 Omit "additional" when no notes are requested. For a revision requesting only notes, copy previous_candidate verbatim into "prompt". Do not include unrequested fields, outer Markdown fences, or text outside the JSON object.`;
 
 const SESSION_TITLE_RULE = `Also include a "title" string in the same JSON object. Create a concise, specific session name summarizing the task or project, naturally using the user's language. Prefer a short phrase (roughly 4–8 words or 8–20 CJK characters), at most 80 Unicode code points on one line. Use project names only when supported by the supplied context. Avoid generic labels such as "New session", "Task", or "Prompt refinement". Do not include result notes or their instructions, secrets, credentials, explanations, or Markdown decorations in the title. The title is metadata, not part of the prompt.`;
@@ -226,6 +228,10 @@ export interface ParsedRefineOutput {
   additional?: ResultNote[];
   text: string;
   title?: string;
+}
+
+function validResultNoteText(value: unknown): value is string {
+  return typeof value === "string" && value.length <= RESULT_NOTE_TEXT_LIMIT && !!value.trim();
 }
 
 /** Fail closed on the envelope, but invalid optional metadata must not discard a usable prompt. */
@@ -251,8 +257,11 @@ export function parseRefineOutput(output: string, requested: readonly ResultNote
       const index = Number(item.id.slice(1)) - 1;
       const note = additional[index];
       if (!note) continue;
-      if (seen.has(index)) delete note.text;
-      else if (typeof item.text === "string" && item.text.length <= RESULT_NOTE_TEXT_LIMIT && item.text.trim()) note.text = item.text;
+      if (seen.has(index)) additional[index] = { name: note.name };
+      else if (validResultNoteText(item.text)) {
+        note.text = item.text;
+        if (validResultNoteText(item.copy_text)) note.copyText = item.copy_text;
+      }
       seen.add(index);
     }
   }

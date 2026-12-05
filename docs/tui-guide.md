@@ -8,7 +8,9 @@ With a new draft in the Pi editor, press `Ctrl+\` to open the Refine menu above 
 
 In **This draft**, press `t` to write an instruction for the upcoming rewrite, such as “Shorten the wording and keep the examples.” Enter inserts a newline. Ctrl+S saves the text to that draft and returns to Preferences, where `v` shows the effective requirements, result notes, and selection sources. Esc in the editor discards the edit. Submit from the draft menu or checklist with Enter. The same controls are available in the full Preferences panel for an Unsent draft or **Next run**.
 
-Press `v` to expand the preview without losing your place. A footer hint like `v Expand [2 notes]` means two notes aren’t visible yet. If the expanded header says `Result notes below`, scroll down to `Result notes · preview only`.
+Press `v` to expand the preview without losing your place. A footer hint like `v Expand [2 notes]` means two notes aren’t visible yet. If the expanded header says `Result notes below`, scroll down to **Result notes**.
+
+In the quick preview, press `1` through `4` to open one of the first four notes in request order, including notes hidden in Compact. Press `Enter` to copy the selected note to the clipboard, or `Esc` to return to your previous reading position. If a custom note provides reusable text, this view shows exactly what Enter copies. Paste it into the Pi editor to review it before sending.
 
 The top right shows the selected run’s model, recorded thinking level, and elapsed time when space allows. When you can switch between runs of the same draft, the title shows your position, such as `← Run 3/3 →`, when space allows. Use `←` and `→` to switch. The footer also shows `←→ Switch`. Switching runs keeps the same frame and each result’s reading position. Once the first result arrives, the reader keeps its Compact or Expanded height even if you switch to a run still in progress or start another model.
 

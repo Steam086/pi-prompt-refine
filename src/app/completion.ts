@@ -129,7 +129,7 @@ export function createCompletion<Context extends CompletionContext>({ readConfig
     const unchangedPrompt = request.revision?.resultNotes && !promptInstruction ? request.revision.previousCandidate : undefined;
     return {
       text: parsed ? unchangedPrompt ?? guarded?.text ?? parsed.text : "",
-      additional: guarded?.restored ? parsed?.additional?.map(({ text: _, ...note }) => note) : parsed?.additional,
+      additional: guarded?.restored ? parsed?.additional?.map(({ name }) => ({ name })) : parsed?.additional,
       title: generateTitle && !guarded?.restored ? parsed?.title : undefined,
       invalidOutput: stopReason === "stop" && !parsed,
       stopReason,
