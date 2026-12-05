@@ -46,6 +46,33 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
 
+  it.each(["dark", "light"] as const)("keeps temporary instructions scoped to the first request with result notes (%s)", async (theme) => {
+    const h = await makeHarness({ widgetHost: true, renderer: { mode: "regular", theme } });
+    h.setEditorText(draft); h.holdPanel();
+    const view = shortcut(h, "ctrl+\\")(h.context);
+    const screen = () => h.widgetLines(48).map(stripTerminalSequences).join("\n");
+    const press = (...keys: string[]) => keys.forEach(h.renderer!.input);
+    press("p", "/", "substantive changes", enter);
+    await vi.waitFor(() => expect(screen()).toContain("[ ] What Changed"));
+    press(" ", "t", "Tighten the wording.", enter, "Keep the tone.", "\x13");
+    press("t", "Cancel this text", esc, "v");
+    expect(screen()).toContain("Full requirements");
+    expect(screen()).toContain("Tighten the wording.");
+    expect(screen()).toContain("Keep the tone.");
+    expect(screen()).not.toContain("Cancel this text");
+    expect(h.complete).not.toHaveBeenCalled();
+    press(esc, esc);
+    expect(screen()).toMatch(/temporary edit|selected \+ edit/);
+    press(enter);
+    await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(1));
+    const packet = request(h.complete.mock.calls[0]!);
+    expect(packet).toMatchObject({ draft, editing_instruction: "Tighten the wording.\nKeep the tone.",
+      result_note_requests: [{ id: "r1", instruction: expect.stringContaining("substantive changes") }] });
+    expect(h.getEditor()).toBe(draft);
+    expect(h.sent).toEqual([]);
+    press(esc); await view;
+  });
+
   it.each(["overlay", "regular", "fullscreen"] as const)("applies a temporary preference only when Enter starts the rewrite (%s)", async (host) => {
     const h = await makeHarness(host === "overlay" ? {} : { widgetHost: true, renderer: { mode: host, theme: "dark" } });
     const store = new PreferenceStore(h.agentDir, h.context.cwd);

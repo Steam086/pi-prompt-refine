@@ -3,6 +3,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { focusLabel, panelHeader, type PanelLayoutProvider } from "../panel-layout.js";
 import { fittingKeyHints, formatBindingKey, type KeyHint } from "../key-hints.js";
 import type { PromptInput } from "../prompt-input.js";
+import { requirementsDocument } from "./requirements-document.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import type { RevisionInput } from "../context.js";
 import { composeRevision, promptInstructions, resultNoteRequests, type RevisionDraft, type SelectedPreference } from "../revision-preferences.js";
@@ -144,7 +145,7 @@ export class RevisePage {
   }
   private renderRequirements(width: number): string[] {
     const layout = this.layout(width);
-    const text = composeRevision(this.revisionSelected, this.revisionInput.editor.getExpandedText());
+    const text = requirementsDocument(this.revisionSelected, this.revisionInput.editor.getExpandedText(), "Additional requirements");
     if (this.requirementsCache?.text !== text || this.requirementsCache.width !== layout.innerWidth) {
       this.requirementsCache = { text, width: layout.innerWidth,
         lines: text.split("\n").flatMap((line) => wrapTextWithAnsi(sanitizeTerminalText(line), layout.innerWidth)) };

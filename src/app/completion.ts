@@ -22,14 +22,15 @@ interface CompletionDependencies<Context extends CompletionContext> {
   directorySnapshot: ReturnType<typeof createContextJobs>["directorySnapshot"];
   capturePreparedInput: RefineController["capturePreparedInput"];
   captureBudget: RefineController["captureBudget"];
-  onOptimizerRequest(): void;
+  onOptimizerRequest(request: RefineRequest): void;
+  onOptimizerResponse(request: RefineRequest): void;
   reportProject(ctx: Context, request: RefineRequest, warnings: string[], referencedDirectoryCount: number): void;
   notify(ctx: Context, message: string, type?: "info" | "warning" | "error"): void;
   notifyIfSameSession(sessionId: string, message: string): void;
 }
 
 export function createCompletion<Context extends CompletionContext>({ readConfig, getContext, getSessionId, canNameSession, directorySnapshot,
-  capturePreparedInput, captureBudget, onOptimizerRequest, reportProject, notify, notifyIfSameSession }: CompletionDependencies<Context>) {
+  capturePreparedInput, captureBudget, onOptimizerRequest, onOptimizerResponse, reportProject, notify, notifyIfSameSession }: CompletionDependencies<Context>) {
   return async (request: RefineRequest, signal: AbortSignal): Promise<RefineCompletion> => {
     const ctx = getContext();
     if (!ctx || ctx.sessionManager.getSessionId() !== request.sessionId || getSessionId() !== request.sessionId) {
@@ -45,7 +46,7 @@ export function createCompletion<Context extends CompletionContext>({ readConfig
     // Freeze runtime limits before asynchronous directory collection. Settings
     // changes must not alter a request that has already started.
     const { maxOutputTokens: outputLimit, projectContext } = readConfig();
-    const { notes, promptInstruction } = runInstructions(request.editingInstruction, request.preferences, request.revision);
+    const { notes, promptInstruction } = runInstructions(request.editingInstruction, request.preferences, request.revision, request.temporaryInstruction);
     let projectText = "";
     let diagnostics = request.projectDiagnostics;
     const projectConfig = request.project?.config ?? projectContext;
@@ -71,11 +72,14 @@ export function createCompletion<Context extends CompletionContext>({ readConfig
       if (signal.aborted) throw new Error("Context collection cancelled");
       const assembled = assembleProjectContext(request.project.snapshot, tree, projectConfig);
       projectText = assembled.text;
-      diagnostics = { warnings: assembled.warnings, referencedDirectoryCount: assembled.text.includes("REFERENCED DIRECTORY:") ? tree.referencedDirectoryCount ?? 0 : 0 };
+      const sources = [...references.directorySources ?? []];
+      if (base.text) sources.push({ name: "Working directory tree", status: base.warnings.length ? "excerpted" : "complete" });
+      diagnostics = { warnings: assembled.warnings, referencedDirectoryCount: assembled.includesTree ? tree.referencedDirectoryCount ?? 0 : 0,
+        directories: { sources, included: assembled.includesTree } };
       reportProject(ctx, request, assembled.warnings, diagnostics.referencedDirectoryCount);
     }
 
-    const preparedInput = request.preparedInput ?? buildRefineInput(request.draft, request.history, projectText, request.revision, request.editingInstruction, request.preferences);
+    const preparedInput = request.preparedInput ?? buildRefineInput(request.draft, request.history, projectText, request.revision, request.editingInstruction, request.preferences, request.temporaryInstruction);
     if (signal.aborted) throw new Error("Request cancelled");
     capturePreparedInput(request.requestId, request.generation, preparedInput, diagnostics);
     const generateTitle = canNameSession(ctx);
@@ -97,16 +101,16 @@ export function createCompletion<Context extends CompletionContext>({ readConfig
       hasPricing: [model.cost?.input, model.cost?.output, model.cost?.cacheRead, model.cost?.cacheWrite].some((rate) => typeof rate === "number" && rate > 0),
       subscription: ctx.modelRegistry.isUsingOAuth(model),
     };
-    onOptimizerRequest();
     let response: AssistantMessage;
     let httpStatus: number | undefined;
     try {
+      onOptimizerRequest(request);
       response = await ctx.modelRegistry.streamSimple(
         model,
         { systemPrompt, messages: [userMessage], tools: [] },
         {
           signal,
-          onResponse: ({ status }) => { httpStatus = status; },
+          onResponse: ({ status }) => { httpStatus = status; onOptimizerResponse(request); },
           maxTokens: budget.maxTokens,
           ...(budget.thinkingBudgets ? { thinkingBudgets: budget.thinkingBudgets } : {}),
           ...(request.thinkingLevel && request.thinkingLevel !== "off" ? { reasoning: request.thinkingLevel } : {}),

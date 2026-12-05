@@ -2,6 +2,7 @@ import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ModelRef } from "./config.js";
 import type { BudgetReport } from "./budget.js";
 import { RefineHistory, type RefineRecord, type TaskDisplayRecord, type TaskPreferences } from "./history.js";
+import { directoryReferences, directoryRequestSource } from "./project-context.js";
 import { reselectPreparedRefineInput } from "./context.js";
 import { composeRevision, resultNoteRequests, preferenceKey, preferenceValidation, uniquePreferences, PREFERENCE_SELECTION_LIMIT, type ResultNoteRequest, type SelectedPreference } from "./revision-preferences.js";
 
@@ -39,7 +40,7 @@ function fingerprint(input: RefineRequestInput): string {
   const resultNotes = revision?.resultNotes;
   return JSON.stringify([input.draft, input.model.provider, input.model.id, input.thinkingLevel, input.sessionId, input.roundId,
     resultNotes ? { ...revision, resultNotes: { ...resultNotes, requests: resultNotes.requests.map(noteRequirement) } } : revision,
-    input.editingInstruction, resultNoteRequests(input.preferences).map(noteRequirement)]);
+    input.editingInstruction, input.temporaryInstruction, resultNoteRequests(input.preferences).map(noteRequirement)]);
 }
 type Duplicate = Extract<TriggerResult, { kind: "duplicate" }>;
 function recordMatch(record: Pick<RefineRecord, "id" | "taskId" | "status">): NonNullable<Duplicate["match"]> {
@@ -186,6 +187,12 @@ export class RefineController {
     if (this.foregroundId === requestId) this.state.budget = structuredClone(budget);
     this.emitState();
   }
+  markRequestStage(requestId: number, generation: number, stage: NonNullable<RefineRequestInput["requestStage"]>): void {
+    const request = this.active.get(requestId)?.request;
+    if (!request || request.generation !== generation || request.requestStage === stage) return;
+    request.requestStage = stage;
+    this.journal.markRequestStage(request.recordId, stage);
+  }
   getRequestSource(): RequestSource | undefined { return this.requestSource ? { ...this.requestSource } : undefined; }
   getDisplayedInput(): RefineRequestInput | undefined {
     const source = this.candidate ?? this.viewedAccepted;
@@ -327,18 +334,19 @@ export class RefineController {
     return true;
   }
   /** Compare-and-set the captured Unsent target; browsing and library writes never call this. */
-  updateDraftPreferences(expected: RefineRecord, selected: readonly SelectedPreference[]): string | undefined {
+  updateDraftPreferences(expected: RefineRecord, selected: readonly SelectedPreference[], temporaryInstruction = expected.input.temporaryInstruction ?? ""): string | undefined {
     const record = this.getRecord(expected.id);
     if (this.pendingSend || !record || record.status !== "unsent" || record.input.contextUnavailable ||
       record.input.sessionId !== expected.input.sessionId || record.taskId !== expected.taskId ||
       record.archivedAt !== expected.archivedAt || record.input.draft !== expected.input.draft ||
       record.input.editingInstruction !== expected.input.editingInstruction ||
+      record.input.temporaryInstruction !== expected.input.temporaryInstruction ||
       JSON.stringify(record.input.preferences) !== JSON.stringify(expected.input.preferences)) {
       return "Original/session changed or already started. Cancel and reopen Preferences.";
     }
-    const selection = this.validatePreferences(selected);
+    const selection = this.validatePreferences(selected, temporaryInstruction);
     if (typeof selection === "string") return selection;
-    this.journal.setDraftPreferences(record.id, selection.selected, selection.instruction);
+    this.journal.setDraftPreferences(record.id, selection);
     this.emitState();
     return undefined;
   }
@@ -348,38 +356,47 @@ export class RefineController {
       ["unsent", "queued", "generating"].includes(record.status)) return undefined;
     return this.getOriginalRecord(id);
   }
-  getNextRunPreferences(id: number): { selected: readonly SelectedPreference[]; version: number } | undefined {
+  getNextRunPreferences(id: number): { selected: readonly SelectedPreference[]; temporaryInstruction: string; version: number } | undefined {
     const source = this.nextRunSource(id);
     if (!source) return undefined;
-    return {
-      version: this.getTaskVersion(source.taskId),
-      selected: this.journal.getNextRunPreferences(source.taskId)?.selected ?? source.input.preferences ?? [],
-    };
+    const selection = this.journal.getNextRunPreferences(source.taskId);
+    return { version: this.getTaskVersion(source.taskId), selected: selection?.selected ?? source.input.preferences ?? [],
+      temporaryInstruction: (selection ? selection.temporaryInstruction : source.input.temporaryInstruction) ?? "" };
   }
-  updateNextRunPreferences(id: number, expectedVersion: number, selected: readonly SelectedPreference[]): number | string {
+  updateNextRunPreferences(id: number, expectedVersion: number, selected: readonly SelectedPreference[], temporaryInstruction?: string): number | string {
     const source = this.nextRunSource(id);
     if (!source || this.getTaskVersion(source.taskId) !== expectedVersion) return "Original/session changed. Close and reopen Preferences.";
-    const selection = this.validatePreferences(selected);
+    const current = this.journal.getNextRunPreferences(source.taskId);
+    const selection = this.validatePreferences(selected, temporaryInstruction ??
+      ((current ? current.temporaryInstruction : source.input.temporaryInstruction) ?? ""));
     if (typeof selection === "string") return selection;
     this.journal.setNextRunPreferences(source.taskId, selection);
     this.emitState();
     return this.getTaskVersion(source.taskId);
   }
-  private validatePreferences(selected: readonly SelectedPreference[]): TaskPreferences | string {
+  private validatePreferences(selected: readonly SelectedPreference[], temporaryInstruction: string): TaskPreferences | string {
     if (selected.length > PREFERENCE_SELECTION_LIMIT || new Set(selected.map(preferenceKey)).size !== selected.length ||
       selected.some((entry) => preferenceValidation(entry))) return "Invalid preference selection; no selection applied.";
     selected = uniquePreferences(selected);
-    const instruction = composeRevision(selected, "");
+    const instruction = composeRevision(selected, temporaryInstruction);
     if (instruction.length > this.options.maxDraftChars) return `Editing requirements exceed ${this.options.maxDraftChars} characters; reduce the selection.`;
-    return { selected, instruction };
+    return { selected, instruction, temporaryInstruction: temporaryInstruction.trim() ? temporaryInstruction : undefined };
   }
   private withNextRunPreferences(taskId: number, input: RefineRequestInput): RefineRequestInput {
     const selection = this.journal.getNextRunPreferences(taskId);
     if (!selection) return input;
     const preferences = [...selection.selected];
+    const { temporaryInstruction } = selection;
     const editingInstruction = selection.instruction || undefined;
-    const preparedInput = input.preparedInput === undefined ? undefined : reselectPreparedRefineInput(input.preparedInput, editingInstruction, preferences);
-    return { ...input, preferences, editingInstruction, preparedInput, budget: undefined, sentInput: undefined };
+    const next = { ...input, preferences, editingInstruction, temporaryInstruction };
+    const directories = input.project?.config?.referencedDirectories;
+    const references = directories?.enabled && directories.maxReferences;
+    const changed = !!references && JSON.stringify(directoryReferences(directoryRequestSource(input), references)) !==
+      JSON.stringify(directoryReferences(directoryRequestSource(next), references));
+    const preparedInput = input.preparedInput === undefined || changed ? undefined
+      : reselectPreparedRefineInput(input.preparedInput, editingInstruction, preferences, temporaryInstruction);
+    return { ...next, preparedInput, projectDiagnostics: changed ? undefined : input.projectDiagnostics,
+      budget: undefined, sentInput: undefined, requestStage: undefined };
   }
   removeDraft(id: number): void {
     this.journal.removeDraft(id);

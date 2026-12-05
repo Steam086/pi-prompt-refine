@@ -83,10 +83,10 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         if (next) {
           let version = next.version;
           return {
-            selected: [...next.selected], nextRun: true,
-            save: (selected) => {
+            selected: [...next.selected], temporaryInstruction: next.temporaryInstruction, nextRun: true,
+            save: (selected, temporaryInstruction) => {
               if (!currentSession()) return "Session changed; no selection applied.";
-              const result = controller.updateNextRunPreferences(source.id, version, selected);
+              const result = controller.updateNextRunPreferences(source.id, version, selected, temporaryInstruction);
               if (typeof result === "string") return result;
               version = result;
               return undefined;
@@ -97,7 +97,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         const revision = !original && !edit && (source.kind === "revise" || !!source.input.revision);
         const selected = (revision ? source.input.revisionPreferences : source.input.preferences) ?? [];
         if (submitted) {
-          return { selected, audit: {
+          return { selected, temporaryInstruction: revision || edit ? undefined : source.input.temporaryInstruction, audit: {
             scope: revision ? "Revision" : original ? "Original" : undefined,
             unavailable: edit ? "No model request for this edit"
               : source.input.contextUnavailable || (revision && source.input.revisionPreferences === undefined)
@@ -107,10 +107,10 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         if (!original || source.status !== "unsent" || source.input.contextUnavailable || controller.getState().pendingSend) return { selected };
         let expected = source;
         return {
-          selected,
-          save: (selected) => {
+          selected, temporaryInstruction: source.input.temporaryInstruction,
+          save: (selected, temporaryInstruction) => {
             if (!currentSession()) return "Session changed; no selection applied.";
-            const error = controller.updateDraftPreferences(expected, selected);
+            const error = controller.updateDraftPreferences(expected, selected, temporaryInstruction);
             if (!error) expected = controller.getRecord(source.id) ?? expected;
             return error;
           },

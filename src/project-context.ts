@@ -4,15 +4,23 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import ignore, { type Ignore } from "ignore";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ProjectContextPolicy } from "./config.js";
+import { runInstructions } from "./context.js";
+import type { RefineRequestInput } from "./request-types.js";
 
 interface ContextFile { path: string; content: string }
 interface SkillMetadata { name: string; description: string; disableModelInvocation?: boolean }
 export interface HostResources { cwd?: string; contextFiles?: readonly ContextFile[]; skills?: readonly SkillMetadata[] }
+export interface ProjectSource {
+  name: string;
+  status: "complete" | "excerpted" | "omitted";
+  startLines?: number[];
+}
 export interface ProjectSnapshot {
   text: string;
   warnings: string[];
   instructionCount: number;
   skillCount: number;
+  sources?: { rules: ProjectSource[]; skills: ProjectSource[] };
 }
 export interface TreeSnapshot {
   text: string;
@@ -20,6 +28,7 @@ export interface TreeSnapshot {
   entryCount?: number;
   scannedCount?: number;
   referencedDirectoryCount?: number;
+  directorySources?: ProjectSource[];
 }
 
 function prefix(text: string, maxChars: number): string {
@@ -113,7 +122,7 @@ function ruleSource(cwd: string | undefined, path: string): string {
   return name && !outsideProject(name) ? name.split(sep).join("/") : "external rule";
 }
 
-function instructionRecord(file: { source: string; content: string }, budget: number): { text: string; incomplete: boolean } {
+function instructionRecord(file: { source: string; content: string }, budget: number): { text: string; incomplete: boolean; startLines?: number[] } {
   const source = file.source;
   if (file.content.length <= budget) {
     const full = JSON.stringify({ source, complete: true, content: file.content });
@@ -130,7 +139,7 @@ function instructionRecord(file: { source: string; content: string }, budget: nu
     if (candidate.length <= budget) selected.push(section);
   }
   const text = JSON.stringify({ source, complete: false, sections: selected });
-  return { text: text.length <= budget ? text : "", incomplete: true };
+  return { text: text.length <= budget ? text : "", incomplete: true, startLines: selected.map(({ startLine }) => startLine) };
 }
 
 export function formatProjectResources(resources: HostResources, config: ProjectContextPolicy, draft: string, initialWarnings: string[] = []): ProjectSnapshot {
@@ -139,6 +148,8 @@ export function formatProjectResources(resources: HostResources, config: Project
   let available = config.maxChars - reserve;
   const files = (resources.contextFiles ?? []).map(({ path, content }) => ({ source: ruleSource(resources.cwd, path), content }));
   const instructions: string[] = [];
+  const rules: ProjectSource[] = [];
+  const skillSources: ProjectSource[] = [];
   const instructionHeader = "PROJECT INSTRUCTIONS (JSON records, in host precedence order):\n";
   const skillHeader = "\n\nMAIN AGENT SKILLS (metadata only; not optimizer tools):\n";
   available -= instructionHeader.length + skillHeader.length + 32;
@@ -154,6 +165,8 @@ export function formatProjectResources(resources: HostResources, config: Project
     const result = instructionRecord(file, share);
     if (result.text) { instructions.push(result.text); instructionBudget -= result.text.length + 1; available -= result.text.length + 1; }
     if (result.incomplete) incompleteFiles += 1;
+    rules.push({ name: file.source, status: result.text ? result.incomplete ? "excerpted" : "complete" : "omitted",
+      ...(result.text && result.startLines ? { startLines: result.startLines } : {}) });
   }
   if (incompleteFiles) warnings.push(`Project instructions are incomplete: ${incompleteFiles}/${files.length} files exceeded the character budget; only complete sections that fit were included. Records marked complete=false do not represent all rules.`);
   let text = instructionHeader + (instructions.join("\n") || "(none provided)");
@@ -164,17 +177,22 @@ export function formatProjectResources(resources: HostResources, config: Project
   };
   const skills = (resources.skills ?? []).filter((skill) => !skill.disableModelInvocation || explicit(skill));
   const ordered = [...skills.filter(explicit), ...skills.filter((skill) => !explicit(skill))];
+  for (const skill of resources.skills ?? []) {
+    if (skill.disableModelInvocation && !explicit(skill)) skillSources.push({ name: skill.name, status: "omitted" });
+  }
   let skillBudget = Math.min(config.skillsMaxChars, Math.max(0, available));
   for (const skill of ordered) {
-    if (skill.name.length + skill.description.length > skillBudget) continue;
-    const entry = JSON.stringify({ name: skill.name, description: skill.description });
-    if (entry.length + 1 > skillBudget) continue;
+    const entry = skill.name.length + skill.description.length <= skillBudget
+      ? JSON.stringify({ name: skill.name, description: skill.description }) : "";
+    const fits = !!entry && entry.length + 1 <= skillBudget;
+    skillSources.push({ name: skill.name, status: fits ? "complete" : "omitted" });
+    if (!fits) continue;
     selectedSkills.push(entry);
     skillBudget -= entry.length + 1;
   }
   if (selectedSkills.length < skills.length) warnings.push(`The skills catalog is incomplete: ${selectedSkills.length}/${skills.length} entries were provided; entries that exceeded the character budget were omitted. Omitted entries may still be available.`);
   text += skillHeader + (selectedSkills.join("\n") || "(none provided)");
-  return { text, warnings, instructionCount: instructions.length, skillCount: selectedSkills.length };
+  return { text, warnings, instructionCount: instructions.length, skillCount: selectedSkills.length, sources: { rules, skills: skillSources } };
 }
 
 interface TreeEntry { path: string; directory: boolean; symlink: boolean }
@@ -327,6 +345,11 @@ export async function collectTree(cwd: string, draft: string, config: ProjectCon
   }
 }
 
+export function directoryRequestSource(input: Pick<RefineRequestInput, "draft" | "editingInstruction" | "temporaryInstruction" | "preferences" | "revision">): string {
+  const { promptInstruction } = runInstructions(input.editingInstruction, input.preferences, input.revision, input.temporaryInstruction);
+  return promptInstruction === undefined ? input.draft : `${input.draft}\n${promptInstruction}`;
+}
+
 /** Literal @paths only: no shell expansion; quote paths containing spaces or punctuation. */
 export function directoryReferences(draft: string, maxReferences: number): { paths: string[]; truncated: boolean } {
   const paths = new Set<string>();
@@ -357,10 +380,12 @@ export async function collectDirectoryContext(
   const combined = AbortSignal.any([signal, local.signal]);
   const warnings: string[] = refs.truncated ? ["Directory reference limit reached; later references omitted."] : [];
   const sections: string[] = [];
+  const directorySources = new Map<string, ProjectSource>();
   let referenceCount = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let onAbort: (() => void) | undefined;
-  const snapshot = (): TreeSnapshot => ({ text: sections.join("\n\n"), warnings: [...warnings], referencedDirectoryCount: referenceCount });
+  const snapshot = (): TreeSnapshot => ({ text: sections.join("\n\n"), warnings: [...warnings], referencedDirectoryCount: referenceCount,
+    directorySources: [...directorySources.values()] });
   const scan = async (): Promise<TreeSnapshot> => {
     const root = resolve(cwd);
     const reasons = new Set<string>();
@@ -378,7 +403,9 @@ export async function collectDirectoryContext(
       }
       if (checked.has(path)) continue;
       checked.add(path);
-      const label = JSON.stringify(prefix(name.split(sep).join("/") || ".", 200));
+      const displayName = prefix(name.split(sep).join("/") || ".", 200);
+      directorySources.set(path, { name: displayName, status: "omitted" });
+      const label = JSON.stringify(displayName);
       const parts = name ? name.split(sep) : [];
       if (parts.length > 32) { warnings.push(`Directory reference ${label} skipped: path depth limit.`); continue; }
       let current = root;
@@ -416,7 +443,8 @@ export async function collectDirectoryContext(
     if (reasons.size) warnings.push(`Directory reference ignore rules incomplete: ${[...reasons].join("; ")}.`);
     if (!directories.size) {
       const tree = defaultEnabled ? await collectTree(root, draft, config.tree, combined) : empty();
-      return { ...tree, warnings: [...warnings, ...tree.warnings] };
+      return { ...tree, warnings: [...warnings, ...tree.warnings], directorySources: [...directorySources.values(),
+        ...(tree.text ? [{ name: "Working directory tree", status: "complete" as const }] : [])] };
     }
     const skipDirectories = new Set(directories.keys());
     const targets = [...directories].map(([path, rules]) => ({ path, rules, explicit: true }));
@@ -439,6 +467,8 @@ export async function collectDirectoryContext(
       if (combined.aborted) return empty();
       warnings.push(...result.warnings);
       if (result.text) {
+        const name = target.explicit ? directorySources.get(target.path)!.name : "Working directory tree";
+        directorySources.set(target.path, { name, status: result.warnings.length ? "excerpted" : "complete" });
         const section = header + result.text;
         sections.push(section);
         remainingChars -= section.length + separator;
@@ -473,7 +503,7 @@ export async function collectDirectoryContext(
   }
 }
 
-export function assembleProjectContext(snapshot: ProjectSnapshot, tree: TreeSnapshot, config: ProjectContextPolicy): { text: string; warnings: string[] } {
+export function assembleProjectContext(snapshot: ProjectSnapshot, tree: TreeSnapshot, config: ProjectContextPolicy): { text: string; warnings: string[]; includesTree: boolean } {
   const warnings = [...snapshot.warnings, ...tree.warnings];
   const treeHeader = "\n\nPROJECT TREE (names only, partial):\n";
   const warningHeader = (): string => {
@@ -488,5 +518,5 @@ export function assembleProjectContext(snapshot: ProjectSnapshot, tree: TreeSnap
   }
   // Snapshot formatting reserves room for diagnostics. Never silently cut instruction records.
   const text = warningHeader() + snapshot.text + (treeText ? treeHeader + treeText : "");
-  return { text, warnings };
+  return { text, warnings, includesTree: !!treeText };
 }

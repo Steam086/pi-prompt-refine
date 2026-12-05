@@ -2,7 +2,8 @@ import { decodeKittyPrintable, getKeybindings, isKeyRelease, Input, parseKey, tr
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { focusLabel, panelConfirmation, panelHeader, panelLayout, type PanelLayout, type PanelLayoutProvider } from "./panel-layout.js";
 import { confirmationKeyHints, fittingKeyHints, keyHelpSections, type KeyHelpSection, type KeyHint } from "./key-hints.js";
-import { PromptInput } from "./prompt-input.js";
+import { makePromptInput, type PromptInput } from "./prompt-input.js";
+import { requirementsDocument } from "./ui/requirements-document.js";
 import { sanitizeTerminalText } from "./presentation.js";
 import { selectionWindow } from "./selection-window.js";
 import { PREFERENCE_SOURCE_LABELS, renderPreferenceRow, renderPreferenceSummary } from "./preference-row.js";
@@ -42,6 +43,7 @@ type PreferenceDocument = DocumentPart[];
 type Page = { kind: "list" | "defaults" } | { kind: "read"; title: string; document: PreferenceDocument; scroll: number }
   | { kind: "help"; sections: KeyHelpSection[]; scroll: number }
   | { kind: "form"; form: Form }
+  | { kind: "temporary"; input: PromptInput }
   | { kind: "delete"; entry: RevisionPreference; document: PreferenceDocument };
 type Action = "new" | "edit" | "delete";
 const ACTIONS = [
@@ -80,7 +82,7 @@ export interface PreferenceAudit {
 }
 type PreferencePanelActions = {
   back(): void;
-  updateSelection?(selected: SelectedPreference[]): string | undefined;
+  updateSelection?(selected: SelectedPreference[], temporaryInstruction?: string): string | undefined;
   session?: SessionPreferenceTarget;
   audit?: PreferenceAudit;
 };
@@ -123,7 +125,7 @@ export class PreferencePanel {
   constructor(
     private readonly tui: TUI, private readonly theme: Theme, private readonly keys: KeybindingsManager,
     private readonly repository: PreferenceRepository, selected: readonly SelectedPreference[],
-    private readonly freeText: string, private readonly maxChars: number,
+    private freeText: string, private readonly maxChars: number,
     private readonly actions: PreferencePanelActions,
     private readonly purpose: "revise" | "refine" | "nextRun" | "session" | "manage" | "audit" = "revise",
     private readonly layout: PanelLayoutProvider = (width) => panelLayout(width, this.tui.terminal.rows),
@@ -144,6 +146,7 @@ export class PreferencePanel {
     const searching = this.hasFocus && this.page.kind === "list" && this.focus === "search";
     this.allSearch.focused = searching && !this.selectedOnly;
     this.selectedSearch.focused = searching && this.selectedOnly;
+    if (this.page.kind === "temporary") this.page.input.editor.focused = this.hasFocus;
     const form = "form" in this.page ? this.page.form : undefined;
     if (form) {
       const editing = this.hasFocus && this.page.kind === "form" && form.editing;
@@ -240,10 +243,13 @@ export class PreferencePanel {
     this.requirementsChars = composeRevision(selected, this.freeText).length;
     this.index = Math.min(this.index, Math.max(0, this.entries().length - 1));
   }
-  private updateSelection(selected: SelectedPreference[]): boolean {
+  private updateSelection(selected: SelectedPreference[], temporaryInstruction?: string): boolean {
     if (!this.actions.updateSelection) return false;
-    const error = this.actions.updateSelection(structuredClone(selected));
+    const snapshot = structuredClone(selected);
+    const error = temporaryInstruction === undefined ? this.actions.updateSelection(snapshot)
+      : this.actions.updateSelection(snapshot, temporaryInstruction);
     if (error) { this.setNotice(error, "warning"); return false; }
+    if (temporaryInstruction !== undefined) this.freeText = temporaryInstruction;
     this.setSelection(selected);
     return true;
   }
@@ -367,6 +373,8 @@ export class PreferencePanel {
       ["c", "Clear selections"]] : [];
     if (this.selectable && session) selection.push(["r", "Reset the override and follow the effective default"],
       ["", "S marks a session override in Library"]);
+    if (this.choosingRefinement) selection.push(["t", "Edit temporary requirements"]);
+    if (this.choosingRefinement || this.purpose === "audit") selection.push(["v", "Review full requirements"]);
     const library: KeyHint[] = [];
     if (this.canOpenDefaults) library.push(["→", "Open Defaults for future drafts"]);
     if (this.purpose !== "audit") library.push(["n / e / x", "Add, edit, or delete in Library (All)"]);
@@ -387,12 +395,7 @@ export class PreferencePanel {
       description: description.trim() ? description : name } } : {}) };
   }
   private openForm(kind: Form["kind"], entry?: RevisionPreference): void {
-    const body = new PromptInput(this.tui, {
-      borderColor: (text) => this.theme.fg("borderMuted", text),
-      selectList: { selectedPrefix: (text) => this.theme.fg("accent", text), selectedText: (text) => this.theme.fg("accent", text),
-        description: (text) => this.theme.fg("muted", text), scrollInfo: (text) => this.theme.fg("muted", text), noMatch: (text) => this.theme.fg("warning", text) },
-    });
-    body.editor.disableSubmit = true;
+    const body = makePromptInput(this.tui, this.theme);
     const rawBody = entry?.body ?? this.freeText;
     body.editor.setText(rawBody);
     const rawName = entry?.name ?? "";
@@ -555,6 +558,17 @@ export class PreferencePanel {
       else { this.defaults.handleInput(data, this.keys); this.redraw(); }
       return;
     }
+    if (this.page.kind === "temporary") {
+      if (cancel) { this.page = { kind: "list" }; this.setNotice(""); }
+      else if (key === "ctrl+s") {
+        if (this.updateSelection(this.selected, this.page.input.editor.getExpandedText())) {
+          this.page = { kind: "list" };
+          this.setNotice("Temporary requirements saved.");
+        }
+      } else this.page.input.handleInput(data);
+      this.redraw();
+      return;
+    }
     if (key === "ctrl+s") {
       if (this.page.kind === "form") { void this.save(this.page.form); return; }
       this.setNotice(this.purpose === "manage" ? "Library management only; no request sent."
@@ -587,6 +601,12 @@ export class PreferencePanel {
     } else if (this.focus === "search") {
       if (enter || key === "down") this.focus = "list";
       else { this.search.handleInput(data); this.index = 0; this.top = 0; this.navigationDirection = 1; }
+    } else if (key === "t" && this.choosingRefinement) {
+      const input = makePromptInput(this.tui, this.theme);
+      input.editor.setText(this.freeText);
+      this.page = { kind: "temporary", input };
+    } else if (key === "v" && (this.choosingRefinement || this.purpose === "audit")) {
+      this.read("Full requirements", [{ text: requirementsDocument(this.selected, this.freeText), color: "text" }]);
     } else if (key === "s" && this.purpose !== "audit") this.toggleView();
     else if (key === "?") this.page = { kind: "help", sections: this.listHelp(), scroll: 0 };
     else if (key === "c" && this.selectable) {
@@ -770,6 +790,10 @@ export class PreferencePanel {
       const actions = this.progress.visible ? "" : confirmationKeyHints(["Esc", "Back"], ["y", "Delete"], w, this.theme);
       const detail = this.document(page.document, Math.min(w, 56)).slice(0, 5);
       return panelConfirmation(layout, this.theme.fg("warning", this.theme.bold(title)), actions, detail, border);
+    } else if (page.kind === "temporary") {
+      title = "Temporary requirements";
+      hints = [back, [w < 30 ? "^S" : "Ctrl+S", "Save"], [w < 40 ? "↵" : "Enter", "Newline"]];
+      renderBody = (h) => page.input.render(w, h);
     } else if (page.kind === "form") {
       const form = page.form;
       title = form.kind === "library" ? "Edit library entry" : "Save new preference";
@@ -793,6 +817,8 @@ export class PreferencePanel {
       if (searching) hints.push(["Enter", compact ? "" : "Browse"]);
       else {
         hints.push(["?", compact ? "" : "Keys"]);
+        if (this.choosingRefinement) hints.push(["t", compact ? "" : "Edit"]);
+        if (this.choosingRefinement || audit) hints.push(["v", compact ? "" : "Review"]);
         if (selectable && entries.length) hints.push(["Space", compact ? "" : this.selectedOnly ? "Deselect" : "Toggle"]);
         if (entries.length) hints.push(quick ? ["o", "Read"] : compact ? ["↵", ""] : ["Enter", "Read"]);
         if (this.canOpenDefaults) hints.push(["→", compact ? "" : "Defaults"]);
@@ -882,7 +908,7 @@ export class PreferencePanel {
     const bodyRoom = layout.height - layout.topSeparatorHeight - layout.separatorHeight - Number(layout.headerHeight > 0);
     const actions = page.kind === "list" && severe && bodyRoom < 3 ? "" : fittingKeyHints(hints, w, this.theme, w < 30 && hints.every(([, label]) => !label) ? " " : " · ");
     if (page.kind === "list") headline = libraryHeading(libraryTitle, false);
-    const formFeedback = page.kind === "form" && !!subtitle;
+    const formFeedback = (page.kind === "form" || page.kind === "temporary") && !!subtitle;
     const chrome = panelHeader(layout, [formFeedback && layout.headerHeight === 1 ? feedback : headline,
       formFeedback ? feedback : ""], [], actions);
     const body = renderBody(chrome.layout.bodyHeight);

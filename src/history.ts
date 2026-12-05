@@ -2,6 +2,7 @@ import type { Candidate, RefineRequestInput } from "./request-types.js";
 import type { TokenUsage } from "./usage.js";
 import type { BudgetReport } from "./budget.js";
 import type { SelectedPreference } from "./revision-preferences.js";
+import { contextAudit } from "./context-audit.js";
 import { immutable } from "./immutable.js";
 
 export interface RefineRecord {
@@ -32,6 +33,7 @@ export interface TaskDisplayRecord extends Omit<RefineRecord, "input" | "origina
     preferences?: Pick<SelectedPreference, "name">[];
     revisionPreferences?: Pick<SelectedPreference, "name">[];
     projectDiagnostics?: { warnings: string[] };
+    contextAudit?: ReturnType<typeof contextAudit>;
     project?: { snapshot: { warnings: string[] } };
   };
   candidate?: Pick<Candidate, "text" | "additional">;
@@ -40,6 +42,7 @@ export interface TaskDisplayRecord extends Omit<RefineRecord, "input" | "origina
 export interface TaskPreferences {
   selected: readonly SelectedPreference[];
   instruction: string;
+  temporaryInstruction?: string;
 }
 
 /** Bounded runtime journal; history-store persists only a minimal projection. Never model context. */
@@ -107,6 +110,7 @@ export class RefineHistory {
     if (kind !== "edit") {
       delete freshInput.budget;
       delete freshInput.sentInput;
+      delete freshInput.requestStage;
     }
     this.records.push({ id, taskId, input: freshInput, originalInput, parentId, kind, createdAt: Date.now(), status });
     this.invalidateDisplay();
@@ -168,13 +172,14 @@ export class RefineHistory {
     delete record.originalInput.projectDiagnostics;
   }
 
-  setDraftPreferences(id: number, selected: readonly SelectedPreference[], instruction: string): void {
+  setDraftPreferences(id: number, { selected, instruction, temporaryInstruction }: TaskPreferences): void {
     const record = this.records.find((item) => item.id === id);
     if (record?.status !== "unsent") return;
     this.touchTask(record.taskId);
     this.touchRun(record);
     record.input.preferences = structuredClone([...selected]);
     record.input.editingInstruction = instruction || undefined;
+    record.input.temporaryInstruction = temporaryInstruction;
     delete record.input.preparedInput;
     delete record.input.projectDiagnostics;
     delete record.input.budget;
@@ -214,6 +219,7 @@ export class RefineHistory {
       }
       const original = record.originalInput ?? record.input;
       if (!record.input.revision && original.editingInstruction === record.input.editingInstruction &&
+        original.temporaryInstruction === record.input.temporaryInstruction &&
         JSON.stringify(original.preferences ?? []) === JSON.stringify(record.input.preferences ?? [])) {
         const originalInput = { ...original, preparedInput,
           ...(diagnostics ? { projectDiagnostics: structuredClone(diagnostics) } : {}) };
@@ -232,6 +238,13 @@ export class RefineHistory {
     this.touchRun(record);
     record.input.budget = structuredClone(budget);
     record.input.sentInput = sentInput;
+  }
+
+  markRequestStage(id: number, stage: NonNullable<RefineRequestInput["requestStage"]>): void {
+    const record = this.records.find((item) => item.id === id);
+    if (!record) return;
+    record.input.requestStage = stage;
+    this.invalidateDisplay(record);
   }
 
   listForDisplay(sessionId: string): TaskDisplayRecord[] {
@@ -265,6 +278,7 @@ export class RefineHistory {
         preferences: input.preferences?.map(({ name }) => ({ name })),
         revisionPreferences: input.revisionPreferences?.map(({ name }) => ({ name })),
         projectDiagnostics: warnings && { warnings: [...warnings] },
+        contextAudit: record.kind === "edit" || record.status === "unsent" || input.contextUnavailable ? undefined : contextAudit(input),
       },
     });
     this.displayRows.set(record, row);

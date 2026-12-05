@@ -3,7 +3,7 @@ import type { ModelRef, ProjectContextPolicy } from "./config.js";
 import type { BudgetReport } from "./budget.js";
 import type { HistorySnapshot, RevisionInput } from "./context.js";
 import type { TokenUsage } from "./usage.js";
-import type { ProjectSnapshot } from "./project-context.js";
+import type { ProjectSnapshot, ProjectSource } from "./project-context.js";
 import type { ResultNote, SelectedPreference } from "./revision-preferences.js";
 
 interface RequestProjectContext { cwd: string; snapshot: ProjectSnapshot; revisionSnapshot?: ProjectSnapshot; config?: ProjectContextPolicy }
@@ -15,6 +15,7 @@ export interface RefineRequestInput {
   revision?: RevisionInput;
   /** Per-original editing requirements, separate from the untouched task and round policy. */
   editingInstruction?: string;
+  temporaryInstruction?: string;
   /** Frozen selections for the original request, kept when revising. */
   preferences?: SelectedPreference[];
   /** This revision's audit snapshot. An empty array records no selections. */
@@ -28,11 +29,12 @@ export interface RefineRequestInput {
   systemPrompt: string;
   /** Full frozen input before per-model budget pruning (reusable by other models). */
   preparedInput?: string;
-  /** Exact serialized input after budget pruning; absent if preflight blocked. */
+  /** Prepared serialized input after preflight, independent of the transport stage. */
   sentInput?: string;
   budget?: BudgetReport;
+  requestStage?: "attempted" | "responded";
   project?: RequestProjectContext;
-  projectDiagnostics?: { warnings: string[]; referencedDirectoryCount: number };
+  projectDiagnostics?: { warnings: string[]; referencedDirectoryCount: number; directories?: { sources: ProjectSource[]; included: boolean } };
   roundId?: number;
   /** Restored minimal history has no reusable request background. Never execute it. */
   contextUnavailable?: boolean;

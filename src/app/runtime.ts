@@ -101,7 +101,11 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
     directorySnapshot: contextJobs.directorySnapshot,
     capturePreparedInput: (...args) => controller.capturePreparedInput(...args),
     captureBudget: (...args) => controller.captureBudget(...args),
-    onOptimizerRequest: () => { optimizerRequestAttempted = true; },
+    onOptimizerRequest: ({ requestId, generation }) => {
+      optimizerRequestAttempted = true;
+      controller.markRequestStage(requestId, generation, "attempted");
+    },
+    onOptimizerResponse: ({ requestId, generation }) => controller.markRequestStage(requestId, generation, "responded"),
     reportProject: (...args) => requests.reportProject(...args), notify, notifyIfSameSession,
   });
   const lifecycle = createLifecycle({

@@ -140,7 +140,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
   }
 
   function startDraftRequest(ctx: ExtensionContext, input: RefineRequestInput, choice: RunModel | undefined,
-    selected: readonly SelectedPreference[]): { id: number } | { error: string } {
+    selected: readonly SelectedPreference[], temporaryInstruction: string): { id: number } | { error: string } {
     if (controller.getState().pendingSend) return { error: "Send pending. Wait, then try again." };
     const model = choice?.model ?? input.model;
     if (!model.id) return { error: "No optimizer model selected. Press m to choose one." };
@@ -148,12 +148,13 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     if ("error" in check) return check;
     const { maxDraftChars } = readConfig();
     if (selected.length > PREFERENCE_SELECTION_LIMIT) return { error: `Select at most ${PREFERENCE_SELECTION_LIMIT} preferences.` };
-    const instruction = composeRevision(selected, "");
+    const instruction = composeRevision(selected, temporaryInstruction);
     if (instruction.length > maxDraftChars) return { error: `Editing requirements exceed ${maxDraftChars} characters; reduce the selection.` };
     setCompletionContext(ctx);
     const result = controller.startNewOriginal({ ...input, model: modelRef(check.model),
       thinkingLevel: effectiveThinkingLevel(check.model, choice?.thinking, ctx.thinkingLevel),
-      preferences: selected.length ? [...selected] : undefined, editingInstruction: instruction || undefined });
+      preferences: selected.length ? [...selected] : undefined, editingInstruction: instruction || undefined,
+      temporaryInstruction: temporaryInstruction.trim() ? temporaryInstruction : undefined });
     return result.kind === "started" ? { id: result.recordId }
       : { error: `Request not started (${result.kind}). Draft unchanged.` };
   }
@@ -204,6 +205,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
       revision: { previousCandidate: source.text, instruction, ...(resultNotes ? { resultNotes } : {}),
         previousInstruction: source.revision?.resultNotes?.promptInstruction ?? source.revision?.instruction },
       editingInstruction: source.editingInstruction,
+      temporaryInstruction: source.temporaryInstruction,
       preferences: source.preferences,
       revisionPreferences: uniquePreferences(selected),
       model: source.model,

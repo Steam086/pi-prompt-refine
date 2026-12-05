@@ -74,17 +74,18 @@ describe("explicit candidate revision", () => {
     h.holdPanel(); const view = h.command("view", h.context);
     h.panelInput("f"); h.panelInput("\t"); h.panelInput("\r");
     await vi.waitFor(() => expect(h.panelLines(100).join("\n")).not.toContain("Working…"));
-    findPreference(h, "In Your Own Words");
+    findPreference(h, edit ? "substantive changes" : "In Your Own Words");
     h.panelInput(" "); h.panelInput("\x1b");
+    const note = edit ? "No substantive change." : "Intent playback";
     h.complete.mockResolvedValueOnce({ stopReason: "stop", content: [{ type: "text", text: JSON.stringify({
-      prompt: "Unrequested edit", additional: [{ id: "r1", text: "Intent playback" }],
+      prompt: "Unrequested edit", additional: [{ id: "r1", text: note }],
     }) }] });
     h.panelInput("\x13"); await flushPromises();
     const second = JSON.parse((h.complete.mock.calls[1] as any[])[1].messages[0].content[0].text);
-    expect(second.result_note_requests).toHaveLength(1);
+    expect(second.result_note_requests).toEqual([{ id: "r1", instruction: expect.stringContaining(edit ? "substantive changes" : "restate the goal") }]);
     expect(second.revision_instruction).toBe("");
     const screen = h.panelLines(100).join("\n");
-    expect(screen).toContain("Source prompt"); expect(screen).toContain("Intent playback");
+    expect(screen).toContain("Source prompt"); expect(screen).toContain(note);
     expect(screen).not.toContain("Unrequested edit");
     if (edit) {
       vi.mocked(h.context.ui.editor).mockResolvedValueOnce("Manually narrowed prompt");
@@ -92,14 +93,14 @@ describe("explicit candidate revision", () => {
       await vi.waitFor(() => {
         const edited = h.panelLines(100).join("\n");
         expect(edited).toContain("Manually narrowed prompt");
-        expect(edited).not.toContain("Intent playback");
+        expect(edited).not.toContain(note);
       });
     }
     h.panelInput("f"); h.panelInput("Shorten this"); h.panelInput("\x13"); await flushPromises();
     const third = JSON.parse((h.complete.mock.calls[2] as any[])[1].messages[0].content[0].text);
     expect(third.result_note_requests).toBeUndefined();
     expect(third.previous_candidate).toBe(edit ? "Manually narrowed prompt" : "Source prompt");
-    expect(JSON.stringify(third)).not.toMatch(/Intent playback|restate the goal/);
+    expect(JSON.stringify(third)).not.toMatch(/Intent playback|restate the goal|No substantive change|describe up to three substantive changes/);
     h.panelInput("q"); await view;
   });
 
@@ -168,7 +169,7 @@ describe("explicit candidate revision", () => {
       expect(output()).not.toContain("Working…");
     });
     press("c");
-    findPreference(h, "In Your Own Words"); press(" ", "\x1b", "p");
+    findPreference(h, "In Your Own Words"); press(" ", "t", "Only shorten the wording.", "\x13", "\x1b", "p");
     findPreference(h, "In Your Own Words");
     await vi.waitFor(() => expect(output()).toContain("[x] In Your Own Words"));
     press("\x1b");
@@ -184,7 +185,8 @@ describe("explicit candidate revision", () => {
     expect(h.complete).toHaveBeenCalledTimes(2);
     expect(packet(1)).toMatchObject({ draft, conversation: first.conversation, project_context: first.project_context,
       result_note_requests: [{ id: "r1", instruction: expect.stringContaining("restate the goal") }] });
-    expect(packet(1)).not.toHaveProperty("editing_instruction");
+    expect(packet(1).editing_instruction).toBe("Only shorten the wording.");
+    expect(first.editing_instruction).not.toContain("Only shorten the wording.");
 
     press("\x1b[A", "\x1b[A", "u", "p");
     expect(output()).toContain("Adopted preferences");

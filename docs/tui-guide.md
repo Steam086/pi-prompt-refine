@@ -6,6 +6,8 @@ For installation and your first rewrite, start with the [README](../README.md). 
 
 With a new draft in the Pi editor, press `Ctrl+\` to open the Refine menu above the editor. **Refine draft** starts focused. Press Enter to refine, or use ↑ and ↓ to select **Preferences** or **Change model**. If a run already matches the draft in the current round, the same shortcut reopens its preview without starting another request. The editor stays visible but muted, without its cursor. The compact menu uses nine rows when space permits, and the first run keeps that height while it works. If you submit from the checklist, the reader keeps the checklist height instead. The checklist and compact result reader use up to 16 rows or 45% of the terminal. The rewritten prompt gets that space first. When the full prompt fits, Compact previews whole result notes in the remaining space.
 
+In **This draft**, press `t` to write an instruction for the upcoming rewrite, such as “Shorten the wording and keep the examples.” Enter inserts a newline. Ctrl+S saves the text to that draft and returns to Preferences, where `v` shows the effective requirements, result notes, and selection sources. Esc in the editor discards the edit. Submit from the draft menu or checklist with Enter. The same controls are available in the full Preferences panel for an Unsent draft or **Next run**.
+
 Press `v` to expand the preview without losing your place. A footer hint like `v Expand [2 notes]` means two notes aren’t visible yet. If the expanded header says `Result notes below`, scroll down to `Result notes · preview only`.
 
 The top right shows the selected run’s model, recorded thinking level, and elapsed time when space allows. When you can switch between runs of the same draft, the title shows your position, such as `← Run 3/3 →`, when space allows. Use `←` and `→` to switch. The footer also shows `←→ Switch`. Switching runs keeps the same frame and each result’s reading position. Once the first result arrives, the reader keeps its Compact or Expanded height even if you switch to a run still in progress or start another model.
@@ -18,7 +20,7 @@ In the quick preview, `Esc` cancels a running rewrite and returns to the editor,
 
 Use Left and Right to switch between **Prompts** and **Settings**. Prompts lists the current round first. Select **Earlier** and press `Enter` to show or hide older records. A collapsed group shows any running or queued requests. Both `/refine history` and `/refine usage` expand Earlier. Use `?` for the current actions and `Esc` to go back one level or close the workspace. Settings asks before discarding staged changes.
 
-Select a run and press `Enter` to read its result and notes. On wide terminals, the original and revision instructions appear beside the result. Press `o` to switch reading focus or, on narrow terminals, switch documents. Press `u` for the selected record’s token and cache counts, reference cost and submitted preferences. In Usage, `p` opens the read-only preference snapshot.
+Select a run and press `Enter` to read its result and notes. On wide terminals, the original and revision instructions appear beside the result. Press `o` to switch reading focus or, on narrow terminals, switch documents. Press `u` for the selected record’s token and cache counts, reference cost and context details. **Context** shows the selected sources, window omissions, and whether Refine attempted the Provider call. In Usage, `p` opens the submitted preference snapshot.
 
 Scroll within the workspace to read long results. The frame stays stable as you switch pages and may cover part of the Pi footer in a short terminal.
 
@@ -42,6 +44,8 @@ In **Settings → Interface → Keyboard shortcuts**, use ↑/↓ to select **Re
 Keep optional bindings in `prompt-refine.json` in your Pi agent directory. Refine rejects a global `Ctrl+I` binding because some terminals send the same input for Tab. If your configuration already uses `Ctrl+I`, change the conflicting entry in the file and run `/reload`.
 
 When the editor is empty or contains only whitespace, the shortcut opens **Prompts** in the workspace, just like `/refine`. Opening it doesn't create a draft or call a model. Browse the current round, or press `n` to write a draft in the workspace. `Ctrl+S` saves it as **Unsent**. With the saved draft selected, press `Enter` to run it. `Esc` cancels the new draft and returns to the same position in **Prompts**. Press `P` for session preferences or `Esc` to return to the Pi editor.
+
+In the Preferences library, **Evidence-based** asks the main agent to ground material conclusions in evidence available within the task's scope. **What Changed** adds a preview-only note about substantive changes to the prompt. Both are available for manual selection.
 
 In Refine’s multiline editors, press `Enter` for a newline and `Ctrl+S` for the action shown in the footer. On a menu or confirmation, `Enter` activates the selected action. Pi’s main editor and the host editor opened by **Edit candidate** use Pi’s keybindings.
 

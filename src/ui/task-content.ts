@@ -221,6 +221,13 @@ export class TaskContent {
         this.muted(`Input ${budget.inputTokens} + output ${budget.outputTokens} + safety ${budget.safetyTokens} / window ${budget.contextWindow}`));
       if (budget.message) body.push(this.theme.fg("warning", sanitizeTerminalText(`⚠ ${budget.message}`)));
     }
+    if (!row.original && record.input.contextAudit) {
+      const { stage, groups } = record.input.contextAudit;
+      body.push("", this.heading("Context"), this.muted(stage));
+      for (const { summary, entries } of groups) {
+        body.push(this.muted(summary), ...entries.map((entry) => this.muted(`  ${sanitizeTerminalText(entry)}`)));
+      }
+    }
     body.push("", this.heading("Record"), this.muted(`Round ${record.input.roundId ?? "?"} · Task ${record.taskId}${record.archivedAt !== undefined ? " · Earlier context" : ""}`));
     if (record.input.contextUnavailable) body.push(this.muted("Restored history · background not saved. Press i to copy the original into the current round."));
     if (!row.original) body.push(this.muted(`#${record.id} · ${record.kind}${record.parentId ? ` from #${record.parentId}` : ""}`));

@@ -225,6 +225,31 @@ describe("selectHistory", () => {
     expect(result.text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
   });
 
+  it("retains a middle correction and earlier referent within the existing capture limit", () => {
+    const correction = "更正：只评审第二个方案，不改代码。";
+    const result = selectHistory([
+      { ...message("user", "一是立即实施，二是只评审。"), id: "referent" },
+      message("assistant", "我会处理你的选择。"),
+      { ...message("user", "x".repeat(7300) + correction + "y".repeat(7300)), id: "correction" },
+      { ...message("assistant", "z".repeat(8000)), id: "long-reply" },
+    ], 12, 16_000);
+    expect(result.characterCount).toBeLessThanOrEqual(16_000);
+    expect(result.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "referent", status: "complete" }),
+      expect.objectContaining({ id: "correction", status: "complete", text: expect.stringContaining(correction) }),
+      expect.objectContaining({ id: "long-reply", status: "excerpted", ranges: expect.any(Array) }),
+    ]));
+    expect(JSON.parse(buildRefineInput("继续第二个方案。", result)).conversation.items.at(-1)).not.toHaveProperty("ranges");
+  });
+
+  it("omits a fenced block as a whole when cutting through it would create a broken excerpt", () => {
+    const text = "Keep the input.\n```ts\n" + "private code\n".repeat(100) + "```\nOnly explain.\n";
+    const result = selectHistory([message("user", text)], 1, 100);
+    expect(result.text).toContain("Keep the input.");
+    expect(result.text).toContain("Only explain.");
+    expect(result.text).not.toMatch(/private code|```/);
+  });
+
   it("reports no assistant when only user text or hidden assistant blocks exist", () => {
     const result = selectHistory([
       message("assistant", [{ type: "thinking", thinking: "secret" }]),

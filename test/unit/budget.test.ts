@@ -181,6 +181,17 @@ describe("unified request budget", () => {
     expect(result.input).toBe(input);
   });
 
+  it("uses available output headroom before dropping the latest user correction", () => {
+    const history = selectHistory([message("u", "user", "x".repeat(3200) + "只评审，不修改代码。")], 12, 16_000);
+    const draft = "按第二个方案继续。" + "a".repeat(550);
+    const input = buildRefineInput(draft, history);
+    const result = budgetRequest("optimizer", input, { ...model, contextWindow: 6000 }, 2048, "off");
+    expect(result.input).toBe(input);
+    expect(result.maxTokens).toBeGreaterThan(256);
+    expect(result.maxTokens).toBeLessThan(500);
+    expect(result.report.removedMessages).toBe(0);
+  });
+
   it("preserves useful history by reducing surplus output first", () => {
     const history = selectHistory([message("u", "user", "Keep this constraint.".repeat(100))], 12, 16_000);
     const input = buildRefineInput("Explain", history);

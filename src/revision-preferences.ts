@@ -21,7 +21,7 @@ export type PreferenceDefaultSource = "project-default" | "global-default";
 export interface SelectedPreference extends RevisionPreference {
   /** Immutable source body, for detecting edits local to this revision. */
   sourceBody: string;
-  selectionSource?: PreferenceDefaultSource;
+  selectionSource?: PreferenceDefaultSource | "session-override";
 }
 export interface RevisionDraft {
   freeText: string;
@@ -82,6 +82,7 @@ export function preferenceSelectionLabel(entry: SelectedPreference): string {
   switch (entry.selectionSource) {
     case "project-default": return "Project default";
     case "global-default": return "Global default";
+    case "session-override": return "Session override";
     default: return "Manually selected";
   }
 }
@@ -106,24 +107,22 @@ export function resolvePreferenceSelection(library: PreferenceLibrary, overrides
   const entries = new Map(library.entries.filter((entry) => !library.errors[entry.scope]).map((entry) => [preferenceKey(entry), entry]));
   const choices = new Map<string, SelectedPreference["selectionSource"]>(effectivePreferenceDefaults(library));
   for (const [key, enabled] of overrides ?? []) {
-    if (enabled) choices.set(key, undefined);
+    if (enabled) choices.set(key, "session-override");
     else choices.delete(key);
   }
   const seen = new Set<string>();
   const explicitContent = new Set([...choices].flatMap(([key, source]) => {
     const entry = entries.get(key);
-    return entry && !source ? [preferenceContentKey(entry)] : [];
+    return entry && source === "session-override" ? [preferenceContentKey(entry)] : [];
   }));
   const selected: SelectedPreference[] = [];
   for (const [key, source] of choices) {
     const entry = entries.get(key);
     if (!entry) continue;
     const content = preferenceContentKey(entry);
-    if (seen.has(content) || (source && explicitContent.has(content))) continue;
+    if (seen.has(content) || (source !== "session-override" && explicitContent.has(content))) continue;
     seen.add(content);
-    const snapshot = selectPreference(entry);
-    if (source) snapshot.selectionSource = source;
-    selected.push(snapshot);
+    selected.push({ ...selectPreference(entry), selectionSource: source });
   }
   return selected;
 }
@@ -144,7 +143,9 @@ export function composeRevision(selected: readonly SelectedPreference[], freeTex
     const purpose = !entry.metadata ? "Saved editing requirements"
       : entry.metadata.kind === "result" ? "Result note instructions"
       : entry.metadata.kind === "rewrite" ? "Prompt rewriting instructions" : "Main-agent task requirements";
-    return `${purpose} (${preferenceSelectionLabel(entry).toLowerCase()}):\n${entry.body}`;
+    const adoption = entry.selectionSource === "project-default" || entry.selectionSource === "global-default"
+      ? preferenceSelectionLabel(entry).toLowerCase() : "manually selected";
+    return `${purpose} (${adoption}):\n${entry.body}`;
   });
   if (freeText.trim()) blocks.push(entries.length ? `Current user instructions:\n${freeText}` : freeText);
   return blocks.join("\n\n");

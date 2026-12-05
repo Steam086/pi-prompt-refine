@@ -1,5 +1,5 @@
 import type { Api, Model, ModelThinkingLevel, OpenAICompletionsCompat } from "@earendil-works/pi-ai";
-import type { HistoryItem } from "./context.js";
+import { historyPriority, type HistoryItem } from "./context.js";
 
 /** A practical heuristic, not a tokenizer or a provider-reported count.
  * UTF-8 bytes / 3 avoids treating each Chinese character as three tokens. */
@@ -13,6 +13,7 @@ export interface BudgetReport {
   contextWindow: number;
   outputLimit: number;
   removedMessages: number;
+  removedHistoryIndices?: number[];
   removedProjectParts: string[];
   removedInstructionContext?: boolean;
   message?: string;
@@ -140,28 +141,38 @@ export function budgetRequest(systemPrompt: string, preparedInput: string, model
   if (!fits()) removeProjectPart("\n\nMAIN AGENT SKILLS (metadata only; not optimizer tools):\n", "skill metadata");
 
   const items = packet.conversation.items;
-  const newestFirst = [...items].reverse();
-  const latestUser = newestFirst.find((item) => item.role === "user");
-  const latestAssistant = newestFirst.find((item) => item.role === "assistant");
+  const captured = [...items];
+  const priority = historyPriority(captured).map((index) => captured[index]!);
+  const latestUser = priority.find((item) => item.role === "user");
+  const latestAssistant = priority.find((item) => item.role === "assistant");
+  const earlierUser = priority.find((item) => item.role === "user" && item !== latestUser);
+  const preserveIfFits = (): boolean => {
+    const room = contextWindow - report.inputTokens - safetyTokens;
+    if (room < minimumOutput) return false;
+    report.outputTokens = Math.min(report.outputTokens, room);
+    return true;
+  };
   const removeMessage = (item: HistoryItem): void => {
     items.splice(items.indexOf(item), 1);
     report.removedMessages++;
+    (report.removedHistoryIndices ??= []).push(captured.indexOf(item));
     packet.conversation.omitted_message_count++;
     refresh();
   };
-  // Whole messages only: avoid introducing additional broken constraints/code.
-  for (const item of [...items]) {
+  // Remove whole messages in reverse capture priority, retaining the nearest
+  // context until lower-priority material has been exhausted.
+  for (const item of [...priority].reverse()) {
     if (fits()) break;
-    if (item !== latestUser && item !== latestAssistant) removeMessage(item);
+    if (item !== latestUser && item !== latestAssistant && item !== earlierUser) removeMessage(item);
   }
-  if (!fits() && packet.project_context) {
+  if (!fits() && !preserveIfFits() && packet.project_context) {
     packet.project_context = null;
     report.removedProjectParts.push("remaining project context (including rules)");
     refresh();
   }
-  for (const item of [latestAssistant, latestUser]) {
-    if (fits()) break;
-    if (item && items.includes(item)) removeMessage(item);
+  for (const item of [earlierUser, latestAssistant, latestUser]) {
+    if (fits() || preserveIfFits()) break;
+    if (item) removeMessage(item);
   }
   if (!fits()) {
     // After exhausting optional background, even the preferred full-answer

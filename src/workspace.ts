@@ -4,7 +4,7 @@ import { PreviewPanel } from "./preview.js";
 import { panelHeader, WORKSPACE_PAGES, type WorkspacePage } from "./panel-layout.js";
 import { quickPanelHeight, workspaceFrame, workspaceLayout, workspaceOverlayWidth, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
 import { fittingKeyHints, formatBindingKey } from "./key-hints.js";
-import { PromptInput } from "./prompt-input.js";
+import { makePromptInput, type PromptInput } from "./prompt-input.js";
 import { READING_WIDTH, sanitizeTerminalText } from "./presentation.js";
 import type { AnimateRun } from "./ui/run-spinner.js";
 import { TaskPanel, type TaskPanelActions, type TaskPanelPosition } from "./task-panel.js";
@@ -27,7 +27,8 @@ interface WorkspaceActions {
   /** No save capability means this record is an adopted snapshot, never a selection target. */
   draftPreferences?(id?: number, original?: boolean, submitted?: boolean): {
     selected: SelectedPreference[];
-    save?(selected: SelectedPreference[]): string | undefined;
+    temporaryInstruction?: string;
+    save?(selected: SelectedPreference[], temporaryInstruction?: string): string | undefined;
     audit?: PreferenceAudit;
     nextRun?: boolean;
   } | undefined;
@@ -145,15 +146,7 @@ export class RefineWorkspace implements Component, Focusable {
   }
 
   private makeInput(): PromptInput {
-    const theme = this.theme;
-    return new PromptInput(this.tui, {
-      borderColor: (text) => theme.fg("borderMuted", text),
-      selectList: {
-        selectedPrefix: (text) => theme.fg("accent", text), selectedText: (text) => theme.fg("accent", text),
-        description: (text) => theme.fg("muted", text), scrollInfo: (text) => theme.fg("muted", text),
-        noMatch: (text) => theme.fg("warning", text),
-      },
-    });
+    return makePromptInput(this.tui, this.theme);
   }
 
   get focused(): boolean { return this.hasFocus; }
@@ -207,11 +200,11 @@ export class RefineWorkspace implements Component, Focusable {
     const save = submitted ? undefined : target.save;
     const session = !submitted && !save ? this.actions.sessionPreferences : undefined;
     this.preferencePanel = new PreferencePanel(this.tui, this.theme, this.keys, options.repository,
-      session ? [] : target.selected, "", options.maxChars, {
+      session ? [] : target.selected, target.temporaryInstruction ?? "", options.maxChars, {
         session,
         audit: submitted ? target.audit : undefined,
-        updateSelection: save && ((selected) => {
-          const error = save(selected);
+        updateSelection: save && ((selected, temporaryInstruction) => {
+          const error = save(selected, temporaryInstruction);
           if (!error) this.taskPanel?.setNotice("", "muted");
           return error;
         }),

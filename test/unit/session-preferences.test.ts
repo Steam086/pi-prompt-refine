@@ -47,7 +47,7 @@ describe("session preference overrides", () => {
     expect(target.read(library)).toMatchObject([{ id: second.id, selectionSource: "global-default" }]);
     expect(target.change(library, { kind: "set", key: preferenceKey(first), enabled: true })).toBeUndefined();
     const selected = target.read(library);
-    expect(selected).toMatchObject([{ id: first.id }]); expect(selected[0]?.selectionSource).toBeUndefined();
+    expect(selected).toMatchObject([{ id: first.id, selectionSource: "session-override" }]);
     expect(target.change(library, { kind: "clear" })).toBeUndefined();
     expect(target.read(library)).toEqual([]);
     expect(target.change(library, { kind: "inherit", key: preferenceKey(second) })).toBeUndefined();

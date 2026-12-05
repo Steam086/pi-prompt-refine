@@ -55,6 +55,11 @@ describe("request budget diagnostics", () => {
     controller.capturePreparedInput(first.request.requestId, first.request.generation, "Full packet");
     controller.captureBudget(first.request.requestId, first.request.generation, report, "Reduced packet");
     expect(controller.getState().budget).toEqual(report);
+    expect(controller.getTaskDisplayRecords()[0]?.input.contextAudit?.stage).toContain("awaiting Provider");
+    controller.markRequestStage(first.request.requestId, first.request.generation, "attempted");
+    expect(controller.getTaskDisplayRecords()[0]?.input.contextAudit?.stage).toBe("Provider client call attempted");
+    controller.markRequestStage(first.request.requestId, first.request.generation, "responded");
+    expect(controller.getTaskDisplayRecords()[0]?.input.contextAudit?.stage).toBe("Provider returned an HTTP response");
     first.pending.resolve(success("Result")); await flushPromises();
     expect(controller.getCandidate()).toMatchObject({ preparedInput: "Full packet", sentInput: "Reduced packet", budget: report });
     controller.rerunRecord(first.request.recordId, { provider: "other", id: "larger" });
@@ -62,11 +67,14 @@ describe("request budget diagnostics", () => {
     expect(second.request.preparedInput).toBe("Full packet");
     expect(second.request.budget).toBeUndefined();
     expect(second.request.sentInput).toBeUndefined();
+    expect(second.request.requestStage).toBeUndefined();
     controller.captureBudget(second.request.requestId, second.request.generation, { ...report, status: "ok", removedMessages: 0 }, "Full packet");
     // Background work cannot overwrite the applied candidate's warning.
     expect(controller.getState().budget).toEqual(report);
     controller.stopRequest(second.request.recordId);
     controller.captureBudget(second.request.requestId, second.request.generation, { ...report, status: "blocked" });
+    controller.markRequestStage(second.request.requestId, second.request.generation, "responded");
+    expect(controller.getRecord(second.request.recordId)?.input.requestStage).toBeUndefined();
     expect(controller.getRecord(second.request.recordId)?.input.budget?.status).toBe("ok");
     second.pending.resolve(success("Late")); await flushPromises();
   });
@@ -85,6 +93,7 @@ describe("request budget diagnostics", () => {
     expect(controller.getState()).toMatchObject({ phase: "error", error: "budget", budget: { status: "blocked" } });
     expect(controller.getCandidate()?.text).toBe("Previous");
     expect(controller.getHistory().at(-1)).toMatchObject({ status: "error", error: "budget" });
+    expect(controller.getTaskDisplayRecords().at(-1)?.input.contextAudit?.stage).toBe("Preflight blocked the request");
   });
 });
 

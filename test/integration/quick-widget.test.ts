@@ -147,6 +147,13 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(lines()).toHaveLength(compact);
     input("v");
     expect(lines()).toHaveLength(compact);
+    if (kind === "draft") {
+      expect(screen()).toContain("Full requirements");
+      input("\x1b[F");
+      expect(screen()).toContain("End of custom instructions.");
+      input("\x1b");
+      expect(screen()).toContain("Search: Dock choice");
+    }
 
     input("\x1b[H");
     input(kind === "draft" ? "o" : "\r");

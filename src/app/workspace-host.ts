@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { mountQuick, type QuickSelection } from "./quick-session.js";
 import { quickTarget } from "../quick-preview.js";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
@@ -253,7 +254,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           };
           let name = modelName(input.model);
           staged = mountDraftRequest({ initial: input.preferences ?? [], repository: preferenceRepository(ctx),
-            tui, theme, keys: keybindings, placement, cancel: () => finish(),
+            tui, theme, keys: keybindings, placement, maxChars: () => actions.preferences?.maxChars ?? Infinity, cancel: () => finish(),
             model: () => ({ name, thinking: choice?.thinking, selected: !!choice || !!input.model.id }),
             chooseModel: () => chooseModel({ kind: "draft", selected: choice, thinking, select: (next) => {
               if (closed || !current()) return;
@@ -261,7 +262,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               name = modelName(next.model);
               thinking.set(modelKey(next.model), next.thinking);
             } }),
-            submit: (selected, fromChecklist) => {
+            submit: (selected, temporaryInstruction, fromChecklist) => {
               if (!current() || ctx.ui.getEditorText() !== draft) {
                 return "The draft or conversation changed. Close and reopen Refine.";
               }
@@ -269,7 +270,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
                 position.selectedId, remembered, position.selectedTaskId);
               // Admission can synchronously refresh the view after rebasing the foreground.
               currentDraftContext = undefined;
-              const result = match ? { id: match.id } : requests.startDraftRequest(ctx, input, choice, selected);
+              const editedRequirements = !!temporaryInstruction.trim() || !isDeepStrictEqual(selected, input.preferences ?? []);
+              const result = match && !editedRequirements ? { id: match.id } : requests.startDraftRequest(ctx, input, choice, selected, temporaryInstruction);
               if ("error" in result) { currentDraftContext = current; return result.error; }
               staged?.dispose();
               staged = undefined;

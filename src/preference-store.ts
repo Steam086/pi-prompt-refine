@@ -36,6 +36,16 @@ export const BUILTIN_PREFERENCES: readonly RevisionPreference[] = [
     body: "Work independently toward the requested outcome. Continue past intermediate findings and setbacks while a useful next step remains within the authorized scope and the user's limits. Take that step rather than merely suggesting it. Finish when the outcome is achieved or further work is unlikely to improve it materially. If progress requires a user decision or additional authorization, stop and explain what is needed.",
     metadata: { kind: "task", activation: "manual", description: "Continue through intermediate steps without pausing for confirmation. Stop when further work would not help or needs your input." },
   },
+  {
+    scope: "builtin", id: "evidence-based", version: 1, name: "Evidence-based",
+    body: "Support material conclusions with identifiable evidence already supplied or obtainable within the task's existing authorization. Cite the relevant file, section, log excerpt, or source when it helps the user verify a claim. Distinguish observations, inferences, and unresolved assumptions. Do not invent sources, measurements, or completed checks, add redundant verification, or expand the task into browsing, tool use, experiments, or implementation. Omit unnecessary citations for translation, formatting, or strictly specified answer formats.",
+    metadata: { kind: "task", activation: "manual", description: "Ground material conclusions in identifiable evidence and distinguish observations from inferences." },
+  },
+  {
+    scope: "builtin", id: "what-changed", version: 1, name: "What Changed",
+    body: "In the user's conversational language, describe up to three substantive changes visible in the prompt. Compare the draft with the candidate on initial Refine and the previous candidate with the final prompt on Revise. Report only changes relevant to the request. Do not restate the task, certify correctness or completeness, invent requirements, or suggest future work. If this revision only requests notes or there is no substantive change, say so in one short sentence. Keep this note out of the prompt.",
+    metadata: { kind: "result", activation: "manual", description: "Review substantive wording or scope changes made by this refinement." },
+  },
 ];
 
 export const PREFERENCE_MAX_BYTES = 1024 * 1024;

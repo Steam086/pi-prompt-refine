@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { buildRefineInput } from "../../src/context.js";
+import { DEFAULT_CONFIG } from "../../src/config.js";
 import { type RefineCompletion, type RefineRequest } from "../../src/controller.js";
 import { input, model, setup } from "../support/controller.js";
 import { deferred, FakeScheduler, flushPromises, success } from "../support/helpers.js";
@@ -53,6 +55,35 @@ describe("multi-model task history", () => {
     history[0]!.candidate!.text = "mutated";
     expect(controller.getHistory()[0]?.candidate?.text).toBe("Refined");
     expect(history[1]).toMatchObject({ kind: "revise", parentId: history[0]!.id, taskId: history[0]!.taskId });
+  });
+
+  it("keeps Retry on the submitted requirements and invalidates listing snapshots only for explicitly changed references", async () => {
+    const complete = vi.fn(async (_request: RefineRequest) => success("Result"));
+    const { controller } = setup(complete);
+    const temporaryInstruction = "Keep wording from @first/.";
+    const original = input("Original", {
+      temporaryInstruction, editingInstruction: temporaryInstruction,
+      project: { cwd: "/mock", snapshot: { text: "Rules", warnings: [], instructionCount: 1, skillCount: 0 },
+        config: structuredClone(DEFAULT_CONFIG.projectContext) },
+    });
+    const frozen = buildRefineInput(original.draft, original.history, "Baseline listings", undefined, original.editingInstruction);
+    controller.trigger(original);
+    controller.capturePreparedInput(controller.getState().requestId, controller.getGeneration(), frozen);
+    await flushPromises();
+    const run = controller.getHistory()[0]!;
+    const update = (text: string) => controller.updateNextRunPreferences(run.id, controller.getTaskVersion(run.taskId), [], text);
+
+    expect(typeof update("Rephrase @first/.")).toBe("number");
+    expect(controller.runOriginal(run.id, model).kind).toBe("started"); await flushPromises();
+    const next = complete.mock.calls[1]![0];
+    expect(JSON.parse(next.preparedInput!)).toMatchObject({ project_context: "Baseline listings", editing_instruction: "Rephrase @first/." });
+
+    expect(typeof update("Rephrase @second/.")).toBe("number");
+    expect(controller.runOriginal(run.id, model).kind).toBe("started"); await flushPromises();
+    expect(complete.mock.calls[2]![0]).toMatchObject({ temporaryInstruction: "Rephrase @second/.", preparedInput: undefined, history: original.history });
+
+    expect(controller.rerunRecord(run.id, model).kind).toBe("started"); await flushPromises();
+    expect(complete.mock.calls[3]![0]).toMatchObject({ temporaryInstruction, preparedInput: frozen });
   });
 
   it("archives manual edits without losing raw model output or inventing request usage", async () => {
