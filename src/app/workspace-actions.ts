@@ -9,7 +9,7 @@ import type { HistoryStorageStatus } from "../history-store.js";
 import type { TuiOperations } from "../adapters/tui-operations.js";
 import type { RefineWorkspace } from "../workspace.js";
 import type { RevisionDraft } from "../revision-preferences.js";
-import type { TaskPanelPosition } from "../task-panel.js";
+import type { TaskPanelActions, TaskPanelPosition } from "../task-panel.js";
 import type { createRequestFlows } from "./request-flows.js";
 import type { createConfigService, OptimizationPromptChange } from "./config-service.js";
 import type { SessionPreferences } from "./session-preferences.js";
@@ -42,7 +42,7 @@ interface WorkspaceMount {
   ctx: ExtensionContext;
   sessionId: string;
   isClosed(): boolean;
-  returnsToDraft(): boolean;
+  editorDraft: TaskPanelActions["editorDraft"];
   position: TaskPanelPosition;
   onRevisionRun?(id: number): void;
   openModelPicker(id?: number, origin?: "settings"): void;
@@ -55,7 +55,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
   // Runtime-only drafts survive overlay mounts, but never enter history persistence.
   const inputDrafts = new Map<string, string>();
   const revisionDrafts = new Map<string, RevisionDraft>();
-  return ({ ctx, sessionId, isClosed, position, returnsToDraft,
+  return ({ ctx, sessionId, isClosed, position, editorDraft,
     openModelPicker, onRevisionRun, finish }: WorkspaceMount): WorkspaceOptions => {
     const runRecord = (id: number) => {
       if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return;
@@ -161,7 +161,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
       taskPosition: position,
       tasks: {
         records: () => controller.getTaskDisplayRecords(),
-        returnsToDraft,
+        editorDraft,
         elapsedSeconds: (id) => controller.getRunElapsed(id),
         launchModel: () => controller.getModel() ? displayModel(controller.getModel()!) : "No model",
         showOptimizerQuota,

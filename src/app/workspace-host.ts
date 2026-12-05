@@ -198,11 +198,18 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         };
         const openModelPicker = (id?: number, origin?: "settings") => chooseModel(id === undefined ? { kind: origin ?? "default" }
           : { kind: "run", id, follow: (next) => { if (!closed) quick?.followRun(next); } });
+        const backFromWorkspace = () => {
+          draftInWorkspace = false;
+          quick?.back();
+          syncFocus();
+          tui.requestRender();
+        };
+        const editorDraft = quickEntry?.kind === "draft-request" ? { text: quickEntry.draft, resume: backFromWorkspace } : undefined;
         const position = taskPositions.get(sessionId) ?? {};
         taskPositions.set(sessionId, position);
         const actions = workspaceActions({
           ctx, sessionId, isClosed: () => closed,
-          position, openModelPicker, returnsToDraft: () => draftInWorkspace,
+          position, openModelPicker, editorDraft: () => draftInWorkspace ? editorDraft : undefined,
           onRevisionRun: (id) => quick?.followRun(id), finish: (value) => finish(value),
         });
         const workspace = new RefineWorkspace(panel, tui, theme, keybindings, actions, (text) => {
@@ -263,7 +270,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             model: () => ({ name, thinking: choice?.thinking, selected: !!choice || !!input.model.id }),
             openWorkspace: () => {
               draftInWorkspace = true;
-              workspace.openTasks();
+              workspace.openTasks(true);
               syncFocus();
               acknowledge(sessionId);
             },
@@ -358,11 +365,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               return;
             }
             const leaveWorkspace = () => {
-              if ((!draftInWorkspace && !quick) || (shortcut && matchesKey(data, shortcut))) { finish(); return; }
-              draftInWorkspace = false;
-              quick?.back();
-              syncFocus();
-              tui.requestRender();
+              if ((!draftInWorkspace && !quick) || (shortcut && matchesKey(data, shortcut))) finish();
+              else backFromWorkspace();
             };
             const handled = workspace.handleInput(data);
             if (handled === "close") { leaveWorkspace(); return; }

@@ -130,9 +130,9 @@ wait_for 'Offline reviewer · off'
 wait_for 'Preferences · Minimal Changes'
 [[ $(frame) == "$draft_frame" ]]
 key w
-wait_for 'Draft in Pi editor'
-wait_for 'Esc Back to draft'
-key Escape
+wait_for "$original · In Pi editor"
+wait_for 'Esc Back to draft · Enter Continue draft'
+key Enter
 wait_for '❯ Refine draft'
 wait_for 'Offline reviewer · off'
 wait_for 'Preferences · Minimal Changes'

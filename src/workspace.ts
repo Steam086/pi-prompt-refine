@@ -280,7 +280,7 @@ export class RefineWorkspace implements Component, Focusable {
   }
   isSettings(): boolean { return this.mode === "context"; }
   keepsOpenOnIdle(): boolean { return this.isSettings() || this.cancellingOriginal; }
-  openTasks(): void { this.taskPanel?.openList(); this.switchMode("main"); }
+  openTasks(focusEditorDraft = false): void { this.taskPanel?.openList(focusEditorDraft); this.switchMode("main"); }
 
   openResult(fromTasks = false): void { this.returnToTasks = fromTasks; this.switchMode("result"); }
 

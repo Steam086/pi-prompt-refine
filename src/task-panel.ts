@@ -15,9 +15,14 @@ import { renderTaskDocument, type TaskDocument } from "./ui/task-documents.js";
 import type { AnimateRun } from "./ui/run-spinner.js";
 import { renderInactivePreferences, renderTaskPreferences } from "./ui/task-preferences.js";
 
+interface EditorDraft {
+  text: string;
+  resume(): void;
+}
+
 export interface TaskPanelActions {
   records(): readonly TaskDisplayRecord[];
-  returnsToDraft?(): boolean;
+  editorDraft?(): EditorDraft | undefined;
   elapsedSeconds?(id: number): number | undefined;
   appliedId(): number | undefined;
   activate(id: number): boolean;
@@ -47,10 +52,12 @@ export interface TaskPanelPosition {
 }
 
 const EARLIER = "earlier";
-type ListRow = Row | typeof EARLIER;
+const EDITOR_DRAFT = "editor-draft";
+type ListRow = Row | typeof EARLIER | typeof EDITOR_DRAFT;
 
 interface TaskEntries {
   source: readonly TaskDisplayRecord[];
+  editorDraft?: EditorDraft;
   rows: ListRow[];
   positions: Map<string, number>;
   prompts: number;
@@ -66,6 +73,7 @@ export class TaskPanel {
   ownsInput(): boolean { return !!this.deletion || !!this.document || this.preferenceFocus; }
   private preferenceFocus = false;
   private earlierFocused = false;
+  private editorDraftFocused = false;
   // A view opened while current may outlive its round. Keep only that view,
   // not archived tree rows, until the user explicitly leaves it.
   private viewedRow?: Row;
@@ -80,7 +88,7 @@ export class TaskPanel {
   private original = false;
   private viewport = 1;
   private listCapacity?: number;
-  private listViewport?: { selectionKey: string; height: number; showRunMeta: boolean };
+  private listViewport?: { selectionKey: string; height: number; showRunMeta: boolean; topRowKey?: string };
   private top = 0;
   private navigationDirection = 1;
   private readonly projections = new Map<boolean, TaskEntries>();
@@ -112,7 +120,9 @@ export class TaskPanel {
   /** Initial tree/summary demand only. Never select, render or clamp a live pane. */
   preferredBodyHeight(innerWidth: number): number {
     const entries = this.entries();
-    const row = this.rowAt(entries, this.selectionKey()) ?? this.defaultRow(entries);
+    const key = this.selectionKey();
+    const row = this.rowAt(entries, key) ?? this.defaultRow(entries);
+    if (key === EDITOR_DRAFT || row === EDITOR_DRAFT) return entries.rows.length;
     if (!row || row === EARLIER) return this.renderEmptyBody(innerWidth, Infinity, !this.referenceOnly && !!this.actions.editOriginal).length;
     const rightWidth = innerWidth >= 72 ? innerWidth - Math.min(innerWidth >= 120 ? 48 : 36, Math.floor(innerWidth / 3)) - 3 : innerWidth;
     const inline = this.inline(row);
@@ -125,11 +135,12 @@ export class TaskPanel {
     this.rowLines = new WeakMap();
   }
   setNotice(text: string, color: "muted" | "warning" | "error" = "muted"): void { this.notice = text; this.noticeColor = color; }
-  openList(): void {
+  openList(focusEditorDraft = false): void {
     this.inspecting = false; this.compareId = undefined; this.singlePane = false;
     this.reading = false; this.preferenceFocus = false; this.original = false; this.document = undefined;
-    if (this.retainedEarlier) this.viewedRow = undefined;
+    if (this.retainedEarlier || focusEditorDraft) this.viewedRow = undefined;
     this.retainedEarlier = false;
+    this.editorDraftFocused = focusEditorDraft;
   }
   /** Preserve the source and reading position while a revision owns focus. */
   snapshot(referenceOnly = false): TaskPanel {
@@ -138,7 +149,7 @@ export class TaskPanel {
       candidate: record.candidate && { ...record.candidate },
     })));
     const appliedId = this.actions.appliedId();
-    const panel = new TaskPanel({ ...this.actions, elapsedSeconds: undefined, inlinePreferences: undefined,
+    const panel = new TaskPanel({ ...this.actions, elapsedSeconds: undefined, inlinePreferences: undefined, editorDraft: undefined,
       records: () => records, appliedId: () => appliedId },
       this.theme, this.rows, this.keys, this.earlierExpanded, structuredClone(this.position), this.layout);
     panel.referenceOnly = referenceOnly;
@@ -155,7 +166,7 @@ export class TaskPanel {
     this.earlierExpanded = true;
     const entries = this.entries();
     const previousRow = this.rowAt(entries, previous);
-    const firstEarlier = entries.rows.find(row => row !== EARLIER && row.record.archivedAt !== undefined);
+    const firstEarlier = entries.rows.find(row => typeof row !== "string" && row.record.archivedAt !== undefined);
     this.select(focusEarlier && previousRow?.record.archivedAt === undefined && firstEarlier ? firstEarlier
       : previousRow ?? this.defaultRow(entries));
   }
@@ -170,8 +181,9 @@ export class TaskPanel {
     if (other?.record.candidate && other.record.id !== selected.record.id && other.record.taskId === selected.record.taskId) return other;
   }
   private entries(expanded = this.earlierExpanded, history = this.actions.records()): TaskEntries {
+    const editorDraft = this.actions.editorDraft?.();
     const cached = this.projections.get(expanded);
-    if (cached?.source === history) return cached;
+    if (cached?.source === history && cached.editorDraft === editorDraft) return cached;
     const groupRows = (groups: TaskDisplayRecord[][]) => groups.flatMap((records) => {
       const source = selectTaskOriginal(records)!;
       const children = records.filter((r) => r.status !== "unsent").sort((a, b) => b.id - a.id);
@@ -182,12 +194,12 @@ export class TaskPanel {
     const currentRows = groupRows(current);
     const older = history.filter((record) => record.archivedAt !== undefined);
     const earlierCount = new Set(older.map((record) => record.taskId)).size;
-    const rows: ListRow[] = [...currentRows];
+    const rows: ListRow[] = editorDraft ? [EDITOR_DRAFT, ...currentRows] : [...currentRows];
     if (earlierCount) {
       rows.push(EARLIER);
       if (expanded) rows.push(...groupRows(taskGroups(older, true)));
     }
-    const entries = { source: history, rows, prompts: current.length, runs: currentRows.length - current.length,
+    const entries = { source: history, editorDraft, rows, prompts: current.length, runs: currentRows.length - current.length,
       positions: new Map(rows.map((row, index) => [this.rowKey(row), index])),
       earlierCount, earlierPending: older.filter(pending).length };
     // Published journal snapshots are immutable. Other readers may update rows in place.
@@ -195,16 +207,17 @@ export class TaskPanel {
     return entries;
   }
   private rowKey(row: ListRow): string {
-    return row === EARLIER ? EARLIER : row.original ? taskId(row.record.taskId) : runId(row.record.id);
+    return typeof row === "string" ? row : row.original ? taskId(row.record.taskId) : runId(row.record.id);
   }
   private selectionKey(): string {
+    if (this.editorDraftFocused && this.actions.editorDraft?.()) return EDITOR_DRAFT;
     if (this.earlierFocused && this.position.selectedId === undefined) return EARLIER;
     return this.position.selectedTaskId !== undefined ? taskId(this.position.selectedTaskId)
       : this.position.selectedId !== undefined ? runId(this.position.selectedId) : "";
   }
   private rowAt(entries: TaskEntries, key: string): Row | undefined {
     const row = entries.rows[entries.positions.get(key) ?? -1];
-    return row === EARLIER ? undefined : row;
+    return typeof row === "string" ? undefined : row;
   }
   private defaultRow(entries: TaskEntries): ListRow | undefined {
     const appliedId = this.actions.appliedId();
@@ -219,11 +232,14 @@ export class TaskPanel {
     return elapsedSeconds === row.record.elapsedSeconds ? row : { ...row, record: { ...row.record, elapsedSeconds } };
   }
   private select(row: ListRow | undefined): void {
-    const record = row === EARLIER ? undefined : row;
-    this.earlierFocused = row === EARLIER;
-    this.position.selectedTaskId = record?.original ? record.record.taskId : undefined;
-    this.position.selectedId = record?.record.id;
-    this.position.scroll = record ? this.position.scrolls?.[this.rowKey(record)] ?? 0 : 0;
+    const record = typeof row === "string" ? undefined : row;
+    this.editorDraftFocused = row === EDITOR_DRAFT;
+    if (!this.editorDraftFocused) {
+      this.earlierFocused = row === EARLIER;
+      this.position.selectedTaskId = record?.original ? record.record.taskId : undefined;
+      this.position.selectedId = record?.record.id;
+      this.position.scroll = record ? this.position.scrolls?.[this.rowKey(record)] ?? 0 : 0;
+    }
     this.original = false;
     this.viewedRow = record;
     this.viewedCurrent = !!record && record.record.archivedAt === undefined;
@@ -231,7 +247,7 @@ export class TaskPanel {
   }
   private selected(entries = this.entries()): Row | undefined {
     const key = this.selectionKey();
-    if (key === EARLIER && entries.earlierCount) return;
+    if (key === EDITOR_DRAFT || key === EARLIER && entries.earlierCount) return;
     let row = this.rowAt(entries, key);
     if (row?.record.archivedAt !== undefined && this.viewedRow && this.rowKey(this.viewedRow) === key &&
       (this.viewedCurrent || this.retainedEarlier)) {
@@ -251,7 +267,7 @@ export class TaskPanel {
     if (!row) {
       const fallback = this.defaultRow(entries);
       if (fallback !== undefined || key) this.select(fallback);
-      row = fallback === EARLIER ? undefined : fallback;
+      row = typeof fallback === "string" ? undefined : fallback;
     }
     this.viewedRow = row;
     this.viewedCurrent = !!row && row.record.archivedAt === undefined;
@@ -410,7 +426,8 @@ export class TaskPanel {
       return true;
     }
     if (this.keys.matches(data, "tui.select.confirm")) {
-      if (!this.inspecting && this.selectionKey() === EARLIER && entries.earlierCount) {
+      if (this.selectionKey() === EDITOR_DRAFT) entries.editorDraft?.resume();
+      else if (!this.inspecting && this.selectionKey() === EARLIER && entries.earlierCount) {
         this.earlierExpanded = !this.earlierExpanded;
       } else if (!this.inspecting && row && this.canOptimize(row)) {
         this.runOriginal(row);
@@ -575,6 +592,7 @@ export class TaskPanel {
       inspecting: this.inspecting, reading: this.reading, retainedEarlier: this.retainedEarlier,
       compareId: this.compareId, inline: !!this.inline(row), preferences: this.canOpenPreferences(row),
       earlier: this.selectionKey() === EARLIER, audit: !!this.actions.auditPreferences,
+      editorDraft: this.selectionKey() === EDITOR_DRAFT ? "selected" : this.actions.editorDraft?.() ? "available" : undefined,
       sessionPreferences: this.actions.sessionPreferences,
       revise: !!this.actions.revise, deleteRecords: !!this.actions.deleteRecords, expansion: document.kind === "help" ? this.expansionHint?.() : undefined,
     }, this.theme, this.content);
@@ -587,24 +605,27 @@ export class TaskPanel {
     const { rows, positions } = entries;
     const selectionKey = this.selectionKey();
     const viewport = this.listViewport;
-    const rowHeight = (row: ListRow) => showRunMeta && row !== EARLIER && !row.original ? 2 : 1;
+    const previousTop = entries.editorDraft && viewport?.topRowKey === EDITOR_DRAFT ? EDITOR_DRAFT : this.position.topRowKey;
+    const rowHeight = (row: ListRow) => showRunMeta && typeof row !== "string" && !row.original ? 2 : 1;
     const hasGap = (index: number, row: ListRow) => showRunMeta && index > 0 && rows[index - 1] !== EARLIER
-      && (row === EARLIER || row.original);
+      && (typeof row === "string" || row.original);
     const { start, end } = selectionRange(rows.length, positions.get(selectionKey) ?? 0, height,
-      positions.get(this.position.topRowKey ?? "") ?? this.top, this.navigationDirection, {
+      positions.get(previousTop ?? "") ?? this.top, this.navigationDirection, {
         first: (index) => rowHeight(rows[index]!),
         next: (index) => rowHeight(rows[index]!) + Number(hasGap(index, rows[index]!)),
-        preserveStart: !!this.position.topRowKey && (!viewport ||
+        preserveStart: !!previousTop && (!viewport ||
           viewport.selectionKey === selectionKey && viewport.height === height && viewport.showRunMeta === showRunMeta),
       });
-    this.listViewport = { selectionKey, height, showRunMeta };
     this.listCapacity = Math.max(1, end - start);
     this.top = start;
     const topRow = rows[start];
-    this.position.topRowKey = topRow && this.rowKey(topRow);
+    const topRowKey = topRow && this.rowKey(topRow);
+    this.listViewport = { selectionKey, height, showRunMeta, topRowKey };
+    if (topRowKey !== EDITOR_DRAFT) this.position.topRowKey = topRowKey;
     return rows.slice(start, end).flatMap((row, offset) => {
       const gap = offset > 0 && hasGap(start + offset, row) ? [""] : [];
       if (row === EARLIER) return [...gap, this.earlierHeading(entries, width, showCursor)];
+      if (row === EDITOR_DRAFT) return [...gap, this.renderEditorDraft(entries.editorDraft!.text, width, selectionKey === row, showCursor)];
       const active = row === selected;
       const elapsed = rowHeight(row) > 1 ? this.elapsedSeconds(row.record) : undefined;
       let cache = this.rowLines.get(row);
@@ -671,13 +692,21 @@ export class TaskPanel {
     const clipped = clip(sanitizeTerminalText(detail), leftWidth - visibleWidth(continuation));
     return [highlight(title), highlight(this.content.muted(continuation) + this.theme.fg("muted", clipped))];
   }
+  private renderEditorDraft(text: string, width: number, active: boolean, showCursor: boolean): string {
+    const firstLine = text.trimStart().split(/\r?\n/, 1)[0]!;
+    const excerpt = sanitizeTerminalText(firstLine).replace(/\s+/g, " ").trim();
+    const marker = width < 4 ? "" : active && showCursor ? this.theme.fg("accent", this.theme.bold("›")) + " " : "  ";
+    const label = width >= 25 ? " · In Pi editor" : width >= 18 ? " · Pi editor" : width >= 9 ? " · Pi" : "";
+    const title = truncateToWidth(excerpt, width - visibleWidth(marker + label), "…");
+    const line = marker + this.theme.fg("text", active ? this.theme.bold(title) : title) + this.content.muted(label);
+    return active ? this.theme.bg("selectedBg", line + " ".repeat(width - visibleWidth(line))) : line;
+  }
   private renderEmptyBody(width: number, height: number, showNewDraft: boolean, center = false): readonly string[] {
-    const editorDraft = this.actions.returnsToDraft?.();
-    const title = wrapTextWithAnsi(editorDraft ? "Draft in Pi editor" : "No current prompts.", width).map(line => this.theme.fg("text", line));
+    const title = wrapTextWithAnsi("No current prompts.", width).map(line => this.theme.fg("text", line));
     const body = [...title];
     if (showNewDraft) {
       const action = this.theme.fg("accent", this.theme.bold("n") + (width >= 11 ? " New draft" : width >= 5 ? " New" : ""));
-      if (center && !editorDraft) {
+      if (center) {
         const guide = wrapTextWithAnsi("Refine a prompt or create a new draft.", width);
         if (height >= title.length + guide.length + 3) body.push("", ...guide.map(line => this.content.muted(line)), "");
       }
@@ -722,8 +751,9 @@ export class TaskPanel {
     }
     const tabs = workspaceTabs(layout, "Prompts", this.theme);
     const entries = this.entries();
-    const { rows, prompts, runs, earlierCount } = entries;
+    const { rows, prompts, runs, earlierCount, editorDraft } = entries;
     const selected = this.selected(entries);
+    const editorDraftFocused = this.selectionKey() === EDITOR_DRAFT;
     const inline = this.inline(selected);
     this.actions.inlinePreferences?.setTarget(inline ? selected!.record.id : undefined, this.preferenceFocus);
     if (inline && this.preferenceFocus && selected) return renderTaskPreferences(selected, inline, layout, tabs, this.theme, this.content,
@@ -733,12 +763,13 @@ export class TaskPanel {
     const previewDetails = this.inspecting && !other && !!selected && !selected.original && !!selected.record.candidate;
     const passiveHints = !this.inspecting && !this.retainedEarlier && !this.referenceOnly;
     const earlierFocused = this.selectionKey() === EARLIER && earlierCount > 0;
-    const action = earlierFocused ? this.earlierExpanded ? "Collapse" : "Expand" : this.canOptimize(selected) ? "Optimize" : "Inspect";
+    const action = editorDraftFocused ? "Continue draft"
+      : earlierFocused ? this.earlierExpanded ? "Collapse" : "Expand" : this.canOptimize(selected) ? "Optimize" : "Inspect";
     const restored = selected?.record.input.contextUnavailable;
     const run = selected && !selected.original ? selected.record : undefined;
     const stop = run && pending(run);
     const actionWidth = layout.innerWidth;
-    const back: KeyHint = ["Esc", !passiveHints ? "Back" : this.actions.returnsToDraft?.()
+    const back: KeyHint = ["Esc", !passiveHints ? "Back" : editorDraft
       ? (actionWidth >= 24 ? "Back to draft" : "Back") : "Close"];
     // Reading the original does not change the action target. Name the result
     // explicitly here, even when the selected result itself is off screen.
@@ -747,16 +778,17 @@ export class TaskPanel {
       : "Editor only";
     const editorAction: KeyHint = ["a", editorHint];
     const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [key === "Enter" ? "↵" : key, label]);
-    const hasPromptRows = prompts > 0 || (this.earlierExpanded && earlierCount > 0);
+    const hasPromptRows = prompts > 0 || (earlierCount > 0 && (this.earlierExpanded || !!editorDraft));
     const split = hasPromptRows && !this.inspecting && !this.retainedEarlier && actionWidth >= 72;
-    const showEmpty = passiveHints && !prompts && (split || !this.reading);
+    const showEmpty = passiveHints && !editorDraft && !prompts && (split || !this.reading);
     const bodyRoom = layout.bodyHeight + Number(layout.footerHeight > 1);
     const newDraftInBody = showEmpty && !!this.actions.editOriginal && bodyRoom > Number(split) + Number(earlierCount > 0);
     const usageHint: KeyHint[] = selected && selected.record.status !== "unsent" ? [["u", "Usage"]] : [];
     let footer: string;
     if (passiveHints) {
-      const primary: KeyHint[] = selected || earlierFocused ? [["Enter", action]] : [];
-      if ((!selected || showEmpty) && !newDraftInBody && this.actions.editOriginal) primary.push(["n", actionWidth >= 44 ? "New draft" : "New"]);
+      const primary: KeyHint[] = selected || earlierFocused || editorDraftFocused ? [["Enter", action]] : [];
+      const newDraft: KeyHint = ["n", actionWidth >= 44 ? "New draft" : "New"];
+      if (!editorDraft && (!selected || showEmpty) && !newDraftInBody && this.actions.editOriginal) primary.push(newDraft);
       if (stop) primary.unshift(["x", "Stop"]);
       if (run?.candidate) primary.push(editorAction);
       const preferences: KeyHint[] = !inline && (selected || this.actions.sessionPreferences) && this.canOpenPreferences(selected)
@@ -766,12 +798,17 @@ export class TaskPanel {
         : selected ? [["Tab", this.reading ? "Select" : "Read  "]] : [];
       const scrollLabel = actionWidth < 86 ? "Scroll" : run?.candidate ? "Scroll result" : "Scroll preview";
       const selectLabel = (actionWidth < 86 ? "Select" : "Select prompt").padEnd(scrollLabel.length);
-      const arrows: KeyHint[] = selected ? [["↑↓", this.reading ? scrollLabel : selectLabel]] : [];
+      const arrows: KeyHint[] = selected || editorDraft && rows.length > 1 ? [["↑↓", this.reading ? scrollLabel : selectLabel]] : [];
+      const create: KeyHint[] = editorDraft && this.actions.editOriginal ? [newDraft] : [];
+      const compactBack: KeyHint = editorDraftFocused && actionWidth < 36 ? ["Esc", actionWidth >= 19 ? "Back" : ""]
+        : actionWidth < 9 || stop && actionWidth < 36 || showEmpty && !newDraftInBody && actionWidth < 16 ? ["Esc", ""] : back;
+      const compactPrimary: KeyHint[] = editorDraftFocused
+        ? [["↵", actionWidth >= 36 ? action : actionWidth >= 14 ? "Continue" : ""]]
+        : showEmpty && !newDraftInBody && actionWidth < 16 && this.actions.editOriginal
+          ? [["n", actionWidth < 11 ? "" : "New"], ...compact(primary.filter(([key]) => key !== "n"))] : compact(primary);
       footer = passiveHeaderHints(
-        [back, ...primary, ["?", "Help"], ...focus, ...arrows, ...usageHint, ...preferences, ...storage, ["←→", "Tabs"]],
-        [actionWidth < 9 || stop && actionWidth < 36 || showEmpty && !newDraftInBody && actionWidth < 16 ? ["Esc", ""] : back,
-          ...(showEmpty && !newDraftInBody && actionWidth < 16 && this.actions.editOriginal
-            ? [["n", actionWidth < 11 ? "" : "New"] as const, ...compact(primary.filter(([key]) => key !== "n"))] : compact(primary)), ["?", "Help"],
+        [back, ...primary, ...create, ["?", "Help"], ...focus, ...arrows, ...usageHint, ...preferences, ...storage, ["←→", "Tabs"]],
+        [compactBack, ...compactPrimary, ...create, ["?", "Help"],
           ["←→", actionWidth < 34 ? "" : "Tabs"], ...focus, ...arrows, ...usageHint, ...preferences, ...storage], actionWidth, this.theme);
     } else {
       const primary: KeyHint[] = !selected ? [["n", "New"]] : [
@@ -824,7 +861,7 @@ export class TaskPanel {
     const model = passiveHints && !this.notice && action === "Optimize" ? this.refineModelLabel(layout.innerWidth) : "";
     const preference = model && !inline && this.canChoosePreferences(selected)
       ? this.content.muted(this.content.preferenceSummary(selected!.record).replace(/\n/g, " ")) : "";
-    const counts = prompts && selected ? this.content.muted(`${prompts} prompt${prompts === 1 ? "" : "s"} · ${runs} run${runs === 1 ? "" : "s"}`) : "";
+    const counts = prompts && (selected || editorDraftFocused) ? this.content.muted(`${prompts} prompt${prompts === 1 ? "" : "s"} · ${runs} run${runs === 1 ? "" : "s"}`) : "";
     const browseStatus = fittingHints([model, preference, counts].filter(Boolean), layout.innerWidth, separator);
     const identity = this.retainedEarlier && run ? this.theme.fg("text", `#${run.id} ${sanitizeTerminalText(run.input.model.id)}`) : "";
     const status = this.referenceOnly ? this.content.muted("Read-only reference") : this.notice ? feedback
