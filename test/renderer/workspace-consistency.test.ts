@@ -141,9 +141,9 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         const completedSummary = summaryText(completedFrame);
         const resultAt = completedSummary.indexOf("Result 1");
         expect(resultAt).toBeGreaterThan(1);
-        expect(completedSummary.slice(resultAt - 2, resultAt)).toEqual([columns >= 100 ? "› Result · model-1" : "Result · model-1", ""]);
+        expect(completedSummary.slice(resultAt - 2, resultAt)).toEqual(["Result · model-1", ""]);
         expect(completedFrame[resultAt - 2]).toContain(columns >= 100
-          ? theme.getBgAnsi("customMessageBg") + theme.fg("accent", theme.bold("› Result · model-1"))
+          ? theme.getBgAnsi("customMessageBg") + theme.fg("accent", theme.bold("Result · model-1"))
           : theme.fg("text", theme.bold("Result")) + theme.fg("muted", " · ") + theme.fg("text", "model-1"));
         expect(completedFrame[resultAt]).toContain(theme.getFgAnsi("text") + "Result 1");
         if (columns >= 100) {

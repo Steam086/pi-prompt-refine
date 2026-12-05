@@ -129,7 +129,7 @@ describe("short and narrow feedback", () => {
     panel.handleInput("\t"); expect(text(100).split("\n").at(-1)).toContain("↑↓ Select prompt");
   });
 
-  it.each(["dark", "light"])("moves only the fixed headings and footer across repeated Prompts focus changes (%s)", (name) => {
+  it.each(["dark", "light"])("changes heading styles and footer while keeping Prompts aligned (%s)", (name) => {
     const records = Array.from({ length: 24 }, (_, i) => ({ ...record(i + 1, i + 1), archivedAt: 1 }));
     const run = records[11]!;
     run.acceptedAt = 1;
@@ -145,16 +145,26 @@ describe("short and narrow feedback", () => {
       run.candidate!.text = long ? Array.from({ length: 80 }, (_, i) => `Result line ${i} 中文😀`).join("\n") : "Short 中文😀";
       const frame = () => panel.render(width);
       const first = frame();
-      const headingAt = first.findIndex(line => stripVTControlCharacters(line).includes("› Prompt list"));
+      const headingAt = first.findIndex(line => line.includes(divider) && stripVTControlCharacters(line).includes("Prompt list"));
       expect(headingAt).toBeGreaterThanOrEqual(0);
-      expect(first[headingAt]!.split(divider)[0]).toContain(focus);
+      const heading = stripVTControlCharacters(first[headingAt]!);
+      expect(heading.split(" │ ")[0]?.trimEnd()).toBe(" ".repeat(workspaceLayout(width, size.rows).inset) + "Prompt list");
+      expect(heading.split(" │ ")[1]?.trimEnd()).toBe("Result · model-12");
+      const expectFocus = (lines: string[], reading: boolean) => {
+        const [list, preview] = lines[headingAt]!.split(divider);
+        expect(list).toContain(theme.fg(reading ? "muted" : "accent", theme.bold("Prompt list")));
+        expect(preview).toContain(theme.fg(reading ? "accent" : "muted", theme.bold("Result · model-12")));
+        expect(reading ? preview : list).toContain(focus);
+        expect(reading ? list : preview).not.toContain(focus);
+        expect(stripVTControlCharacters(lines[headingAt]!)).toBe(heading);
+      };
+      expectFocus(first, false);
       expect(selectedTreeRow(first, theme)?.split(divider)[0]).toContain(selected);
       expect(first.join("\n")).toContain(theme.fg("success", "✓ Accepted"));
       panel.handleInput("\t");
       if (long) panel.handleInput("\x1b[6~");
       const reading = frame();
-      expect(stripVTControlCharacters(reading[headingAt]!)).toContain("› Result · model-12");
-      expect(reading[headingAt]!.split(divider)[1]).toContain(focus);
+      expectFocus(reading, true);
       if (long) {
         expect(first.join("\n")).toContain("Result line 0");
         expect(reading.join("\n")).not.toContain("Result line 0");
@@ -171,7 +181,7 @@ describe("short and narrow feedback", () => {
         expect(next.map(visibleWidth).every(cells => cells <= width)).toBe(true);
         expect(next.slice(0, headingAt)).toEqual(reading.slice(0, headingAt));
         expect(next.slice(headingAt + 1, -1)).toEqual(reading.slice(headingAt + 1, -1));
-        expect(stripVTControlCharacters(next[headingAt]!)).toContain(i % 2 ? "› Result · model-12" : "› Prompt list");
+        expectFocus(next, i % 2 === 1);
         expect(position).toEqual(positionBefore);
       }
       panel.handleInput("\t");

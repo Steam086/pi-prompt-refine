@@ -130,8 +130,11 @@ wait_for 'Offline reviewer · off'
 wait_for 'Preferences · Minimal Changes'
 [[ $(frame) == "$draft_frame" ]]
 key w
-wait_for "$original · In Pi editor"
-wait_for 'Esc Back to draft · Enter Continue draft'
+wait_for 'In Pi editor'
+wait_for 'Original prompt'
+wait_for "│ $original"
+wait_for 'Esc Back to draft · Enter Continue draft · Tab Read'
+capture workspace-draft
 key Enter
 wait_for '❯ Refine draft'
 wait_for 'Offline reviewer · off'
@@ -143,13 +146,14 @@ wait_for 'Refining'
 wait_for 'm Model'
 capture refining
 key w
-wait_for '› Prompt list'
+wait_for 'Prompt list'
+wait_for 'Tab Read'
 wait_for 'Compare the scheduling options'
 key Tab
-wait_for '› Result · reviewer'
+wait_for 'Result · reviewer'
 wait_for '↑↓ Scroll result'
 key Tab
-wait_for '› Prompt list'
+wait_for 'Tab Read'
 [[ $(count) == 1 ]]
 key Escape
 wait_for 'Compare the scheduling options'

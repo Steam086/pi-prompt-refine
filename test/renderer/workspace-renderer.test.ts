@@ -10,6 +10,7 @@ import { workspaceLayout, workspaceViewport } from "../../src/workspace-overlay.
 import { RefineWorkspace } from "../../src/workspace.js";
 import { getThemeByName } from "../support/pi-theme.js";
 import { createRecordingTerminal } from "../support/recording-terminal.js";
+import { selectedTreeRow } from "../support/task-panel.js";
 
 // Each case drives hundreds of frames through the real Pi diff renderer with captured terminal I/O.
 describe("workspace terminal rendering", () => {
@@ -77,9 +78,9 @@ describe("workspace terminal rendering", () => {
       const initialHeight = initialFrame.length;
       const plain = initialFrame.map(stripVTControlCharacters);
       const back = plain.findIndex((line) => /Esc:? Close/.test(line));
-      const selectedRun = plain.findIndex((line) => line.includes("›"));
+      const selectedRun = selectedTreeRow(initialFrame, theme);
       expect(back).toBeGreaterThanOrEqual(0);
-      expect(selectedRun).toBeGreaterThan(0);
+      expect(selectedRun).toBeDefined();
       const initialRedraws = tui.fullRedraws;
       const clearCalls = vi.mocked(terminal.clearScreen).mock.calls.length;
       writes.length = 0;

@@ -102,7 +102,7 @@ export class TaskContent {
     if (focused !== undefined) {
       const label = `${title} · ${stripVTControlCharacters(model)}`;
       const qualified = label + stripVTControlCharacters(provider);
-      return focusHeading(this.theme, width, (visibleWidth(qualified) + 2 <= width ? qualified : label).replace(/\n/g, " "), focused);
+      return focusHeading(this.theme, width, (visibleWidth(qualified) <= width ? qualified : label).replace(/\n/g, " "), focused, { showMarker: false });
     }
     const heading = this.heading(title) + this.muted(" · ") + model;
     const line = [heading + provider, model + provider, heading].find((label) => visibleWidth(label) <= width) ?? model;
@@ -123,19 +123,19 @@ export class TaskContent {
     const titleText = previewDetails || runPreview ? this.theme.fg("text", sanitizeTerminalText(title)) : this.heading(title);
     const resultPreview = runPreview && record.status === "generated" && !!record.candidate;
     const statusWidth = row.original ? visibleWidth(status) : RUN_BADGE_WIDTH + warningWidth;
-    const besideTitle = visibleWidth(titleText) + statusWidth + 3 + (row.original && headingFocused !== undefined ? 2 : 0) <= width;
+    const besideTitle = visibleWidth(titleText) + statusWidth + 3 <= width;
     if (animation && !row.original && record.status === "generating" && animation.fixedRows > (besideTitle ? 0 : 1) && width > warningWidth + 1) {
       animation.redraw(record.id);
       status = this.styledBadge(record, runSpinnerFrame());
     }
     const header = resultPreview ? [this.resultPreviewHeading(row, width, titleText, headingFocused)]
       : row.original && headingFocused !== undefined
-        ? [focusHeading(this.theme, width, title, headingFocused, { status: besideTitle ? `   ${status}` : "" }), ...(besideTitle ? [] : [status])]
+        ? [focusHeading(this.theme, width, title, headingFocused, { showMarker: false, status: besideTitle ? `   ${status}` : "" }), ...(besideTitle ? [] : [status])]
         : besideTitle
       ? [titleText + (previewDetails ? this.muted(" · ") : " ".repeat(width - visibleWidth(titleText) - visibleWidth(status))) + status]
       : [truncateToWidth(titleText, width, "…"), row.original ? status : truncateToWidth(status, width, "…")];
     if (!row.original && !resultPreview && headingFocused !== undefined) {
-      header.unshift(focusHeading(this.theme, width, "Preview", headingFocused));
+      header.unshift(focusHeading(this.theme, width, "Preview", headingFocused, { showMarker: false }));
     }
     const identityLines = header.length;
     if (row.original && !options.inline && (record.input.preferences?.length || record.status === "unsent" && options.preferences)) {
@@ -194,14 +194,24 @@ export class TaskContent {
     // Run previews use a single reading gap when space permits.
     if (options.taskPreview && row.original && height >= header.length + 5) fixed.push(this.muted("─".repeat(bodyWidth)), "");
     else if (height > fixed.length + 2 || (row.original && height === fixed.length + 2)) fixed.push("");
-    const available = Math.max(1, height - fixed.length);
     // Overflow diagnostics belong to the scrollable document, never a clipped header.
-    const lines = this.wrapped([...header.slice(pinned), ...body].join("\n"), bodyWidth);
+    return this.documentPane(fixed, [...header.slice(pinned), ...body].join("\n"), bodyWidth, height, options.scroll);
+  }
+  editorDraftPane(text: string, width: number, height: number, scroll: number, focused = true): TaskPane {
+    const bodyWidth = Math.min(width, TASK_PREVIEW_READING_WIDTH);
+    const fixed = height > 1 ? [focusHeading(this.theme, width, "Original prompt", focused, { showMarker: false })] : [];
+    if (height >= 6) fixed.push(this.muted("─".repeat(bodyWidth)), "");
+    else if (height >= 3) fixed.push("");
+    return this.documentPane(fixed, this.theme.fg("text", sanitizeTerminalText(text)), bodyWidth, height, scroll);
+  }
+  private documentPane(fixed: string[], text: string, width: number, height: number, scroll: number): TaskPane {
+    const available = Math.max(1, height - fixed.length);
+    const lines = this.wrapped(text, width);
     const maxOffset = Math.max(0, lines.length - available);
-    const offset = Math.min(options.scroll, maxOffset);
+    const offset = Math.min(scroll, maxOffset);
     const visible = lines.slice(offset, offset + available);
     return { lines: [...fixed, ...visible], viewport: available, offsets: [{ reference: false, offset }],
-      documents: [{ reference: false, x: 0, y: fixed.length, width: bodyWidth, lines: visible, offset, maxOffset }] };
+      documents: [{ reference: false, x: 0, y: fixed.length, width, lines: visible, offset, maxOffset }] };
   }
   usageDetails(row: TaskRow, width: number): string[] {
     const { record } = row;

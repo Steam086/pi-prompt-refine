@@ -25,7 +25,7 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
     expect(stripVTControlCharacters(selectedTreeRow(panel.render(84), f.theme)!)).toMatch(/├─ shared · alpha +✓ Done/);
     expect(frame()).toContain("billing");
     expect(frame()).toContain("Result · shared · alpha");
-    expect(panel.render(84).join("\n")).toContain(f.theme.fg("muted", f.theme.bold("  Result · shared · alpha")));
+    expect(panel.render(84).join("\n")).toContain(f.theme.fg("muted", f.theme.bold("Result · shared · alpha")));
     expect(frame()).toContain("Result 3");
     expect(frame()).toContain("a Editor only");
     expect(frame()).not.toContain("Thinking xhigh");

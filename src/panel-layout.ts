@@ -38,10 +38,11 @@ export function focusLabel(theme: Theme, width: number, label: string, active: b
 }
 
 export function focusHeading(theme: Theme, width: number, label: string, focused: boolean,
-  { fill = true, status = "" } = {}): string {
-  const marked = `${focused ? "› " : "  "}${label}`;
-  const text = truncateToWidth(marked, width, width > 2 ? "…" : "");
-  const suffix = visibleWidth(marked + status) <= width ? status : "";
+  { fill = true, status = "", showMarker = true } = {}): string {
+  const prefix = showMarker ? (focused ? "› " : "  ") : "";
+  const title = prefix + label;
+  const text = truncateToWidth(title, width, width > 2 ? "…" : "");
+  const suffix = visibleWidth(title + status) <= width ? status : "";
   const padding = fill ? " ".repeat(Math.max(0, width - visibleWidth(text + suffix))) : "";
   const heading = theme.fg(focused ? "accent" : "muted", theme.bold(text)) + suffix + padding;
   return focused ? theme.bg("customMessageBg", heading) : heading;

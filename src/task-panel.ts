@@ -10,7 +10,7 @@ import { confirmationKeyHints, fittingKeyHints, passiveHeaderHints, type KeyHint
 import { sanitizeTerminalText } from "./presentation.js";
 import { selectionRange } from "./selection-window.js";
 import type { InlinePreferences } from "./inline-preferences.js";
-import { TaskContent, pending, type TaskRow as Row } from "./ui/task-content.js";
+import { TaskContent, pending, type TaskPane, type TaskRow as Row } from "./ui/task-content.js";
 import { renderTaskDocument, type TaskDocument } from "./ui/task-documents.js";
 import type { AnimateRun } from "./ui/run-spinner.js";
 import { renderInactivePreferences, renderTaskPreferences } from "./ui/task-preferences.js";
@@ -74,6 +74,7 @@ export class TaskPanel {
   private preferenceFocus = false;
   private earlierFocused = false;
   private editorDraftFocused = false;
+  private editorDraftScroll = 0;
   // A view opened while current may outlive its round. Keep only that view,
   // not archived tree rows, until the user explicitly leaves it.
   private viewedRow?: Row;
@@ -422,7 +423,7 @@ export class TaskPanel {
       if (this.compareId !== undefined && row) {
         const other = this.comparedRow(row, entries.source);
         if (other) { this.compareId = row.record.id; this.select(other); }
-      } else if (row && !this.inspecting && !this.retainedEarlier) this.reading = !this.reading;
+      } else if ((row || this.selectionKey() === EDITOR_DRAFT) && !this.inspecting && !this.retainedEarlier) this.reading = !this.reading;
       return true;
     }
     if (this.keys.matches(data, "tui.select.confirm")) {
@@ -504,7 +505,9 @@ export class TaskPanel {
     const page = this.reading || this.inspecting || this.retainedEarlier ? this.viewport : this.listCapacity ?? 1;
     const delta = key === "up" ? -1 : key === "down" ? 1 : key === "pageup" ? -page : key === "pagedown" ? page : 0;
     if (delta) {
-      if (row && (this.reading || this.inspecting || this.retainedEarlier)) {
+      if (this.reading && this.selectionKey() === EDITOR_DRAFT) {
+        this.scrollEditorDraft(Math.max(0, (this.renderedScrolls.get(EDITOR_DRAFT) ?? this.editorDraftScroll) + delta));
+      } else if (row && (this.reading || this.inspecting || this.retainedEarlier)) {
         if (this.inspecting && this.compareId === undefined && !row.original && row.record.candidate && this.original) {
           const key = `${this.rowKey(row)}-reference`;
           const scrolls = this.position.scrolls ??= {};
@@ -558,22 +561,37 @@ export class TaskPanel {
       for (const { reference, offset } of result.offsets) this.rememberRenderedScroll(`${key}${reference ? "-reference" : ""}`, offset);
       this.viewport = result.viewport;
     }
-    if (origin && height > 0) {
-      for (const document of result.documents) {
-        const scrollKey = document.reference ? `${key}-reference` : key;
-        let offset = document.offset;
-        this.readingRegions.push({
-          key: scrollKey, x: origin.x + document.x, y: origin.y + document.y, width: document.width, lines: document.lines,
-          scroll: (delta) => {
-            offset = Math.max(0, Math.min(document.maxOffset, offset + delta));
-            (this.position.scrolls ??= {})[scrollKey] = offset;
-            this.renderedScrolls.delete(scrollKey);
-            if (active && !document.reference) this.position.scroll = offset;
-          },
-        });
-      }
-    }
+    if (origin && height > 0) this.registerReadingPane(result, origin, key, (scrollKey, offset, reference) => {
+      (this.position.scrolls ??= {})[scrollKey] = offset;
+      this.renderedScrolls.delete(scrollKey);
+      if (active && !reference) this.position.scroll = offset;
+    });
     return result.lines;
+  }
+  private scrollEditorDraft(offset: number): void {
+    this.editorDraftScroll = offset;
+    this.renderedScrolls.delete(EDITOR_DRAFT);
+  }
+  private editorDraftPane(text: string, width: number, height: number, origin: { x: number; y: number }): string[] {
+    const result = this.content.editorDraftPane(text, width, height, this.editorDraftScroll, this.reading);
+    this.viewport = result.viewport;
+    this.rememberRenderedScroll(EDITOR_DRAFT, result.offsets[0]!.offset);
+    this.registerReadingPane(result, origin, EDITOR_DRAFT, (_, offset) => this.scrollEditorDraft(offset));
+    return result.lines;
+  }
+  private registerReadingPane(pane: TaskPane, origin: { x: number; y: number }, key: string,
+    onScroll: (scrollKey: string, offset: number, reference: boolean) => void): void {
+    for (const document of pane.documents) {
+      const scrollKey = document.reference ? `${key}-reference` : key;
+      let offset = document.offset;
+      this.readingRegions.push({
+        key: scrollKey, x: origin.x + document.x, y: origin.y + document.y, width: document.width, lines: document.lines,
+        scroll: (delta) => {
+          offset = Math.max(0, Math.min(document.maxOffset, offset + delta));
+          onScroll(scrollKey, offset, document.reference);
+        },
+      });
+    }
   }
   handleReadingMouse(event: TuiMouseEvent, copy: (text: string) => void) {
     return this.readingMouse.handle(event, copy);
@@ -778,8 +796,8 @@ export class TaskPanel {
       : "Editor only";
     const editorAction: KeyHint = ["a", editorHint];
     const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [key === "Enter" ? "↵" : key, label]);
-    const hasPromptRows = prompts > 0 || (earlierCount > 0 && (this.earlierExpanded || !!editorDraft));
-    const split = hasPromptRows && !this.inspecting && !this.retainedEarlier && actionWidth >= 72;
+    const hasPromptRows = !!editorDraft || prompts > 0 || (earlierCount > 0 && this.earlierExpanded);
+    const split = hasPromptRows && !this.inspecting && !this.retainedEarlier && actionWidth >= 72 && (!editorDraft || layout.bodyHeight >= 2);
     const showEmpty = passiveHints && !editorDraft && !prompts && (split || !this.reading);
     const bodyRoom = layout.bodyHeight + Number(layout.footerHeight > 1);
     const newDraftInBody = showEmpty && !!this.actions.editOriginal && bodyRoom > Number(split) + Number(earlierCount > 0);
@@ -798,18 +816,23 @@ export class TaskPanel {
         : selected ? [["Tab", this.reading ? "Select" : "Read  "]] : [];
       const scrollLabel = actionWidth < 86 ? "Scroll" : run?.candidate ? "Scroll result" : "Scroll preview";
       const selectLabel = (actionWidth < 86 ? "Select" : "Select prompt").padEnd(scrollLabel.length);
-      const arrows: KeyHint[] = selected || editorDraft && rows.length > 1 ? [["↑↓", this.reading ? scrollLabel : selectLabel]] : [];
+      const arrows: KeyHint[] = selected || editorDraft && (rows.length > 1 || this.reading)
+        ? [["↑↓", this.reading ? scrollLabel : selectLabel]] : [];
       const create: KeyHint[] = editorDraft && this.actions.editOriginal ? [newDraft] : [];
-      const compactBack: KeyHint = editorDraftFocused && actionWidth < 36 ? ["Esc", actionWidth >= 19 ? "Back" : ""]
-        : actionWidth < 9 || stop && actionWidth < 36 || showEmpty && !newDraftInBody && actionWidth < 16 ? ["Esc", ""] : back;
-      const compactPrimary: KeyHint[] = editorDraftFocused
-        ? [["↵", actionWidth >= 36 ? action : actionWidth >= 14 ? "Continue" : ""]]
-        : showEmpty && !newDraftInBody && actionWidth < 16 && this.actions.editOriginal
-          ? [["n", actionWidth < 11 ? "" : "New"], ...compact(primary.filter(([key]) => key !== "n"))] : compact(primary);
-      footer = passiveHeaderHints(
-        [back, ...primary, ...create, ["?", "Help"], ...focus, ...arrows, ...usageHint, ...preferences, ...storage, ["←→", "Tabs"]],
-        [compactBack, ...compactPrimary, ...create, ["?", "Help"],
-          ["←→", actionWidth < 34 ? "" : "Tabs"], ...focus, ...arrows, ...usageHint, ...preferences, ...storage], actionWidth, this.theme);
+      const compactBack: KeyHint = actionWidth < 9 || stop && actionWidth < 36 || showEmpty && !newDraftInBody && actionWidth < 16
+        ? ["Esc", ""] : back;
+      const compactPrimary: KeyHint[] = showEmpty && !newDraftInBody && actionWidth < 16 && this.actions.editOriginal
+        ? [["n", actionWidth < 11 ? "" : "New"], ...compact(primary.filter(([key]) => key !== "n"))] : compact(primary);
+      const draftFocus: KeyHint = ["Tab", this.reading ? "Select" : "Read"];
+      const tabsHint: KeyHint = ["←→", "Tabs"];
+      footer = editorDraftFocused && actionWidth < 54
+        ? fittingKeyHints([["Esc", actionWidth >= 23 ? "Back" : ""],
+          ["↵", actionWidth >= 40 ? action : actionWidth >= 14 ? "Continue" : ""], ["Tab", actionWidth >= 34 ? draftFocus[1] : ""],
+          ...arrows, ...create, ["?", "Help"], tabsHint, ...preferences, ...storage], actionWidth, this.theme, actionWidth < 30 ? " " : " · ")
+        : passiveHeaderHints(
+          [back, ...primary, ...(editorDraftFocused ? [draftFocus] : []), ...create, ["?", "Help"], ...focus, ...arrows, ...usageHint, ...preferences, ...storage, tabsHint],
+          [compactBack, ...compactPrimary, ...create, ["?", "Help"],
+            ["←→", actionWidth < 34 ? "" : "Tabs"], ...focus, ...arrows, ...usageHint, ...preferences, ...storage], actionWidth, this.theme);
     } else {
       const primary: KeyHint[] = !selected ? [["n", "New"]] : [
         ...(!this.inspecting ? [["Enter", action] as const] : []),
@@ -931,8 +954,10 @@ export class TaskPanel {
       const right = selected && showSummary
         ? this.pane(selected, rightWidth, height, true, false, true, split ? origin(leftWidth + 3) : reading ? bodyOrigin : undefined,
           animateRun, split ? this.reading && !this.referenceOnly : undefined)
-        : showSummary && !split ? this.renderEmptyBody(rightWidth, height, newDraftInBody, !earlierCount) : [];
-      const listHeading = split ? focusHeading(this.theme, leftWidth, "Prompt list", !this.reading && !this.referenceOnly) : "";
+        : editorDraft && editorDraftFocused && showSummary
+          ? this.editorDraftPane(editorDraft.text, rightWidth, height, split ? origin(leftWidth + 3) : bodyOrigin)
+          : showSummary && !split ? this.renderEmptyBody(rightWidth, height, newDraftInBody, !earlierCount) : [];
+      const listHeading = split ? focusHeading(this.theme, leftWidth, "Prompt list", !this.reading && !this.referenceOnly, { showMarker: false }) : "";
       body = Array.from({ length: height }, (_, i) => {
         if (!split) return (showSummary ? right : list)[i] ?? "";
         const line = i === 0 ? listHeading : list[i - 1] ?? "";

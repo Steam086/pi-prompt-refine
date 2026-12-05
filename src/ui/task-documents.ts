@@ -87,7 +87,7 @@ export function renderTaskDocument(
       if (row.record.error) body.push(theme.fg("error", sanitizeTerminalText(`Error: ${row.record.error}`)));
       if (row.record.error === "truncated") body.push(theme.fg("warning", truncatedOutputHint(row.record.usage)));
     }
-    if (row) body.push(content.muted(`Focus: ${options.inspecting || options.reading ? "Reading · ↑↓ scroll" : "List · ↑↓ select"}`), "");
+    if (row || options.editorDraft === "selected") body.push(content.muted(`Focus: ${options.inspecting || options.reading ? "Reading · ↑↓ scroll" : "List · ↑↓ select"}`), "");
     const hints: KeyHint[] = [["Esc", options.inspecting || options.retainedEarlier ? "Back"
       : options.editorDraft ? "Back to draft" : "Close workspace"], ["?", "Available actions and full feedback"]];
     const expansion = options.expansion;
@@ -96,7 +96,7 @@ export function renderTaskDocument(
     if (!options.inspecting) {
       if (row) hints.push(["Enter", row.original && row.record.status === "unsent" && !row.record.input.contextUnavailable && !options.retainedEarlier ? "Optimize from original focus" : "Inspect"], ...(!options.retainedEarlier ? [["Tab", inline ? "List / Preferences" : options.reading ? "Select" : "Read"] as KeyHint] : []));
       if (options.earlier) hints.push(["Enter", "Expand or collapse Earlier"]);
-      if (options.editorDraft === "selected") hints.push(["Enter", "Continue draft"]);
+      if (options.editorDraft === "selected") hints.push(["Enter", "Continue draft"], ["Tab", options.reading ? "Select" : "Read original"]);
       hints.push(["n", "New"]);
     }
     if (inline) hints.push(["Tab / Shift+Tab", "Enter preferences; return to tasks without changing selections"], ["Space", "Toggle at Preferences focus; saved immediately"], ["Enter", "Optimize this Unsent at Preferences focus; search/read never submit"], ["o", "Read original or full preference at its focus"], ["/", "Search at Preferences focus"]);

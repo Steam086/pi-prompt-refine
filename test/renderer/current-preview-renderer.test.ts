@@ -164,6 +164,79 @@ describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", 
       expect(writes.join("")).not.toMatch(/\x1b\[(?:2J|3J)/);
     } finally { workspace.dispose(); tui.stop(); vi.useRealTimers(); }
   });
+  it.each(["dark", "light"])("reads the staged editor draft without moving the list or losing its scroll on resize (%s)", (themeName) => {
+    vi.useFakeTimers();
+    const { terminal, input } = createRecordingTerminal({ rows: 30, columns: 120 });
+    const tui = mode === "regular" ? new TuiMainScreen(terminal) : new TuiAltScreen(terminal);
+    const theme = getThemeByName(themeName)!;
+    const first = "# 原稿 中文😀";
+    const last = "End of the draft";
+    const text = [first, "Literal `code` \x1b[2J", ...Array.from({ length: 60 }, (_, i) => `Draft line ${i + 1}`), last].join("\n");
+    const editorDraft = { text, resume: vi.fn() };
+    const source = { ...record(), archivedAt: 1 };
+    const run = vi.fn();
+    const panel = new PreviewPanel({ state: { phase: "idle", requestId: 0 }, contextLabel: "Draft only", elapsedSeconds: 0,
+      openHint: "ctrl+\\", canRestore: false }, theme, () => terminal.rows, () => tui.requestRender());
+    const workspace = new RefineWorkspace(panel, tui, theme, getKeybindings(), {
+      tasks: { records: () => [source], appliedId: () => undefined, activate: () => false, run, stop() {}, editorDraft: () => editorDraft },
+      context: () => ({ instructions: "always", tree: false, skills: false }), contextEnabled: () => true,
+      saveContext: async () => ({ message: "Saved", persisted: true }), submit: () => undefined,
+    }, vi.fn());
+    tui.addChild(workspace); tui.setFocus(workspace);
+    workspace.openTasks(true);
+    const render = () => {
+      tui.renderNow();
+      const frame = workspace.render(terminal.columns);
+      expect(frame).toHaveLength(workspaceHeight(terminal.rows));
+      expect(frame.every((line) => visibleWidth(line) <= terminal.columns)).toBe(true);
+      expect(frame.join("\n")).not.toContain("\x1b[2J");
+      return frame;
+    };
+    const divider = theme.fg("muted", " │ ");
+    const panes = (frame: string[]) => frame.filter(line => line.includes(divider)).map(line => line.split(divider));
+    const left = (frame: string[]) => panes(frame).map(([line]) => stripVTControlCharacters(line!));
+    const right = (frame: string[]) => panes(frame).map(([, line]) => stripVTControlCharacters(line!).replace(/│$/, "").trimEnd());
+    try {
+      tui.start();
+      const initial = render();
+      expect(right(initial)).toContain(first);
+      expect(right(initial)).toContain("Literal `code` �[2J");
+      expect(right(initial)).not.toContain(last);
+      const y = initial.findIndex(line => line.split(divider)[1]?.includes(first));
+      expect(y).toBeGreaterThan(0);
+      const x = visibleWidth(initial[y]!.split(divider)[0]!) + 3;
+      const wheel = { type: "wheel", button: "none", x, y, screenX: x, screenY: y, width: terminal.columns, height: terminal.rows,
+        shift: false, alt: false, ctrl: false, wheelDelta: 100 } as const;
+      expect(workspace.handleMouse(wheel)).toEqual({ handled: true, render: true });
+      const end = render();
+      expect(left(end)).toEqual(left(initial));
+      expect(right(end)).toContain(last);
+      input("\t");
+      const focused = render();
+      expect(right(focused)[0]?.trim()).toMatch(/^(?:› )?Original prompt$/);
+      expect(panes(focused)[0]?.[1]).toContain(theme.getBgAnsi("customMessageBg"));
+      input("\x1b[A");
+      const scrolled = render();
+      expect(right(scrolled)).not.toEqual(right(end));
+      expect(right(scrolled)).not.toContain(first);
+      expect(right(scrolled)).not.toContain(last);
+      terminal.columns = 44;
+      const narrow = stripVTControlCharacters(render().join("\n"));
+      expect(narrow).toContain("Original prompt");
+      expect(narrow).not.toContain("In Pi editor");
+      terminal.columns = 120;
+      expect(render()).toEqual(scrolled);
+      input("\t");
+      expect(right(render()).slice(1)).toEqual(right(scrolled).slice(1));
+      input("\x1b[B");
+      expect(right(render()).every(line => !line.trim())).toBe(true);
+      input("\x1b[A");
+      expect(right(render()).slice(1)).toEqual(right(scrolled).slice(1));
+      input("\r");
+      expect(editorDraft.resume).toHaveBeenCalledOnce();
+      expect(run).not.toHaveBeenCalled();
+    } finally { workspace.dispose(); tui.stop(); vi.useRealTimers(); }
+  });
   it.each(["dark", "light"])("keeps an archived view stable and history reachable through resize (%s)", (themeName) => {
     vi.useFakeTimers();
     const { terminal, writes, input } = createRecordingTerminal({ rows: 40, columns: 100 });

@@ -67,8 +67,10 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   const stagedMenu = frame(h);
   expect(stagedMenu).toContain("w Workspace");
   press("w");
-  expect(frame(h)).toContain(`› ${draft} · In Pi editor`);
-  expect(frame(h)).toContain("Esc Back to draft · Enter Continue draft · n New draft");
+  expect(frame(h)).toMatch(/Prompt list.*│.*Original prompt/);
+  expect(frame(h)).toMatch(/Check the cache.* · In Pi editor/);
+  expect(frame(h)).toContain(`│ ${draft}`);
+  expect(frame(h)).toContain("Esc Back to draft · Enter Continue draft · Tab Read · n New draft");
   expect(frame(h)).not.toMatch(/No current prompts\.|Unsent/);
   press(enter);
   expect(frame(h)).toBe(stagedMenu);
@@ -131,10 +133,11 @@ it("puts the editor draft above Earlier without capturing it, and keeps New draf
   press("w");
   const list = frame(h);
   expect(list).toMatch(/检查缓存 · In Pi editor[\s\S]*▸ Earlier/);
-  expect(list).not.toContain("Keep examples intact");
+  expect(list).toContain("│ Keep examples intact");
   expect(list).toContain("Enter Continue draft");
   press("\x1b[B");
   expect(frame(h)).toContain("Enter Expand");
+  expect(frame(h)).not.toMatch(/Original prompt|Keep examples intact/);
   press(enter);
   expect(frame(h)).toContain("Previous question");
   press("\x1b[A");
