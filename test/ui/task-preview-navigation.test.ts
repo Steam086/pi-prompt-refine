@@ -3,7 +3,7 @@ import { stripVTControlCharacters } from "node:util";
 import { TaskPanel } from "../../src/task-panel.js";
 import { workspaceLayout } from "../../src/workspace-overlay.js";
 import { describe, expect, it } from "vitest";
-import { create, record } from "../support/task-panel.js";
+import { create, record, selectedTreeRow } from "../support/task-panel.js";
 
 describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
   it("keeps the selected prompt, provider, status and result together across resize", () => {
@@ -22,20 +22,20 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
     const text = (width: number) => stripVTControlCharacters(panel.render(width).join("\n"));
     size.rows = 20;
     const frame = () => text(84);
-    expect(frame()).toMatch(/› ├─ shared · alpha +✓ Done/);
+    expect(stripVTControlCharacters(selectedTreeRow(panel.render(84), f.theme)!)).toMatch(/├─ shared · alpha +✓ Done/);
     expect(frame()).toContain("billing");
     expect(frame()).toContain("Result · shared · alpha");
-    expect(panel.render(84).join("\n")).toContain(f.theme.fg("text", "shared") + f.theme.fg("muted", " · alpha"));
+    expect(panel.render(84).join("\n")).toContain(f.theme.fg("muted", f.theme.bold("  Result · shared · alpha")));
     expect(frame()).toContain("Result 3");
     expect(frame()).toContain("a Editor only");
     expect(frame()).not.toContain("Thinking xhigh");
     panel.handleInput("\x1b[B");
-    expect(frame()).toMatch(/› └─ shared[^\n]*◌ Running/);
+    expect(stripVTControlCharacters(selectedTreeRow(panel.render(84), f.theme)!)).toMatch(/└─ shared[^\n]*◌ Running/);
     expect(position.selectedId).toBe(2);
     expect(frame()).toContain("beta · Thinking");
     expect(frame()).not.toContain("a Editor only");
     panel.handleInput("\x1b[B"); panel.handleInput("\x1b[B");
-    expect(frame()).toMatch(/›[^\n]*! Failed/);
+    expect(stripVTControlCharacters(selectedTreeRow(panel.render(84), f.theme)!)).toMatch(/└─ shared +! Failed/);
     expect(frame()).toContain("privacy");
     expect(frame()).toContain("Error: Model unavailable");
     expect(frame()).not.toContain("Result 3");
@@ -44,9 +44,9 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
     expect(position.selectedId).toBe(1);
     size.rows = 45;
     const wide = text(160).split("\n");
-    const at = wide.findIndex(line => /›.*shared.*Failed/.test(line));
+    const at = wide.findIndex(line => /└─ shared.*Failed/.test(line));
     expect(at).toBeGreaterThan(0);
-    expect(wide[at]).toMatch(/› └─ shared · xhigh +! Failed/);
+    expect(wide[at]).toMatch(/└─ shared · xhigh +! Failed/);
     expect(wide[at + 1]).toContain("alpha · 23s");
     expect(wide.slice(0, at).join("\n")).toContain("privacy");
   });
@@ -74,10 +74,14 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
         const first = plain(parent), second = plain(child);
         for (const row of [...parent, ...child]) expect(row).not.toContain("\x1b[2J");
         const titleAt = first.findIndex(line => line.includes("原稿开头"));
-        expect(first[titleAt]).toMatch(/^› +▾ 原稿开头 .*….*原稿结尾$/);
-        expect(second[titleAt]).toBe(first[titleAt]!.slice(1).trimStart());
+        expect(first[titleAt]).toMatch(/^▾ 原稿开头 .*….*原稿结尾$/);
+        expect(second[titleAt]).toBe(first[titleAt]);
+        const selection = f.theme.getBgAnsi("selectedBg");
+        expect(parent[titleAt]).toContain(selection);
+        expect(child[titleAt]).not.toContain(selection);
         expect(first[titleAt + 1]).toMatch(/^└─ model-3/);
-        expect(second[titleAt + 1]).toMatch(/^› +└─ model-3/);
+        expect(second[titleAt + 1]).toBe(first[titleAt + 1]);
+        expect(child[titleAt + 1]).toContain(selection);
       }
       expect(f.actions.run).not.toHaveBeenCalled();
       expect(f.actions.activate).not.toHaveBeenCalled();

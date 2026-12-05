@@ -7,7 +7,7 @@ import { TaskPanel, type TaskPanelPosition } from "../../src/task-panel.js";
 import { workspaceLayout } from "../../src/workspace-overlay.js";
 import { getThemeByName } from "../support/pi-theme.js";
 import { createRecordingTerminal } from "../support/recording-terminal.js";
-import { record } from "../support/task-panel.js";
+import { record, selectedTreeRow } from "../support/task-panel.js";
 
 // Exercise the connected tree through both real Pi renderer paths.
 describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (mode) => {
@@ -49,13 +49,13 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
     try {
       tui.start();
       const initial = right(render());
-      expect(initial[0]).toContain(theme.fg("text", theme.bold("Original prompt")));
+      expect(initial[0]).toContain(theme.fg("muted", theme.bold("  Original prompt")));
       expect(initial[0]).toContain(theme.fg("muted", "1 run · 0 active"));
       expect(initial[1]).toContain(theme.fg("muted", "Preferences: 2 · Neutral Prompt Tone, Prompt Bullet Structure"));
       expect(initial[2]).toContain(theme.fg("muted", "─".repeat(88)));
       expect(strip(initial[3]!).trim()).toBe("");
       expect(initial.slice(4).every((line) => visibleWidth(strip(line).trimEnd()) <= 88)).toBe(true);
-      expect(writes.join("")).toContain(theme.fg("text", theme.bold("Original prompt")));
+      expect(writes.join("")).toContain(theme.fg("muted", theme.bold("  Original prompt")));
       input("\t"); render(); // Read the same original without changing the task target.
       for (const [columns, rows] of [[45, 14], [80, 24], [100, 40], [160, 14], [240, 40], [160, 40]]) {
         Object.assign(terminal, { columns, rows }); view.invalidate(); render();
@@ -65,7 +65,9 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       expect(read).toContain("PREVIEW_END");
       for (let line = 0; line < 60; line++) { input("\x1b[A"); render(); }
       const top = right(render());
-      expect(top).toEqual(initial);
+      expect(top[0]).toContain(theme.getBgAnsi("customMessageBg"));
+      expect(strip(top[0]!)).toContain("› Original prompt");
+      expect(top.slice(1)).toEqual(initial.slice(1));
       const redraws = tui.fullRedraws;
       writes.length = 0;
       input("d");
@@ -128,13 +130,14 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       expect(hints[0]).toContain("\x1b[1m");
       expect(strip(initial[divider + 1]!).trim()).not.toBe("");
       expect(writes.join("")).toContain(formatKeyHint(["Esc", "Close"], theme));
-      expect(writes.join("")).toContain(theme.fg("accent", theme.bold("›")));
+      expect(writes.join("")).toContain(theme.fg("accent", theme.bold("› Prompt list")));
       expect(writes.join("")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Prompts "))));
       const tree = left(initial);
       expect(tree.join("\n")).not.toContain("Original prompt");
       expect(tree.filter(line => line.includes("Earlier"))).toEqual(["    ▾ Earlier · 2 prompts"]);
       expect(strip(initial[tabs + 1]!).trim()).toBe("");
-      const root = tree.findIndex((line) => line.includes("›   ▾ 完成此改动并提交😀"));
+      expect(initial.find((line) => strip(line).includes("▾ 完成此改动并提交😀"))).toContain(theme.getBgAnsi("selectedBg"));
+      const root = tree.findIndex((line) => line.includes("▾ 完成此改动并提交😀"));
       expect(root).toBeGreaterThanOrEqual(0);
       const earlier = tree.findIndex(line => line.includes("▾ Earlier"));
       expect(tree[earlier + 1]).toContain("▾ 考虑如何合理修复此 bug");
@@ -144,14 +147,14 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       expect(tree[root + 3]).toMatch(/└─ model-1 +✓ Accepted$/);
       expect(tree.join("\n")).not.toMatch(/#\d/);
       const summary = initial.map(line => line.split(theme.fg("muted", " │ "))[1] ?? "").join("\n");
-      expect(summary).toContain(theme.fg("text", theme.bold("Original prompt")));
+      expect(summary).toContain(theme.fg("muted", theme.bold("  Original prompt")));
       expect(strip(summary)).toContain("保留后续原文");
       expect(strip(writes.join(""))).toContain("├─ 模型😀");
       input("\x1b[B");
       const selected = render();
-      const active = selected.findIndex((line) => strip(line).includes("›   ├─ 模型😀"));
+      const active = selected.indexOf(selectedTreeRow(selected, theme)!);
       expect(selected[active]).toContain(theme.fg("muted", "├─ "));
-      expect(selected[active]).toContain(theme.fg("accent", theme.bold("›")));
+      expect(selected[active]).not.toContain("›");
       expect(selected[active]).toContain(theme.fg("text", theme.bold("模型😀�[2J")) + theme.fg("muted", " · xhigh"));
       expect(selected[active]).toContain(theme.fg("success", "✓ Done"));
       expect(selected[active]).toContain(theme.bg("selectedBg", "probe").split("probe")[0]);
@@ -163,7 +166,7 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       expect(position.selectedId).toBe(2);
       input("\t"); input("\x1b[B");
       const last = left(render());
-      const lastAt = last.findIndex((line) => line.includes("›   └─ model-1"));
+      const lastAt = last.findIndex((line) => line.includes("└─ model-1"));
       expect(last[lastAt + 1]!.trimStart()).toBe("openai-codex · 23s");
       expect(last[lastAt + 2]!.trim()).toBe("");
       for (const [columns, rows] of [[45, 14], [160, 14], [100, 40], [160, 60]]) {

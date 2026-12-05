@@ -9,7 +9,7 @@ import { workspaceHeight } from "../../src/workspace-overlay.js";
 import { RefineWorkspace } from "../../src/workspace.js";
 import { getThemeByName } from "../support/pi-theme.js";
 import { createRecordingTerminal } from "../support/recording-terminal.js";
-import { record } from "../support/task-panel.js";
+import { record, selectedTreeRow } from "../support/task-panel.js";
 
 describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", (mode) => {
   it.each(["dark", "light"])("keeps the next Refine model readable from both Prompts and the history shortcut (%s)", (themeName) => {
@@ -129,17 +129,18 @@ describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", 
         const redraws = tui.fullRedraws;
         input("\r");
         const expanded = render();
-        expect(stripVTControlCharacters(expanded.join("\n"))).toContain("› ▾ Earlier");
+        expect(selectedTreeRow(expanded, theme)).toContain("▾ Earlier");
         input("\x1b[B");
         const selected = render();
         const before = panes(expanded), after = panes(selected);
         if (columns === 120) {
-          const heading = before.findIndex(row => row.left.includes("› ▾ Earlier"));
+          const heading = before.findIndex(row => row.left.includes("▾ Earlier"));
           expect(heading).toBeGreaterThanOrEqual(0);
           expect(before[heading + 1]?.left).toContain("▾ 历史原稿 中文😀");
           expect(after[heading]?.left).toContain("▾ Earlier · 1 prompt");
-          expect(after[heading + 1]?.left).toContain("›   ▾ 历史原稿 中文😀");
+          expect(after[heading + 1]?.left).toContain("▾ 历史原稿 中文😀");
           expect(after[heading + 2]?.left).toContain("└─ model");
+          expect(selectedTreeRow(selected, theme)).toContain("▾ 历史原稿 中文😀");
           expect(after.every(row => !row.left.includes("Original prompt"))).toBe(true);
           expect(after.map(row => row.column)).toEqual(before.map(row => row.column));
           expect(before.every(row => !row.right)).toBe(true);

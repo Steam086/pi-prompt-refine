@@ -8,7 +8,7 @@ import { TaskPanel } from "../../src/task-panel.js";
 import { TaskContent } from "../../src/ui/task-content.js";
 import { workspaceLayout } from "../../src/workspace-overlay.js";
 import { getThemeByName } from "../support/pi-theme.js";
-import { create, record } from "../support/task-panel.js";
+import { create, record, selectedTreeRow } from "../support/task-panel.js";
 
 afterEach(() => vi.restoreAllMocks());
 describe("prompt tree and inspection", () => {
@@ -25,8 +25,8 @@ describe("prompt tree and inspection", () => {
     const opened = panel();
     const before = left(opened);
     const top = f.position.topRowKey;
-    expect(before[0]).toMatch(/model-\d+/);
-    expect(before.some((line) => line.includes("›") && line.includes("model-15"))).toBe(true);
+    expect(before[1]).toMatch(/model-\d+/);
+    expect(selectedTreeRow(opened.render(100), f.theme)).toContain("model-15");
 
     records.push(record(33));
     expect(left(opened)).toEqual(before);
@@ -54,7 +54,7 @@ describe("prompt tree and inspection", () => {
     f.position, (width) => workspaceLayout(width, f.size.rows), undefined, content);
     const frame = () => stripVTControlCharacters(panel.render(160).join("\n"));
     const snapshot = journal.displaySnapshot("session");
-    const runningMeta = () => frame().split("\n").find((_, i, lines) => lines[i - 1]?.includes("› ├─ model-16"));
+    const runningMeta = () => frame().split("\n").find((_, i, lines) => lines[i - 1]?.includes("├─ model-16"));
     expect(runningMeta()).toContain("│  openai-codex · 31s");
     panel.handleInput("\x1b[B");
     frame();
@@ -91,9 +91,10 @@ describe("prompt tree and inspection", () => {
         f.size.rows = rows;
         fg.mockClear();
         const frame = panel.render(width);
-        const active = frame.find((line) => stripVTControlCharacters(line).includes("›"))!;
+        const active = selectedTreeRow(frame, f.theme)!;
         const cell = active.split(f.theme.fg("muted", " │ "))[0]!;
-        expect(cell).toContain(f.theme.fg("accent", f.theme.bold("›")));
+        if (width < 100) expect(cell).toContain(f.theme.fg("accent", f.theme.bold("›")));
+        else expect(cell).not.toContain("›");
         expect(cell).toContain(f.theme.bg("selectedBg", "probe").split("probe")[0]);
         expect(fg.mock.calls.some(([token, value]) => token === "text" && value.includes("\x1b[1m") &&
           value.includes(original ? "Original 中文😀" : "模型😀"))).toBe(true);
@@ -107,12 +108,12 @@ describe("prompt tree and inspection", () => {
         const layout = workspaceLayout(width, rows);
         const leftWidth = layout.innerWidth >= 72 ? Math.min(layout.innerWidth >= 120 ? 48 : 36, Math.floor(layout.innerWidth / 3)) : layout.innerWidth;
         expect(visibleWidth(cell)).toBe(layout.inset + leftWidth);
-        expect(cell.slice(cell.indexOf("›"), cell.indexOf("\x1b[49m"))).not.toContain("\x1b[0m");
+        expect(cell.slice(0, cell.indexOf("\x1b[49m"))).not.toContain("\x1b[0m");
         expect(frame.join("\n")).not.toContain("\x1b[2J");
         expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
         if (width >= 100) {
           panel.handleInput("\t");
-          const reading = panel.render(width).find((line) => stripVTControlCharacters(line).includes("›"))!;
+          const reading = selectedTreeRow(panel.render(width), f.theme)!;
           expect(reading.split(f.theme.fg("muted", " │ "))[0]).toBe(cell);
           panel.handleInput("\x1b[B");
           expect(f.position.selectedId).toBe(1);
@@ -150,7 +151,7 @@ describe("prompt tree and inspection", () => {
     expectSelectedEllipsis("provider-name");
     f.position.selectedTaskId = 1;
     expectSelectedEllipsis("原稿😀");
-    expectSelectedEllipsis("› ▾ 原稿😀", 100);
+    expectSelectedEllipsis("▾ 原稿😀", 100);
     f.position.selectedTaskId = 2;
     expectSelectedEllipsis("草稿😀");
   });
@@ -171,7 +172,7 @@ describe("prompt tree and inspection", () => {
       const frame = panel.render(width);
       const cells = left(frame);
       const plain = cells.map(stripVTControlCharacters);
-      const selectedAt = plain.findIndex((line) => line.includes("›"));
+      const selectedAt = cells.findIndex((line) => line.includes(selectedBg) && stripVTControlCharacters(line).includes("model-1"));
       expect(plain[selectedAt]).toContain("model-1");
       expect(cells[selectedAt]).toContain(selectedBg);
       if (spacious) {
@@ -194,8 +195,8 @@ describe("prompt tree and inspection", () => {
       panel.handleInput("\x1b[A");
     }
     const original = left(panel.render(160));
-    const titleAt = original.findIndex((line) => stripVTControlCharacters(line).includes("›"));
-    expect(stripVTControlCharacters(original[titleAt]!)).toContain(`› ▾ ${sanitizeTerminalText(records[0]!.input.draft)}`);
+    const titleAt = original.findIndex((line) => line.includes(selectedBg) && stripVTControlCharacters(line).includes("▾ Original"));
+    expect(stripVTControlCharacters(original[titleAt]!)).toContain(`  ▾ ${sanitizeTerminalText(records[0]!.input.draft)}`);
     expect(stripVTControlCharacters(original[titleAt + 1]!)).toContain("├─ model-24");
     expect(original.join("\n")).not.toContain("\x1b[2J");
     expect(f.position.selectedTaskId).toBe(1);
@@ -217,7 +218,7 @@ describe("prompt tree and inspection", () => {
     const cells = frame.filter((line) => line.includes(f.theme.fg("muted", " │ ")))
       .map((line) => line.split(f.theme.fg("muted", " │ "))[0]!);
     const plain = cells.map((line) => stripVTControlCharacters(line).slice(workspaceLayout(160, f.size.rows).inset).trimEnd());
-    const root = plain.findIndex((line) => line === `› ▾ ${sanitizeTerminalText(records[0]!.input.draft)}`);
+    const root = plain.findIndex((line) => line === `  ▾ ${sanitizeTerminalText(records[0]!.input.draft)}`);
     expect(root).toBeGreaterThanOrEqual(0);
     expect(plain.slice(root - 2, root)).toEqual(["  ○ Unsent · 本项目的原始要求", ""]);
     expect(plain[root + 1]).toContain("  ├─ model-2");
@@ -274,7 +275,8 @@ describe("prompt tree and inspection", () => {
       f.size.rows = height;
       const frame = panel.render(width);
       const plain = frame.map(stripVTControlCharacters);
-      const activeAt = plain.findIndex((line) => line.includes("› ├─ model-13"));
+      const activeAt = frame.indexOf(selectedTreeRow(frame, f.theme)!);
+      expect(plain[activeAt]).toContain("├─ model-13");
       expect(activeAt).toBeGreaterThanOrEqual(0);
       if (spacious) {
         const left = frame.filter((line) => line.includes(f.theme.fg("muted", " │ ")))
@@ -310,7 +312,7 @@ describe("prompt tree and inspection", () => {
       const row = lines.find((line) => /[├└]/.test(stripVTControlCharacters(line)) && stripVTControlCharacters(line).includes(record.input.model.id))!;
       expect(row).toBeDefined();
       expect(fg.mock.calls.some(([color, value]) => color === "text" && value.includes(record.input.model.id))).toBe(true);
-      expect(fg.mock.calls.some(([color, value]) => color !== "text" && value.includes(record.input.model.id))).toBe(false);
+      expect(row.split(theme.fg("muted", " │ "))[0]).toContain(theme.getFgAnsi("text") + record.input.model.id);
       expect(row).toContain(theme.fg("muted", record.id === 1 ? "└─ " : "├─ "));
     }
     for (const [color, badge] of [["success", "✓ Done"], ["error", "! Timed out"], ["accent", "◌ Running"], ["muted", "× Cancelled"]] as const) {
@@ -330,7 +332,7 @@ describe("prompt tree and inspection", () => {
         const left = frame.map((line) => stripVTControlCharacters(line).split("│")[0]).join("\n");
         expect(left).toMatch(new RegExp(`model-${id}(?!\\d)`));
         if (id > 1) expect(left).toMatch(new RegExp(`model-${id - 1}(?!\\d)`));
-        const active = frame.find((line) => stripVTControlCharacters(line).includes("›"))!;
+        const active = selectedTreeRow(frame, f.theme)!;
         expect(active).toContain(f.theme.bg("selectedBg", "probe").split("probe")[0]);
         expect(frame.every((line) => visibleWidth(line) <= width!)).toBe(true);
         expect(f.panel.render(width!)).toEqual(frame);
@@ -367,7 +369,7 @@ describe("prompt tree and inspection", () => {
         const lines = f.panel.render(width!);
         expect(lines.length).toBeLessThanOrEqual(rows!);
         for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(width!);
-        const selected = lines.find((line) => stripVTControlCharacters(line).includes("›"))!;
+        const selected = selectedTreeRow(lines, f.theme)!;
         expect(stripVTControlCharacters(selected)).toContain("└─ model-2");
         const selectionStyle = f.theme.bg("selectedBg", "probe").split("probe")[0]!;
         expect(selectionStyle).toMatch(/\x1b\[/);
@@ -391,7 +393,7 @@ describe("prompt tree and inspection", () => {
     expect(f.actions.run).toHaveBeenCalledExactlyOnceWith(draft.id);
     expect(f.position.selectedTaskId).toBe(draft.taskId);
     expect(f.position.scroll).toBe(3);
-    expect(f.text()).toContain("› ○ Unsent");
+    expect(selectedTreeRow(f.panel.render(100), f.theme)).toContain("○ Unsent");
   });
 
   it("orders current and Earlier tasks and runs newest first, keeps archived work last and preserves selection", () => {
@@ -500,15 +502,15 @@ describe("prompt tree and inspection", () => {
     const tree = (frame: string[]) => frame.filter(line => line.includes(divider))
       .map(line => stripVTControlCharacters(line.split(divider)[0]!));
     const initial = render();
-    expect(tree(initial)).toContainEqual(expect.stringContaining("› └─ model-1"));
+    expect(selectedTreeRow(initial, f.theme)).toContain("model-1");
     expect(initial.join("\n")).toContain("Result 1");
     panel.handleInput("\x1b[B");
     const collapsed = render();
-    expect(tree(collapsed)).toContainEqual(expect.stringContaining("› ▸ Earlier"));
+    expect(selectedTreeRow(collapsed, f.theme)).toContain("▸ Earlier");
     expect(collapsed.join("\n")).not.toContain("Result 1");
     panel.handleInput("\r");
     const expanded = render();
-    const earlier = tree(expanded).findIndex(line => line.includes("› ▾ Earlier"));
+    const earlier = tree(expanded).findIndex(line => line.includes("▾ Earlier"));
     expect(earlier).toBeGreaterThanOrEqual(0);
     expect(tree(expanded)[earlier + 1]).toContain("○ Unsent · 本项目的原始要求");
     expect(expanded.join("\n")).not.toContain("May use optimizer quota");
@@ -516,7 +518,8 @@ describe("prompt tree and inspection", () => {
     panel.handleInput("\x1b[B");
     const selected = render();
     expect(selected.join("\n")).toContain(f.theme.fg("warning", "May use optimizer quota or incur charges"));
-    expect(tree(selected)[earlier + 1]).toContain("›   ○ Unsent · 本项目的原始要求");
+    expect(tree(selected)[earlier + 1]).toContain("○ Unsent · 本项目的原始要求");
+    expect(selectedTreeRow(selected, f.theme)).toContain("○ Unsent");
     expect(f.position.selectedTaskId).toBe(archived.taskId);
     panel.handleInput("\x1b[A");
     expect(render()).toEqual(expanded);
@@ -536,15 +539,17 @@ describe("prompt tree and inspection", () => {
       width => workspaceLayout(width, f.size.rows));
     const render = () => stripVTControlCharacters(panel.render(120).join("\n"));
     const initial = render();
-    expect(initial).toMatch(/└─ model-9 · xhigh +✓ Done[^\n]*\n[^\n]*openai-codex · 23s/);
+    expect(initial).toMatch(/└─ model-10 · xhigh +✓ Done[^\n]*\n[^\n]*openai-codex · 23s/);
+    expect(initial).toContain("Draft 9");
+    expect(initial).not.toContain("model-9");
     expect(initial).not.toContain("Draft 8");
-    f.size.rows = 43;
+    f.size.rows = 44;
     const expanded = render();
     expect(expanded).toContain("Draft 8");
     expect(expanded).not.toContain("model-8");
     expect(render()).toBe(expanded);
     panel.handleInput("\x1b[6~");
-    expect(render()).toContain("›   ▾ Draft 7");
+    expect(selectedTreeRow(panel.render(120), f.theme)).toContain("▾ Draft 7");
     expect(f.position.selectedTaskId).toBe(7);
   });
 
@@ -747,7 +752,7 @@ describe("prompt tree and inspection", () => {
     records[0]!.status = "generating";
     records[0]!.candidate = undefined;
     const output = text(80);
-    const child = output.split("\n").find((line) => line.includes("› └─"))!;
+    const child = output.split("\n").find((line) => line.includes("└─"))!;
     expect(child.split(" │ ")[0]).toContain("Running");
     expect(output).not.toContain("�");
     expect(output).not.toContain("[0m");

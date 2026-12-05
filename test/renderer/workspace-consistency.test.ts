@@ -141,8 +141,10 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         const completedSummary = summaryText(completedFrame);
         const resultAt = completedSummary.indexOf("Result 1");
         expect(resultAt).toBeGreaterThan(1);
-        expect(completedSummary.slice(resultAt - 2, resultAt)).toEqual(["Result · model-1", ""]);
-        expect(completedFrame[resultAt - 2]).toContain(theme.fg("text", theme.bold("Result")) + theme.fg("muted", " · ") + theme.fg("text", "model-1"));
+        expect(completedSummary.slice(resultAt - 2, resultAt)).toEqual([columns >= 100 ? "› Result · model-1" : "Result · model-1", ""]);
+        expect(completedFrame[resultAt - 2]).toContain(columns >= 100
+          ? theme.getBgAnsi("customMessageBg") + theme.fg("accent", theme.bold("› Result · model-1"))
+          : theme.fg("text", theme.bold("Result")) + theme.fg("muted", " · ") + theme.fg("text", "model-1"));
         expect(completedFrame[resultAt]).toContain(theme.getFgAnsi("text") + "Result 1");
         if (columns >= 100) {
           result.additional = [{ name: "In Your Own Words", text: "只讨论 **范围** 😀" }];
@@ -158,7 +160,8 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
           expect(summaryWithNotes[notesAt + 3]).toContain(theme.getFgAnsi("text") + "只讨论 **范围** 😀");
           delete result.additional;
         }
-        expect(completedFrame.join("\n")).toContain("↑↓ scroll");
+        expect(frameHeader(completedFrame).join("\n")).not.toContain("↑↓");
+        if (columns >= 100) expect(frameHints(completedFrame).join("\n")).toContain("Scroll result");
         expect(position.selectedId).toBe(1);
         input("\t");
         input("u");
@@ -166,7 +169,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(usageFrame).toContain("Usage · #1");
         expect(usageFrame).toContain("Input (total)");
         input("\x1b");
-        const selected = previewFrame.find((line) => strip(line).includes("› └─ model-1"));
+        const selected = previewFrame.find((line) => strip(line).includes("└─ model-1"));
         expect(selected).toContain(theme.getBgAnsi("selectedBg"));
         expect(selected).toContain(`${theme.getFgAnsi("text")}\x1b[1mmodel-1`);
         input("\x1b[C");

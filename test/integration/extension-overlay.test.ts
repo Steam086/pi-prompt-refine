@@ -125,7 +125,7 @@ describe("native overlay workspace", () => {
     expect(list()).toContain("Draft 12");
     for (let i = 0; i < 8; i++) { h.panelInput("\x1b[B"); list(); }
     const before = list();
-    expect(before).toMatch(/› ○ Unsent · Draft 4\b/);
+    expect(before).toMatch(/│ Draft 4\s/);
     expect(before).not.toContain("Draft 12");
     h.panelInput("n"); h.panelInput("\x1b");
     expect(list()).toBe(before);

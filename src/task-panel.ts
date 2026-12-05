@@ -5,7 +5,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { selectTaskOriginal, taskGroups, type TaskDisplayRecord } from "./history.js";
 import { runId, taskId } from "./app/operation-contract.js";
 import type { HistoryStorageStatus } from "./history-store.js";
-import { fittingHints, panelConfirmation, panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
+import { fittingHints, focusHeading, panelConfirmation, panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
 import { confirmationKeyHints, fittingKeyHints, passiveHeaderHints, type KeyHint } from "./key-hints.js";
 import { sanitizeTerminalText } from "./presentation.js";
 import { selectionRange } from "./selection-window.js";
@@ -83,7 +83,7 @@ export class TaskPanel {
   private top = 0;
   private navigationDirection = 1;
   private readonly projections = new Map<boolean, TaskEntries>();
-  private rowLines = new WeakMap<Row, { width: number; showRunMeta: boolean; elapsed?: number; variants: Map<boolean, string[]> }>();
+  private rowLines = new WeakMap<Row, { width: number; showRunMeta: boolean; elapsed?: number; showCursor: boolean; variants: Map<boolean, string[]> }>();
   private notice = "";
   private noticeColor: "muted" | "warning" | "error" = "muted";
   private readonly readingMouse = new ReadingMouse();
@@ -523,16 +523,18 @@ export class TaskPanel {
     return this.content.paneHeader(this.withElapsed(row), width, this.headerOptions(row));
   }
   private pane(row: Row, width: number, height: number, active = true, previewDetails = false, showInline = true,
-    origin?: { x: number; y: number }, animateRun?: AnimateRun): string[] {
+    origin?: { x: number; y: number }, animateRun?: AnimateRun, headingFocused?: boolean): string[] {
     const inline = showInline && this.inline(row);
-    if (inline) return renderInactivePreferences(inline, width, height, this.originalHeight(row, width),
-      (bounded) => this.pane(row, width, bounded, active, false, false, origin));
+    if (inline && (headingFocused === undefined || height >= 3)) {
+      return renderInactivePreferences(inline, width, height, this.originalHeight(row, width) + Number(headingFocused !== undefined),
+        (bounded) => this.pane(row, width, bounded, active, false, false, origin, undefined, headingFocused));
+    }
     const key = this.rowKey(row);
     if (previewDetails) this.position.scrolls ??= {};
     const result = this.content.pane(this.withElapsed(row), width, height, {
       ...this.headerOptions(row), original: this.original,
       scroll: active ? this.position.scroll ?? 0 : this.position.scrolls?.[key] ?? 0,
-      referenceScroll: this.position.scrolls?.[`${key}-reference`] ?? 0, animateRun,
+      referenceScroll: this.position.scrolls?.[`${key}-reference`] ?? 0, animateRun, headingFocused,
     }, previewDetails);
     if (active) {
       for (const { reference, offset } of result.offsets) this.rememberRenderedScroll(`${key}${reference ? "-reference" : ""}`, offset);
@@ -579,7 +581,8 @@ export class TaskPanel {
     this.viewport = result.viewport;
     return result.lines;
   }
-  private renderList(entries: TaskEntries, selected: Row | undefined, width: number, height: number, showRunMeta: boolean): string[] {
+  private renderList(entries: TaskEntries, selected: Row | undefined, width: number, height: number,
+    showRunMeta: boolean, showCursor: boolean): string[] {
     const { rows, positions } = entries;
     const selectionKey = this.selectionKey();
     const viewport = this.listViewport;
@@ -600,26 +603,27 @@ export class TaskPanel {
     this.position.topRowKey = topRow && this.rowKey(topRow);
     return rows.slice(start, end).flatMap((row, offset) => {
       const gap = offset > 0 && hasGap(start + offset, row) ? [""] : [];
-      if (row === EARLIER) return [...gap, this.earlierHeading(entries, width)];
+      if (row === EARLIER) return [...gap, this.earlierHeading(entries, width, showCursor)];
       const active = row === selected;
       const elapsed = rowHeight(row) > 1 ? this.elapsedSeconds(row.record) : undefined;
       let cache = this.rowLines.get(row);
-      if (!cache || cache.width !== width || cache.showRunMeta !== showRunMeta || cache.elapsed !== elapsed) {
-        cache = { width, showRunMeta, elapsed, variants: new Map() };
+      if (!cache || cache.width !== width || cache.showRunMeta !== showRunMeta || cache.elapsed !== elapsed || cache.showCursor !== showCursor) {
+        cache = { width, showRunMeta, elapsed, showCursor, variants: new Map() };
         this.rowLines.set(row, cache);
       }
       let lines = cache.variants.get(active);
       if (!lines) {
-        lines = this.renderListRow(row, width, active, showRunMeta, elapsed);
+        lines = this.renderListRow(row, width, active, showRunMeta, showCursor, elapsed);
         cache.variants.set(active, lines);
       }
       return [...gap, ...lines];
     });
   }
-  private renderListRow(row: Row, leftWidth: number, active: boolean, showRunMeta: boolean, elapsedSeconds?: number): string[] {
+  private renderListRow(row: Row, leftWidth: number, active: boolean, showRunMeta: boolean, showCursor: boolean,
+    elapsedSeconds?: number): string[] {
     const { record } = row;
     const inset = record.archivedAt !== undefined ? "   " : " ";
-    const marker = active ? "›" : " ";
+    const marker = active && showCursor ? "›" : " ";
     const clip = (text: string, columns = leftWidth) => stripVTControlCharacters(truncateToWidth(text, columns, "…"));
     const primary = (text: string) => this.theme.fg("text", active ? this.theme.bold(text) : text);
     const cursor = (text: string) => active && text.startsWith("›")
@@ -683,10 +687,10 @@ export class TaskPanel {
     return [...Array<string>(top).fill(""), ...body.map(line =>
       " ".repeat(Math.max(0, Math.floor((width - visibleWidth(line)) / 2))) + line)];
   }
-  private earlierHeading(entries: TaskEntries, width: number): string {
+  private earlierHeading(entries: TaskEntries, width: number, showCursor: boolean): string {
     const symbol = this.earlierExpanded ? "▾" : "▸";
     const active = this.selectionKey() === EARLIER;
-    const marker = active ? this.theme.fg("accent", this.theme.bold("›")) : " ";
+    const marker = active && showCursor ? this.theme.fg("accent", this.theme.bold("›")) : " ";
     const heading = this.content.heading(`${symbol} Earlier`);
     const count = this.content.muted(`${entries.earlierCount} prompt${entries.earlierCount === 1 ? "" : "s"}`);
     const pending = entries.earlierPending;
@@ -740,27 +744,32 @@ export class TaskPanel {
     const editorAction: KeyHint = ["a", editorHint];
     const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [key === "Enter" ? "↵" : key, label]);
     const actionWidth = layout.innerWidth;
-    const showEmpty = passiveHints && !this.reading && !prompts;
-    const newDraftInBody = showEmpty && !!this.actions.editOriginal && layout.bodyHeight > Number(earlierCount > 0);
+    const hasPromptRows = prompts > 0 || (this.earlierExpanded && earlierCount > 0);
+    const split = hasPromptRows && !this.inspecting && !this.retainedEarlier && actionWidth >= 72;
+    const showEmpty = passiveHints && !prompts && (split || !this.reading);
+    const bodyRoom = layout.bodyHeight + Number(layout.footerHeight > 1);
+    const newDraftInBody = showEmpty && !!this.actions.editOriginal && bodyRoom > Number(split) + Number(earlierCount > 0);
     const usageHint: KeyHint[] = selected && selected.record.status !== "unsent" ? [["u", "Usage"]] : [];
     let footer: string;
     if (passiveHints) {
       const primary: KeyHint[] = selected || earlierFocused ? [["Enter", action]] : [];
-      if (!selected && !newDraftInBody && this.actions.editOriginal) primary.push(["n", actionWidth >= 44 ? "New draft" : "New"]);
+      if ((!selected || showEmpty) && !newDraftInBody && this.actions.editOriginal) primary.push(["n", actionWidth >= 44 ? "New draft" : "New"]);
       if (stop) primary.unshift(["x", "Stop"]);
       if (run?.candidate) primary.push(editorAction);
-      // Reserve both focus labels so a focus change never moves or hides other hints.
       const preferences: KeyHint[] = !inline && (selected || this.actions.sessionPreferences) && this.canOpenPreferences(selected)
         ? [["p", "Preferences"]] : this.actions.sessionPreferences ? [["P", "Preferences"]] : [];
       const storage: KeyHint[] = this.actions.historyStorage ? [["b", "Storage"]] : [];
-      const focus: KeyHint[] = inline ? [["Tab", "Preferences"], ["o", (this.reading ? "Select" : "Read original").padEnd("Read original".length)]]
-        : selected ? [["Tab", (this.reading ? "Select" : "Read").padEnd("Select".length)]] : [];
+      const focus: KeyHint[] = inline ? [["Tab", "Preferences"], ["o", this.reading ? "Select".padEnd(13) : "Read original"]]
+        : selected ? [["Tab", this.reading ? "Select" : "Read  "]] : [];
+      const scrollLabel = actionWidth < 86 ? "Scroll" : run?.candidate ? "Scroll result" : "Scroll preview";
+      const selectLabel = (actionWidth < 86 ? "Select" : "Select prompt").padEnd(scrollLabel.length);
+      const arrows: KeyHint[] = selected ? [["↑↓", this.reading ? scrollLabel : selectLabel]] : [];
       footer = passiveHeaderHints(
-        [back, ...primary, ["?", "Help"], ...usageHint, ...preferences, ...focus, ...storage, ["←→", "Tabs"]],
+        [back, ...primary, ["?", "Help"], ...focus, ...arrows, ...usageHint, ...preferences, ...storage, ["←→", "Tabs"]],
         [actionWidth < 9 || stop && actionWidth < 36 || showEmpty && !newDraftInBody && actionWidth < 16 ? ["Esc", ""] : back,
           ...(showEmpty && !newDraftInBody && actionWidth < 16 && this.actions.editOriginal
             ? [["n", actionWidth < 11 ? "" : "New"] as const, ...compact(primary.filter(([key]) => key !== "n"))] : compact(primary)), ["?", "Help"],
-          ["←→", actionWidth < 34 ? "" : "Tabs"], ...usageHint, ...preferences, ...focus, ...storage], actionWidth, this.theme);
+          ["←→", actionWidth < 34 ? "" : "Tabs"], ...focus, ...arrows, ...usageHint, ...preferences, ...storage], actionWidth, this.theme);
     } else {
       const primary: KeyHint[] = !selected ? [["n", "New"]] : [
         ...(!this.inspecting ? [["Enter", action] as const] : []),
@@ -813,8 +822,7 @@ export class TaskPanel {
     const preference = model && !inline && this.canChoosePreferences(selected)
       ? this.content.muted(this.content.preferenceSummary(selected!.record).replace(/\n/g, " ")) : "";
     const counts = prompts && selected ? this.content.muted(`${prompts} prompt${prompts === 1 ? "" : "s"} · ${runs} run${runs === 1 ? "" : "s"}`) : "";
-    const browseStatus = fittingHints([model, preference, counts, this.reading && selected ? this.content.muted("↑↓ scroll") : ""]
-      .filter(Boolean), layout.innerWidth, separator);
+    const browseStatus = fittingHints([model, preference, counts].filter(Boolean), layout.innerWidth, separator);
     const identity = this.retainedEarlier && run ? this.theme.fg("text", `#${run.id} ${sanitizeTerminalText(run.input.model.id)}`) : "";
     const status = this.referenceOnly ? this.content.muted("Read-only reference") : this.notice ? feedback
       : fittingHints([earlier, identity || (this.inspecting ? inspectionSubtitle : browseStatus)].filter(Boolean), layout.innerWidth, separator);
@@ -830,15 +838,15 @@ export class TaskPanel {
       : layout.innerWidth < 38 && (this.inspecting || this.retainedEarlier) ? [] : tabs;
     const chrome = panelHeader(layout, header, visibleTabs, this.referenceOnly ? "" : footer);
     const height = Math.max(1, chrome.layout.bodyHeight - banners.length);
-    const hasPromptRows = prompts > 0 || (this.earlierExpanded && earlierCount > 0);
-    const split = hasPromptRows && !this.inspecting && !this.retainedEarlier && layout.innerWidth >= 72;
     const leftWidth = split ? Math.min(layout.innerWidth >= 120 ? 48 : 36, Math.floor(layout.innerWidth / 3)) : layout.innerWidth;
     const rightWidth = split ? layout.innerWidth - leftWidth - 3 : layout.innerWidth;
     const showRunMeta = split && layout.innerWidth >= 100 && chrome.layout.bodyHeight >= 24;
-    const empty = showEmpty && rows.length ? this.renderEmptyBody(leftWidth, height - Number(earlierCount > 0), newDraftInBody)
-      .slice(0, Math.max(0, height - Number(earlierCount > 0))) : [];
-    const list = !this.inspecting && !this.retainedEarlier && (split || !this.reading && !this.preferenceFocus) && rows.length
-      ? [...empty, ...this.renderList(entries, selected, leftWidth, height - empty.length, showRunMeta)] : [];
+    const listHeight = height - Number(split);
+    const emptyRoom = Math.max(0, listHeight - Number(earlierCount > 0));
+    const empty = showEmpty && rows.length ? this.renderEmptyBody(leftWidth, emptyRoom, newDraftInBody).slice(0, emptyRoom) : [];
+    const list = !this.inspecting && !this.retainedEarlier && (split || !this.reading && !this.preferenceFocus)
+      && rows.length && listHeight > empty.length
+      ? [...empty, ...this.renderList(entries, selected, leftWidth, listHeight - empty.length, showRunMeta, !split)] : empty;
     let body: string[];
     const bodyOrigin = {
       x: chrome.layout.inset,
@@ -856,14 +864,8 @@ export class TaskPanel {
       const [a, b] = selected.record.id < other.record.id ? [selected, other] : [other, selected];
       const active = (row: Row) => row === selected && !this.referenceOnly;
       const label = (row: Row, compact = false) => `${row === a ? "A" : "B"}${compact ? "" : " · "}#${row.record.id}`;
-      const caption = (row: Row, columns: number, fill = false, compact = false) => {
-        const focused = active(row);
-        const title = truncateToWidth(label(row, compact), Math.max(1, columns - 2), "…");
-        const marker = focused ? this.theme.fg("accent", this.theme.bold("›")) : " ";
-        const text = `${marker} ${focused ? this.content.heading(title) : this.content.muted(title)}`;
-        const padded = fill ? text + " ".repeat(Math.max(0, columns - visibleWidth(text))) : text;
-        return focused ? this.theme.bg("selectedBg", padded) : padded;
-      };
+      const caption = (row: Row, columns: number, fill = true, compact = false) =>
+        focusHeading(this.theme, columns, label(row, compact), active(row), { fill });
       const wide = layout.innerWidth >= 72;
       const half = Math.floor((layout.innerWidth - 3) / 2);
       const otherWidth = layout.innerWidth - half - 3;
@@ -871,7 +873,7 @@ export class TaskPanel {
         const rightWidth = otherWidth;
         const left = this.pane(a, half, height - 1, a === selected, false, true, origin(0, 1));
         const right = this.pane(b, rightWidth, height - 1, b === selected, false, true, origin(half + 3, 1));
-        body = [caption(a, half, true) + this.content.muted(" │ ") + caption(b, rightWidth, true)];
+        body = [caption(a, half) + this.content.muted(" │ ") + caption(b, rightWidth)];
         body.push(...Array.from({ length: height - 1 }, (_, i) => {
           const line = left[i] ?? "";
           return line + " ".repeat(Math.max(0, half - visibleWidth(line))) + this.content.muted(" │ ") + (right[i] ?? "");
@@ -887,11 +889,13 @@ export class TaskPanel {
       const reading = this.inspecting || this.reading || this.preferenceFocus;
       const showSummary = split || reading || !rows.length;
       const right = selected && showSummary
-        ? this.pane(selected, rightWidth, height, true, false, true, split ? origin(leftWidth + 3) : reading ? bodyOrigin : undefined, animateRun)
+        ? this.pane(selected, rightWidth, height, true, false, true, split ? origin(leftWidth + 3) : reading ? bodyOrigin : undefined,
+          animateRun, split ? this.reading && !this.referenceOnly : undefined)
         : showSummary && !split ? this.renderEmptyBody(rightWidth, height, newDraftInBody, !earlierCount) : [];
+      const listHeading = split ? focusHeading(this.theme, leftWidth, "Prompt list", !this.reading && !this.referenceOnly) : "";
       body = Array.from({ length: height }, (_, i) => {
         if (!split) return (showSummary ? right : list)[i] ?? "";
-        const line = list[i] ?? "";
+        const line = i === 0 ? listHeading : list[i - 1] ?? "";
         return line + " ".repeat(Math.max(0, leftWidth - visibleWidth(line))) + this.content.muted(" │ ") + (right[i] ?? "");
       });
     }

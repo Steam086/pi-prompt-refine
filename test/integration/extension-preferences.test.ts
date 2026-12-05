@@ -531,7 +531,7 @@ describe("explicit candidate revision", () => {
     h.setEditorText(original);
     h.holdPanel(); let view = h.command("", h.context);
     h.panelInput("n"); h.panelInput(original); h.panelInput("\x13");
-    expect(h.panelLines(100).join("\n")).toContain("› ○ Unsent");
+    expect(h.panelLines(100).join("\n")).toContain("Enter Optimize");
     expect(h.complete).not.toHaveBeenCalled();
     h.panelInput("p");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("[ ] Bullet Points"));

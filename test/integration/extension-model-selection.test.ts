@@ -479,7 +479,15 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     input("\x1b[D"); input("\t"); input("\x1b[B"); input("\x1b[B"); input("\r");
     input("n");
     expect(frame()).toContain("New optimization prompt");
-    input("Minimal 中文"); input("\t"); input("Keep the draft concise.");
+    expect(frame()).toContain("› Name:");
+    input("Minimal 中文"); input("\t");
+    expect(frame()).toContain("› Requirements");
+    expect(frame()).toContain("Name: Minimal 中文");
+    input("Keep the draft concise.");
+    input("\x1b[Z");
+    expect(frame()).toContain("› Name: Minimal 中文");
+    expect(frame()).toContain("Keep the draft concise.");
+    input("\t");
     input("\x13");
     expect(frame()).toContain("Save optimization prompt?");
     input("y");

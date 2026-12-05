@@ -46,7 +46,7 @@ describe("explicit candidate revision", () => {
     const harness = await makeHarness(); await trigger(harness);
     harness.holdPanel(); const view = harness.command("", harness.context);
     // Select the run rather than the original root.
-    if (harness.panelLines(100).join("\n").includes("› ▾")) harness.panelInput("\x1b[B");
+    if (harness.panelLines(100).join("\n").includes("Original prompt")) harness.panelInput("\x1b[B");
     harness.panelInput("f");
     expect(harness.panelLines(100).join("\n")).toMatch(/Revise(?: current result)? · #1 · /);
     harness.panelInput("Retain this feedback"); harness.panelInput("\x1b");

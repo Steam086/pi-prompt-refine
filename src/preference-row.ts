@@ -36,6 +36,7 @@ interface PreferenceRow {
   selected: boolean;
   selectionEditable?: boolean;
   focused: boolean;
+  current?: boolean;
   cursor: "›" | "·" | " ";
   warning?: string;
   showStatus?: boolean;
@@ -47,7 +48,7 @@ interface PreferenceRow {
 
 /** Shared list cell, independent of inline saves or the child panel's pending selection. */
 export function renderPreferenceRow(row: PreferenceRow, theme: Pick<Theme, "fg" | "bg" | "bold">): string {
-  const { width, focused, warning } = row;
+  const { width, focused, warning, current = focused } = row;
   if (width < 1) return "";
   // When shown, reserve the source before fitting the name to the pane.
   const fullSource = width >= 28;
@@ -77,11 +78,11 @@ export function renderPreferenceRow(row: PreferenceRow, theme: Pick<Theme, "fg" 
   const status = warning && row.showStatus !== false ? ` · ${sanitizeTerminalText(warning)}` : "";
   const nameWidth = Math.max(0, contentWidth - prefixWidth - badgeWidth);
   const label = stripVTControlCharacters(truncateToWidth(name, nameWidth, "…"));
-  const content = prefix + theme.fg("text", focused ? theme.bold(label) : label)
+  const content = prefix + theme.fg("text", current ? theme.bold(label) : label)
     + (visibleWidth(name + status) <= nameWidth && status ? theme.fg("muted", status) : "");
   const scopeLabel = PREFERENCE_SOURCE_LABELS[row.scope];
   const source = fullSource ? scopeLabel : scopeLabel[0];
   const cell = content + " ".repeat(Math.max(0, contentWidth - visibleWidth(content) - badgeWidth))
     + badge + (sourceWidth ? " ".repeat(sourceGap) + theme.fg("muted", source.padStart(sourceWidth)) : "");
-  return focused ? theme.bg("selectedBg", cell) : cell;
+  return current ? theme.bg("selectedBg", cell) : cell;
 }

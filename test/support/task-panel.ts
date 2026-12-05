@@ -1,10 +1,19 @@
 import { getKeybindings } from "@earendil-works/pi-tui";
+import type { Theme } from "@earendil-works/pi-coding-agent";
 import { stripVTControlCharacters } from "node:util";
 import { vi } from "vitest";
 import { selectHistory } from "../../src/context.js";
 import type { RefineRecord } from "../../src/history.js";
 import { TaskPanel, type TaskPanelPosition } from "../../src/task-panel.js";
 import { getThemeByName } from "./pi-theme.js";
+
+export function selectedTreeRow(lines: string[], theme: Theme): string | undefined {
+  const divider = theme.fg("muted", " │ ");
+  return lines.find(line => {
+    const left = line.split(divider)[0]!;
+    return left.includes(theme.getBgAnsi("selectedBg")) && /(?:[├└]─|[▾▸]|○ Unsent) /.test(stripVTControlCharacters(left));
+  });
+}
 
 export function record(id = 1, taskId = 1): RefineRecord {
   const input = { draft: "本项目的原始要求", model: { provider: "openai-codex", id: `model-${id}` }, thinkingLevel: "xhigh" as const,

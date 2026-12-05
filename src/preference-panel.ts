@@ -1,6 +1,6 @@
 import { decodeKittyPrintable, getKeybindings, isKeyRelease, Input, parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { focusLabel, panelConfirmation, panelHeader, panelLayout, type PanelLayout, type PanelLayoutProvider } from "./panel-layout.js";
+import { focusHeading, focusLabel, panelConfirmation, panelHeader, panelLayout, type PanelLayout, type PanelLayoutProvider } from "./panel-layout.js";
 import { confirmationKeyHints, fittingKeyHints, keyHelpSections, type KeyHelpSection, type KeyHint } from "./key-hints.js";
 import { makePromptInput, type PromptInput } from "./prompt-input.js";
 import { requirementsDocument } from "./ui/requirements-document.js";
@@ -579,7 +579,7 @@ export class PreferencePanel {
       this.redraw(); return;
     }
     const enter = this.keys.matches(data, "tui.input.submit");
-    if (this.page.kind === "list" && key) this.setNotice("");
+    if (this.page.kind === "list" && key && key !== "tab" && key !== "shift+tab") this.setNotice("");
     if (this.page.kind === "read" || this.page.kind === "help") {
       if (cancel) this.page = { kind: "list" };
       else if (key === "up" || key === "pageup") this.page.scroll = Math.max(0, this.page.scroll - (key === "up" ? 1 : this.viewport));
@@ -642,9 +642,10 @@ export class PreferencePanel {
     this.redraw();
   }
 
-  private textField(input: Input, label: string, width: number, active: boolean): string {
+  private textField(input: Input, label: string, width: number, active: boolean, search = false): string {
     if (width < 3) return active && input.focused ? input.render(width)[0]! : focusLabel(this.theme, width, label, active);
-    const prefix = focusLabel(this.theme, width - Math.min(4, width - 2), label, active) + " ";
+    const labelWidth = width - Math.min(4, width - 2);
+    const prefix = (search ? focusHeading(this.theme, labelWidth, label, active, { fill: false }) : focusLabel(this.theme, labelWidth, label, active)) + " ";
     const remaining = width - visibleWidth(prefix);
     const value = active && input.focused ? input.render(remaining)[0]!
       : truncateToWidth(sanitizeTerminalText(input.getValue()).replace(/\n/g, " "), remaining, "…");
@@ -832,13 +833,12 @@ export class PreferencePanel {
         const after = pinFeedback ? statusRows : [];
         const room = height >= 3;
         const showFeedback = quick && !!subtitle;
-        const showSearch = room && (height > 3 || searching || entries.length <= 1);
-        const showSummary = room && (height > 3 || !searching || entries.length <= 1 || showFeedback);
-        const listHeaderHeight = Number(showSearch) + Number(showSummary);
+        const showSummary = room && (height > 3 || entries.length <= 1 || showFeedback);
+        const listHeaderHeight = Number(room) + Number(showSummary);
         const panes = preferencePanes(w, height, quick, this.theme);
         const { leftWidth, rightWidth } = panes;
         const available = Math.max(1, height - listHeaderHeight);
-        const search = [this.textField(this.search, "Search:", leftWidth, searching)];
+        const search = [this.textField(this.search, "Search:", leftWidth, searching, true)];
         const window = selectionWindow(entries.length, this.index, available, this.top,
           this.selectedOnly || quick ? undefined : (index) => preferenceGroup(entries[index]!), !quick && available >= 10 ? 1 : 0, this.navigationDirection);
         this.top = window.start;
@@ -857,7 +857,7 @@ export class PreferencePanel {
           const changed = local && source && (local.version !== source.version || local.name !== source.name || local.sourceBody !== source.body ||
             JSON.stringify(local.metadata) !== JSON.stringify(source.metadata));
           const warning = unavailable ? "unavailable" : !source ? "deleted" : changed ? "snapshot kept" : "";
-          const cursor = active ? "›" : current ? "·" : " ";
+          const cursor = active ? "›" : " ";
           if (!this.loading && !this.progress.active && (room || !searching)) {
             const toggleOnClick = selectable && !searching;
             this.clicks.add(layout.inset, listY + line, leftWidth, () => {
@@ -867,10 +867,14 @@ export class PreferencePanel {
             });
           }
           return renderPreferenceRow({ width: leftWidth, name: entry.name, scope: entry.scope,
-            selected: !!local, selectionEditable: selectable, focused: active, cursor, warning, hideSource: quick && !session && !audit,
+            selected: !!local, selectionEditable: selectable, focused: active, current, cursor, prefixColor: active ? "accent" : "muted",
+            warning, hideSource: quick && !session && !audit,
             sessionOverride: this.selectedOnly ? undefined : this.actions.session?.override(preferenceKey(entry)) }, this.theme);
         });
-        if (!entries.length && !errors.length) list.push(...wrap(status, leftWidth).map((line) => this.theme.fg("muted", line)));
+        if (!entries.length && !errors.length) {
+          list.push(...wrap(status, searching ? leftWidth : Math.max(1, leftWidth - 2)).map((line, i) => i === 0 && !searching
+            ? focusHeading(this.theme, leftWidth, line, true) : this.theme.fg("muted", line)));
+        }
         if (!room) {
           const cramped = searching ? search : list;
           if (quick && subtitle && (!cramped.length || height >= 2)) cramped.push(truncateToWidth(feedback, w, "…"));
@@ -885,7 +889,7 @@ export class PreferencePanel {
         const summary = !managing || this.selected.length ? summarySuffixes.map((suffix) =>
           position + this.theme.fg("muted", suffix)).find((line) => visibleWidth(line) <= leftWidth) : undefined;
         const listHeading = truncateToWidth(summary ?? (selectable ? this.theme.fg("muted", selectionLabel) : position), leftWidth, "");
-        const left = [...(showSearch ? search : []),
+        const left = [...search,
           ...(showSummary ? [showFeedback ? truncateToWidth(feedback, leftWidth, "…") : listHeading] : []), ...list];
         const rowsInPanes = panes.join(left, detail);
         return [...before, ...Array.from({ length: height }, (_, i) => rowsInPanes[i] ?? ""), ...after];

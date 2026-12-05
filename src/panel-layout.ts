@@ -37,6 +37,16 @@ export function focusLabel(theme: Theme, width: number, label: string, active: b
   return active ? theme.bg("selectedBg", theme.fg("text", theme.bold(text))) : theme.fg("muted", text);
 }
 
+export function focusHeading(theme: Theme, width: number, label: string, focused: boolean,
+  { fill = true, status = "" } = {}): string {
+  const marked = `${focused ? "› " : "  "}${label}`;
+  const text = truncateToWidth(marked, width, width > 2 ? "…" : "");
+  const suffix = visibleWidth(marked + status) <= width ? status : "";
+  const padding = fill ? " ".repeat(Math.max(0, width - visibleWidth(text + suffix))) : "";
+  const heading = theme.fg(focused ? "accent" : "muted", theme.bold(text)) + suffix + padding;
+  return focused ? theme.bg("customMessageBg", heading) : heading;
+}
+
 /** Persistent page identity, unchanged when a child focus suspends page navigation. */
 export function workspaceTabs(layout: PanelLayout, active: WorkspacePage, theme: Pick<Theme, "fg" | "bg" | "bold">): string[] {
   return panelTabs(layout, [...WORKSPACE_PAGES], WORKSPACE_PAGES.indexOf(active), theme);

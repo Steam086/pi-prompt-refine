@@ -135,7 +135,7 @@ describe("project defaults through the extension", () => {
     await h.command("optimize Changed session selection", h.context); await flushPromises();
     expect(packet(1).editing_instruction).toBeUndefined();
     view = h.command("", h.context);
-    const draftVisible = () => output().includes("› ○ Unsent");
+    const draftVisible = () => output().includes("Enter Optimize");
     for (let i = 0; i < 5 && !draftVisible(); i++) h.panelInput("\x1b[B");
     expect(draftVisible()).toBe(true);
     h.panelInput("\r"); await flushPromises(); expect(packet(2).editing_instruction).toContain(manual.body);

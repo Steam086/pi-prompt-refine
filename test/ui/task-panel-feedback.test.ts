@@ -1,10 +1,12 @@
-import { frameHints } from "../support/panel-chrome.js";
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { frameHeader, frameHints } from "../support/panel-chrome.js";
+import { getKeybindings, visibleWidth } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatKeyHint } from "../../src/key-hints.js";
 import { panelLayout, workspaceTabs } from "../../src/panel-layout.js";
-import { create, record } from "../support/task-panel.js";
+import { TaskPanel } from "../../src/task-panel.js";
+import { workspaceLayout } from "../../src/workspace-overlay.js";
+import { create, record, selectedTreeRow } from "../support/task-panel.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -116,14 +118,69 @@ describe("short and narrow feedback", () => {
 
   it("describes the current arrow-key focus without changing the selected target", () => {
     const { panel, text, position } = create();
-    expect(text(40)).not.toContain("↑↓ select");
+    expect(text(40)).not.toContain("↑↓ Scroll");
     expect(text(100)).toContain("Tab Read");
     panel.handleInput("\t");
-    expect(text(40)).toContain("↑↓ scroll"); expect(text(100)).toContain("↑↓ scroll");
+    expect(text(100).split("\n").at(-1)).toContain("↑↓ Scroll result");
+    expect(frameHeader(panel.render(100)).join("\n")).not.toMatch(/↑↓/);
     panel.handleInput("\x1b[B");
     expect(position.selectedId).toBe(1);
     expect(text(100)).toContain("Tab Select");
-    panel.handleInput("\t"); expect(text(40)).not.toContain("↑↓ scroll");
+    panel.handleInput("\t"); expect(text(100).split("\n").at(-1)).toContain("↑↓ Select prompt");
+  });
+
+  it.each(["dark", "light"])("moves only the fixed headings and footer across repeated Prompts focus changes (%s)", (name) => {
+    const records = Array.from({ length: 24 }, (_, i) => ({ ...record(i + 1, i + 1), archivedAt: 1 }));
+    const run = records[11]!;
+    run.acceptedAt = 1;
+    const { actions, theme, size, position } = create(name, true, records);
+    const panel = new TaskPanel(actions, theme, () => size.rows, getKeybindings(), true, position,
+      width => workspaceLayout(width, size.rows));
+    const divider = theme.fg("muted", " │ ");
+    const selected = theme.getBgAnsi("selectedBg");
+    const focus = theme.getBgAnsi("customMessageBg");
+    for (const { width, rows, long } of [{ width: 120, rows: 40, long: true }, { width: 82, rows: 12, long: false }]) {
+      size.rows = rows;
+      position.selectedId = run.id;
+      run.candidate!.text = long ? Array.from({ length: 80 }, (_, i) => `Result line ${i} 中文😀`).join("\n") : "Short 中文😀";
+      const frame = () => panel.render(width);
+      const first = frame();
+      const headingAt = first.findIndex(line => stripVTControlCharacters(line).includes("› Prompt list"));
+      expect(headingAt).toBeGreaterThanOrEqual(0);
+      expect(first[headingAt]!.split(divider)[0]).toContain(focus);
+      expect(selectedTreeRow(first, theme)?.split(divider)[0]).toContain(selected);
+      expect(first.join("\n")).toContain(theme.fg("success", "✓ Accepted"));
+      panel.handleInput("\t");
+      if (long) panel.handleInput("\x1b[6~");
+      const reading = frame();
+      expect(stripVTControlCharacters(reading[headingAt]!)).toContain("› Result · model-12");
+      expect(reading[headingAt]!.split(divider)[1]).toContain(focus);
+      if (long) {
+        expect(first.join("\n")).toContain("Result line 0");
+        expect(reading.join("\n")).not.toContain("Result line 0");
+      } else expect(reading.join("\n")).toContain("Short 中文😀");
+      const left = (lines: string[]) => lines.slice(headingAt + 1, -1).map(line => line.split(divider)[0]);
+      expect(left(reading)).toEqual(left(first));
+      expect(stripVTControlCharacters(left(reading).join("\n"))).toContain("No current prompts.");
+      expect(stripVTControlCharacters(left(reading).join("\n"))).toContain("n New draft");
+      const positionBefore = structuredClone(position);
+      for (let i = 0; i < 20; i++) {
+        panel.handleInput("\t");
+        const next = frame();
+        expect(next).toHaveLength(reading.length);
+        expect(next.map(visibleWidth).every(cells => cells <= width)).toBe(true);
+        expect(next.slice(0, headingAt)).toEqual(reading.slice(0, headingAt));
+        expect(next.slice(headingAt + 1, -1)).toEqual(reading.slice(headingAt + 1, -1));
+        expect(stripVTControlCharacters(next[headingAt]!)).toContain(i % 2 ? "› Result · model-12" : "› Prompt list");
+        expect(position).toEqual(positionBefore);
+      }
+      panel.handleInput("\t");
+      panel.handleInput("\x1b[B");
+      expect(position.selectedTaskId).toBe(11);
+      expect(position.scrolls).toEqual(positionBefore.scrolls);
+      position.selectedTaskId = undefined;
+    }
+    expect(actions.accept).not.toHaveBeenCalled();
   });
 });
 
@@ -271,7 +328,7 @@ describe("top action hints", () => {
       expect(before.join("\n")).toMatch(/Esc:? Close/);
       panel.handleInput("\t");
       const after = hints();
-      expect(after.map((line) => line.replace(/(Tab:?) Select/, "$1 Read  ").trimEnd()), `hints at width ${width}`)
+      expect(after.map((line) => line.replace(/(Tab:?) Select/, "$1 Read  ").replace(/↑↓ Scroll( result)?/, (_, result) => result ? "↑↓ Select prompt" : "↑↓ Select").trimEnd()), `hints at width ${width}`)
         .toEqual(before.map((line) => line.trimEnd()));
       panel.handleInput("\t");
       expect(hints()).toEqual(before);

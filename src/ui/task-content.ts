@@ -1,7 +1,9 @@
 import { Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import { stripVTControlCharacters } from "node:util";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatKeyHint } from "../key-hints.js";
+import { focusHeading } from "../panel-layout.js";
 import { READING_WIDTH, resultNoteHint, resultNoteLines, sanitizeTerminalText } from "../presentation.js";
 import { cacheHitRate, formatReferenceCost, totalInputTokens, truncatedOutputHint } from "../usage.js";
 import { runSpinnerFrame, type AnimateRun } from "./run-spinner.js";
@@ -26,6 +28,7 @@ interface HeaderOptions {
   preferences: boolean;
   inspecting: boolean;
   referenceOnly: boolean;
+  headingFocused?: boolean;
 }
 interface PaneOptions extends HeaderOptions {
   original: boolean;
@@ -92,16 +95,23 @@ export class TaskContent {
     return this.paneHeader(row, width, options).length + (options.taskPreview ? 2 : 1)
       + this.wrapped(sanitizeTerminalText(body), bodyWidth).length;
   }
-  private resultPreviewHeading({ record, records }: TaskRow, width: number, model: string): string {
-    const heading = this.heading(record.kind === "revise" ? "Revised result" : "Result") + this.muted(" · ") + model;
+  private resultPreviewHeading({ record, records }: TaskRow, width: number, model: string, focused?: boolean): string {
+    const title = record.kind === "revise" ? "Revised result" : "Result";
     const sameModelName = records.some(({ input }) => input.model.id === record.input.model.id && input.model.provider !== record.input.model.provider);
     const provider = sameModelName ? this.muted(` · ${record.input.model.provider}`) : "";
+    if (focused !== undefined) {
+      const label = `${title} · ${stripVTControlCharacters(model)}`;
+      const qualified = label + stripVTControlCharacters(provider);
+      return focusHeading(this.theme, width, (visibleWidth(qualified) + 2 <= width ? qualified : label).replace(/\n/g, " "), focused);
+    }
+    const heading = this.heading(title) + this.muted(" · ") + model;
     const line = [heading + provider, model + provider, heading].find((label) => visibleWidth(label) <= width) ?? model;
     return truncateToWidth(line, width, "…");
   }
   paneHeader(row: TaskRow, width: number, options: HeaderOptions, previewDetails = false,
     animation?: { redraw: AnimateRun; fixedRows: number }): string[] {
     const { record, records } = row;
+    const { headingFocused } = options;
     const title = row.original ? "Original prompt" : record.input.model.id;
     const warningWidth = visibleWidth(budgetWarning(record));
     let status: string;
@@ -113,14 +123,20 @@ export class TaskContent {
     const titleText = previewDetails || runPreview ? this.theme.fg("text", sanitizeTerminalText(title)) : this.heading(title);
     const resultPreview = runPreview && record.status === "generated" && !!record.candidate;
     const statusWidth = row.original ? visibleWidth(status) : RUN_BADGE_WIDTH + warningWidth;
-    const besideTitle = visibleWidth(titleText) + statusWidth + 3 <= width;
+    const besideTitle = visibleWidth(titleText) + statusWidth + 3 + (row.original && headingFocused !== undefined ? 2 : 0) <= width;
     if (animation && !row.original && record.status === "generating" && animation.fixedRows > (besideTitle ? 0 : 1) && width > warningWidth + 1) {
       animation.redraw(record.id);
       status = this.styledBadge(record, runSpinnerFrame());
     }
-    const header = resultPreview ? [this.resultPreviewHeading(row, width, titleText)] : besideTitle
+    const header = resultPreview ? [this.resultPreviewHeading(row, width, titleText, headingFocused)]
+      : row.original && headingFocused !== undefined
+        ? [focusHeading(this.theme, width, title, headingFocused, { status: besideTitle ? `   ${status}` : "" }), ...(besideTitle ? [] : [status])]
+        : besideTitle
       ? [titleText + (previewDetails ? this.muted(" · ") : " ".repeat(width - visibleWidth(titleText) - visibleWidth(status))) + status]
       : [truncateToWidth(titleText, width, "…"), row.original ? status : truncateToWidth(status, width, "…")];
+    if (!row.original && !resultPreview && headingFocused !== undefined) {
+      header.unshift(focusHeading(this.theme, width, "Preview", headingFocused));
+    }
     const identityLines = header.length;
     if (row.original && !options.inline && (record.input.preferences?.length || record.status === "unsent" && options.preferences)) {
       header.push(...this.wrapped(this.muted(this.preferenceSummary(record)), width));
@@ -156,8 +172,9 @@ export class TaskContent {
   }
   pane(row: TaskRow, width: number, height: number, options: PaneOptions, previewDetails = false): TaskPane {
     const { record } = row;
+    const { headingFocused } = options;
     const header = this.paneHeader(row, width, options, previewDetails,
-      options.animateRun ? { redraw: options.animateRun, fixedRows: Math.max(0, height - 2) } : undefined);
+      options.animateRun ? { redraw: options.animateRun, fixedRows: Math.max(0, height - 2 - Number(headingFocused !== undefined)) } : undefined);
     if (previewDetails) return this.previewDetails(row, width, height, header, options);
     const original = row.original || options.original || !record.candidate;
     const runPreview = options.taskPreview && !row.original;
@@ -172,13 +189,14 @@ export class TaskContent {
     if (options.inspecting && original && record.input.editingInstruction) {
       body.push("", this.heading("Initial editing instruction"), "", this.theme.fg("text", sanitizeTerminalText(record.input.editingInstruction)));
     }
-    const fixed = header.slice(0, Math.max(0, height - 2));
+    const pinned = Math.max(Number(headingFocused !== undefined && height > 0), height - 2);
+    const fixed = header.slice(0, pinned);
     // Run previews use a single reading gap when space permits.
     if (options.taskPreview && row.original && height >= header.length + 5) fixed.push(this.muted("─".repeat(bodyWidth)), "");
     else if (height > fixed.length + 2 || (row.original && height === fixed.length + 2)) fixed.push("");
     const available = Math.max(1, height - fixed.length);
     // Overflow diagnostics belong to the scrollable document, never a clipped header.
-    const lines = this.wrapped([...header.slice(Math.max(0, height - 2)), ...body].join("\n"), bodyWidth);
+    const lines = this.wrapped([...header.slice(pinned), ...body].join("\n"), bodyWidth);
     const maxOffset = Math.max(0, lines.length - available);
     const offset = Math.min(options.scroll, maxOffset);
     const visible = lines.slice(offset, offset + available);
@@ -257,14 +275,12 @@ export class TaskContent {
     const leftWidth = wide ? Math.floor((width - 3) * 0.65) : width;
     const rightWidth = wide ? width - leftWidth - 3 : width;
     const fixed = header.slice(0, Math.max(0, height - 2));
-    if (height > fixed.length + 2) fixed.push("");
-    const available = Math.max(1, height - fixed.length);
+    const available = Math.max(0, height - fixed.length - 1);
     const offsets: TaskPane["offsets"] = [];
     const documents: TaskPane["documents"] = [];
     const literal = (text: string) => this.theme.fg("text", sanitizeTerminalText(text));
-    const result = [...header.slice(Math.max(0, height - 2)), this.heading(record.kind === "revise" ? "Revised result" : "Result")
-      + resultNoteHint(record.candidate?.additional, this.theme), "", literal(record.candidate!.text),
-      ...resultNoteLines(record.candidate?.additional, this.theme)];
+    const resultTitle = record.kind === "revise" ? "Revised result" : "Result";
+    const result = [...header.slice(fixed.length), literal(record.candidate!.text), ...resultNoteLines(record.candidate?.additional, this.theme)];
     const reference = this.reference(row);
     const clip = (body: string[], columns: number, isReference: boolean, x = 0): string[] => {
       const lines = this.wrapped(body.join("\n"), columns);
@@ -272,15 +288,19 @@ export class TaskContent {
       const offset = Math.min(isReference ? options.referenceScroll : options.scroll, maxOffset);
       const visible = lines.slice(offset, offset + available);
       offsets.push({ reference: isReference, offset });
-      documents.push({ reference: isReference, x, y: fixed.length, width: columns, lines: visible, offset, maxOffset });
+      documents.push({ reference: isReference, x, y: fixed.length + 1, width: columns, lines: visible, offset, maxOffset });
       return visible;
     };
-    if (!wide) return { lines: [...fixed, ...clip(options.original ? reference : result, width, options.original)], viewport: available, offsets, documents };
+    const resultHeading = focusHeading(this.theme, leftWidth, resultTitle, !options.original && !options.referenceOnly,
+      { status: resultNoteHint(record.candidate?.additional, this.theme) });
+    const referenceHeading = focusHeading(this.theme, rightWidth, "Reference", options.original && !options.referenceOnly);
+    if (!wide) return { lines: [...fixed, options.original ? referenceHeading : resultHeading,
+      ...clip(options.original ? reference : result, width, options.original)], viewport: Math.max(1, available), offsets, documents };
     const left = clip(result, leftWidth, false);
     const right = clip(reference, rightWidth, true, leftWidth + 3);
-    return { lines: [...fixed, ...Array.from({ length: available }, (_, i) => {
+    return { lines: [...fixed, resultHeading + this.muted(" │ ") + referenceHeading, ...Array.from({ length: available }, (_, i) => {
       const line = left[i] ?? "";
       return line + " ".repeat(Math.max(0, leftWidth - visibleWidth(line))) + this.muted(" │ ") + (right[i] ?? "");
-    })], viewport: available, offsets, documents };
+    })], viewport: Math.max(1, available), offsets, documents };
   }
 }

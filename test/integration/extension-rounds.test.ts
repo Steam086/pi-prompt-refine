@@ -108,7 +108,7 @@ describe("round workspace integration", () => {
     h.panelInput("\r");
     await flushPromises();
     h.panelInput("w");
-    expect(h.panelLines(100).join("\n")).toMatch(/›\s+└─ fake-chat/);
+    expect(h.panelLines(100).join("\n")).toContain("Result · fake-chat");
     expect(h.complete).toHaveBeenCalledTimes(1);
     expect(h.notifications).toHaveLength(1);
     h.panelInput("d"); h.panelInput("y"); // Remove the only submitted run.
@@ -126,10 +126,11 @@ describe("round workspace integration", () => {
     expect(h.panelLines().join("\n")).toContain("Refine model: fake-provider/fake-chat");
     expect(h.complete).toHaveBeenCalledTimes(1);
     h.panelInput("i"); h.panelInput(" edited 中文😀"); h.panelInput("\x13");
-    expect(h.panelLines(100).join("\n")).toContain("› ○ Unsent · Draft B edited");
+    expect(h.panelLines(100).join("\n")).toContain("Enter Optimize");
+    expect(h.panelLines(100).join("\n")).toMatch(/│ Draft B edited\s/);
     expect(h.complete).toHaveBeenCalledTimes(1);
     h.panelInput("\r");
-    expect(h.panelLines(100).join("\n")).toMatch(/›\s+└─ fake-chat/);
+    expect(h.panelLines(100).join("\n")).toMatch(/│ fake-chat +\S+ Running/);
     await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(2);
     expect(JSON.parse((h.complete.mock.calls[1] as any[])[1].messages[0].content[0].text).draft).toBe("Draft B edited 中文😀");
@@ -186,7 +187,7 @@ describe("round workspace integration", () => {
     await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(1);
     h.panelInput("w");
-    expect(h.panelLines(100).join("\n")).toMatch(/›\s+└─ fake-chat/);
+    expect(h.panelLines(100).join("\n")).toContain("Result · fake-chat");
     expect(h.panelLines(100).join("\n")).toContain("○ Unsent · Saved draft");
     h.panelInput("q"); h.panelInput("q"); await view;
   });
@@ -463,7 +464,7 @@ describe("round workspace integration", () => {
     harness.holdPanel();
     const view = harness.command("", harness.context);
     harness.panelInput("\x1b[B");
-    expect(harness.panelLines().join("\n")).toMatch(/›\s+└─ fake-chat/);
+    expect(harness.panelLines().join("\n")).toMatch(/│ fake-chat +\S+ Running/);
     harness.panelInput("m");
     await flushPromises();
     await writeFile(join(harness.agentDir, "src", "later.ts"), "not read");

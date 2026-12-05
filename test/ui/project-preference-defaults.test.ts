@@ -144,8 +144,11 @@ describe.each(["dark", "light"])("Defaults view (%s)", (themeName) => {
     expect(row()).toContain(f.theme.getBgAnsi("selectedBg"));
     f.panel.handleInput(tab);
     expect(row()).toContain(f.theme.fg("accent", "[x]"));
-    expect(row()).toContain(f.theme.fg("text", a.name));
-    expect(row()).not.toContain(f.theme.getBgAnsi("selectedBg"));
+    expect(row()).toContain(f.theme.fg("text", f.theme.bold(a.name)));
+    expect(row()).toContain(f.theme.getBgAnsi("selectedBg"));
+    expect(row()).toBeDefined();
+    expect(stripVTControlCharacters(row()!)).not.toContain("›");
+    expect(f.panel.render(100).join("\n")).toContain(f.theme.fg("accent", f.theme.bold("› Search:")));
     expect(f.session.override(f.key)).toBe(true);
     f.panel.dispose();
   });

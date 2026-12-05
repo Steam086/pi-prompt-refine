@@ -44,9 +44,8 @@ describe("prompt tree and inspection", () => {
         const active = selected === 1 ? "A" : "B";
         const target = width === 20 ? `${active}#${selected}` : `${active} · #${selected}`;
         const heading = lines.find(line => stripVTControlCharacters(line).includes(`› ${target}`))!;
-        expect(heading).toContain(theme.getBgAnsi("selectedBg"));
-        expect(heading).toContain(theme.fg("accent", theme.bold("›")));
-        expect(heading).toContain(theme.fg("text", theme.bold(target)));
+        expect(heading).toContain(theme.getBgAnsi("customMessageBg"));
+        expect(heading).toContain(theme.fg("accent", theme.bold(`› ${target}`)));
         expect(lines.at(-1)).toContain(formatKeyHint(["Tab", width < 40 ? "" : width < 76 ? "Switch" : "Switch target"], theme));
         if (width < 76) {
           expect(output).toContain(`Result ${selected}`);
@@ -152,10 +151,11 @@ describe("prompt tree and inspection", () => {
     const heading = (text: string) => theme.fg("text", theme.bold(text));
     const muted = (text: string) => theme.fg("muted", text);
     const output = panel.render(100).join("\n");
-    for (const label of ["Prompt details", "Revised result", "Original prompt", "Revision instruction"]) {
+    for (const label of ["Prompt details", "Original prompt", "Revision instruction"]) {
       expect(output).toContain(heading(label));
     }
     expect(output).toContain(theme.bg("selectedBg", heading(" Prompts ")));
+    expect(output).toContain(theme.getBgAnsi("customMessageBg") + theme.fg("accent", theme.bold("› Revised result")));
     expect(output).toContain(theme.fg("text", "#2 · 模型😀�[1m"));
     expect(output).not.toContain(theme.bold("#2 · 模型😀�[1m"));
     for (const label of [" Settings ", "openai-codex · Thinking xhigh", "23s", "Revision of run #1", " │ ", " · "]) {
@@ -177,6 +177,7 @@ describe("prompt tree and inspection", () => {
     const narrow = panel.render(80).join("\n");
     expect(narrow).toContain(heading("o") + " " + muted("Result"));
     expect(narrow).toContain(theme.fg("text", revised.input.draft));
+    expect(narrow).toContain(theme.getBgAnsi("customMessageBg") + theme.fg("accent", theme.bold("› Reference")));
     expect(position.selectedId).toBe(2);
     panel.handleInput("\x1b[6~"); panel.render(80);
     panel.handleInput("\x1b[5~");
@@ -186,6 +187,7 @@ describe("prompt tree and inspection", () => {
       const lines = panel.render(width);
       expect(lines).toHaveLength(panelLayout(width, rows).height);
       expect(lines.every((line) => visibleWidth(line) <= width)).toBe(true);
+      expect(stripVTControlCharacters(lines.join("\n"))).toContain("› Reference");
       expect(lines.at(-1)).toContain(formatKeyHint(["Esc", width === 28 ? "" : "Back"], theme));
     }
     size.rows = 40;
@@ -214,7 +216,8 @@ describe("prompt tree and inspection", () => {
     panes = columns();
     if (width >= 94) {
       expect(panes[0]).toContain("Revised result");
-      expect(panes[0]).toContain("Original prompt");
+      expect(panes[0]).toContain("Reference");
+      expect(panes[1]).toContain("Original prompt");
       expect(panes.some((line) => /[├└]/.test(line))).toBe(false);
       expect(panes.map((line) => line.split(" │ ")[1]).join("\n")).toContain("REVISION_REFERENCE");
     } else {
@@ -253,7 +256,8 @@ describe("prompt tree and inspection", () => {
     panel.handleInput("\r");
     text();
     panel.handleInput("\x1b[6~");
-    const resultPage = text().split("\n").filter((line) => line.includes(" │ ")).map((line) => line.split(" │ ")[0]);
+    const resultBody = () => text().split("\n").filter((line) => line.includes(" │ ")).slice(1).map((line) => line.split(" │ ")[0]);
+    const resultPage = resultBody();
     expect(text()).not.toContain("Result line 0");
     expect(text()).toContain("Original line 0");
     panel.handleInput("o");
@@ -261,7 +265,7 @@ describe("prompt tree and inspection", () => {
     for (let i = 0; i < 10; i++) { references += text(); panel.handleInput("\x1b[6~"); }
     expect(references).toContain("REFERENCE_END");
     expect(references).toContain("BEFORE_END");
-    expect(text().split("\n").filter((line) => line.includes(" │ ")).map((line) => line.split(" │ ")[0])).toEqual(resultPage);
+    expect(resultBody()).toEqual(resultPage);
     expect(text(80)).toContain("REFERENCE_END");
     const frozen = panel.snapshot();
     expect(frozen.render(100)).toEqual(panel.render(100));
@@ -428,12 +432,13 @@ describe("prompt tree and inspection", () => {
     text();
     panel.handleInput("\t"); panel.handleInput("\x1b[6~");
     const scrolled = text();
-    expect(scrolled.split("\n").some(line => line.split(" │ ").at(-1)?.trim() === "Result · model-1")).toBe(true);
+    expect(scrolled.split("\n").some(line => line.split(" │ ").at(-1)?.trim() === "› Result · model-1")).toBe(true);
     expect(scrolled).not.toContain("Result 1");
     panel.handleInput("\t"); panel.handleInput("\x1b[A");
     expect(text()).toContain("Result 2");
     panel.handleInput("\x1b[B");
-    expect(text().split("\n").filter((line) => line.includes(" │ "))).toEqual(scrolled.split("\n").filter((line) => line.includes(" │ ")));
+    const body = (frame: string) => frame.split("\n").filter((line) => line.includes(" │ ")).slice(1);
+    expect(body(text())).toEqual(body(scrolled));
   });
 
   it("keeps usage complete and distinguishes missing counts from explicit zero", () => {

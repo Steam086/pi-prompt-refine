@@ -132,15 +132,18 @@ wait_for 'Preferences · Minimal Changes'
 [[ -z $(count) ]]
 key Enter Enter Enter
 wait_for 'Refining'
+wait_for 'm Model'
 capture refining
 key w
-wait_for 'Refining'
+wait_for '› Prompt list'
 wait_for 'Compare the scheduling options'
-wait_for 'm Model'
+key Tab
+wait_for '› Result · reviewer'
+wait_for '↑↓ Scroll result'
+key Tab
+wait_for '› Prompt list'
 [[ $(count) == 1 ]]
 key Escape
-sleep .15
-key C-\\
 wait_for 'Compare the scheduling options'
 [[ $(count) == 1 ]]
 key m

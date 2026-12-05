@@ -110,12 +110,12 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  ───────────────────────────────────────────────────  │
 │  model-1 · ✓ Done                                     │
 │  openai-codex · Thinking xhigh · 23s                  │
-│                                                       │
-│  Result                                               │
-│                                                       │
+│  › Result                                             │
 │  Result 1                                             │
 │  Literal **正文** 中文😀                              │
 │  Another line�[31m                                    │
+│                                                       │
+│                                                       │
 │                                                       │
 │  Esc Back a Editor o Ref c Compare u Usage ?          │
 ╰───────────────────────────────────────────────────────╯
@@ -127,7 +127,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  ───────────────────────────────────────────────────  │
 │  model-1 · ✓ Done                                     │
 │  openai-codex · Thinking xhigh · 23s                  │
-│                                                       │
+│  › Result · 2 notes below                             │
 │                                                       │
 │  In Your Own Words                                    │
 │  只讨论 **范围** 😀                                   │
@@ -175,7 +175,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 ╭───────────────────────────────────────────────────────╮
 │  Preferences · This revision                          │
 │  ───────────────────────────────────────────────────  │
-│  Search:                                              │
+│    Search:                                            │
 │  Library 1/1 · 0 selected                             │
 │  Unclassified                                         │
 │  › [ ] Preserve 中文😀                        Global  │

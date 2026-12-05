@@ -1,7 +1,7 @@
 import { Input, isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { confirmationKeyHints, discardKeyHints, fittingKeyHints, type KeyHint } from "../key-hints.js";
-import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
+import { focusHeading, panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import type { PromptInput } from "../prompt-input.js";
 import type { SettingsResult } from "../settings.js";
@@ -44,7 +44,7 @@ export class OptimizationPromptPage {
     this.initial = input.editor.getExpandedText();
     input.editor.disableSubmit = true;
     if (target.name !== undefined) {
-      this.name = new Input({ prompt: "Name: " });
+      this.name = new Input({ prompt: "" });
       this.name.setValue(target.name);
       this.editingName = !target.name;
     }
@@ -160,8 +160,20 @@ export class OptimizationPromptPage {
     const height = chrome.layout.bodyHeight;
     const body: string[] = [];
     if (!layout.headerHeight && this.error && height > 1) body.push(status);
-    if (this.name && (height - body.length > 1 || this.editingName) && width > 7) body.push(...this.name.render(width));
-    if (height > body.length) body.push(...this.input.render(width, height - body.length).map((line) => theme.fg("text", line)));
+    const fieldPrefix = (label: string, focused: boolean) => width > 2
+      ? focusHeading(theme, width - 2, label, focused, { fill: false }) + " " : "";
+    let requirementsPrefix = "";
+    if (this.name) {
+      if (height > body.length && (height - body.length > 1 || this.editingName)) {
+        const prefix = fieldPrefix("Name:", this.hasFocus && this.editingName);
+        body.push(prefix + theme.fg("text", this.name.render(width - visibleWidth(prefix))[0]!));
+      }
+      const focused = this.hasFocus && !this.editingName;
+      if (height - body.length > 1) body.push(focusHeading(theme, width, "Requirements", focused));
+      else requirementsPrefix = fieldPrefix("Requirements", focused);
+    }
+    if (height > body.length) body.push(...this.input.render(width - visibleWidth(requirementsPrefix), height - body.length)
+      .map((line) => requirementsPrefix + theme.fg("text", line)));
     return chrome.render(body, border);
   }
 }
