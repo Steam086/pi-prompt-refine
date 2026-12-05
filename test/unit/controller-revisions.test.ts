@@ -133,7 +133,7 @@ it("changes same-original runs without changing the original packet or exact ret
   expect(controller.rerunRecord(run.recordId, model).kind).toBe("started");
   expect(completed.mock.calls[2]![0]).toMatchObject({ preferences: selected, preparedInput: packet });
   const currentVersion = controller.getNextRunPreferences(run.recordId)!.version;
-  controller.onMessageStarted("End round");
+  controller.onMessageStarted();
   expect(controller.updateNextRunPreferences(run.recordId, currentVersion, selected)).toContain("changed");
 });
 
@@ -176,7 +176,7 @@ describe("Unsent preference requirements", () => {
     expect(controller.getRecord(source.id)!.input.preferences).toEqual(selected.input.preferences);
     expect(controller.updateDraftPreferences(selected, [])).toContain("changed");
     const current = controller.getRecord(source.id)!;
-    controller.onMessageStarted("Pi message");
+    controller.onMessageStarted();
     expect(controller.updateDraftPreferences(current, [])).toContain("changed");
     const archived = controller.getRecord(source.id)!;
     // Explicitly reopening an old Unsent original keeps its old background.
@@ -298,10 +298,8 @@ describe("request source and shortcut routing", () => {
     expect(controller.getCandidate()?.text).toBe("Result B");
     expect(controller.shouldOpenPanel("B")).toBe(true);
     expect(controller.shouldOpenPanel("A")).toBe(true);
-    controller.beginSend(controller.getCandidateToken()!);
     expect(controller.shouldOpenPanel("C")).toBe(true);
-    controller.onSubmittedInput("Result B", "extension", "followUp");
-    controller.onMessageStarted("Result B");
+    controller.onMessageStarted();
     expect(controller.getHistory().every((record) => record.archivedAt !== undefined)).toBe(true);
     expect(controller.getRequestSource()).toEqual({ draft: "B" });
   });
@@ -353,7 +351,7 @@ describe("candidate revisions", () => {
     expect(controller.getRestore()?.before).toBe("Original constraints");
   });
 
-  it("rejects empty, over-budget, stale, mismatched and pending-send revisions without discarding the source", async () => {
+  it("rejects empty, over-budget, stale and mismatched revisions without discarding the source", async () => {
     const { controller } = setup();
     controller.trigger(input("Draft"));
     await flushPromises();
@@ -363,9 +361,6 @@ describe("candidate revisions", () => {
     expect(controller.trigger(revision("x".repeat(101)), { revisionToken: token }).kind).toBe("too-long");
     expect(controller.trigger(revision("Shorter")).kind).toBe("stale-source");
     expect(controller.trigger({ ...revision("Shorter"), draft: "Other task" }, { revisionToken: token }).kind).toBe("stale-source");
-    controller.beginSend(token);
-    expect(controller.trigger(revision("Shorter"), { revisionToken: token }).kind).toBe("stale-source");
-    controller.failSend(token.requestId);
     controller.updateCandidate(token, "Manually edited");
     expect(controller.trigger(revision("Shorter"), { revisionToken: token }).kind).toBe("stale-source");
     expect(controller.getCandidate()?.text).toBe("Manually edited");

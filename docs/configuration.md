@@ -12,7 +12,7 @@
 
 在 **Optimizer → Quick preview notes** 选择 **Hidden**（Compact 不显示附注）、**When they fit**（默认，正文完整显示后预览放得下的完整附注）或 **Expanded**（结果就绪时自动展开，按 `v` 返回 Compact）。按 Ctrl+S 保存，下次打开快速预览时生效。配置项 `quickPreviewNotes` 对应 `hidden`、`compact` 和 `expanded`；旧值 `intent-preview` 仍可读取，等同于 `compact`。此项只控制显示，不会增加附注或请求。
 
-在 **Optimizer → Generate session title** 控制自动命名，按 Ctrl+S 保存。配置项 `generateSessionTitle` 默认为 `true`。开启时，未命名会话可在同一次改写请求中生成标题。`/refine view` 将标题和正文分开预览；接受结果或确认发送成功后，只有会话仍未命名才写入。关闭后，后续请求不再要求标题，已生成或正在生成的候选标题也不会预览或写入，无需重载。
+在 **Optimizer → Generate session title** 控制自动命名，按 Ctrl+S 保存。配置项 `generateSessionTitle` 默认为 `true`。开启时，未命名会话可在同一次改写请求中生成标题。`/refine view` 将标题和正文分开预览；接受结果时，只有会话仍未命名才写入。关闭后，后续请求不再要求标题，已生成或正在生成的候选标题也不会预览或写入，无需重载。
 
 在 **Optimizer → Desktop notifications** 开启通知，按 Ctrl+S 保存。配置项 `desktopNotifications` 默认为 `false`。开启后，新改写结果就绪时发送一次 OSC 777 通知，需终端支持。通知不含草稿或候选正文，编辑器上方的后台状态条照常显示。
 

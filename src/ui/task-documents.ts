@@ -106,10 +106,10 @@ export function renderTaskDocument(
       if (!row.record.input.contextUnavailable) hints.push(["m", "Run model"]);
       if (!row.original && pending(row.record)) hints.push(["x", "Stop"]);
       if (!row.original && row.record.candidate) {
-        hints.push(["a", "Accept selected result into Pi editor without sending"]);
+        hints.push([options.inspecting ? "a/s" : "a", "Accept into Pi editor"]);
         if (!row.record.input.contextUnavailable && options.revise) hints.push(["f", "Revise"]);
         if (options.inspecting) {
-          hints.push(["e", "Edit result"], ["s", "Send to Pi"], ["o", "Switch result/reference"]);
+          hints.push(["e", "Edit result"], ["o", "Switch result/reference"]);
           if (row.records.some((record) => record.id !== row.record.id && record.candidate)) hints.push(["c", options.compareId === undefined ? "Compare" : "Next comparison"]);
           if (options.compareId !== undefined) hints.push(["Tab", "Switch compared result"], ["v", "Read and copy the selected result in one pane"]);
         }

@@ -163,7 +163,7 @@ export class RefineWorkspace implements Component, Focusable {
   openRevision(id?: number, excerpt?: string): void {
     const target = this.actions.revision?.(id);
     if (!target) {
-      const notice = "Result unavailable or send pending; reopen an actionable result to revise.";
+      const notice = "Open an available result to revise.";
       this.panel.setNotice(notice); this.taskPanel?.setNotice(notice);
       this.tui.requestRender();
       return;
@@ -279,6 +279,7 @@ export class RefineWorkspace implements Component, Focusable {
     return this.mode === "main" && !this.preferencePanel && !!this.taskPanel?.copyingSinglePane;
   }
   isSettings(): boolean { return this.mode === "context"; }
+  isResult(): boolean { return this.mode === "result"; }
   keepsOpenOnIdle(): boolean { return this.isSettings() || this.cancellingOriginal; }
   openTasks(): void { this.taskPanel?.openList(); this.switchMode("main"); }
 

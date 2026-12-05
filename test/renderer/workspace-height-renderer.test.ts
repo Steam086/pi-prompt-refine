@@ -25,7 +25,7 @@ describe.each(["regular", "fullscreen"] as const)("native Refine overlay (%s)", 
       candidate: { ...request, requestId: 1, version: 1, generation: 0, text: "Result 中文😀\n".repeat(100) } }];
     const position: TaskPanelPosition = { selectedId: 1 };
     const accept = vi.fn();
-    const panel = new PreviewPanel({ state: { phase: "idle", requestId: 0, pendingSend: false }, contextLabel: "None",
+    const panel = new PreviewPanel({ state: { phase: "idle", requestId: 0 }, contextLabel: "None",
       elapsedSeconds: 0, canRestore: false, openHint: "ctrl+\\" }, theme, () => terminal.rows, () => tui.requestRender());
     const workspace = new RefineWorkspace(panel, tui, theme, getKeybindings(), {
       tasks: { records: () => records, appliedId: () => undefined, activate: () => true, run() {}, stop() {}, accept, deleteRecords: () => true },
@@ -91,7 +91,7 @@ describe.each(["regular", "fullscreen"] as const)("native Refine overlay (%s)", 
     const records = [first, second];
     const position: TaskPanelPosition = { selectedId: 1 };
     const accept = vi.fn();
-    const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0, pendingSend: false }, contextLabel: "None",
+    const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0 }, contextLabel: "None",
       elapsedSeconds: 0, canRestore: false, openHint: "" }, theme, () => terminal.rows, () => tui.requestRender());
     const workspace = new RefineWorkspace(preview, tui, theme, getKeybindings(), {
       tasks: { records: () => records, appliedId: () => undefined, activate: () => false, run() {}, stop() {}, accept },

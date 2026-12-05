@@ -98,7 +98,7 @@ describe("request budget diagnostics", () => {
 });
 
 describe("RefineController request lifecycle", () => {
-  it("freezes duration through edits, pending sends, acceptance and restore, and resets it on retry", async () => {
+  it("freezes duration through edits, acceptance and restore, and resets it on retry", async () => {
     let now = 0;
     const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
     try {
@@ -112,9 +112,7 @@ describe("RefineController request lifecycle", () => {
       now = 60_000;
       expect(controller.getState().elapsedSeconds).toBe(12);
       controller.updateCandidate(controller.getCandidateToken()!, "Edited first result");
-      controller.beginSend(controller.getCandidateToken()!);
       expect(controller.getState().elapsedSeconds).toBe(12);
-      controller.failSend(controller.getState().requestId);
       controller.acceptCandidate(controller.getCandidateToken()!, "First", false, () => {});
       expect(controller.getAccepted()?.elapsedSeconds).toBe(12);
 
@@ -177,7 +175,7 @@ describe("RefineController request lifecycle", () => {
     changed.history.status = "partial";
     changed.history.omittedMessageCount = 1;
     expect(controller.trigger(changed).kind).toBe("ready");
-    controller.onMessageStarted("Sent prompt");
+    controller.onMessageStarted();
     expect(controller.trigger(changed).kind).toBe("started");
   });
 
@@ -257,8 +255,7 @@ describe("RefineController request lifecycle", () => {
     const { controller } = setup(complete);
 
     controller.trigger(input("same A"));
-    expect(controller.onSubmittedInput("same A", "interactive")).toBe("pending");
-    controller.onMessageStarted("same A");
+    controller.onMessageStarted();
     controller.trigger(input("same A"));
     expect(signals[0]?.aborted).toBe(false);
     expect(complete).toHaveBeenCalledTimes(2);
@@ -278,8 +275,7 @@ describe("RefineController request lifecycle", () => {
     });
 
     controller.trigger(input("A"));
-    controller.onSubmittedInput("B", "interactive");
-    controller.onMessageStarted("B");
+    controller.onMessageStarted();
     expect(signal?.aborted).toBe(false);
     pending.resolve(success("Archived A"));
     await flushPromises();

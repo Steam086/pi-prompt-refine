@@ -13,5 +13,5 @@ export type NotifyIfSameSession = (sessionId: string, message: string) => void;
 export type ModelSelection = { modelKey: string; thinkingLevel?: ModelThinkingLevel } | undefined;
 export type ModelPickerPresenter = (factory: (tui: TUI, theme: Theme, keybindings: KeybindingsManager,
   done: (selection: ModelSelection) => void, placement?: PanelPlacement) => Component & Focusable) => Promise<ModelSelection>;
-export type PreviewAction = "accept" | "edit" | "send" | "dismiss" | "restore" | "close" | "optimize" | "model" | "cycle";
+export type PreviewAction = "accept" | "edit" | "dismiss" | "restore" | "close" | "optimize" | "model" | "cycle";
 export type WorkspaceSelection = { action: PreviewAction; generation: number; token?: CandidateToken };

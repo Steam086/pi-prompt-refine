@@ -3,7 +3,7 @@ import { buildRefineInput } from "../../src/context.js";
 import { DEFAULT_CONFIG } from "../../src/config.js";
 import { type RefineCompletion, type RefineRequest } from "../../src/controller.js";
 import { input, model, setup } from "../support/controller.js";
-import { deferred, FakeScheduler, flushPromises, success } from "../support/helpers.js";
+import { deferred, flushPromises, success } from "../support/helpers.js";
 
 describe("multi-model task history", () => {
   const other = { provider: "provider-b", id: "second-model" };
@@ -145,7 +145,7 @@ describe("multi-model task history", () => {
     expect(controller.getHistory().map((record) => record.status)).toEqual(["generated", "cancelled"]);
   });
 
-  it("records failures, acceptance and acknowledged sends separately, scoped by session", async () => {
+  it("records failures and acceptance separately within each session", async () => {
     const complete = vi.fn().mockResolvedValueOnce({ ...success(""), invalidOutput: true, usage: { totalTokens: 5 } }).mockResolvedValue(success("Ready"));
     const { controller } = setup(complete);
     controller.trigger(input("Draft"));
@@ -153,15 +153,10 @@ describe("multi-model task history", () => {
     controller.trigger(controller.getTaskInput()!, { force: true, sameTask: true });
     await flushPromises();
     controller.applyResult(controller.getHistory().at(-1)!.id);
-    controller.beginSend(controller.getCandidateToken()!);
-    expect(controller.setModel(other)).toBe(false);
-    expect(controller.getHistory()[1]?.sentAt).toBeUndefined();
-    controller.onSubmittedInput("Ready", "extension", "followUp");
-    controller.onMessageStarted("Ready");
+    expect(controller.acceptCandidate(controller.getCandidateToken()!, "Draft", false, () => {})).toBe(true);
     expect(controller.getTaskInput()?.draft).toBe("Draft");
     expect(controller.getHistory()[0]).toMatchObject({ status: "error", error: "invalid-output", usage: { totalTokens: 5 } });
-    expect(controller.getHistory()[1]?.sentAt).toEqual(expect.any(Number));
-    expect(controller.getHistory()[1]?.acceptedAt).toBeUndefined();
+    expect(controller.getHistory()[1]?.acceptedAt).toEqual(expect.any(Number));
     controller.setSession("other-session");
     expect(controller.getHistory()).toEqual([]);
     controller.setSession("session-1");
@@ -171,43 +166,21 @@ describe("multi-model task history", () => {
 });
 
 describe("RefineController explicit operations", () => {
-  it.each(["accept", "idle-send", "follow-up"])("commits an independent metadata snapshot exactly once on %s", async (operation) => {
+  it("commits an independent metadata snapshot exactly once on acceptance", async () => {
     const { controller, onAccepted, scheduler } = setup(async () => ({ ...success("Prompt"), title: "Task name" }));
     controller.trigger(input("Draft"));
     await flushPromises();
     const token = controller.getCandidateToken()!;
     expect(onAccepted).not.toHaveBeenCalled();
     onAccepted.mockImplementation((candidate) => { candidate.title = "Mutated by observer"; });
-    if (operation === "accept") {
-      const writer = vi.fn(() => { expect(onAccepted).not.toHaveBeenCalled(); });
-      expect(controller.acceptCandidate(token, "Draft", false, writer)).toBe(true);
-      expect(controller.acceptCandidate(token, "Draft", false, writer)).toBe(false);
-      expect(controller.getAccepted()?.title).toBe("Task name");
-      controller.restoreDraft(controller.getRestoreToken()!, "Prompt", false, () => {});
-    } else {
-      controller.beginSend(token);
-      expect(onAccepted).not.toHaveBeenCalled();
-      if (operation === "idle-send") {
-        controller.onSubmittedInput("Prompt", "extension");
-        expect(onAccepted).not.toHaveBeenCalled();
-        controller.onMessageStarted("Prompt");
-      } else controller.onSubmittedInput("Prompt", "extension", "followUp");
-      controller.onMessageStarted("Prompt");
-    }
+    const writer = vi.fn(() => { expect(onAccepted).not.toHaveBeenCalled(); });
+    expect(controller.acceptCandidate(token, "Draft", false, writer)).toBe(true);
+    expect(controller.acceptCandidate(token, "Draft", false, writer)).toBe(false);
+    expect(controller.getAccepted()?.title).toBe("Task name");
+    controller.restoreDraft(controller.getRestoreToken()!, "Prompt", false, () => {});
+    controller.onMessageStarted();
     expect(onAccepted).toHaveBeenCalledTimes(1);
     expect(scheduler.size).toBe(0);
-  });
-
-  it("clears a pending send when accepting, without a second commit on late acknowledgement", async () => {
-    const { controller, onAccepted, scheduler } = setup();
-    controller.trigger(input("Draft"));
-    await flushPromises();
-    const token = controller.getCandidateToken()!;
-    controller.beginSend(token);
-    controller.acceptCandidate(token, "Draft", false, () => {});
-    expect(scheduler.size).toBe(0);
-    controller.onMessageStarted("Refined");
-    expect(onAccepted).toHaveBeenCalledTimes(1);
   });
 
   it("isolates metadata callback errors from the committed editor operation", async () => {
@@ -262,7 +235,7 @@ describe("RefineController explicit operations", () => {
     controller.acceptCandidate(token, "original", false, () => {});
     if (boundary === "dismiss") controller.cancelAndDismiss();
     if (boundary === "model") controller.setModel({ provider: "another", id: "chat" });
-    if (boundary === "submission") controller.onMessageStarted("manually edited");
+    if (boundary === "submission") controller.onMessageStarted();
     if (boundary === "session") controller.setSession("session-2");
     if (boundary === "branch") controller.invalidateLifecycle(true);
     if (boundary === "restore") controller.restoreDraft(controller.getRestoreToken()!, "Refined", false, () => {});
@@ -333,53 +306,13 @@ describe("RefineController explicit operations", () => {
     expect(controller.restoreDraft(restoreToken!, "draft B", true, () => undefined)).toBe(false);
   });
 
-  it("keeps a candidate after a failed send acknowledgement and prevents repeat until Pi accepts it", async () => {
-    const { controller, token } = await readyController();
-    const first = controller.beginSend(token);
-    expect(first?.text).toBe("Refined");
-    expect(controller.beginSend(token)).toBeUndefined();
-    controller.failSend(first!.requestId);
-    expect(controller.getCandidate()?.text).toBe("Refined");
-    const retry = controller.beginSend(controller.getCandidateToken()!);
-    expect(retry?.text).toBe("Refined");
-    expect(controller.onSubmittedInput("Refined", "extension")).toBe("pending");
-    expect(controller.getCandidate()?.text).toBe("Refined");
-    controller.onMessageStarted("Refined");
-    expect(controller.getCandidate()).toBeUndefined();
-    expect(controller.getRestore()).toBeUndefined();
-  });
-
-  it("consumes a busy follow-up only at message start and restores retry after send timeout", async () => {
-    const scheduler = new FakeScheduler();
-    const { controller } = setup(undefined, scheduler);
-    controller.trigger(input("original"));
-    await flushPromises();
-    const token = controller.getCandidateToken()!;
-    const send = controller.beginSend(token, 100)!;
-    expect(controller.onSubmittedInput(send.text, "extension", "followUp")).toBe("pending");
-    expect(controller.getCandidate()).toBeDefined();
-    controller.onMessageStarted(send.text);
-    expect(controller.getCandidate()).toBeUndefined();
-
-    controller.trigger(input("again"));
-    await flushPromises();
-    const retryToken = controller.getCandidateToken()!;
-    controller.beginSend(retryToken, 100);
-    scheduler.advance(100);
-    expect(controller.getCandidate()?.text).toBe("Refined");
-    expect(controller.getState()).toMatchObject({ phase: "ready", pendingSend: false });
-    expect(controller.beginSend(controller.getCandidateToken()!)).toBeDefined();
-  });
-
   it("invalidates the restore snapshot on user submission but preserves it through ignore", async () => {
     const { controller, token } = await readyController();
     expect(controller.acceptCandidate(token, "original", false, () => undefined)).toBe(true);
     controller.cancelAndDismiss();
     const restoreToken = controller.getRestoreToken()!;
     expect(controller.isRestoreCurrent(restoreToken)).toBe(true);
-    controller.onSubmittedInput("new prompt", "interactive");
-    expect(controller.isRestoreCurrent(restoreToken)).toBe(true);
-    controller.onMessageStarted("new prompt");
+    controller.onMessageStarted();
     expect(controller.isRestoreCurrent(restoreToken)).toBe(false);
   });
 });

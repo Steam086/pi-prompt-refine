@@ -136,9 +136,8 @@ describe("round workspace", () => {
     const { controller, jobs } = setup();
     controller.trigger(input("A"));
     controller.capture(input("B"));
-    controller.onSubmittedInput("A", "interactive");
     expect(controller.getCurrentRecords()).toHaveLength(2);
-    controller.onMessageStarted("A");
+    controller.onMessageStarted();
     expect(controller.getCurrentRecords()).toHaveLength(0);
     expect(controller.hasWorkspaceContent()).toBe(true);
     expect(controller.shouldOpenPanel("C")).toBe(true);
@@ -155,20 +154,13 @@ describe("round workspace", () => {
     expect(controller.getRoundId()).toBe(2);
     expect(controller.getCandidate()?.roundId).toBe(1);
   });
-  it("does not archive on send failure, timeout, acceptance, or Apply", async () => {
-    const { controller, jobs, scheduler } = setup();
+  it("keeps the round through Apply and acceptance", async () => {
+    const { controller, jobs } = setup();
     controller.trigger(input("A"));
     jobs[0]!.result.resolve(success("Result"));
     await flushPromises();
     const recordId = controller.getHistory()[0]!.id;
     controller.applyResult(recordId);
-    let send = controller.beginSend(controller.getCandidateToken()!)!;
-    controller.failSend(send.requestId);
-    expect(controller.getCurrentRecords()).toHaveLength(1);
-    send = controller.beginSend(controller.getCandidateToken()!)!;
-    controller.onSubmittedInput(send.text, "extension", "followUp");
-    expect(controller.getCurrentRecords()).toHaveLength(1);
-    scheduler.advance(100);
     expect(controller.getCurrentRecords()).toHaveLength(1);
     controller.acceptCandidate(controller.getCandidateToken()!, "A", false, () => {});
     expect(controller.getCurrentRecords()).toHaveLength(1);

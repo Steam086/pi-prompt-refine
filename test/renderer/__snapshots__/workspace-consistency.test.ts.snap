@@ -117,7 +117,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  Literal **正文** 中文😀                              │
 │  Another line�[31m                                    │
 │                                                       │
-│  Esc Back a Editor s Send o Ref c Compare u Usage ?   │
+│  Esc Back a/s Editor o Ref c Compare u Usage ?        │
 ╰───────────────────────────────────────────────────────╯
 
 === Result notes ===
@@ -134,7 +134,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │                                                       │
 │  Limits                                               │
 │  Note unavailable for this run.                       │
-│  Esc Back a Editor s Send o Ref c Compare u Usage ?   │
+│  Esc Back a/s Editor o Ref c Compare u Usage ?        │
 ╰───────────────────────────────────────────────────────╯
 
 === Compare ===
@@ -151,7 +151,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  Result 1                                             │
 │  Literal **正文** 中文😀                              │
 │  Another line�[31m                                    │
-│  Esc Back a #1 to editor Tab Switch v Copy view ?     │
+│  Esc Back a/s #1 to editor Tab Switch v Copy view ?   │
 ╰───────────────────────────────────────────────────────╯
 
 === Revise ===

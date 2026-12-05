@@ -12,7 +12,7 @@ npm test
 | Behavior | Start here |
 | --- | --- |
 | Frozen context, queues and cancellation | [Round integration](../test/integration/extension-rounds.test.ts) and [controller lifecycle](../test/unit/controller-lifecycle.test.ts) |
-| Accept, send, restore and stale confirmations | [Editor actions](../test/integration/extension-editor-actions.test.ts) |
+| Accept shortcuts, restore and stale confirmations | [Editor actions](../test/integration/extension-editor-actions.test.ts) |
 | Binding, object versions and retry after a lost receipt | [Application contract](../test/integration/application-contract.test.ts) and [operation ledger](../test/unit/application-idempotency.test.ts) |
 | RPC result delivery | [RPC slash integration](../test/integration/rpc-slash.test.ts) and [version-specific host observations](rpc-slash-verification.md) |
 | Paged output and reconnection | [Output paging](../test/unit/output-paging.test.ts) and the Web subpackage’s [separate checks](../packages/pi-web/README.md#build-and-offline-checks) |

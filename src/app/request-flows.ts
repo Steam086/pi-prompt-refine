@@ -16,7 +16,6 @@ interface RequestFlowDependencies {
   readConfig: ConfigReader<"maxDraftChars" | "context" | "projectContext" | keyof OptimizationPromptConfig | "thinkingLevel">;
   useContext(ctx: ExtensionContext): void;
   setCompletionContext(ctx: ExtensionContext): void;
-  modelSwitchBlocked(ctx: ExtensionContext): boolean;
   showPreview(ctx: ExtensionContext): Promise<void>;
   updatePresentation(): void;
   notify: Notify;
@@ -25,7 +24,7 @@ interface RequestFlowDependencies {
 }
 
 export function createRequestFlows({ controller, readConfig, useContext, setCompletionContext,
-  modelSwitchBlocked, showPreview, updatePresentation, notify, notifyCurrent, initialPreferences }: RequestFlowDependencies) {
+  showPreview, updatePresentation, notify, notifyCurrent, initialPreferences }: RequestFlowDependencies) {
   let historySnapshot: HistorySnapshot | undefined;
   let projectLabel = "";
   let projectWarnings: string[] = [];
@@ -121,7 +120,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     else if (result.kind === "duplicate" || result.kind === "ready") {
       void showPreview(ctx).catch(() => notifyCurrent("Could not open the refinement panel; the main draft was not changed.", "warning"));
     }
-    else if (result.kind === "busy") notify(ctx, "Work is pending or the 100-entry journal is full. Existing work kept.", "warning");
+    else if (result.kind === "busy") notify(ctx, "The 100-entry journal is full. Existing work kept.", "warning");
     if (result.kind === "captured" && defaultsTooLong) {
       const scope = input.preferences?.every((entry) => entry.selectionSource === "project-default") ? "Project defaults"
         : input.preferences?.every((entry) => entry.selectionSource === "global-default") ? "Global defaults" : "Initial preferences";
@@ -141,7 +140,6 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
 
   function startDraftRequest(ctx: ExtensionContext, input: RefineRequestInput, choice: RunModel | undefined,
     selected: readonly SelectedPreference[], temporaryInstruction: string): { id: number } | { error: string } {
-    if (controller.getState().pendingSend) return { error: "Send pending. Wait, then try again." };
     const model = choice?.model ?? input.model;
     if (!model.id) return { error: "No optimizer model selected. Press m to choose one." };
     const check = checkOptimization(ctx, input.draft, model);
@@ -161,7 +159,6 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
 
   function generateSameInput(ctx: ExtensionContext): void {
     useContext(ctx);
-    if (modelSwitchBlocked(ctx)) return;
     const input = controller.getTaskInput();
     if (!input) {
       notify(ctx, "No frozen input is available. Use r to refine the current editor first.", "info");
@@ -187,7 +184,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
   function reviseCandidate(ctx: ExtensionContext, token: CandidateToken, instruction: string,
     selected: readonly SelectedPreference[], resultNotes?: RevisionInput["resultNotes"]): string | number {
     const { maxDraftChars, projectContext, thinkingLevel } = readConfig();
-    if (!controller.isCandidateCurrent(token) || controller.getState().pendingSend) return "The result changed or is being sent. Reopen Revise for the current result.";
+    if (!controller.isCandidateCurrent(token)) return "The result changed. Reopen Revise for the current result.";
     if (!instruction.trim()) return "Enter revision instructions; the current result is unchanged.";
     if (instruction.length > maxDraftChars) return `Revision instructions exceed ${maxDraftChars} characters; the current result is unchanged.`;
     const source = controller.getCandidate()!;

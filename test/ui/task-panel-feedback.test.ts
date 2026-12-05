@@ -69,16 +69,14 @@ describe("short and narrow feedback", () => {
     panel.handleInput("\r");
     for (const width of [20, 40, 80, 100]) {
       const output = text(width);
-      const destination = width <= 40 ? "Editor" : "Editor only";
-      expect(output).toContain(`a ${destination}`);
-      expect(output).toMatch(width === 20 ? /\bs(?: |$)/m : /s Send(?: to Pi)?/);
+      const destination = width <= 40 ? "Editor" : "To editor";
+      expect(output).toContain(`a/s ${destination}`);
       if (width > 20) {
         expect(output).toContain("?");
         expect(output).toContain("Esc Back");
       }
       const styled = panel.render(width).join("\n");
-      const hints = [["a", destination]];
-      if (width > 20) hints.push(["s", width < 48 ? "Send" : "Send to Pi"]);
+      const hints = [["a/s", destination]];
       if (width > 20) hints.push(["Esc", "Back"]);
       for (const [key, label] of hints) {
         expect(styled).toContain(theme.fg("text", theme.bold(key!)) + " " + theme.fg("muted", label!));
@@ -89,18 +87,18 @@ describe("short and narrow feedback", () => {
     let all = "";
     for (let i = 0; i < 50; i++) { all += text(40); panel.handleInput("\x1b[B"); }
     expect(all).toMatch(/^\s*#1 · model-1\s*$/m);
-    for (const action of ["Accept", "Send to Pi", "Edit result", "Revise"]) expect(all).toContain(action);
+    for (const action of ["Accept into Pi editor", "Edit result", "Revise"]) expect(all).toContain(action);
     for (const key of ["a", "s", "f", "m"]) panel.handleInput(key);
     expect(actions.accept).not.toHaveBeenCalled(); expect(actions.activate).not.toHaveBeenCalled();
     expect(position.selectedId).toBe(1);
     panel.handleInput("\x1b");
     size.rows = 8;
-    expect(text(40)).toContain("a Editor"); expect(text(40)).toContain("s Send");
+    expect(text(40)).toContain("a/s Editor");
     expect(text(40)).toContain("?"); expect(text(40)).not.toContain("Enter Inspect");
     panel.handleInput("o");
     size.rows = 24;
     expect(text(20)).toContain("Original prompt");
-    expect(text(20)).toContain("a Editor");
+    expect(text(20)).toContain("a/s Editor");
     panel.handleInput("a"); expect(actions.accept).toHaveBeenCalledWith(1);
   });
 

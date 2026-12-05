@@ -23,7 +23,7 @@ describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", 
     const run = vi.fn();
     const accept = vi.fn();
     let showOptimizerQuota = false;
-    const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0, pendingSend: false }, contextLabel: "Draft only",
+    const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0 }, contextLabel: "Draft only",
       elapsedSeconds: 0, openHint: "", canRestore: false }, theme, () => terminal.rows, () => tui.requestRender());
     const workspace = new RefineWorkspace(preview, tui, theme, getKeybindings(), {
       tasks: { records: () => [source], appliedId: () => undefined, activate: () => false, run, stop() {}, accept, launchModel: () => model,
@@ -83,7 +83,7 @@ describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", 
     const source: RefineRecord = { id: 1, taskId: 1, kind: "refine", status: "generated", createdAt: 1, archivedAt: 1, input: request,
       candidate: { ...request, requestId: 1, recordId: 1, generation: 0, version: 1, text: "Earlier result 中文😀" } };
     const run = vi.fn();
-    const panel = new PreviewPanel({ state: { phase: "ready", requestId: 1, pendingSend: false },
+    const panel = new PreviewPanel({ state: { phase: "ready", requestId: 1 },
       contextLabel: "Draft only", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false }, theme, () => terminal.rows, () => tui.requestRender());
     const workspace = new RefineWorkspace(panel, tui, theme, getKeybindings(), {
       tasks: { records: () => [source], appliedId: () => undefined, activate: () => false, run, stop() {},
@@ -175,7 +175,7 @@ describe.each(["regular", "fullscreen"] as const)("current-round Prompts (%s)", 
     const records = [source];
     const position = { selectedId: 1 };
     const run = vi.fn();
-    const panel = new PreviewPanel({ state: { phase: "ready", requestId: 1, pendingSend: false },
+    const panel = new PreviewPanel({ state: { phase: "ready", requestId: 1 },
       contextLabel: "Draft only", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false }, theme, () => terminal.rows, () => tui.requestRender());
     const workspace = new RefineWorkspace(panel, tui, theme, getKeybindings(), {
       tasks: { records: () => records.map((record) => structuredClone(record)), appliedId: () => 1, activate: () => false, run, stop() {} },

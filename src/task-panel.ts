@@ -318,7 +318,7 @@ export class TaskPanel {
         const removed = this.actions.deleteRecords?.(target.ids);
         this.openList();
         this.content.invalidate();
-        this.setNotice(removed ? "Deleted" : "Request changed or send pending; deletion cancelled", removed ? "muted" : "warning");
+        this.setNotice(removed ? "Deleted" : "Request changed; deletion cancelled", removed ? "muted" : "warning");
       } else if (key === "n" || key === "q" || refineKey || this.keys.matches(data, "tui.select.cancel")) {
         this.deletion = undefined;
       }
@@ -436,7 +436,7 @@ export class TaskPanel {
       else this.notice = "Select a queued or running request to stop";
       return true;
     }
-    if (key === "a") {
+    if (key === "a" || (key === "s" && this.inspecting)) {
       if (row && !row.original && row.record.candidate) this.actions.accept?.(row.record.id);
       else this.notice = "Select a request with a result to accept";
       return true;
@@ -478,9 +478,9 @@ export class TaskPanel {
       } else this.notice = "Select a request with a result and saved background to revise";
       return true;
     }
-    if (this.inspecting && ["e", "s"].includes(key ?? "")) {
+    if (this.inspecting && key === "e") {
       if (row && !row.original && row.record.candidate && this.actions.activate(row.record.id)) return false;
-      this.notice = "Result unavailable or send pending · Select an actionable result";
+      this.notice = "Select an available result to edit";
       return true;
     }
     const page = this.reading || this.inspecting || this.retainedEarlier ? this.viewport : this.listCapacity ?? 1;
@@ -735,9 +735,10 @@ export class TaskPanel {
     // Reading the original does not change the action target. Name the result
     // explicitly here, even when the selected result itself is off screen.
     const editorHint = other && run ? layout.innerWidth < 42 ? `#${run.id}` : `#${run.id} to editor`
-      : this.inspecting && layout.innerWidth < 60 ? "Editor"
-      : this.original && run?.candidate ? "Result to editor only" : "Editor only";
-    const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [key === "Enter" ? "↵" : key, label === "Send to Pi" ? "Send" : label]);
+      : this.inspecting ? layout.innerWidth < 60 ? "Editor" : this.original ? "Result to editor" : "To editor"
+      : "Editor only";
+    const editorAction: KeyHint = [this.inspecting ? "a/s" : "a", editorHint];
+    const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [key === "Enter" ? "↵" : key, label]);
     const actionWidth = layout.innerWidth;
     const showEmpty = passiveHints && !this.reading && !prompts;
     const newDraftInBody = showEmpty && !!this.actions.editOriginal && layout.bodyHeight > Number(earlierCount > 0);
@@ -747,7 +748,7 @@ export class TaskPanel {
       const primary: KeyHint[] = selected || earlierFocused ? [["Enter", action]] : [];
       if (!selected && !newDraftInBody && this.actions.editOriginal) primary.push(["n", actionWidth >= 44 ? "New draft" : "New"]);
       if (stop) primary.unshift(["x", "Stop"]);
-      if (run?.candidate) primary.push(["a", editorHint]);
+      if (run?.candidate) primary.push(editorAction);
       // Reserve both focus labels so a focus change never moves or hides other hints.
       const preferences: KeyHint[] = !inline && (selected || this.actions.sessionPreferences) && this.canOpenPreferences(selected)
         ? [["p", "Preferences"]] : this.actions.sessionPreferences ? [["P", "Preferences"]] : [];
@@ -768,7 +769,7 @@ export class TaskPanel {
       ];
       if (this.canOpenPreferences(selected)) primary.splice(this.inspecting ? 0 : 1, 0, ["p", "Preferences"]);
       if (stop) primary.unshift(["x", "Stop"]);
-      if (run?.candidate) primary.unshift(["a", editorHint], ...(this.inspecting ? [["s", "Send to Pi"] as const] : []));
+      if (run?.candidate) primary.unshift(editorAction);
       if (selected && this.actions.deleteRecords) primary.push(["d", "Delete"]);
       const secondary: KeyHint[] = [];
       if (this.canExpand()) {
@@ -790,9 +791,9 @@ export class TaskPanel {
           ? [["c", "Compare"] as const] : [])];
       const narrow = actionWidth < 34 && !!run?.candidate && this.inspecting;
       const core: KeyHint[] = other
-        ? [narrow ? ["Esc", ""] : back, ["a", editorHint], ...(narrow ? [["Tab", ""] as const] : view), ...usageHint]
-        : narrow ? [["Esc", ""], ["a", "Editor"], ...(previewDetails ? [["o", ""] as const] : []), ["s", actionWidth < 23 ? "" : "Send"]]
-        : [back, ...actions.slice(0, run?.candidate && this.inspecting ? 2 : 1), ...view, ...usageHint];
+        ? [narrow ? ["Esc", ""] : back, editorAction, ...(narrow ? [["Tab", ""] as const] : view), ...usageHint]
+        : narrow ? [["Esc", ""], editorAction, ...(previewDetails ? [["o", ""] as const] : [])]
+        : [back, ...actions.slice(0, 1), ...view, ...usageHint];
       const help: KeyHint = ["?", actionWidth < 56 && this.inspecting ? "" : "Help"];
       const remaining = actions.filter(([key]) => !core.some(([shown]) => key === shown));
       const contextual = restored && this.inspecting ? remaining.filter(([key]) => key === "i") : [];

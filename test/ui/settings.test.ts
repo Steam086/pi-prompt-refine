@@ -20,7 +20,7 @@ function fixture(name = "dark") {
     chooseModel: vi.fn(), editSystemPrompt: vi.fn(), cycleThinking: vi.fn(), submit: vi.fn(),
     saveContext: vi.fn(async (selected: ContextSettings) => { Object.assign(saved, selected); return { message: "Settings saved", persisted: true }; }),
   };
-  const panel = new PreviewPanel({ state: { phase: "idle", requestId: 0, pendingSend: false },
+  const panel = new PreviewPanel({ state: { phase: "idle", requestId: 0 },
     contextLabel: "Draft only", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false }, theme, () => terminal.rows, () => tui.requestRender());
   const workspace = new RefineWorkspace(panel, tui, theme, new KeybindingsManager(TUI_KEYBINDINGS), actions);
   workspace.focused = true;

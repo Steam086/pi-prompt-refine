@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_CONFIG } from "../../src/config.js";
 import { buildRefineSystemPrompt } from "../../src/context.js";
 import { extensionHarnessEnvironment, panelAction, refinement, trigger, type Harness } from "../support/extension-harness.js";
 import { deferred, flushPromises } from "../support/helpers.js";
@@ -108,16 +107,6 @@ describe("session naming", () => {
     expect(lastSystemPrompt(harness)).toBe(buildRefineSystemPrompt(false));
   });
 
-  it("does not apply a pending Send title if the switch is off at acknowledgement", async () => {
-    const harness = await makeHarness({ busy: true });
-    await trigger(harness);
-    await panelAction(harness, "s");
-    expect(harness.sent[0]?.text).toBe("Refined prompt");
-    await toggleTitleSetting(harness, "On");
-    await harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Refined prompt" } }, harness.context);
-    expect(harness.setSessionName).not.toHaveBeenCalled();
-  });
-
   it("does not request or apply a title for an already named session, even if the model returns one", async () => {
     const harness = await makeHarness({ sessionName: "My chosen project" });
     await trigger(harness);
@@ -130,7 +119,7 @@ describe("session naming", () => {
     expect(harness.setSessionName).not.toHaveBeenCalled();
   });
 
-  it.each(["generation", "confirmation", "send"])("preserves a manual name set during %s", async (boundary) => {
+  it.each(["generation", "accept confirmation", "s confirmation"])("preserves a manual name set during %s", async (boundary) => {
     const harness = await makeHarness();
     if (boundary === "generation") {
       let resolve!: (value: any) => void;
@@ -142,19 +131,13 @@ describe("session naming", () => {
       await panelAction(harness, "a");
     } else {
       await trigger(harness);
-      if (boundary === "confirmation") {
-        harness.setEditorText("Changed draft");
-        harness.deferConfirm();
-        await panelAction(harness, "a");
-        harness.manualName("Manual project name");
-        harness.resolveConfirm(true);
-        await flushPromises();
-        expect(harness.getEditor()).toBe("Refined prompt");
-      } else {
-        await panelAction(harness, "s");
-        harness.manualName("Manual project name");
-        harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Refined prompt" } }, harness.context);
-      }
+      harness.setEditorText("Changed draft");
+      harness.deferConfirm();
+      await panelAction(harness, boundary === "s confirmation" ? "s" : "a");
+      harness.manualName("Manual project name");
+      harness.resolveConfirm(true);
+      await flushPromises();
+      expect(harness.getEditor()).toBe("Refined prompt");
     }
     expect(harness.getSessionName()).toBe("Manual project name");
     expect(harness.setSessionName).not.toHaveBeenCalled();
@@ -241,47 +224,16 @@ describe("session naming", () => {
       expect(harness.editorWrites).toEqual([]);
     });
 
-  it.each(["before_agent_start", "message_start", "followUp"])("names once only after successful %s send acknowledgement", async (ack) => {
-    const harness = await makeHarness({ busy: ack === "followUp" });
+  it("names the session when s applies the result, before the user submits", async () => {
+    const harness = await makeHarness();
     await trigger(harness);
     await panelAction(harness, "s");
-    expect(harness.setSessionName).not.toHaveBeenCalled();
-    expect(harness.sent[0]?.text).toBe("Refined prompt");
-    harness.handlers.get("input")?.[0]?.({ text: "Refined prompt", source: "extension" }, harness.context);
-    expect(harness.setSessionName).not.toHaveBeenCalled();
-    const acknowledge = () => {
-      if (ack === "followUp") harness.handlers.get("input")?.[0]?.({ text: "Refined prompt", source: "extension", streamingBehavior: "followUp" }, harness.context);
-      else if (ack === "message_start") harness.handlers.get(ack)?.[0]?.({ message: { role: "user", content: [{ type: "text", text: "Refined prompt" }] } }, harness.context);
-      else harness.handlers.get(ack)?.[0]?.({ messageType: "user", prompt: "Refined prompt" }, harness.context);
-      // Neither queue preflight nor before_agent_start is a successful send boundary.
-      if (ack !== "message_start") harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Refined prompt" } }, harness.context);
-    };
-    acknowledge();
-    acknowledge();
+    expect(harness.editorWrites).toEqual(["Refined prompt"]);
+    expect(harness.sent).toEqual([]);
     expect(harness.setSessionName).toHaveBeenCalledExactlyOnceWith("Draft refinement workflow");
-    expect(harness.editorWrites).toEqual([]);
+    harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Refined prompt" } }, harness.context);
+    expect(harness.setSessionName).toHaveBeenCalledTimes(1);
   });
-
-  it.each(["throw", "timeout", "cancel", "session", "branch", "other-input", "edit"])
-    ("does not apply a pending send title after %s", async (boundary) => {
-      const harness = await makeHarness();
-      vi.useFakeTimers();
-      await trigger(harness);
-      if (boundary === "throw") harness.sendUserMessage.mockImplementationOnce(() => { throw new Error("send failed"); });
-      await panelAction(harness, "s");
-      if (boundary === "timeout") await vi.advanceTimersByTimeAsync(DEFAULT_CONFIG.timeoutMs);
-      if (boundary === "cancel") await harness.command("cancel", harness.context);
-      if (boundary === "session") {
-        harness.handlers.get("session_before_switch")?.[0]?.({}, harness.context);
-        vi.spyOn(harness.context.sessionManager, "getSessionId").mockReturnValue("session-two");
-        harness.handlers.get("session_start")?.[0]?.({}, harness.context);
-      }
-      if (boundary === "branch") harness.handlers.get("session_before_tree")?.[0]?.({}, harness.context);
-      if (boundary === "other-input") harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Unrelated" } }, harness.context);
-      if (boundary === "edit") await panelAction(harness, "e");
-      harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Refined prompt" } }, harness.context);
-      expect(harness.setSessionName).not.toHaveBeenCalled();
-    });
 
   it("does not undo prompt acceptance when the naming API fails", async () => {
     const harness = await makeHarness();

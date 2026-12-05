@@ -22,7 +22,7 @@ describe("workspace terminal rendering", () => {
     const tui = mode === "regular" ? new TuiMainScreen(terminal) : new TuiAltScreen(terminal);
     const theme = getThemeByName(themeName)!;
     const panel = new PreviewPanel({
-      state: { phase: "ready", requestId: 1, pendingSend: false },
+      state: { phase: "ready", requestId: 1 },
       candidateText: "A short result", contextLabel: "Draft only", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false,
     }, theme, () => terminal.rows, () => tui.requestRender());
     const requestInput = { draft: "Historical draft 中文😀 ".repeat(8), model: { provider: "provider", id: "long-model-identifier-中文" },
@@ -111,7 +111,7 @@ describe("workspace terminal rendering", () => {
       input("\x1b[C"); tui.renderNow();
       for (let repeat = 0; repeat < 10; repeat++) {
         panel.update({
-          state: { phase: "generating", requestId: repeat + 2, pendingSend: false },
+          state: { phase: "generating", requestId: repeat + 2 },
           draft: "Submitted 原文😀\n".repeat(200), draftChanged: true,
           contextLabel: "Draft only", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false,
         });
@@ -135,7 +135,7 @@ describe("workspace terminal rendering", () => {
           expect(renderFrame()).toHaveLength(initialHeight);
         }
         panel.update({
-          state: { phase: "ready", requestId: repeat + 2, pendingSend: false },
+          state: { phase: "ready", requestId: repeat + 2 },
           candidateText: "Completed result", draft: "Submitted 原文😀\n".repeat(200),
           contextLabel: "Draft only", elapsedSeconds: 1, openHint: "ctrl+\\", canRestore: false,
         });

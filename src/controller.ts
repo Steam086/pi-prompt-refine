@@ -25,7 +25,6 @@ interface ActiveRequest {
   controller: AbortController;
   timeout?: unknown;
 }
-interface PendingSend { token: CandidateToken; text: string; timeout: unknown }
 const defaultScheduler: Scheduler = {
   setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
@@ -71,9 +70,8 @@ export class RefineController {
   private viewedAccepted?: Candidate;
   private restore?: RestoreSnapshot;
   private restoreAccepted?: Candidate;
-  private pendingSend?: PendingSend;
   private requestSource?: RequestSource;
-  private state: ControllerState = { phase: "idle", requestId: 0, pendingSend: false };
+  private state: ControllerState = { phase: "idle", requestId: 0 };
 
   constructor(private readonly options: RefineControllerOptions, initialModel?: ModelRef) {
     this.scheduler = options.scheduler ?? defaultScheduler;
@@ -152,14 +150,14 @@ export class RefineController {
   }
   cycleCandidate(direction: number): boolean {
     const records = this.modelCandidates();
-    if (!records.length || this.pendingSend) return false;
+    if (!records.length) return false;
     const index = records.findIndex((item) => item.id === (this.candidate ?? this.viewedAccepted)?.recordId);
     return this.applyResult(records[(index + direction + records.length) % records.length]!.id);
   }
   /** Apply changes only the Refine preview, never the Pi editor or current round. */
   applyResult(id: number): boolean {
     const record = this.getRecord(id);
-    if (!record?.candidate || this.pendingSend) return false;
+    if (!record?.candidate) return false;
     this.rebase();
     this.foregroundId = undefined;
     this.taskId = record.taskId;
@@ -229,34 +227,19 @@ export class RefineController {
   }
   ensureSession(sessionId: string): void { if (this.sessionId !== sessionId) this.setSession(sessionId); }
   setModel(model: ModelRef | undefined): boolean {
-    if (sameModel(this.currentModel, model) || this.pendingSend) return false;
+    if (sameModel(this.currentModel, model)) return false;
     this.currentModel = model ? { ...model } : undefined;
     // Choosing a launch model does not replace an applied result or cancel any run.
     this.emitState();
     return true;
   }
-  /** Input is preflight, not acknowledgement: other extensions can handle/reject it. */
-  onSubmittedInput(_text: string, _source: string, _streamingBehavior?: "steer" | "followUp"): "pending" {
-    return "pending";
-  }
-  /** Called only for committed user messages, not before_agent_start or raw input. */
-  onMessageStarted(text?: string): void {
-    if (this.pendingSend && text === this.pendingSend.text && this.isCandidateCurrent(this.pendingSend.token)) {
-      const candidate = this.candidate!;
-      if (candidate.recordId) this.journal.update(candidate.recordId, { sentAt: Date.now() });
-      this.accepted = structuredClone(candidate);
-      this.viewedAccepted = structuredClone(candidate);
-      this.candidate = undefined;
-      this.state = { ...this.candidateState(candidate), phase: "idle" };
-      this.emitAccepted(candidate);
-    }
-    this.clearPendingSend();
+  /** Called when Pi starts processing a user message. */
+  onMessageStarted(): void {
     this.archiveRound();
     this.restore = undefined;
     this.restoreAccepted = undefined;
     this.rebase();
     if (this.candidate) this.candidate = { ...this.candidate, generation: this.generation };
-    this.state.pendingSend = false;
     this.emitState();
   }
   private archiveRound(): void {
@@ -266,7 +249,6 @@ export class RefineController {
   invalidateLifecycle(clearRestore = false): void {
     this.archiveRound();
     for (const active of [...this.active.values()]) this.cancelRun(active, true);
-    this.clearPendingSend();
     this.rebase();
     this.candidate = undefined;
     this.taskId = undefined;
@@ -274,7 +256,7 @@ export class RefineController {
     this.viewedAccepted = undefined;
     this.requestSource = undefined;
     if (clearRestore) { this.restore = undefined; this.restoreAccepted = undefined; this.accepted = undefined; }
-    this.state = { phase: "idle", requestId: this.requestSequence, pendingSend: false };
+    this.state = { phase: "idle", requestId: this.requestSequence };
     this.emitState();
   }
   private validate(input: RefineRequestInput, captureOnly = false): TriggerResult | undefined {
@@ -292,7 +274,7 @@ export class RefineController {
       systemPrompt: snapshot.systemPrompt, branchLeafId: snapshot.branchLeafId });
   }
   private busy(): Extract<TriggerResult, { kind: "busy" }> {
-    return { kind: "busy", reason: this.pendingSend ? "send-pending" : "journal-capacity" };
+    return { kind: "busy", reason: "journal-capacity" };
   }
   /** Capture is a zero-call operation and never changes the applied preview. */
   capture(input: RefineRequestInput): TriggerResult {
@@ -336,7 +318,7 @@ export class RefineController {
   /** Compare-and-set the captured Unsent target; browsing and library writes never call this. */
   updateDraftPreferences(expected: RefineRecord, selected: readonly SelectedPreference[], temporaryInstruction = expected.input.temporaryInstruction ?? ""): string | undefined {
     const record = this.getRecord(expected.id);
-    if (this.pendingSend || !record || record.status !== "unsent" || record.input.contextUnavailable ||
+    if (!record || record.status !== "unsent" || record.input.contextUnavailable ||
       record.input.sessionId !== expected.input.sessionId || record.taskId !== expected.taskId ||
       record.archivedAt !== expected.archivedAt || record.input.draft !== expected.input.draft ||
       record.input.editingInstruction !== expected.input.editingInstruction ||
@@ -352,7 +334,7 @@ export class RefineController {
   }
   private nextRunSource(id: number): RefineRecord | undefined {
     const record = this.getRecord(id);
-    if (this.pendingSend || !record || record.archivedAt !== undefined || record.input.contextUnavailable ||
+    if (!record || record.archivedAt !== undefined || record.input.contextUnavailable ||
       ["unsent", "queued", "generating"].includes(record.status)) return undefined;
     return this.getOriginalRecord(id);
   }
@@ -420,7 +402,7 @@ export class RefineController {
     const input = this.withNextRunPreferences(source.taskId, original);
     const invalid = this.validate(input);
     if (invalid) return invalid;
-    if (this.pendingSend || !this.journal.canStart()) return this.busy();
+    if (!this.journal.canStart()) return this.busy();
     const duplicate = this.findDuplicateRun(input, source.taskId);
     if (duplicate) return duplicate;
     const recordId = this.journal.start(source.taskId, input, undefined, "refine");
@@ -428,7 +410,6 @@ export class RefineController {
     return this.launch(recordId, false);
   }
   trigger(input: RefineRequestInput, options: { force?: boolean; revisionToken?: CandidateToken; sameTask?: boolean } = {}): TriggerResult {
-    if (this.pendingSend) return input.revision ? { kind: "stale-source" } : this.busy();
     const source = options.sameTask ? this.getTaskInput() : undefined;
     if (options.sameTask && (!source || source.contextUnavailable || input.sessionId !== this.sessionId || input.draft !== source.draft)) return { kind: "stale-source" };
     const sameInput = source && !input.revision ? { ...source, model: input.model, thinkingLevel: input.thinkingLevel } : undefined;
@@ -455,14 +436,13 @@ export class RefineController {
     const invalid = this.validate(input);
     if (invalid) return invalid;
     this.ensureSession(input.sessionId);
-    if (this.pendingSend || !this.journal.canStart()) return this.busy();
+    if (!this.journal.canStart()) return this.busy();
     const { recordId } = this.addDraft(this.freezeRound(input));
     return this.launchOriginal(recordId);
   }
   startRecord(id: number, model = this.currentModel, thinkingLevel?: ModelThinkingLevel): TriggerResult {
     const record = this.getRecord(id);
     if (!record || !model) return { kind: "stale-source" };
-    if (this.pendingSend) return this.busy();
     if (record.status !== "unsent") return { kind: "duplicate", match: recordMatch(record) };
     const invalid = this.validate({ ...record.input, model, thinkingLevel });
     if (invalid) return invalid;
@@ -477,7 +457,7 @@ export class RefineController {
   rerunRecord(id: number, model = this.currentModel, thinkingLevel?: ModelThinkingLevel): TriggerResult {
     const record = this.getRecord(id);
     if (!record || !model || record.input.contextUnavailable) return { kind: "stale-source" };
-    if (this.pendingSend || !this.journal.canStart()) return this.busy();
+    if (!this.journal.canStart()) return this.busy();
     const input = { ...record.input, model, thinkingLevel };
     const invalid = this.validate(input);
     if (invalid) return invalid;
@@ -506,7 +486,7 @@ export class RefineController {
       this.candidate = undefined;
       this.viewedAccepted = undefined;
       this.requestSource = this.source(record.input);
-      this.state = { phase: "generating", requestId, recordId, model: record.input.model, thinkingLevel: record.input.thinkingLevel, pendingSend: false };
+      this.state = { phase: "generating", requestId, recordId, model: record.input.model, thinkingLevel: record.input.thinkingLevel };
     }
     const request: RefineRequest = { ...record.input, requestId, recordId, generation: this.generation };
     const active: ActiveRequest = { taskId: record.taskId, request, controller: new AbortController(), previousCandidate };
@@ -538,13 +518,12 @@ export class RefineController {
     // Dismiss the preview, not unrelated tasks or their results.
     this.stopRequest();
     this.rebase();
-    this.clearPendingSend();
     this.foregroundId = undefined;
     this.candidate = undefined;
     this.viewedAccepted = undefined;
     this.requestSource = undefined;
     this.taskId = undefined;
-    this.state = { phase: "idle", requestId: this.requestSequence, pendingSend: false };
+    this.state = { phase: "idle", requestId: this.requestSequence };
     this.emitState();
   }
   stopRequest(recordId?: number): void {
@@ -554,14 +533,13 @@ export class RefineController {
     this.cancelRun(active);
     if (this.foregroundId === active.request.requestId) {
       this.foregroundId = undefined;
-      this.state = { phase: "idle", requestId: active.request.requestId, pendingSend: false };
+      this.state = { phase: "idle", requestId: active.request.requestId };
     }
     this.pump();
     this.emitState();
   }
   /** Delete a confirmed snapshot atomically, before allowing queued work to start. */
   deleteRecords(ids: readonly number[]): boolean {
-    if (this.pendingSend) return false;
     const targets = new Set(ids.filter((id) => this.getRecord(id)));
     if (!targets.size) return false;
     const deleted = (value: Candidate | undefined) => value?.recordId !== undefined && targets.has(value.recordId);
@@ -580,7 +558,7 @@ export class RefineController {
       this.requestSource = undefined;
       this.taskId = undefined;
       this.state = this.candidate ? this.candidateState(this.candidate)
-        : { phase: "idle", requestId: this.requestSequence, pendingSend: false };
+        : { phase: "idle", requestId: this.requestSequence };
     }
     // Accepted/restore snapshots describe actual editor writes, independent of the journal.
     this.lastCapture = undefined;
@@ -590,7 +568,6 @@ export class RefineController {
   }
   updateCandidate(token: CandidateToken, text: string): boolean {
     if (!this.isCandidateCurrent(token) || !text.trim() || text.length > (this.options.maxOutputChars ?? 1_000_000) || !this.journal.canStart()) return false;
-    this.clearPendingSend();
     const { additional: _generatedNotes, ...source } = this.candidate!;
     const recordId = this.journal.start(this.taskId!, source, source.recordId, "edit");
     this.candidate = { ...source, recordId, text, usage: undefined, version: ++this.candidateSequence };
@@ -605,7 +582,6 @@ export class RefineController {
     const candidate = this.candidate!;
     if (currentDraft !== candidate.draft && !confirmedOverwrite) return false;
     try { writeEditor(candidate.text); } catch { return false; }
-    this.clearPendingSend();
     this.restoreAccepted = this.accepted;
     this.lastCapture = { kind: "editor", text: candidate.text, acceptedRecordId: candidate.recordId };
     this.accepted = structuredClone(candidate);
@@ -632,24 +608,9 @@ export class RefineController {
     this.candidate = undefined;
     this.foregroundId = undefined;
     this.requestSource = undefined;
-    this.state = { phase: "idle", requestId: this.requestSequence, pendingSend: false };
+    this.state = { phase: "idle", requestId: this.requestSequence };
     this.emitState();
     return true;
-  }
-  beginSend(token: CandidateToken, sendTimeoutMs = this.options.timeoutMs): { text: string; requestId: number } | undefined {
-    if (!this.isCandidateCurrent(token) || this.pendingSend) return undefined;
-    const candidate = this.candidate!;
-    const timeout = this.scheduler.setTimeout(() => this.failSend(candidate.requestId), sendTimeoutMs);
-    this.pendingSend = { token: { ...token }, text: candidate.text, timeout };
-    this.state = { ...this.candidateState(candidate), pendingSend: true };
-    this.emitState();
-    return { text: candidate.text, requestId: candidate.requestId };
-  }
-  failSend(requestId: number): void {
-    if (this.pendingSend?.token.requestId !== requestId) return;
-    this.clearPendingSend();
-    this.state.pendingSend = false;
-    this.emitState();
   }
   private async run(active: ActiveRequest): Promise<void> {
     try {
@@ -693,7 +654,7 @@ export class RefineController {
       this.rebase();
       this.candidate = active.previousCandidate ? { ...active.previousCandidate, generation: this.generation } : undefined;
       this.state = { phase: "error", requestId: active.request.requestId, recordId: active.request.recordId, model: active.request.model,
-        thinkingLevel: active.request.thinkingLevel, error, budget: active.request.budget, pendingSend: false, usage, elapsedSeconds: elapsed(active) };
+        thinkingLevel: active.request.thinkingLevel, error, budget: active.request.budget, usage, elapsedSeconds: elapsed(active) };
     }
     this.pump();
     this.emitState();
@@ -710,16 +671,12 @@ export class RefineController {
     this.journal.update(active.request.recordId, { status: interrupted ? "interrupted" : "cancelled", elapsedSeconds: elapsed(active) });
     active.controller.abort();
   }
-  private clearPendingSend(): void {
-    if (this.pendingSend) this.scheduler.clearTimeout(this.pendingSend.timeout);
-    this.pendingSend = undefined;
-  }
   private source(input: RefineRequestInput): RequestSource {
     return { draft: input.draft, ...(input.revision ? { revisionInstruction: input.revision.instruction } : {}) };
   }
   private candidateState(candidate: Candidate): ControllerState {
     return { phase: "ready", requestId: candidate.requestId, recordId: candidate.recordId, model: candidate.model, thinkingLevel: candidate.thinkingLevel,
-      usage: candidate.usage, elapsedSeconds: candidate.elapsedSeconds, budget: candidate.budget, pendingSend: false };
+      usage: candidate.usage, elapsedSeconds: candidate.elapsedSeconds, budget: candidate.budget };
   }
   private rebase(): void {
     this.generation++;

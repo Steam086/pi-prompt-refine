@@ -98,7 +98,7 @@ describe("Tasks shortcut hierarchy", () => {
       expect(f.position.selectedId).toBe(1);
       panel.handleInput("?");
       const help = strip(panel.render(100).join("\n")).replace(/ {2,}/g, " ");
-      for (const action of ["a Accept selected result into Pi editor without sending", "d Delete", "f Revise", "b History storage status and file location", "← / → Switch Prompts and Settings"]) expect(help).toContain(action);
+      for (const action of ["a Accept into Pi editor", "d Delete", "f Revise", "b History storage status and file location", "← / → Switch Prompts and Settings"]) expect(help).toContain(action);
       panel.handleInput("\x1b");
       panel.handleInput("b");
       expect(strip(panel.render(100).join("\n"))).toContain("Confirmed saved runs");

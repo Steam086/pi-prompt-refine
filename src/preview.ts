@@ -108,7 +108,7 @@ export class PreviewPanel implements Component {
     // Elapsed time and notices affect chrome, not document layout. Keep the long
     // body cached during progress ticks and background refreshes while scrolling.
     const bodyChanged = JSON.stringify(options.additional) !== JSON.stringify(this.options.additional) || textChanged || changed || options.viewKey !== this.options.viewKey ||
-      JSON.stringify(options.navigation) !== JSON.stringify(this.options.navigation) || options.state.pendingSend !== this.options.state.pendingSend ||
+      JSON.stringify(options.navigation) !== JSON.stringify(this.options.navigation) ||
       options.draftChanged !== this.options.draftChanged || options.sessionTitle !== this.options.sessionTitle ||
       options.errorLabel !== this.options.errorLabel || !!options.accepted !== !!this.options.accepted ||
       options.accepted?.editorChanged !== this.options.accepted?.editorChanged ||
@@ -189,12 +189,12 @@ export class PreviewPanel implements Component {
 
   private isEmptyState(): boolean {
     return this.options.state.phase === "idle" && this.options.candidateText === undefined &&
-      !this.options.accepted && !this.options.state.pendingSend && !this.helpVisible;
+      !this.options.accepted && !this.helpVisible;
   }
 
   private hasActionableCandidate(): boolean {
     return this.options.candidateText !== undefined && !this.options.accepted &&
-      !this.options.state.pendingSend && this.options.state.phase !== "generating";
+      this.options.state.phase !== "generating";
   }
 
   private renderBody(width: number): string[] {
@@ -211,13 +211,12 @@ export class PreviewPanel implements Component {
     }
     if (this.helpVisible) {
       lines.push(theme.fg("text", theme.bold("Help · Keyboard reference")), "");
-      if (options.accepted) paragraph("Read-only snapshot; a/e/f/s disabled.\nEdit or send from the main editor.");
+      if (options.accepted) paragraph("Read-only snapshot. Edit or send from the main editor.");
       const helpLine = (...items: KeyHint[]) => lines.push(...wrapTextWithAnsi(items.map((hint) => formatKeyHint(hint, theme)).join(" · "), width));
       if (this.hasActionableCandidate()) {
-        helpLine(["a", "Accept into editor (no send)"], ["e", "Edit candidate (no model call)"]);
+        helpLine(["a/s", "Accept into Pi editor"], ["e", "Edit candidate (no model call)"]);
         if (!options.contextUnavailable) helpLine(["f", "Revise current result with new instructions (model call)"]);
         if (!options.contextUnavailable) paragraph("Inside Revise: Tab to Preferences or full requirements", "muted");
-        helpLine(["s", "Send (follow-up if busy; draft kept)"]);
       }
       helpLine(["x/d", "Stop request / discard result (not just close)"]);
       helpLine(["z", "Restore draft before acceptance"]);
@@ -227,12 +226,11 @@ export class PreviewPanel implements Component {
       helpLine(["m", "Model"], ["c", "Cycle task models + favorites"]);
       helpLine(["[ / ]", "Previous / next candidate for this model"]);
       helpLine(["←/→", "Page: Preview / Usage / Settings"]);
-      paragraph("Requests can run in parallel. Switching is paused only while a Pi send is pending. Usage Enter applies a result here; it never writes to Pi.", "muted");
+      paragraph("Requests can run in parallel. Select a run in Prompts to inspect its result.", "muted");
       helpLine(["o", "Original"], ["v", "Formatted/source"]);
       helpLine(["↑↓", "Scroll"], ["PgUp/PgDn", "Page"]);
       helpLine(["i", "Input"], ["↑↓", "Settings rows"], ["Tab", "Settings groups"]);
       helpLine(["Esc", "Back"], ["?", "Hide help"]);
-      paragraph("Enter won't send", "muted");
       for (const line of this.shortcutHelp) paragraph(line, "muted");
       if (!options.canRestore) paragraph("Nothing to restore.", "muted");
       const model = options.state.model;
@@ -318,10 +316,6 @@ export class PreviewPanel implements Component {
       if (options.navigation) paragraph("g generates from the same frozen input; r reads the current editor.", "muted");
       if (needsModel) paragraph("Choose one with m or /refine model.", "muted");
     }
-    if (options.state.pendingSend) {
-      lines.push("");
-      paragraph("Send pending Pi confirmation. Draft kept; don't resubmit.", "warning");
-    }
     const bounded = lines.map((line) => truncateToWidth(line, width, ""));
     this.cachedBody = { width, lines: bounded };
     return bounded;
@@ -350,30 +344,25 @@ export class PreviewPanel implements Component {
     const record = position ? theme.fg("muted", sanitizeTerminalText(`${position.index}/${position.count} · ${position.label}`)) : "";
     const editorChanged = !this.referenceOnly && (options.draftChanged || options.accepted?.editorChanged)
       ? theme.fg("warning", "Editor changed") : "";
-    const sending = options.state.pendingSend ? theme.fg("warning", "Send pending · draft kept") : "";
     const notice = this.referenceOnly ? theme.fg("muted", "Read-only reference")
       : options.notice ? theme.fg("muted", sanitizeTerminalText(options.notice)) : "";
     const separator = theme.fg("muted", " · ");
-    const warnings = [sending, editorChanged].filter(Boolean);
-    const status = (scroll = "") => [...warnings, pendingRun ? heading : notice || heading, pendingRun ? notice : "", scroll,
+    const status = (scroll = "") => [editorChanged, pendingRun ? heading : notice || heading, pendingRun ? notice : "", scroll,
       notice ? "" : theme.fg("muted", metadata), record].filter(Boolean).join(separator);
     header.push(status());
-    if (layout.headerHeight === 1) header[0] = warnings[0] || (pendingRun ? heading : header[0]!);
-    const warningWidth = visibleWidth([...warnings, ""].join(separator));
-    const spinnerVisible = layout.headerHeight > 1 ? warningWidth < innerWidth : !warnings.length;
+    if (layout.headerHeight === 1) header[0] = editorChanged || (pendingRun ? heading : header[0]!);
+    const warningWidth = editorChanged ? visibleWidth(editorChanged + separator) : 0;
+    const spinnerVisible = layout.headerHeight > 1 ? warningWidth < innerWidth : !editorChanged;
     if (generating && spinnerVisible && options.state.recordId !== undefined) animateRun?.(options.state.recordId);
     // Keep the main decision visible; secondary actions remain available in Help.
-    // Pending/generating states take priority even if a previous candidate is retained.
-    const primary: KeyHint[] = options.state.pendingSend
-      ? []
-      : options.state.phase === "generating"
-        ? [["x", "Stop"]]
-        : options.accepted
-          ? [["r", innerWidth < 30 ? "Refine" : "Refine draft"], ...(options.canRestore ? [["z", "Restore"] as KeyHint] : [])]
-          : this.hasActionableCandidate()
-            ? [["a", innerWidth < 26 ? "Editor" : "Editor only"], ["s", "Send"], ["e", "Edit"],
-              ...(!options.contextUnavailable ? [["f", "Revise"] as KeyHint] : [])]
-            : [["r", options.state.phase === "error" ? "Retry" : "Refine"], ["m", "Model"], ["i", "Input"]];
+    const primary: KeyHint[] = options.state.phase === "generating"
+      ? [["x", "Stop"]]
+      : options.accepted
+        ? [["r", innerWidth < 30 ? "Refine" : "Refine draft"], ...(options.canRestore ? [["z", "Restore"] as KeyHint] : [])]
+        : this.hasActionableCandidate()
+          ? [[innerWidth < 14 ? "a" : "a/s", innerWidth < 26 ? "Editor" : "To editor"], ["e", "Edit"],
+            ...(!options.contextUnavailable ? [["f", "Revise"] as KeyHint] : [])]
+          : [["r", options.state.phase === "error" ? "Retry" : "Refine"], ["m", "Model"], ["i", "Input"]];
     const back: KeyHint = ["Esc", innerWidth < 20 && !!primary.length ? "" : "Back"];
     const help: KeyHint = ["?", innerWidth < 25 && primary.length ? "" : this.helpVisible
       ? innerWidth < 44 ? "Hide" : "Hide help" : "Help"];
@@ -381,7 +370,7 @@ export class PreviewPanel implements Component {
     const expansion = this.canExpand() && this.expansionHint?.();
     if (expansion) secondary.push(expansion);
     if (!primary.some(([key]) => key === "i")) secondary.push(["i", "Input"]);
-    if (options.state.phase !== "generating" && !options.state.pendingSend) {
+    if (options.state.phase !== "generating") {
       if (!primary.some(([key]) => key === "m")) secondary.push(["m", "Model"]);
       if (options.navigation && !options.contextUnavailable) secondary.push(["g", "Same input"]);
     }
@@ -424,7 +413,7 @@ export class PreviewPanel implements Component {
       ];
     }
     if (scrolling) chrome = withRange(start + 1, Math.min(last, start + bodyHeight));
-    if (!layout.headerHeight && (warnings.length || pendingRun)) visible.unshift(warnings[0] ?? heading);
+    if (!layout.headerHeight && (editorChanged || pendingRun)) visible.unshift(editorChanged || heading);
     return chrome.render(visible, (text) => theme.fg("borderMuted", text));
   }
 }

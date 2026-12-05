@@ -5,7 +5,7 @@ import type { Availability, FailureCode, RunDetail, RunSummary, TaskDetail, Task
 import { taskId, runId } from "./operation-contract.js";
 
 const action = (reason?: FailureCode): Availability => reason ? { enabled: false, reason } : { enabled: true };
-export function taskSummary(records: readonly RefineRecord[], version: number, pendingSend: boolean, modelUnavailable?: FailureCode): TaskSummary {
+export function taskSummary(records: readonly RefineRecord[], version: number, modelUnavailable?: FailureCode): TaskSummary {
   const source = selectTaskOriginal(records)!;
   const editable = isEditableDraft(source);
   return {
@@ -16,15 +16,15 @@ export function taskSummary(records: readonly RefineRecord[], version: number, p
     actions: {
       edit: action(editable ? undefined : "not-editable"),
       discard: action(editable ? undefined : "not-editable"), copy: action(),
-      start: action(source.input.contextUnavailable ? "background-unavailable" : pendingSend ? "send-pending" :
+      start: action(source.input.contextUnavailable ? "background-unavailable" :
         !(source.originalInput ?? source.input).draft.trim() ? "empty" : modelUnavailable),
     },
   };
 }
-export function taskDetail(records: readonly RefineRecord[], version: number, pendingSend: boolean, modelUnavailable?: FailureCode): TaskDetail {
+export function taskDetail(records: readonly RefineRecord[], version: number, modelUnavailable?: FailureCode): TaskDetail {
   const source = selectTaskOriginal(records)!;
   const original = source.originalInput ?? source.input;
-  return { ...taskSummary(records, version, pendingSend, modelUnavailable), text: original.draft,
+  return { ...taskSummary(records, version, modelUnavailable), text: original.draft,
     initialInstruction: original.editingInstruction, selectedNames: (original.preferences ?? []).map((entry) => entry.name) };
 }
 /** Explicit allowlist: never spread SDK/provider objects into public data. */

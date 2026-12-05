@@ -11,7 +11,7 @@ import { getThemeByName } from "../support/pi-theme.js";
 const identity = (text: string) => text;
 const plainTheme = { bg: (_color: string, text: string) => text, fg: (_color: string, text: string) => text, bold: identity, italic: identity, underline: identity, strikethrough: identity };
 const options: PreviewOptions = {
-  state: { phase: "ready", requestId: 1, pendingSend: false, model: { provider: "openai-codex", id: "example-model" } },
+  state: { phase: "ready", requestId: 1, model: { provider: "openai-codex", id: "example-model" } },
   candidateText: "请优化本项目的 UI 视觉效果。\n\n## 重点\n- 保留 **用户目标** 与约束。\n- 让内容清晰、美观、易读。",
   draft: "这是原始草稿。",
   contextLabel: "Draft only",
@@ -55,7 +55,7 @@ describe("result reading panel", () => {
     expect(text).toContain("↑5.6k ↓335 · Cost —");
     expect(text).not.toContain("read 0");
     expect(text).not.toContain("think(out)");
-    for (const hint of ["a Editor only", "e Edit", "f Revise", "s Send", "i Input", "m Model", "Esc Back", "? Help"]) {
+    for (const hint of ["a/s To editor", "e Edit", "f Revise", "i Input", "m Model", "Esc Back", "? Help"]) {
       expect(text.split(hint)).toHaveLength(2);
       expect(frameHints(lines).join("\n")).toContain(hint);
     }
@@ -66,7 +66,7 @@ describe("result reading panel", () => {
     let fullHelp = help + "\n" + panel.render(100).join("\n");
     panel.scrollBy(10);
     fullHelp += "\n" + panel.render(100).join("\n");
-    for (const hint of ["Accept into editor (no send)", "Previous / next candidate", "c Cycle", "g Generate from the same frozen input", "6 msgs", "read 0", "think(out) 315"]) {
+    for (const hint of ["Accept into Pi editor", "Previous / next candidate", "c Cycle", "g Generate from the same frozen input", "6 msgs", "read 0", "think(out) 315"]) {
       expect(fullHelp).toContain(hint);
     }
   });
@@ -79,7 +79,7 @@ describe("result reading panel", () => {
     const text = lines.join("\n");
     for (const hint of ["m Model", "g Same input", "i Input"]) expect(text.split(hint).length).toBeLessThanOrEqual(2);
     expect(text).not.toContain("←/→ Page");
-    expect(frameHints(lines).join("\n")).toContain(width >= 40 ? "Esc Back" : "Esc a Editor");
+    expect(frameHints(lines).join("\n")).toContain(width >= 40 ? "Esc Back" : width === 20 ? "Esc a/s Editor" : "Esc a Editor");
     if (width >= 40) expect(frameHints(lines).join("\n")).toContain("? Help");
   });
 
@@ -249,8 +249,8 @@ describe("result reading panel", () => {
     expect(text).toContain(theme.bold("Help · Keyboard reference"));
     expect(text).toContain(theme.fg("muted", "Refine & navigate"));
     expect(bold.mock.calls.map(([value]) => value)).not.toContain("Refine & navigate");
-    expect(text).toContain(theme.bold("a"));
-    expect(text).not.toContain(theme.bold("Accept into editor (no send)"));
+    expect(text).toContain(theme.bold("a/s"));
+    expect(text).not.toContain(theme.bold("Accept into Pi editor"));
   });
   it("shows pending session metadata separately and hides it in accepted snapshots", () => {
     const panel = create({ sessionTitle: "路径解析修复" });
@@ -276,7 +276,7 @@ describe("result reading panel", () => {
     expect(text).not.toContain("Enter won't send");
     expect(text).not.toContain("Accept puts the result in the editor; s sends directly.");
     expect(frameHints(panel.render(100))).toEqual([
-      "  Esc Back · a Editor only · ? Help · s Send · e Edit · f Revise · i Input · m Model",
+      "  Esc Back · a/s To editor · ? Help · e Edit · f Revise · i Input · m Model",
     ]);
     expect(text.match(/\bRefine\b/g)).toHaveLength(1);
     panel.toggleOriginal();
@@ -291,14 +291,13 @@ describe("result reading panel", () => {
     expect(text).toContain("✓ Accepted · 0s");
     expect(text).toContain("read-only");
     expect(text).toContain("r Refine draft");
-    expect(text).not.toContain("a Editor only");
+    expect(text).not.toContain("a/s To editor");
     expect(text).not.toContain("e Edit");
     expect(text).not.toContain("f Revise");
-    expect(text).not.toContain("s Send");
     expect(text).not.toContain("s sends directly");
     expect(text).toContain(editorChanged ? "excludes later edits" : "no model call");
     panel.toggleHelp();
-    expect(panel.render(100).join("\n")).toContain("a/e/f/s disabled");
+    expect(panel.render(100).join("\n")).toContain("Read-only snapshot.");
   });
 
   it("separates the workspace and keeps idle chrome free of duplicate or unavailable actions", () => {
@@ -339,8 +338,8 @@ describe("result reading panel", () => {
       expect(text).not.toContain("Restart");
     }
     if (phase === "error") expect(text.match(/r Retry/g)).toHaveLength(1);
-    if (phase === "ready") expect(text).toContain("s Send");
-    else expect(text).not.toContain("s Send");
+    if (phase === "ready") expect(text).toContain("a/s To editor");
+    else expect(text).not.toContain("a/s To editor");
     expect(text).not.toContain("s sends directly");
     expect(text).not.toContain("Enter won't send");
   });
@@ -366,7 +365,7 @@ describe("result reading panel", () => {
   });
 
   it("keeps model guidance in the empty block when no model is selected", () => {
-    const panel = create({ state: { phase: "idle", requestId: 1, pendingSend: false }, candidateText: undefined });
+    const panel = create({ state: { phase: "idle", requestId: 1 }, candidateText: undefined });
     expect(panel.render(100).join("\n")).toContain("No model selected");
     expect(frameHints(panel.render(100)).join("\n")).toContain("m Model");
   });
@@ -389,7 +388,7 @@ describe("result reading panel", () => {
     const first = panel.render(100).join("\n");
     panel.page(1);
     const text = first + "\n" + panel.render(100).join("\n");
-    for (const hint of ["follow-up", "Edit candidate (no model call)", "x/d Stop request / discard result", "z Restore", "r Refine", "m Model", "c Cycle task models + favorites", "o Original", "v Formatted/source", "i Input", "←/→ Page", "↑↓ Settings rows", "Enter won't send", "Nothing to restore"]) {
+    for (const hint of ["Accept into Pi editor", "Edit candidate (no model call)", "x/d Stop request / discard result", "z Restore", "r Refine", "m Model", "c Cycle task models + favorites", "o Original", "v Formatted/source", "i Input", "←/→ Page", "↑↓ Settings rows", "Nothing to restore"]) {
       expect(text).toContain(hint);
     }
     panel.toggleHelp();
@@ -414,7 +413,7 @@ describe("result reading panel", () => {
     panel.page(1);
     const next = panel.render(80).join("\n");
     expect(next).not.toContain("内容 0\n");
-    expect(next).toContain("a Editor only");
+    expect(next).toContain("a/s To editor");
     expect(next).toContain("Esc Back");
     expect(next).not.toContain("q/Esc");
     expect(next).toContain("e Edit");
@@ -484,21 +483,12 @@ describe("result reading panel", () => {
     expect(updated).toContain("\x1b[32m");
   });
 
-  it.each([20, 80])("makes pending delivery clear without offering send again at %i columns", (width) => {
-    const panel = create({ state: { ...options.state, pendingSend: true } });
-    const text = panel.render(width).join("\n");
-    expect(text).toContain("Send");
-    for (const action of ["a Editor only", "e Edit", "f Revise", "s Send", "s sends directly"]) {
-      expect(text).not.toContain(action);
-    }
-  });
-
   it("prioritizes stopping over candidate actions while a revision is generating", () => {
     const panel = create({ state: { ...options.state, phase: "generating" } });
     const text = panel.render(100).join("\n");
     expect(text).toContain("x Stop");
     expect(text).toContain("Esc Back");
-    for (const action of ["a Editor only", "e Edit", "f Revise", "s sends directly"]) {
+    for (const action of ["a/s To editor", "e Edit", "f Revise", "s sends directly"]) {
       expect(text).not.toContain(action);
     }
   });
@@ -507,14 +497,14 @@ describe("result reading panel", () => {
     const panel = create({ state: { ...options.state, phase: "error" } });
     const text = panel.render(100).join("\n");
     expect(text).toContain("previous result kept");
-    expect(frameHints(panel.render(100)).join("\n")).toContain("s Send · e Edit · f Revise");
+    expect(frameHints(panel.render(100)).join("\n")).toContain("e Edit · f Revise");
     expect(text).not.toContain("r Retry");
   });
 
   it("aligns result actions with navigation using the same column stops as Tasks", () => {
     const panel = create({ navigation: { index: 1, count: 1, label: "#1 refine" } });
     expect(frameHints(panel.render(100)).map((line) => line.trim())).toEqual([
-      "Esc Back · a Editor only · ? Help · s Send · e Edit · f Revise · i Input · m Model",
+      "Esc Back · a/s To editor · ? Help · e Edit · f Revise · i Input · m Model · g Same input",
     ]);
   });
 
@@ -525,7 +515,6 @@ describe("result reading panel", () => {
       { state: { ...options.state, phase: "generating" }, candidateText: undefined },
       { state: { ...options.state, phase: "error" }, candidateText: undefined },
       { state: { ...options.state, phase: "idle" }, candidateText: undefined },
-      { state: { ...options.state, pendingSend: true } },
       { accepted: { editorChanged: false }, canRestore: true },
     ];
     for (const state of states) {
@@ -552,7 +541,6 @@ describe("result reading panel", () => {
   it("keeps Back and Help available on narrow screens", () => {
     for (const state of [
       { accepted: { editorChanged: false }, canRestore: true },
-      { state: { ...options.state, pendingSend: true } },
     ]) {
       const panel = create(state);
       for (const width of [12, 20, 24, 30]) {
@@ -566,8 +554,8 @@ describe("result reading panel", () => {
 
   it("prioritizes return and the primary action in the single-line footer", () => {
     const panel = create({}, 8);
-    expect(frameHints(panel.render(100)).at(-1)?.trim()).toBe("Esc Back · a Editor only · ? Help · s Send · e Edit · f Revise · i Input · m Model");
-    expect(frameHints(panel.render(20)).at(-1)?.trim()).toBe("Esc a Editor ?");
+    expect(frameHints(panel.render(100)).at(-1)?.trim()).toBe("Esc Back · a/s To editor · ? Help · e Edit · f Revise · i Input · m Model");
+    expect(frameHints(panel.render(20)).at(-1)?.trim()).toBe("Esc a/s Editor ?");
     expect(frameHints(panel.render(12)).at(-1)?.trim()).toBe("Esc a Editor");
   });
 
@@ -575,7 +563,6 @@ describe("result reading panel", () => {
     const states: Partial<PreviewOptions>[] = [
       {},
       { state: { ...options.state, phase: "generating" }, candidateText: undefined },
-      { state: { ...options.state, pendingSend: true } },
       { state: { ...options.state, phase: "idle" }, accepted: { editorChanged: false } },
     ];
     for (const state of states) {
@@ -590,16 +577,6 @@ describe("result reading panel", () => {
           if (width >= 40) expect(footer).toContain("? Help");
         }
       }
-    }
-  });
-
-  it("keeps pending delivery visible after scrolling and in short terminals", () => {
-    for (const rows of [8, 40]) {
-      const panel = create({ state: { ...options.state, pendingSend: true }, candidateText: "Result\n".repeat(100) }, rows);
-      panel.render(40);
-      panel.scrollBy(10000);
-      const lines = panel.render(40);
-      expect(frameHeader(lines).join("\n")).toContain("Send pending");
     }
   });
 

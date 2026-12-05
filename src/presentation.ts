@@ -30,8 +30,8 @@ export function resultHeading(options: SummaryOptions, theme: PresentationTheme,
   const label = state.phase === "generating" ? options.queued ? "Queued" : `${spinner} Refining · ${time}`
     : state.phase === "error" ? `! Failed · ${time}`
       : state.phase === "idle" ? "Refine"
-        : state.pendingSend ? `◌ Send pending · ${time}` : `✓ Done · ${time}`;
-  const color = state.phase === "error" ? "error" : state.phase === "ready" && !state.pendingSend ? "success" : "accent";
+        : `✓ Done · ${time}`;
+  const color = state.phase === "error" ? "error" : state.phase === "ready" ? "success" : "accent";
   const warning = state.budget && (state.budget.status !== "ok" || state.budget.message) ? theme.fg("warning", " ⚠") : "";
   return theme.fg(color, theme.bold(label)) + warning;
 }

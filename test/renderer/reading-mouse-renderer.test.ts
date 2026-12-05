@@ -22,7 +22,7 @@ it("scrolls and copies only the chosen reading column through the native overlay
   const position = { selectedId: 1 };
   const copy = vi.fn();
   const accept = vi.fn();
-  const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0, pendingSend: false },
+  const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0 },
     contextLabel: "", elapsedSeconds: 0, canRestore: false, openHint: "" }, theme, () => terminal.rows, () => tui.requestRender());
   const workspace = new RefineWorkspace(preview, tui, theme, getKeybindings(), {
     tasks: { records: () => [first, second], appliedId: () => 1, activate: () => false, run() {}, stop() {}, accept },

@@ -25,7 +25,7 @@ describe.each(["regular", "fullscreen"] as const)("TUI layout regressions (%s)",
       selectedKey: "provider/model-12", query: "", title: "Optimizer model", subtitle: "Optimizer only · Main session unchanged",
       thinkingStatus: "Thinking level: high · Last used for this model", thinkingKeys: "Shift+Tab", run: false,
     };
-    const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0, pendingSend: false },
+    const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0 },
       contextLabel: "", elapsedSeconds: 0, openHint: "", canRestore: false }, theme, () => terminal.rows, () => tui.requestRender());
     const submit = vi.fn(() => "Rejected 中文😀\x1b[31m");
     const workspace = new RefineWorkspace(preview, tui, theme, getKeybindings(), {

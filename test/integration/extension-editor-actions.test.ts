@@ -288,82 +288,69 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.sent).toEqual([]);
   });
 
-  it("warns before the first direct send, retains the result on cancellation, and does not repeat after dispatch", async () => {
-    const harness = await makeHarness();
+  it.each([false, true])("applies s to the editor with overwrite confirmation (Pi busy: %s)", async (busy) => {
+    const harness = await makeHarness({ busy });
     await trigger(harness);
+    harness.setEditorText("unrelated main draft");
     harness.setConfirm(false);
     await panelAction(harness, "s");
-    expect(harness.context.ui.confirm).toHaveBeenCalledExactlyOnceWith("Send to the main Agent?",
-      expect.stringContaining("use quota or incur charges separately from Refine"));
-    expect(harness.sent).toEqual([]);
+    expect(harness.context.ui.confirm).toHaveBeenCalledExactlyOnceWith("Draft changed",
+      expect.stringContaining("unrelated main draft"));
+    expect(harness.getEditor()).toBe("unrelated main draft");
     expect(harness.editorWrites).toEqual([]);
 
     harness.setConfirm(true);
     await panelAction(harness, "s");
-    expect(harness.sent).toEqual([{ text: "Refined prompt", options: undefined }]);
+    expect(harness.getEditor()).toBe("Refined prompt");
     expect(harness.context.ui.confirm).toHaveBeenCalledTimes(2);
-    harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Refined prompt" } }, harness.context);
-    harness.setEditorText("Next draft");
-    await trigger(harness);
-    await panelAction(harness, "s");
-    expect(harness.sent).toHaveLength(2);
-    expect(harness.context.ui.confirm).toHaveBeenCalledTimes(2);
+    expect(harness.editorWrites).toEqual(["Refined prompt"]);
+    expect(harness.sendUserMessage).not.toHaveBeenCalled();
+    await harness.command("restore", harness.context);
+    expect(harness.getEditor()).toBe("unrelated main draft");
+    expect(harness.complete).toHaveBeenCalledOnce();
   });
 
-  it("does not send when confirmation returns after the conversation changes", async () => {
+  it("protects the editor if the conversation changes during s confirmation", async () => {
     const harness = await makeHarness();
     await trigger(harness);
+    harness.setEditorText("unrelated main draft");
     harness.deferConfirm();
     harness.setCustomAction("s");
     const view = harness.command("view", harness.context);
     await vi.waitFor(() => expect(harness.context.ui.confirm).toHaveBeenCalledTimes(1));
     expect(harness.sendUserMessage).not.toHaveBeenCalled();
-    expect(harness.widgetLines().join("\n")).not.toContain("Send pending");
     harness.handlers.get("session_before_tree")?.[0]?.({ type: "session_before_tree" }, harness.context);
     harness.resolveConfirm(true);
     await view;
+    await flushPromises();
     expect(harness.sendUserMessage).not.toHaveBeenCalled();
-    expect(harness.getEditor()).toBe("Draft A");
+    expect(harness.getEditor()).toBe("unrelated main draft");
   });
 
-  it("waits past Pi preflight until message start before archiving an explicitly sent candidate", async () => {
+  it("keeps s scoped to results and waits for a Pi user message to archive the round", async () => {
     const harness = await makeHarness();
     await trigger(harness);
-    harness.setCustomAction("s");
-    await shortcut(harness, "alt+v")(harness.context);
-    expect(harness.sent).toEqual([{ text: "Refined prompt", options: undefined }]);
-
-    harness.handlers.get("input")?.[0]?.({ type: "input", text: "Refined prompt", source: "extension" }, harness.context);
-    expect(harness.widgetLines()).toEqual([]);
-    harness.setCustomAction("s");
-    await shortcut(harness, "alt+v")(harness.context);
-    expect(harness.sent).toHaveLength(1);
-
-    harness.handlers.get("before_agent_start")?.[0]?.({ type: "before_agent_start", messageType: "user", prompt: "Refined prompt" }, harness.context);
-    expect(harness.widgetLines()).toEqual([]);
-    harness.setCustomAction("q");
-    await shortcut(harness, "alt+v")(harness.context);
-    expect(harness.panelLines().join("\n")).toContain("Send pending");
-    harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Refined prompt" } }, harness.context);
-    await shortcut(harness, "alt+v")(harness.context);
-    expect(harness.panelLines().join("\n")).toContain("Accepted prompt");
-    expect(harness.getEditor()).toBe("Draft A");
-  });
-
-  it("sends the current candidate exactly once as Pi follow-up when busy without replacing another draft", async () => {
-    const harness = await makeHarness({ busy: true });
-    await trigger(harness);
-    harness.setEditorText("unrelated main draft");
-    harness.setCustomAction("s");
-    await shortcut(harness, "alt+v")(harness.context);
-    expect(harness.sent).toEqual([{ text: "Refined prompt", options: { deliverAs: "followUp" } }]);
-    expect(harness.getEditor()).toBe("unrelated main draft");
+    harness.holdPanel();
+    const list = harness.command("", harness.context);
+    harness.panelInput("s");
     expect(harness.editorWrites).toEqual([]);
+    harness.panelInput("q"); await list;
+    const result = harness.command("view", harness.context);
+    expect(harness.panelLines().join("\n")).toContain("a/s To editor");
+    harness.panelInput("s"); await result;
+    expect(harness.getEditor()).toBe("Refined prompt");
+    expect(harness.context.ui.confirm).not.toHaveBeenCalled();
+    expect(harness.sendUserMessage).not.toHaveBeenCalled();
 
-    harness.handlers.get("input")?.[0]?.({ type: "input", text: "Refined prompt", source: "extension", streamingBehavior: "followUp" }, harness.context);
-    harness.setCustomAction("s");
-    await shortcut(harness, "alt+v")(harness.context);
-    expect(harness.sent).toHaveLength(1);
+    await harness.handlers.get("input")?.[0]?.({ type: "input", text: "Refined prompt", source: "interactive" }, harness.context);
+    const current = harness.command("", harness.context);
+    expect(harness.panelLines().join("\n")).toContain("Draft A");
+    expect(harness.panelLines().join("\n")).not.toContain("Earlier");
+    harness.panelInput("q"); await current;
+    harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Refined prompt" } }, harness.context);
+    const earlier = harness.command("", harness.context);
+    expect(harness.panelLines().join("\n")).toContain("Earlier");
+    harness.panelInput("q"); await earlier;
   });
 
   it.each([undefined, "Edited candidate", ""])("returns from candidate editing to the result page before Esc exits (edit: %s)", async (edited) => {

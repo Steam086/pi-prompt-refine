@@ -44,7 +44,7 @@ export default async function promptRefineExtension(pi: ExtensionAPI): Promise<v
       ctx.ui.notify(collisionNotice, "warning");
       return { action: "handled" as const };
     }
-    return app.input(ctx, event.text, event.source, event.streamingBehavior);
+    app.input(ctx);
   });
   pi.on("ui_prompt_start", (_event, ctx) => { if (ctx.mode === "rpc") app.setRpcPromptActive(true); });
   pi.on("ui_prompt_end", (_event, ctx) => { if (ctx.mode === "rpc") app.setRpcPromptActive(false); });

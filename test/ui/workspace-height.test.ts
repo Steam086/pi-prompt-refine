@@ -24,7 +24,7 @@ function fixture(themeName = "dark", draft = "Short 中文😀", drafts = new Ma
   let resolveLibrary!: (library: PreferenceLibrary) => void;
   const load = vi.fn(() => new Promise<PreferenceLibrary>((resolve) => { resolveLibrary = resolve; }));
   const run = vi.fn(); const accept = vi.fn(); const submit = vi.fn(() => undefined);
-  const panel = new PreviewPanel({ state: { phase: "ready", requestId: 2, pendingSend: false },
+  const panel = new PreviewPanel({ state: { phase: "ready", requestId: 2 },
     candidateText: result.candidate!.text, draft, contextLabel: "Draft only", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false,
   }, theme, () => terminal.rows, () => tui.requestRender());
   const workspace = new RefineWorkspace(panel, tui, theme, new KeybindingsManager(TUI_KEYBINDINGS), {

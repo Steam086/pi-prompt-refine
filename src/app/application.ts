@@ -138,7 +138,7 @@ export function createApplication(deps: {
         case "operation": return ok(ledger.status(query.clientLeaseId, query.operationId));
         case "task": {
           const records = recordsFor(query.taskId);
-          return records.length ? ok(taskDetail(records, controller.getTaskVersion(records[0]!.taskId), controller.getState().pendingSend, modelUnavailable())) : reject("not-found");
+          return records.length ? ok(taskDetail(records, controller.getTaskVersion(records[0]!.taskId), modelUnavailable())) : reject("not-found");
         }
         case "run": {
           const id = localId(query.runId, "run");
@@ -150,7 +150,7 @@ export function createApplication(deps: {
           const unavailable = modelUnavailable();
           const snapshot: Snapshot = {
             binding: { ...current! }, revision: events.revision, roundId: controller.getRoundId(),
-            tasks: groups.map((group) => taskSummary(group, controller.getTaskVersion(group[0]!.taskId), controller.getState().pendingSend, unavailable)),
+            tasks: groups.map((group) => taskSummary(group, controller.getTaskVersion(group[0]!.taskId), unavailable)),
             runs: groups.flatMap((group) => group.filter((record) => record.status !== "unsent").sort((a, b) => b.id - a.id)
               .map((record) => runSummary(record, controller.getRunVersion(record.id), controller.getRunElapsed(record.id)))),
             optimizer: deps.models.optimizer(), maxDraftChars: deps.maxDraftChars(),

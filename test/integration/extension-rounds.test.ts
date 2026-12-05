@@ -48,7 +48,7 @@ describe("multi-model preview and Prompts", () => {
     harness.panelInput("q"); harness.panelInput("q");
     await view;
   });
-  it("inspects sibling outputs without Apply and accepts the selected result directly", async () => {
+  it.each([["reference", "a"], ["reference", "s"], ["comparison", "s"]] as const)("applies the selected result from %s with %s", async (surface, key) => {
     const harness = await makeHarness();
     await trigger(harness);
     harness.complete.mockResolvedValueOnce(refinement("Second candidate"));
@@ -61,16 +61,21 @@ describe("multi-model preview and Prompts", () => {
     harness.panelInput("\x1b[A"); harness.panelInput("\r");
     expect(harness.panelLines().join("\n")).toContain("Second candidate");
     expect(harness.panelLines().join("\n")).toContain("Prompt details");
-    harness.panelInput("o"); // The narrow pane now shows the original, not the action target.
-    const reference = harness.panelLines(24).join("\n");
-    expect(reference).toContain("Draft A");
-    expect(reference).not.toContain("Second candidate");
-    expect(reference).toContain("a Editor");
+    if (surface === "comparison") {
+      harness.panelInput("c"); harness.panelInput("\t");
+      expect(harness.panelLines(100).join("\n")).toContain("a/s #1 to editor");
+    } else {
+      harness.panelInput("o");
+      const reference = harness.panelLines(24).join("\n");
+      expect(reference).toContain("Draft A");
+      expect(reference).not.toContain("Second candidate");
+      expect(reference).toContain("a/s Editor");
+    }
     expect(harness.editorWrites).toEqual([]);
     expect(harness.sent).toEqual([]);
-    harness.panelInput("a");
+    harness.panelInput(key);
     await view;
-    expect(harness.getEditor()).toBe("Second candidate");
+    expect(harness.getEditor()).toBe(surface === "comparison" ? "Refined prompt" : "Second candidate");
     expect(harness.sent).toEqual([]);
     expect(harness.complete).toHaveBeenCalledTimes(2);
   });

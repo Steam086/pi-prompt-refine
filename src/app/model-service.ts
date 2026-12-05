@@ -7,7 +7,7 @@ import { effectiveThinkingLevel, modelRef, resolveAvailableModel, type ModelRegi
 import type { ModelPort } from "./ports.js";
 
 export function createModelService(deps: {
-  controller: Pick<RefineController, "setModel" | "getState">;
+  controller: Pick<RefineController, "setModel">;
   config: Pick<ReturnType<typeof createConfigService>, "read" | "optimizerState" | "setOptimizer">;
   registry(): ModelRegistryLookup;
   sessionThinking(): Thinking | undefined;
@@ -33,7 +33,6 @@ export function createModelService(deps: {
     },
     configure(expectedVersion: number, model: ModelIdentity, thinking: Thinking | "inherit"): OptimizerDto | Failure {
       if (expectedVersion !== deps.config.optimizerState().version) return { kind: "conflict", code: "optimizer-version" };
-      if (deps.controller.getState().pendingSend) return { kind: "rejected", code: "send-pending" };
       const selection = resolve(model, thinking);
       if ("kind" in selection) return selection;
       const { model: current, modelThinkingLevels } = deps.config.read();

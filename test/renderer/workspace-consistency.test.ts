@@ -44,7 +44,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         .mockReturnValueOnce({ text: `${policy}\x1b[2J`, save: savePrompt });
       const revise = vi.fn();
       const position: TaskPanelPosition = { selectedId: 1 };
-      const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0, pendingSend: false }, contextLabel: "Draft only",
+      const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0 }, contextLabel: "Draft only",
         elapsedSeconds: 0, canRestore: false, openHint: "" }, theme, () => terminal.rows, () => tui.requestRender());
       const workspace = new RefineWorkspace(preview, tui, theme, getKeybindings(), {
         tasks: { records: () => records, appliedId: () => undefined, activate: () => false, run, stop() {}, accept },
@@ -258,7 +258,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(position.selectedId).toBe(1);
         input("\r");
         const details = frame("Result details").join("\n");
-        operationHint(details, "a", columns === 60 ? "Editor" : "Editor only");
+        operationHint(details, "a/s", columns === 60 ? "Editor" : "To editor");
         operationHint(details, "Esc", "Back");
         operationHint(details, "c", "Compare");
         operationHint(details, "u", "Usage");
@@ -298,7 +298,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         operationHint(revision, "Ctrl+S", "Revise");
         expect(revision).toContain(theme.fg("text", theme.bold(columns === 60 ? "Revise" : "Revise current result"))
           + theme.fg("muted", " · #1 · model-1"));
-        expect(strip(revision)).not.toMatch(/\b(?:a:? Editor only|Accept|Send)\b/);
+        expect(strip(revision)).not.toMatch(/\b(?:a\/s (?:To editor|Editor)|Accept)\b/);
         input("\t"); input("\r"); // Revise's Preferences control owns Enter, not the editor underneath.
         await vi.waitFor(() => {
           tui.renderNow();

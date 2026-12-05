@@ -27,7 +27,7 @@ it.skipIf(!process.env.REFINE_BENCHMARK)("measures workspace navigation latency 
         };
         const tui = mode === "regular" ? new TuiMainScreen(terminal) : new TuiAltScreen(terminal);
         const theme = getThemeByName("dark")!;
-        const panel = new PreviewPanel({ state: { phase: scene === "preview" ? "ready" : "idle", requestId: 0, pendingSend: false },
+        const panel = new PreviewPanel({ state: { phase: scene === "preview" ? "ready" : "idle", requestId: 0 },
           candidateText: scene === "preview" ? Array.from({ length: 500 }, (_, i) => `Line ${i}: **Keep the task constraints** and \`commands\` intact.`).join("\n\n") : undefined,
           contextLabel: "", elapsedSeconds: 0, openHint: "", canRestore: false,
         }, theme, () => rows, () => tui.requestRender());

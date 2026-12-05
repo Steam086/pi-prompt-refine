@@ -78,7 +78,6 @@ export interface ControllerState {
   thinkingLevel?: ModelThinkingLevel;
   error?: "timeout" | "failed" | "empty" | "truncated" | "tool-call" | "invalid-output" | "budget" | "network";
   budget?: BudgetReport;
-  pendingSend: boolean;
   runningCount?: number;
   queuedCount?: number;
 }
@@ -99,5 +98,5 @@ export type TriggerResult =
   | ({ kind: "started"; requestId: number; queued: boolean } & RecordIdentity)
   | ({ kind: "captured"; version: number } & RecordIdentity)
   | { kind: "duplicate"; match: (RecordIdentity & { kind: "draft" | "run" }) | null }
-  | { kind: "busy"; reason: "send-pending" | "journal-capacity" }
+  | { kind: "busy"; reason: "journal-capacity" }
   | { kind: "ready" | "empty" | "too-long" | "no-model" | "stale-source" };

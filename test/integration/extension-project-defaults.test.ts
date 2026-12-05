@@ -152,15 +152,16 @@ describe("project defaults through the extension", () => {
     }
   });
 
-  it("changes future session choices after a send without changing the adopted audit", async () => {
+  it("changes future session choices after Pi starts a user message and preserves the adopted audit", async () => {
     const h = await makeHarness(); const store = new PreferenceStore(h.agentDir, h.context.cwd);
     const old = await store.save("project", { name: "Adopted item", body: "Original adopted requirement." });
     await store.setProjectDefault(old, true); await h.reload();
     await h.command("optimize Previous prompt", h.context); await flushPromises();
     h.holdPanel(); let view = h.command("view", h.context);
-    h.panelInput("s"); await view;
-    expect(h.sent).toHaveLength(1);
-    h.handlers.get("message_start")![0]!({ message: { role: "user", content: h.sent[0]!.text } }, h.context);
+    h.panelInput("s"); await view; await flushPromises();
+    expect(h.getEditor()).toBe("Refined prompt");
+    expect(h.sent).toEqual([]);
+    h.handlers.get("message_start")![0]!({ message: { role: "user", content: h.getEditor() } }, h.context);
 
     view = h.command("", h.context);
     const output = () => h.panelLines(100).join("\n");
@@ -172,7 +173,7 @@ describe("project defaults through the extension", () => {
     expect(output()).toContain("Adopted preferences");
     h.panelInput(" "); expect(output()).toMatch(/\[x\] Adopted item +(?:Project|Global)/);
     h.panelInput("\r"); expect(output()).toContain(old.body);
-    expect(h.complete).toHaveBeenCalledTimes(1); expect(h.sent).toHaveLength(1);
+    expect(h.complete).toHaveBeenCalledTimes(1); expect(h.sent).toEqual([]);
     h.panelInput("\x1b"); h.panelInput("\x1b"); h.panelInput("\x1b"); h.panelInput("q"); await view;
   });
 

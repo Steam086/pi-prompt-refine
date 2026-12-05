@@ -76,7 +76,7 @@ export function unsentWorkspaceSetup(key: KeyId | null = "alt+p", conflict = fal
   const originals = controller.getHistory();
   const position = { selectedTaskId: originals[0]!.taskId };
   const run = vi.fn((id: number) => { controller.startRecord(id); });
-  const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0, pendingSend: false },
+  const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0 },
     contextLabel: "Original", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false }, f.theme, () => f.terminal.rows, () => {});
   const workspace = new RefineWorkspace(preview, f.tui, f.theme, f.keys, {
     preferences: { repository: f.repo, key, maxChars },
@@ -104,7 +104,7 @@ export function unsentWorkspaceSetup(key: KeyId | null = "alt+p", conflict = fal
 export function workspaceSetup(key: KeyId | null = "alt+p", conflict = false, theme = "dark") {
   const f = setup([], "Extra", theme); f.panel.dispose();
   if (conflict) f.keys.setUserBindings({ "tui.editor.cursorLineEnd": "alt+p" });
-  const preview = new PreviewPanel({ state: { phase: "ready", requestId: 1, pendingSend: false }, candidateText: "Source",
+  const preview = new PreviewPanel({ state: { phase: "ready", requestId: 1 }, candidateText: "Source",
     contextLabel: "Original", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false }, f.theme, () => f.terminal.rows, () => {});
   const submit = vi.fn((_text: string): string | undefined => "Keep editor open");
   let identity = "one";

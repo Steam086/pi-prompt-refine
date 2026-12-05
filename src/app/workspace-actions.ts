@@ -104,7 +104,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
                 ? "Preference snapshot not recorded" : undefined,
           } };
         }
-        if (!original || source.status !== "unsent" || source.input.contextUnavailable || controller.getState().pendingSend) return { selected };
+        if (!original || source.status !== "unsent" || source.input.contextUnavailable) return { selected };
         let expected = source;
         return {
           selected, temporaryInstruction: source.input.temporaryInstruction,
@@ -175,7 +175,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         chooseModel: (id) => openModelPicker(id),
         accept: (id) => {
           if (controller.applyResult(id)) finish({ action: "accept", generation: controller.getGeneration(), token: controller.getCandidateToken() });
-          else notify(ctx, "Result unavailable or send pending; nothing accepted.", "warning");
+          else notify(ctx, "Select an available result to accept.", "warning");
         },
       },
       context: settings.contextSettings,
@@ -261,14 +261,14 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         if (source?.contextUnavailable) { notify(ctx, RESTORED_CONTEXT_HINT, "info"); return undefined; }
         if (id !== undefined && !controller.applyResult(id)) return undefined;
         const token = controller.getCandidateToken();
-        if (!token || controller.getState().pendingSend) return undefined;
+        if (!token) return undefined;
         return {
           // Failure rebases generation but keeps this source identity; retain its feedback.
           key: `${token.sessionId}:${controller.getCandidate()?.recordId ?? token.requestId}`,
           label: `#${controller.getCandidate()!.recordId ?? "?"} · ${displayModel(controller.getCandidate()!.model)}`,
           validateSelection: () => {
             if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return "Session changed; no selection applied.";
-            if (!controller.isCandidateCurrent(token) || controller.getState().pendingSend) return "The result changed or is being sent. Reopen Revise for the current result.";
+            if (!controller.isCandidateCurrent(token)) return "The result changed. Reopen Revise for the current result.";
             return undefined;
           },
           submit: (text, selected, resultNotes) => {

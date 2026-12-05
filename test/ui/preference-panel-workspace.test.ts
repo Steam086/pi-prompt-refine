@@ -203,7 +203,7 @@ describe("Unsent preference selection", () => {
     const f = unsentWorkspaceSetup(); const w = f.workspace;
     text(w); await vi.waitFor(() => expect(text(w)).toContain(a.name));
     w.handleInput(tab); w.handleInput(" ");
-    f.controller.onMessageStarted("Another Pi task");
+    f.controller.onMessageStarted();
     f.controller.createDraft({ ...f.originals[0]!.input, draft: "New current target" });
     text(w); w.handleInput(enter);
     expect(text(w)).toContain("Original changed or already started");
@@ -329,7 +329,7 @@ describe("Unsent preference selection", () => {
 
   it("preserves selection through Usage for archived Unsent originals with intact background", async () => {
     const f = unsentWorkspaceSetup(); const w = f.workspace;
-    f.controller.onMessageStarted("Another Pi task");
+    f.controller.onMessageStarted();
     w.openHistory(true);
     if (f.position.selectedTaskId !== f.originals[0]!.taskId) w.handleInput("\x1b[B");
     expect(f.position.selectedTaskId).toBe(f.originals[0]!.taskId);

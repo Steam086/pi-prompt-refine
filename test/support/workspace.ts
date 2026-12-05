@@ -14,7 +14,7 @@ export const panelLayout = (width: number, rows: number) => ({ ...workspaceLayou
 export { frameHints as footer } from "./panel-chrome.js";
 
 export const options: PreviewOptions = {
-  state: { phase: "ready", requestId: 1, pendingSend: false },
+  state: { phase: "ready", requestId: 1 },
   candidateText: Array.from({ length: 80 }, (_, i) => `Result ${i}`).join("\n"),
   draft: "Original draft", contextLabel: "Draft only", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false,
 };

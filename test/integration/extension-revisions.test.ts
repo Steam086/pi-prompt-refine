@@ -73,7 +73,7 @@ describe("explicit candidate revision", () => {
     expect(sourceLines(harness.panelLines(100))).toEqual(sourceLines(before));
     const referenceHeader = frameHeader(harness.panelLines(100)).join("\n");
     expect(referenceHeader).toContain("Read-only reference");
-    for (const hint of ["↑↓ scroll", "a Editor only", "s Send to Pi", "p Preferences", "i Edit original", "f Revise"]) {
+    for (const hint of ["↑↓ scroll", "a/s To editor", "p Preferences", "i Edit original", "f Revise"]) {
       expect(referenceHeader).not.toContain(hint);
     }
     expect(harness.panelLines(100).join("\n")).toMatch(/Revise(?: current result)? · #1 · /);
@@ -216,23 +216,6 @@ describe("explicit candidate revision", () => {
     harness.panelInput("q");
     harness.panelInput("q");
     await view;
-  });
-
-  it("blocks revision while delivery is pending", async () => {
-    const harness = await makeHarness();
-    await trigger(harness);
-    harness.holdPanel();
-    let view = harness.command("view", harness.context);
-    harness.panelInput("s");
-    await view;
-    expect(harness.sent).toHaveLength(1);
-    view = harness.command("view", harness.context);
-    harness.panelInput("f");
-    expect(harness.panelLines().join("\n")).not.toContain("Revise current result");
-    expect(harness.panelLines(100).slice(-2).join("\n")).not.toContain("f Revise");
-    harness.panelInput("q");
-    await view;
-    expect(harness.complete).toHaveBeenCalledTimes(1);
   });
 
   it("does not offer revision for an empty workflow or accepted read-only snapshot", async () => {

@@ -29,7 +29,7 @@ import { createRpcSlash } from "../adapters/rpc-slash.js";
 import type { ModelIdentity, Thinking } from "./api.js";
 
 /** Composes bounded services; request execution, UI hosting and session state have separate owners. */
-export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMessage" | "getSessionName" | "setSessionName">) {
+export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSessionName" | "setSessionName">) {
   const filePath = configPath(getAgentDir());
   const loaded = await loadConfig(filePath);
   let currentUiContext: ExtensionContext | undefined;
@@ -126,7 +126,6 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
   });
   const requests = createRequestFlows({
     controller, readConfig, useContext, setCompletionContext,
-    modelSwitchBlocked: models.modelSwitchBlocked,
     showPreview: (ctx) => host.showPreview(ctx), updatePresentation: presentation, notify, notifyCurrent,
     initialPreferences: (ctx) => preferenceRepository(ctx).getDefaultPreferences(sessionPreferences.overrides(ctx.sessionManager.getSessionId())),
   });
@@ -157,7 +156,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
     return modelService.settled();
   }
   const editor = createEditorActions({
-    controller, readConfig, useContext, sendUserMessage: (...args) => pi.sendUserMessage(...args), notify, notifyIfSameSession,
+    controller, readConfig, useContext, notify, notifyIfSameSession,
   });
   const showOptimizerQuota = () => !optimizerRequestAttempted && !!controller.getModel();
   const workspaceActions = createWorkspaceActions({
@@ -242,14 +241,10 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
     ...commands,
     setRpcPromptActive: rpc.setHostPromptActive,
     rpcHostSettled: rpc.hostSettled,
-    input(ctx: ExtensionContext, text: string, source: string, streamingBehavior?: "steer" | "followUp") {
-      useContext(ctx);
-      controller.onSubmittedInput(text, source, streamingBehavior);
-    },
+    input: useContext,
     messageStarted(message: unknown, ctx: ExtensionContext) {
       useContext(ctx);
-      const text = userMessageText(message);
-      if (typeof message === "object" && message !== null && "role" in message && message.role === "user") controller.onMessageStarted(text);
+      if (typeof message === "object" && message !== null && "role" in message && message.role === "user") controller.onMessageStarted();
     },
     api: application.api,
     lifecycle: {
@@ -290,17 +285,4 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "sendUserMe
       },
     },
   };
-}
-
-function userMessageText(message: unknown): string | undefined {
-  if (typeof message !== "object" || message === null || !("role" in message) || message.role !== "user" || !("content" in message)) return undefined;
-  const content = message.content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return undefined;
-  return content
-    .filter((block): block is { type: "text"; text: string } =>
-      typeof block === "object" && block !== null && "type" in block && block.type === "text" && "text" in block && typeof block.text === "string",
-    )
-    .map((block) => block.text)
-    .join("\n");
 }

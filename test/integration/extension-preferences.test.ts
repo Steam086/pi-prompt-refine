@@ -38,8 +38,8 @@ describe("explicit candidate revision", () => {
     await vi.waitFor(() => expect(screen()).toMatch(/Review Points[\s\S]*The target is unclear\.[\s\S]*In Your Own Words[\s\S]*You want a discussion\./));
     h.panelInput(action); await view;
     expect(h.complete).toHaveBeenCalledTimes(1);
-    if (action === "a") { expect(h.getEditor()).toBe("Discuss the options."); expect(h.sent).toEqual([]); }
-    else expect(h.sent).toEqual([{ text: "Discuss the options.", options: undefined }]);
+    expect(h.getEditor()).toBe("Discuss the options.");
+    expect(h.sent).toEqual([]);
   });
 
   it("requests the global intent note for new drafts without changing the open Unsent draft", async () => {
@@ -390,17 +390,17 @@ describe("explicit candidate revision", () => {
     expect(h.complete).toHaveBeenCalledTimes(2); expect(h.sent).toEqual([]); expect(h.editorWrites).toEqual([]);
   });
 
-  it("still permits management while send is pending, and closes Preferences on session invalidation", async () => {
+  it("permits preference management after applying a result and closes it on session invalidation", async () => {
     const h = await makeHarness(); await trigger(h); h.holdPanel();
     let view = h.command("view", h.context); h.panelInput("s"); await view;
-    view = h.command("", h.context); h.panelInput("p");
+    view = h.command("", h.context); h.panelInput("P");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("[ ] In Your Own Words"));
     expect(h.panelLines(100).join("\n")).toContain("selected · This session");
     h.panelInput("n"); h.panelInput("Unsaved form");
     h.handlers.get("session_before_switch")?.[0]?.({}, h.context); await view;
     h.panelInput("\x1b[Z"); h.panelInput("\r"); h.panelInput("\x1b[13;3u");
     expect((await new PreferenceStore(h.agentDir, h.context.cwd).load()).entries).toEqual([]);
-    expect(h.complete).toHaveBeenCalledTimes(1); expect(h.sent).toHaveLength(1);
+    expect(h.complete).toHaveBeenCalledTimes(1); expect(h.sent).toEqual([]);
   });
 
   it("selects inline on Unsent, reads without submission, and freezes the chosen body across reopening", async () => {

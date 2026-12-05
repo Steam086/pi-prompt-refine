@@ -54,7 +54,7 @@ interface WorkspaceHostDependencies {
   acknowledge(sessionId: string, viewedId?: number): void;
   workspaceActions: ReturnType<typeof createWorkspaceActions>;
   editor: ReturnType<typeof createEditorActions>;
-  models: Pick<ReturnType<typeof createModelSelection>, "selectModel" | "cycleModel" | "modelSwitchBlocked" | "registeredModels">;
+  models: Pick<ReturnType<typeof createModelSelection>, "selectModel" | "cycleModel" | "registeredModels">;
   requests: Pick<ReturnType<typeof createRequestFlows>,
     "triggerOptimize" | "generateSameInput" | "contextLabel" | "checkOptimization" | "prepareDraftRequest" | "startDraftRequest">;
   preferenceRepository(ctx: ExtensionContext): PreferenceRepository;
@@ -65,8 +65,8 @@ interface WorkspaceHostDependencies {
 export function createWorkspaceHost({ controller, operations, shortcut, readConfig, openHint, taskPositions,
   useContext, canNameSession, updatePresentation, acknowledge, workspaceActions,
   editor, models, requests, preferenceRepository, notify, notifyCurrent }: WorkspaceHostDependencies) {
-  const { acceptCandidate, editCandidate, restoreDraft, sendCandidate } = editor;
-  const { selectModel, cycleModel, modelSwitchBlocked, registeredModels } = models;
+  const { acceptCandidate, editCandidate, restoreDraft } = editor;
+  const { selectModel, cycleModel, registeredModels } = models;
   const { triggerOptimize, generateSameInput, contextLabel } = requests;
   const previewPositions = new Map<string, number>();
   let quick: ReturnType<typeof mountQuick> | undefined;
@@ -359,7 +359,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             else {
               const key = parseKey(data)?.toLocaleLowerCase();
               if (key === "[" || key === "]") {
-                if (!modelSwitchBlocked(ctx)) controller.cycleCandidate(key === "[" ? -1 : 1);
+                controller.cycleCandidate(key === "[" ? -1 : 1);
                 return;
               }
               if ((key === "x" || key === "d") && controller.getState().phase === "generating") {
@@ -379,14 +379,14 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
                 return;
               }
               const keys: Record<string, PreviewAction> = {
-                a: "accept", e: "edit", s: "send", x: "dismiss", d: "dismiss", z: "restore",
+                a: "accept", e: "edit", s: "accept", x: "dismiss", d: "dismiss", z: "restore",
                 r: "optimize", m: "model", q: "close",
               };
-              const action = key ? keys[key] : undefined;
+              const action = key && (key !== "s" || workspace.isResult()) ? keys[key] : undefined;
               if (action === "close") { leaveWorkspace(); return; }
               if (action === "model") { openModelPicker(); return; }
               if (action) {
-                if (["accept", "edit", "send"].includes(action) && !displayedToken) return;
+                if ((action === "accept" || action === "edit") && !displayedToken) return;
                 finish({ action, generation: controller.getGeneration(), token: displayedToken });
                 return;
               }
@@ -488,7 +488,6 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           await showPreviewContent(ctx, undefined, true);
         }
       }
-      else if (action === "send") await sendCandidate(ctx, token);
     }
   }
 

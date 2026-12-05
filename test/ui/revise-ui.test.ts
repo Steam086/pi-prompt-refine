@@ -23,7 +23,7 @@ function setup(name: string, rows = 40, columns = 100, host?: TUI) {
     systemPrompt: "Policy", history: selectHistory([], 0, 0) };
   const record: RefineRecord = { id: 3, taskId: 1, createdAt: 0, kind: "refine", status: "generated", input,
     candidate: { ...input, requestId: 3, version: 1, generation: 0, text: "RESULT 中文😀\n".repeat(80) } };
-  const preview = new PreviewPanel({ state: { phase: "ready", requestId: 3, pendingSend: false }, candidateText: record.candidate!.text,
+  const preview = new PreviewPanel({ state: { phase: "ready", requestId: 3 }, candidateText: record.candidate!.text,
     draft: input.draft, contextLabel: "", openHint: "", elapsedSeconds: 0, canRestore: false }, theme, () => terminal.rows, () => tui.requestRender());
   const submit = vi.fn((_text: string): string | undefined => "Feedback rejected 中文😀");
   const label = "Run #3 · openai-codex/gpt-6-luna";
@@ -157,7 +157,7 @@ describe("Revise visual hierarchy and feedback", () => {
 
   it.each(["dark", "light"])("keeps compatibility source/reference bodies explicitly neutral (%s)", (name) => {
     const f = setup(name);
-    const panel = new PreviewPanel({ state: { phase: "ready", requestId: 3, pendingSend: false }, candidateText: "**RESULT**", draft: "ORIGINAL",
+    const panel = new PreviewPanel({ state: { phase: "ready", requestId: 3 }, candidateText: "**RESULT**", draft: "ORIGINAL",
       revisionInstruction: "INSTRUCTION", previousCandidate: "PREVIOUS", contextLabel: "", openHint: "", elapsedSeconds: 0, canRestore: false },
     f.theme, () => 80, vi.fn());
     panel.toggleSource();

@@ -75,7 +75,6 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
       return;
     }
 
-    if (modelSwitchBlocked(ctx)) return;
     const runId = target.kind === "run" ? target.id : undefined;
     const source = runId === undefined ? undefined : controller.getOriginalRecord(runId);
     const baseline = runId === undefined ? undefined : controller.getRecord(runId);
@@ -234,7 +233,6 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
     }
     const { model } = lookup;
 
-    if (modelSwitchBlocked(ctx)) return;
     if (draft) {
       draft.select({ model: modelRef(model), thinking: effectiveThinkingLevel(model, selection.thinkingLevel, sessionThinking) });
       return;
@@ -291,20 +289,12 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
     }
   }
 
-  function modelSwitchBlocked(ctx: ExtensionContext): boolean {
-    const state = controller.getState();
-    if (!state.pendingSend) return false;
-    notify(ctx, "Wait for Pi send acknowledgement before switching results or models.", "info");
-    return true;
-  }
-
   async function cycleModel(ctx: ExtensionContext): Promise<void> {
     useContext(ctx);
     if (ctx.mode !== "tui") {
       notify(ctx, "Favorite model cycling is only available in TUI mode.", "warning");
       return;
     }
-    if (modelSwitchBlocked(ctx)) return;
     const available = new Set(registeredModels(ctx).map(modelKey));
     const { favorites, modelThinkingLevels, thinkingLevel } = readConfig();
     const refs = [...controller.getTaskModels(), ...favorites.filter((favorite) => available.has(modelKey(favorite))),
@@ -323,5 +313,5 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
     notifyCurrent(`Optimizer model switched to ${displayModel(next)}; the main session model is unchanged.`, "info");
   }
 
-  return { selectModel, cycleModel, modelSwitchBlocked, registeredModels };
+  return { selectModel, cycleModel, registeredModels };
 }
