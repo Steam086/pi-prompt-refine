@@ -28,9 +28,9 @@ describe("Preferences for the editor's current draft", () => {
     expect(summary).toContain("❯ Refine draft");
     expect(summary).toMatch(/Preferences +p/);
     expect(summary).toMatch(/Change model +m/);
-    expect(summary).toContain("↑↓ Move · Enter Select · Esc Cancel");
+    expect(summary).toContain("↑↓ Move · Enter Select · Esc Cancel · w Workspace");
     expect(h.panelLines()).toHaveLength(9);
-    expect(summary).not.toMatch(/Defaults|\[ \]|\[x\]|Space Toggle|w Workspace/);
+    expect(summary).not.toMatch(/Defaults|\[ \]|\[x\]|Space Toggle/);
     expect(h.complete).not.toHaveBeenCalled();
     h.panelInput(enter); h.panelInput(enter);
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("Refined prompt"));
@@ -230,12 +230,12 @@ describe("Preferences for the editor's current draft", () => {
     const h = await makeHarness();
     h.holdPanel(); h.setEditorText(draft);
     const open = shortcut(h, "ctrl+\\")(h.context);
-    expect(h.panelLines(44).at(-2)).toContain("↑↓ Move · Enter Select · Esc Cancel");
+    expect(h.panelLines(44).at(-2)).toContain("↑↓ · Enter · Esc · w Workspace");
     h.resize(10);
     h.panelInput(down);
     const tiny = h.panelLines(44).join("\n");
     expect(tiny).toContain("❯ Preferences");
-    expect(tiny).toContain("Enter Select");
+    expect(tiny).toContain("↑↓ · Enter · Esc · w Workspace");
     expect(tiny).not.toContain("❯ Refine draft");
     h.resize(30);
     h.panelInput(enter);
@@ -298,7 +298,7 @@ describe("Preferences for the editor's current draft", () => {
     const screen = () => h.panelLines(100).map(stripTerminalSequences).join("\n");
     const press = (...keys: string[]) => keys.forEach(h.panelInput);
     const initial = screen();
-    press("w", "p");
+    press("p");
     await vi.waitFor(() => expect(screen()).toContain("[ ] Minimal Changes"));
     press(esc);
     expect(screen()).toBe(initial);

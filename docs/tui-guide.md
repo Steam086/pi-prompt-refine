@@ -6,6 +6,8 @@ For installation and your first rewrite, start with the [README](../README.md). 
 
 With a new draft in the Pi editor, press `Ctrl+\` to open the Refine menu above the editor. **Refine draft** starts focused. Press Enter to refine, or use ↑ and ↓ to select **Preferences** or **Change model**. If a run already matches the draft in the current round, the same shortcut reopens its preview without starting another request. The editor stays visible but muted, without its cursor. The compact menu uses nine rows when space permits, and the first run keeps that height while it works. If you submit from the checklist, the reader keeps the checklist height instead. The checklist and compact result reader use up to 16 rows or 45% of the terminal. The rewritten prompt gets that space first. When the full prompt fits, Compact previews whole result notes in the remaining space.
 
+Press `w` in the Refine menu to browse **Prompts** in Workspace before submitting. `Esc` returns to the menu with the draft and its temporary choices intact.
+
 In **This draft**, press `t` to write an instruction for the upcoming rewrite, such as “Shorten the wording and keep the examples.” Enter inserts a newline. Ctrl+S saves the text to that draft and returns to Preferences, where `v` shows the effective requirements, result notes, and selection sources. Esc in the editor discards the edit. Submit from the draft menu or checklist with Enter. The same controls are available in the full Preferences panel for an Unsent draft or **Next run**.
 
 Press `v` to expand the preview without losing your place. A footer hint like `v Expand [2 notes]` means two notes aren’t visible yet. If the expanded header says `Result notes below`, scroll down to **Result notes**.

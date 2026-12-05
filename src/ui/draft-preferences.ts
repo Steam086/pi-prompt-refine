@@ -22,6 +22,7 @@ type DraftAction = (typeof DRAFT_ACTIONS | typeof SETUP_ACTIONS)[number];
 
 const REFINE: KeyHint = ["Enter", "Refine"];
 const MODEL: KeyHint = ["m", "Model"];
+const WORKSPACE = ["w", "Workspace"] as const;
 const CHOOSE_MODEL: KeyHint = ["Enter", "Choose model"];
 const TOGGLE: KeyHint = ["Space", "Toggle"];
 const BACK: KeyHint = ["Esc", "Back"];
@@ -43,6 +44,7 @@ interface DraftRequestOptions {
   placement: PanelPlacement;
   model(): { name: string; thinking?: ModelThinkingLevel; selected: boolean };
   chooseModel(): void;
+  openWorkspace(): void;
   maxChars(): number;
   submit(selected: readonly SelectedPreference[], temporaryInstruction: string, fromChecklist: boolean): string | undefined;
   cancel(): void;
@@ -95,7 +97,8 @@ function summaryHeading(info: ReturnType<DraftRequestOptions["model"]>, width: n
 }
 
 function summaryHints(width: number, theme: Theme): string {
-  const text = ["↑↓ Move · Enter Select · Esc Cancel", "↑↓ · Enter · Esc", "Enter Esc", "Esc"]
+  const workspace = WORKSPACE.join(" ");
+  const text = [`↑↓ Move · Enter Select · Esc Cancel · ${workspace}`, `↑↓ · Enter · Esc · ${workspace}`, "↑↓ · Enter · Esc", "Enter Esc", "Esc"]
     .find((hint) => visibleWidth(hint) <= width) ?? "";
   return text ? theme.fg("dim", text) : "";
 }
@@ -117,7 +120,7 @@ function checklistHints(width: number, theme: Theme, focused: boolean, modelSele
     ...secondary, ["t/v", ""], SEARCH, ...(showDefaults ? [DEFAULTS] : [])], width, theme, focused);
 }
 
-export function mountDraftRequest({ initial, repository, tui, theme, keys, placement, model, chooseModel, maxChars, submit, cancel }: DraftRequestOptions):
+export function mountDraftRequest({ initial, repository, tui, theme, keys, placement, model, chooseModel, openWorkspace, maxChars, submit, cancel }: DraftRequestOptions):
   Component & Focusable & { dispose(): void; returnsToEditor(): boolean } {
   let selected = initial;
   let temporaryInstruction = "";
@@ -254,6 +257,7 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
       } else if (view === "summary") {
         const actions = model().selected ? DRAFT_ACTIONS : SETUP_ACTIONS;
         if (back || key === "q") cancel();
+        else if (key === WORKSPACE[0]) openWorkspace();
         else if (key === "down") menuIndex = Math.min(menuIndex + 1, actions.length - 1);
         else if (key === "up") menuIndex = Math.max(menuIndex - 1, 0);
         else {

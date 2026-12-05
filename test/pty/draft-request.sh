@@ -57,8 +57,8 @@ key -l "$original"
 key C-\\
 wait_for '❯ Refine draft'
 wait_for 'Offline writer · medium'
-wait_for '↑↓ Move · Enter Select · Esc Cancel'
-if screen | rg -q 'Space Toggle|Defaults|w Workspace|p Preferences|m Model'; then exit 1; fi
+wait_for '↑↓ Move · Enter Select · Esc Cancel · w Workspace'
+if screen | rg -q 'Space Toggle|Defaults|p Preferences|m Model'; then exit 1; fi
 capture initial-100x30
 resize_draft 76x24
 capture initial-76x24
@@ -93,7 +93,7 @@ for size in 80x24 100x30 120x36 160x45 200x50 64x24 48x18; do
   wait_for '❯ Refine draft'
   wait_for 'Offline writer · medium'
   wait_for "$original"
-  wait_for '↑↓ Move · Enter Select · Esc Cancel'
+  wait_for 'w Workspace'
   wait_for 'Preferences · Minimal Changes'
   compact_frame=$(frame)
   capture "draft-$size"
@@ -126,6 +126,13 @@ wait_for 'Applies to this run only.'
 key -l 'reviewer'
 wait_for 'not supported by this model'
 key Enter
+wait_for 'Offline reviewer · off'
+wait_for 'Preferences · Minimal Changes'
+[[ $(frame) == "$draft_frame" ]]
+key w
+wait_for 'No current prompts.'
+key Escape
+wait_for '❯ Refine draft'
 wait_for 'Offline reviewer · off'
 wait_for 'Preferences · Minimal Changes'
 [[ $(frame) == "$draft_frame" ]]

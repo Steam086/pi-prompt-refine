@@ -63,6 +63,15 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   expect(frame(h)).toContain("Thinking: high");
   press(enter); await pickerClosed(h);
   expect(frame(h)).toContain("› [x] Minimal Changes");
+  press(esc);
+  const stagedMenu = frame(h);
+  expect(stagedMenu).toContain("w Workspace");
+  press("w");
+  expect(frame(h)).toContain("No current prompts.");
+  press(esc);
+  expect(frame(h)).toBe(stagedMenu);
+  press("p");
+  expect(frame(h)).toContain("› [x] Minimal Changes");
   expect(h.getEditor()).toBe(draft);
   expect(await snapshot(h, handle)).toMatchObject({ tasks: [], runs: [] });
   expect(h.complete).not.toHaveBeenCalled();

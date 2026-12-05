@@ -80,8 +80,15 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
     const draft = "Check the cache · 检查缓存";
     h.setEditorText(draft);
     const request = open();
-    await waitFor("Refine draft");
-    expect(frame()).toMatchObject({ width: 76, height: 9 });
+    await waitFor("w Workspace");
+    const menu = frame();
+    expect(menu).toMatchObject({ width: 76, height: 9 });
+    press("w");
+    await waitFor("No current prompts.");
+    expect(frame()).toEqual(centered(80, 20));
+    press(esc);
+    await waitFor("❯ Refine draft");
+    expect(frame()).toEqual(menu);
     expect(h.complete).not.toHaveBeenCalled();
     press(enter);
     await waitFor("Refined prompt");

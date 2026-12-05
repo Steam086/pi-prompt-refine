@@ -8,7 +8,7 @@ exports[`Preferences for the editor's current draft > keeps the dock frame acros
 │   Preferences                                                          p │
 │   Change model                                                         m │
 │ ──────────────────────────────────────────────────────────────────────── │
-│ ↑↓ Move · Enter Select · Esc Cancel                                      │
+│ ↑↓ Move · Enter Select · Esc Cancel · w Workspace                        │
 ╰──────────────────────────────────────────────────────────────────────────╯
 
 ╭──────────────────────────────────────────────────────────────────────────╮

@@ -72,7 +72,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
   let quick: ReturnType<typeof mountQuick> | undefined;
   let staged: ReturnType<typeof mountDraftRequest> | undefined;
   let interacting = false;
-  let settingsOpen: (() => boolean) | undefined;
+  let viewingRecords: (() => boolean) | undefined;
   let refreshPreview: (() => void) | undefined;
   let closePreview: ((reason?: "idle") => void) | undefined;
   async function showPreview(ctx: ExtensionContext, initialPage?: InitialPage, resultView = false, quickEntry?: QuickEntry): Promise<void> {
@@ -97,7 +97,9 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     let restoreEditorPresentation: (() => void) | undefined;
     let copyingSinglePane = () => false;
     const overlayPlacement = readConfig().workspaceSize === "compact" ? "compact-overlay" : "overlay";
-    const inWorkspace = () => !quickEntry || !!quick?.inWorkspace;
+    let draftInWorkspace = false;
+    const activeDraft = () => draftInWorkspace ? undefined : staged;
+    const inWorkspace = () => !quickEntry || draftInWorkspace || !!quick?.inWorkspace;
     let terminal: { columns: number } | undefined;
     const overlayOptions = {
       ...REFINE_OVERLAY_OPTIONS,
@@ -181,9 +183,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               resolve(selection);
             };
             modelPicker = factory(tui, theme, keybindings, finishModelPicker, panelPlacement());
-            modelPicker.focused = focused;
-            if (staged) staged.focused = false;
-            workspace.focused = false;
+            syncFocus();
             tui.requestRender();
           })).catch(() => {
             if (!closed) notify(ctx, "Could not select optimizer model; existing work kept.", "error");
@@ -192,8 +192,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             modelPicker = undefined;
             finishModelPicker = undefined;
             if (closed) return;
-            if (staged) staged.focused = focused;
-            workspace.focused = focused && !staged && !quick?.reading;
+            syncFocus();
             refreshPreview?.();
           });
         };
@@ -210,7 +209,12 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             if (!closed) notify(ctx, "Could not copy the selected text.", "warning");
           });
         }, panelPlacement);
-        copyingSinglePane = () => workspace.copyingSinglePane && !staged && !choosingModel && !quick?.reading;
+        const syncFocus = () => {
+          if (modelPicker) modelPicker.focused = focused;
+          if (staged) staged.focused = focused && !draftInWorkspace && !choosingModel;
+          workspace.focused = focused && !activeDraft() && !choosingModel && !quick?.reading;
+        };
+        copyingSinglePane = () => workspace.copyingSinglePane && !activeDraft() && !choosingModel && !quick?.reading;
         const finish = (value?: WorkspaceSelection) => {
           if (closed) return;
           closed = true;
@@ -256,6 +260,12 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           staged = mountDraftRequest({ initial: input.preferences ?? [], repository: preferenceRepository(ctx),
             tui, theme, keys: keybindings, placement, maxChars: () => actions.preferences?.maxChars ?? Infinity, cancel: () => finish(),
             model: () => ({ name, thinking: choice?.thinking, selected: !!choice || !!input.model.id }),
+            openWorkspace: () => {
+              draftInWorkspace = true;
+              workspace.openTasks();
+              syncFocus();
+              acknowledge(sessionId);
+            },
             chooseModel: () => chooseModel({ kind: "draft", selected: choice, thinking, select: (next) => {
               if (closed || !current()) return;
               choice = next;
@@ -284,7 +294,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         if (initialPage === "settings") workspace.openSettings();
         else if (initialPage === "usage" || initialPage === "history") workspace.openHistory(initialPage === "history");
         else if (resultView) workspace.openResult();
-        settingsOpen = () => !quick?.reading && workspace.isSettings();
+        viewingRecords = () => !activeDraft() && (!!quick?.reading || !workspace.isSettings());
         closePreview = (reason) => {
           if (reason === "idle" && (staged || choosingModel || workspace.keepsOpenOnIdle())) refreshPreview?.();
           else finish();
@@ -303,19 +313,18 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         ctx.ui.setStatus(STATUS_KEY, undefined);
         ctx.ui.setWidget(STATUS_KEY, undefined);
         restoreEditorPresentation = muteInactiveEditor(tui, theme, () => focused && !choosingModel &&
-          (staged?.returnsToEditor() ?? !!quick?.returnsToEditor));
+          (activeDraft()?.returnsToEditor() ?? !!quick?.returnsToEditor));
         return {
           get focused() { return focused; },
           set focused(value: boolean) {
             focused = value;
             if (!value) stopAnimation();
-            if (modelPicker) modelPicker.focused = value;
-            if (staged) staged.focused = value && !choosingModel;
-            workspace.focused = value && !staged && !choosingModel && !quick?.reading;
+            syncFocus();
           },
           render: (width) => {
             animatedRun = undefined;
-            const lines = modelPicker ? modelPicker.render(width) : staged ? staged.render(width)
+            const draft = activeDraft();
+            const lines = modelPicker ? modelPicker.render(width) : draft ? draft.render(width)
               : quick?.reading ? quick.render(width, focused, watchRun) : workspace.render(width, watchRun, !!quick && !quick.inWorkspace);
             if (!closed && focused && !choosingModel && isAnimating()) {
               animation ??= setTimeout(() => {
@@ -326,8 +335,11 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             } else stopAnimation();
             return lines;
           },
-          handleMouse: (event) => closed || choosingModel ? undefined : staged ? staged.handleMouse?.(event)
-            : !quick?.reading ? workspace.handleMouse(event) : undefined,
+          handleMouse: (event) => {
+            if (closed || choosingModel) return;
+            const draft = activeDraft();
+            return draft ? draft.handleMouse?.(event) : !quick?.reading ? workspace.handleMouse(event) : undefined;
+          },
           invalidate: () => { workspace.invalidate(); modelPicker?.invalidate(); staged?.invalidate(); },
           handleInput(data) {
             if (closed || !focused) return;
@@ -337,15 +349,19 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               if (finishModelPicker) modelPicker?.handleInput?.(data);
               return;
             }
-            if (staged) { staged.handleInput?.(data); return; }
+            const draft = activeDraft();
+            if (draft) { draft.handleInput?.(data); return; }
             if (quick?.input(data)) {
-              workspace.focused = !closed && focused && !quick?.reading && !choosingModel;
+              if (!closed) syncFocus();
               tui.requestRender();
               return;
             }
             const leaveWorkspace = () => {
-              if (quick && !(shortcut && matchesKey(data, shortcut))) { quick.back(); workspace.focused = false; tui.requestRender(); }
-              else finish();
+              if ((!draftInWorkspace && !quick) || (shortcut && matchesKey(data, shortcut))) { finish(); return; }
+              draftInWorkspace = false;
+              quick?.back();
+              syncFocus();
+              tui.requestRender();
             };
             const handled = workspace.handleInput(data);
             if (handled === "close") { leaveWorkspace(); return; }
@@ -424,8 +440,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           const content = factory(tui, theme, getKeybindings() as KeybindingsManager, finishWidget, "dock");
           const sync = () => {
             if (closed) return;
-            if (quick?.inWorkspace && !overlay && focusTui.getFocusedComponent?.() === focusAnchor) overlay = tui.showOverlay(modal, overlayOptions);
-            else if (!quick?.inWorkspace && overlay) { overlay.hide(); overlay = undefined; }
+            if (inWorkspace() && !overlay && focusTui.getFocusedComponent?.() === focusAnchor) overlay = tui.showOverlay(modal, overlayOptions);
+            else if (!inWorkspace() && overlay) { overlay.hide(); overlay = undefined; }
             tui.requestRender();
           };
           const modal: Component & { focused?: boolean } = {
@@ -466,7 +482,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
       staged?.dispose();
       staged = undefined;
       restoreEditorPresentation?.();
-      settingsOpen = undefined;
+      viewingRecords = undefined;
       refreshPreview = undefined;
       closePreview = undefined;
       updatePresentation();
@@ -495,7 +511,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     showPreview,
     viewedId: () => quick?.viewedId,
     isInteracting: () => interacting,
-    isViewingRecords: () => !!closePreview && !settingsOpen?.() && !staged,
+    isViewingRecords: () => !!closePreview && !!viewingRecords?.(),
     refresh: () => refreshPreview?.(),
     close: (reason?: "idle") => closePreview?.(reason),
   };
