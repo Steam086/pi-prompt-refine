@@ -299,6 +299,32 @@ describe("prompt tree and inspection", () => {
     expect(f.actions.activate).not.toHaveBeenCalled();
   });
 
+  it.each(["dark", "light"])("keeps Earlier muted and regular across selection and expansion (%s)", (name) => {
+    const records = [record(1), { ...record(2, 2), archivedAt: 1 }, { ...record(3, 3), archivedAt: 1 }];
+    const f = create(name, false, records);
+    vi.spyOn(f.theme, "bold").mockImplementation((text) => `\x1b[1m${text}\x1b[22m`);
+    const check = (width: number, symbol: string, selected: boolean) => {
+      const frame = f.panel.render(width);
+      const row = frame.find((line) => stripVTControlCharacters(line).includes(`${symbol} Earlier`))!;
+      expect(row).toBeDefined();
+      expect(row).toContain(f.theme.fg("muted", `${symbol} Earlier`));
+      expect(row).toContain(f.theme.fg("muted", " · "));
+      expect(row).toContain(f.theme.fg("muted", "2 prompts"));
+      expect(row).not.toContain(f.theme.bold(`${symbol} Earlier`));
+      expect(row.includes(f.theme.getBgAnsi("selectedBg"))).toBe(selected);
+      expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
+    };
+    for (const width of [45, 100, 160]) check(width, "▸", false);
+    f.panel.handleInput("\x1b[B");
+    for (const width of [45, 100, 160]) check(width, "▸", true);
+    f.panel.handleInput("\r");
+    for (const width of [45, 100, 160]) check(width, "▾", true);
+    f.panel.handleInput("\r");
+    check(100, "▸", true);
+    expect(f.actions.run).not.toHaveBeenCalled();
+    expect(f.actions.activate).not.toHaveBeenCalled();
+  });
+
   it.each(["dark", "light"])("keeps model identities neutral and archived statuses semantic (%s)", (name) => {
     const records = [record(1), record(2), record(3), record(4)];
     records[1]!.status = "error"; records[1]!.error = "timeout";

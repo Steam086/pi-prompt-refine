@@ -740,14 +740,15 @@ export class TaskPanel {
     const symbol = this.earlierExpanded ? "▾" : "▸";
     const active = this.selectionKey() === EARLIER;
     const marker = active && showCursor ? this.theme.fg("accent", this.theme.bold("›")) : " ";
-    const heading = this.content.heading(`${symbol} Earlier`);
+    const heading = this.content.muted(`${symbol} Earlier`);
     const count = this.content.muted(`${entries.earlierCount} prompt${entries.earlierCount === 1 ? "" : "s"}`);
     const pending = entries.earlierPending;
     const running = pending ? this.theme.fg("warning", `${pending} running / queued`) : "";
     const concise = pending ? this.theme.fg("warning", `${pending} active`) : "";
     const available = width - 2;
-    const label = fittingHints([heading, count, running].filter(Boolean), available);
-    const fit = pending && !label.includes(running) ? fittingHints([heading, concise, count], available) : label;
+    const separator = this.content.muted(" · ");
+    const label = fittingHints([heading, count, running].filter(Boolean), available, separator);
+    const fit = pending && !label.includes(running) ? fittingHints([heading, concise, count], available, separator) : label;
     const clipped = truncateToWidth(fit.startsWith(heading) ? fit : heading, Math.max(1, available), "…");
     const line = truncateToWidth(`${marker} ${clipped}`, width, "…");
     return active ? this.theme.bg("selectedBg", line + " ".repeat(Math.max(0, width - visibleWidth(line)))) : line;
