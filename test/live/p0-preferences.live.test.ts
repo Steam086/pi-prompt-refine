@@ -35,9 +35,12 @@ function arms({ comparison, correction, previous }: SemanticCase): Arm[] {
 
 const translation: RevisionPreference = { scope: "global", id: "fixture-translation", version: 1, name: "Translate the prompt",
   body: "Translate the prompt into English.", metadata: { kind: "rewrite", activation: "manual", description: "Synthetic saved instruction" } };
+const retiredIntentNote: RevisionPreference = { scope: "builtin", id: "in-your-own-words", version: 1, name: "In Your Own Words",
+  body: "In the user's conversational language, briefly restate the goal and the problem they want to solve in your own words. Use the draft, relevant conversation and current corrections. Mention a material ambiguity only if it changes the intended outcome. When revising, describe the intended task after the correction. Use one or two sentences.",
+  metadata: { kind: "result", activation: "manual", description: "Review the rewrite model's one- or two-sentence restatement of your intent before sending." } };
 function prepare(c: SemanticCase, arm: Arm, library: readonly RevisionPreference[]) {
   function resolve(id: PreferenceId) {
-    const entry = library.find(e => e.id === id);
+    const entry = library.find(e => e.id === id) ?? (id === retiredIntentNote.id ? retiredIntentNote : undefined);
     if (!entry) throw new Error(`Missing ${id} on this checkout; group A runs on the baseline, other groups require the P0 builtins.`);
     return selectPreference(entry);
   }

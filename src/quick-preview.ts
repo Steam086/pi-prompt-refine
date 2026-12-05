@@ -186,7 +186,7 @@ export class QuickReader {
   confirmationVisible = false;
   acceptVisible = false;
   noteIndex?: number;
-  copyText?: string;
+  noteText?: string;
   private anchors = new Map<string, { paragraph: number; line: number }>();
   private lines: { text: string; paragraph: number; line: number; styled: boolean }[] = [];
   private view = 1;
@@ -222,15 +222,15 @@ export class QuickReader {
     const lastNoteKey = QUICK_NOTE_KEYS.slice(0, resultNotes?.length ?? 0).at(-1);
     const noteHint: KeyHint | undefined = !lastNoteKey ? undefined : lastNoteKey === "1" ? ["1", "View note"] : [`1–${lastNoteKey}`, "Notes"];
     const noteIndex = this.noteIndex;
-    const note = noteIndex === undefined || question || this.help ? undefined : resultNotes?.[noteIndex];
-    const copyText = note?.copyText ?? note?.text;
+    const replacing = question?.action === "replace";
+    const note = noteIndex === undefined || this.help || (question && !replacing) ? undefined : resultNotes?.[noteIndex];
+    const noteText = note?.copyText ?? note?.text;
     const titleLabel = note && noteIndex !== undefined ? `Note ${QUICK_NOTE_KEYS[noteIndex]}` : "Refine";
     const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(`${this.focused ? "● " : "  "}${titleLabel}`));
     const hints = quickHints(record, this.expanded, !!runPosition, noteHint, hideKey);
     this.key = record.id + (this.help ? "-help" : note ? `-note-${this.noteIndex}` : "");
     const previous = quickRevisionPreview(record);
     const running = isQuickRunning(record);
-    const replacing = question?.action === "replace";
     const preferences = record.input.preferences?.length ?? 0;
     const progress = running && !this.help && !question;
     const progressInBody = progress && (previous === undefined || bodyHeight > 1);
@@ -245,7 +245,7 @@ export class QuickReader {
     const wrapWidth = Math.min(READING_WIDTH, inner);
     if (this.help) body = [quickHelp(hints, wrapWidth), ...this.shortcutHelp].join("\n");
     if (question && !replacing) body = question.text;
-    if (note) body = copyText ?? "Note unavailable for this run.";
+    if (note) body = noteText ?? "Note unavailable for this run.";
     const notes = this.expanded && !this.help && !note && (!question || replacing)
       ? resultNoteLines(resultNotes, theme, QUICK_NOTE_KEYS) : [];
     const wrapped = this.wrapped;
@@ -272,7 +272,7 @@ export class QuickReader {
       ? Math.max(0, this.lines.findIndex(hasVisibleText))
       : Math.max(0, Math.min(this.lines.length - this.view, anchoredLine));
     const overflow = this.view > 0 && this.lines.length > this.view;
-    const status = note ? "" : progress ? (progressInBody ? "" : progressLine) : question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
+    const status = note && !question ? "" : progress ? (progressInBody ? "" : progressLine) : question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
       record.status === "generated" ? "success" : record.status === "error" ? "error" : "muted", labels[record.status]);
     const arrow = (key: string) => theme.fg("text", theme.bold(key));
     const navigation = runPosition && !this.help && !question && !note
@@ -297,15 +297,24 @@ export class QuickReader {
       visible[this.view - 1] = { ...last, text: continuationPrefix(last.text, wrapWidth) };
     }
     const excerptVisible = visible.some(hasVisibleText);
-    this.acceptVisible = !question && !this.help && !note && !!record.candidate && excerptVisible && layout.footerHeight > 0 && footer.acceptShown;
-    const copyShown = !!copyText && inner >= 14 && excerptVisible && layout.footerHeight > 0;
-    this.copyText = copyShown ? sanitizeCopiedText(copyText) : undefined;
+    const actionable = !question && !this.help && excerptVisible && layout.footerHeight > 0;
+    const noteAccept = theme.fg(this.focused ? "accent" : "muted", `${theme.bold("a")} Accept`);
+    const noteCopy = formatKeyHint(["Enter", "Copy"], theme);
+    const fullBack = formatKeyHint(["Esc", "Back"], theme);
+    const compactFooter = visibleWidth(noteText ? noteAccept + HINT_SEPARATOR + fullBack : fullBack) > inner;
+    const noteBack = compactFooter ? formatKeyHint(["Esc", ""], theme) : fullBack;
+    const noteSeparator = compactFooter ? " " : HINT_SEPARATOR;
+    const acceptAndBack = noteAccept + noteSeparator + noteBack;
+    const noteAcceptShown = actionable && !!noteText && visibleWidth(acceptAndBack) <= inner;
+    this.acceptVisible = note ? noteAcceptShown : actionable && !!record.candidate && footer.acceptShown;
+    this.noteText = noteAcceptShown ? sanitizeCopiedText(noteText) : undefined;
     const noteFooter = note ? fittingHints([
-      ...(copyShown ? [theme.fg(this.focused ? "accent" : "muted", `${theme.bold("Enter")} Copy`)] : []),
-      formatKeyHint(["Esc", inner >= 21 ? "Back" : ""], theme),
+      ...(noteAcceptShown ? [noteAccept] : []),
+      noteBack,
+      ...(noteAcceptShown ? [noteCopy] : []),
       ...(noteHint ? [formatKeyHint(noteHint, theme)] : []),
       ...(overflow ? [formatKeyHint(["↑↓", "Scroll"], theme)] : []),
-    ], inner, theme.fg("muted", inner >= 21 ? HINT_SEPARATOR : " ")) : "";
+    ], inner, theme.fg("muted", noteSeparator)) : "";
     this.confirmationVisible = !!question && this.view > 0 && layout.footerHeight > 0 &&
       (replacing ? excerptVisible : this.offset === 0 && this.lines.length <= this.view) && visibleWidth(confirmationActions) <= inner;
     const resizeToConfirm = question && !this.confirmationVisible;
@@ -319,7 +328,7 @@ export class QuickReader {
       ...(submitted ? [theme.fg("muted", submitted)] : []),
       ...visible.map(({ text, styled }, index) => {
         const line = text + (continues && index === this.view - 1 ? CONTINUATION_MARK : "");
-        return styled ? line + "\x1b[0m" : theme.fg(note && !copyText ? "warning" : this.focused ? "text" : "muted", line);
+        return styled ? line + "\x1b[0m" : theme.fg(note && !noteText ? "warning" : this.focused ? "text" : "muted", line);
       }),
       ...preview.lines,
       ...(replacing ? Array<string>(this.view - visible.length).fill("") : []),

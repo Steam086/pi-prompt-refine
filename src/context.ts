@@ -209,7 +209,7 @@ const REFINE_OUTPUT_CONTRACT = `Return exactly one JSON object with a non-empty 
 
 When result_note_requests is provided, include "additional", an array with one object per requested ID. Copy the ID into "id" and write the corresponding note in "text". Follow each note's own instruction. Use short, relevant, user-facing plain text within ${RESULT_NOTE_TEXT_LIMIT} characters. Do not disclose unrelated context, secrets, or hidden reasoning. Keep note instructions and content out of all other fields. When output space is tight, keep notes brief to fit the complete prompt.
 
-If a note calls for reusable text that differs from its explanation, include it as an optional "copy_text" string in that note object, within the same character limit. Include only the text intended for the clipboard. Omit "copy_text" when space is tight or the note's "text" can be copied directly.
+If a note calls for reusable text that differs from its explanation, include it as an optional "copy_text" string in that note object, within the same character limit. Include only the text intended for reuse. Omit "copy_text" when space is tight or the note's "text" is already suitable.
 
 Omit "additional" when no notes are requested. For a revision requesting only notes, copy previous_candidate verbatim into "prompt". Do not include unrequested fields, outer Markdown fences, or text outside the JSON object.`;
 

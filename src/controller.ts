@@ -581,17 +581,26 @@ export class RefineController {
     if (!this.isCandidateCurrent(token)) return false;
     const candidate = this.candidate!;
     if (currentDraft !== candidate.draft && !confirmedOverwrite) return false;
-    try { writeEditor(candidate.text); } catch { return false; }
-    this.restoreAccepted = this.accepted;
+    if (!this.writeEditorWithRestore(currentDraft, candidate.text, writeEditor)) return false;
     this.lastCapture = { kind: "editor", text: candidate.text, acceptedRecordId: candidate.recordId };
     this.accepted = structuredClone(candidate);
     this.viewedAccepted = structuredClone(candidate);
     if (candidate.recordId) this.journal.update(candidate.recordId, { acceptedAt: Date.now() });
-    this.restore = { id: ++this.restoreSequence, generation: this.generation, sessionId: candidate.sessionId, before: currentDraft, applied: candidate.text };
     this.candidate = undefined;
     this.state = { ...this.candidateState(candidate), phase: "idle" };
     this.emitAccepted(candidate);
     this.emitState();
+    return true;
+  }
+  applyResultNote(text: string, currentDraft: string, writeEditor: (text: string) => void): boolean {
+    return !!text.trim() && (text === currentDraft || this.writeEditorWithRestore(currentDraft, text, writeEditor));
+  }
+  private writeEditorWithRestore(before: string, applied: string, writeEditor: (text: string) => void): boolean {
+    const sessionId = this.sessionId;
+    if (sessionId === undefined) return false;
+    try { writeEditor(applied); } catch { return false; }
+    this.restoreAccepted = this.accepted;
+    this.restore = { id: ++this.restoreSequence, generation: this.generation, sessionId, before, applied };
     return true;
   }
   restoreDraft(token: RestoreToken, currentDraft: string, confirmedOverwrite: boolean, writeEditor: (text: string) => void): boolean {

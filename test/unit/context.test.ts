@@ -427,14 +427,16 @@ describe("result note output boundaries", () => {
   });
   it("keeps the selected builtin notes out of task requirements and later revision history", () => {
     const builtin = (id: string) => selectPreference(BUILTIN_PREFERENCES.find(entry => entry.id === id)!);
-    const review = builtin("review-points"), restate = builtin("in-your-own-words");
+    const review = builtin("review-points"), terminology = builtin("domain-terminology");
     const minimal = builtin("minimal-changes"), verify = builtin("verify-results"), plan = builtin("plan-only");
-    const selected = [review, minimal, verify, restate, plan];
+    const selected = [review, minimal, verify, terminology, plan];
     const history = selectHistory([], 0, 0);
     const draft = "Improve the cache module.";
     const full = composeRevision(selected, "");
     const packet = JSON.parse(buildRefineInput(draft, history, "", undefined, full, selected));
-    expect(packet.result_note_requests).toEqual([{ id: "r1", instruction: review.body }, { id: "r2", instruction: restate.body }]);
+    expect(packet.result_note_requests).toEqual([{ id: "r1", instruction: review.body }, { id: "r2", instruction: terminology.body }]);
+    expect(packet.result_note_requests[1].instruction).toContain("use copy_text for a standalone follow-up request");
+    expect(packet.result_note_requests[1].instruction).toContain("open every cited link");
     const tasks = [minimal, verify, plan].map(entry => `Main-agent task requirements (manually selected):\n${entry.body}`).join("\n\n");
     expect(packet.editing_instruction).toBe(tasks);
     expect(packet.draft).toBe(draft);
@@ -445,18 +447,18 @@ describe("result note output boundaries", () => {
     const revision = JSON.parse(buildRefineInput(draft, history, "", { previousCandidate: draft, instruction: "Shorter" }, full, selected));
     expect(revision.historical_editing_context.initial_instruction).toBe(tasks);
     expect(revision).not.toHaveProperty("result_note_requests");
-    for (const note of [review, restate]) expect(JSON.stringify(revision)).not.toContain(note.body);
+    for (const note of [review, terminology]) expect(JSON.stringify(revision)).not.toContain(note.body);
   });
   it("keeps same-named built-in and custom notes distinct without any preview metadata", () => {
-    const builtin = BUILTIN_PREFERENCES.find(entry => entry.id === "in-your-own-words")!;
+    const builtin = BUILTIN_PREFERENCES.find(entry => entry.id === "domain-terminology")!;
     const custom = { ...builtin, scope: "project" as const, body: "A different note with the same name and id." };
     const selected = [selectPreference(custom), selectPreference(builtin)];
     const requests = resultNoteRequests(selected);
     expect(parseRefineOutput(JSON.stringify({ prompt: "Candidate", additional: [
       { id: "r1", text: "Custom note", preview: "intent" }, { id: "r2", text: "Built-in note" },
     ] }), requests)?.additional).toEqual([
-      { name: "In Your Own Words", text: "Custom note" },
-      { name: "In Your Own Words", text: "Built-in note" },
+      { name: "Domain Terminology", text: "Custom note" },
+      { name: "Domain Terminology", text: "Built-in note" },
     ]);
   });
   it("matches whitelisted ids in request order and ignores unrequested notes and model labels", () => {

@@ -14,7 +14,7 @@ Refine 显示在编辑器上方。接管键盘时，边框和标题使用主题�
 
 按 `v` 展开预览，当前阅读位置会保留。底栏显示 `v Expand [2 notes]` 时，表示还有两条附注未显示。如果展开后顶部显示 `Result notes below`，向下滚动到 **Result notes**。
 
-在快速预览中，按 `1` 至 `4` 打开按请求顺序排列的前四条附注，紧凑模式里隐藏的附注也可以直接打开。按 Enter 复制当前附注，按 `Esc` 回到原来的阅读位置。如果附注提供了可复用文本，面板会展示即将复制的内容。可以将它粘贴到 Pi 编辑器，审阅后再发送。
+在快速预览中，按 `1` 至 `4` 打开按请求顺序排列的前四条附注，紧凑模式里隐藏的附注也可以直接打开。按 `a` 把显示的内容回填到 Pi 主输入框，审阅后再发送。编辑器里有其他草稿时会先确认，回填后可用 Pi 的撤销键或 `/refine restore` 恢复。按 Enter 复制，按 `Esc` 回到原来的阅读位置。系统剪贴板写入失败时，Refine 会向终端请求复制，是否生效取决于终端的剪贴板支持。
 
 按 `a` 直接把完整正文放回编辑器，不会自动发送。编辑器含有其他草稿时才询问是否替换。发送前可以用提示里的 Pi 原生撤销键，也可以用 `/refine restore` 恢复接受前的草稿。
 
@@ -71,7 +71,7 @@ Pi 全屏模式下，从某列正文开始拖选即可复制该列的内容。�
 
 在 Prompts 按 `p`。高亮可编辑 Unsent 时只修改该原稿；已完成的原稿或运行可修改 **Next run**；未选中条目时可修改 **This session**。Space 即时保存勾选，Esc 只返回。按 → 打开 **Defaults** 管理项目／全局默认。在 **Library** 用 `n` 新建、`e` 编辑、`x` 删除，已捕获的快照会保留。选中运行按 `u` 再按 `p`，即可查看只读的提交快照。返回 Unsent 按 Enter，或返回 Revise 按 Ctrl+S，才会提交请求。[全局默认、项目例外与选择详情](preference-selection.md)
 
-**In Your Own Words** 可显示模型对原稿的理解。可在 Preferences 中选择该内置项，或通过 **Add** 创建自定义附注。[Result notes 使用方式](preference-selection.md#result-notes)
+在 Preferences 中勾选 **Domain Terminology**，可以根据当前草稿获得专业术语、通俗释义和可用于提问的例子。如果附注提供了查证请求，可用数字键选中它并按 `a` 回填到 Pi 主输入框。[Result notes 使用方式](preference-selection.md#result-notes)
 
 ### JSON 元数据与手动选择
 

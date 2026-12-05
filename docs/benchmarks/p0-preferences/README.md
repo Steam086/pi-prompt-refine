@@ -22,7 +22,7 @@ Run this from the project root:
 P0_LIVE=0 npm test -- test/live/p0-preferences.live.test.ts
 ```
 
-The offline tests compare paired input packets using the installed preference bodies and check the schedule, SDK options and error reporting with mocks. A missing selected builtin fails the packet check. On the base revision set `P0_GROUP=A` to select only the legacy inputs. These tests do not open a model runtime or check model behavior.
+The offline tests compare paired input packets using the installed preference bodies and check the schedule, SDK options and error reporting with mocks. The runner retains the retired **In Your Own Words** instruction as a fixture for the original cases. A missing active builtin fails the packet check. On the base revision set `P0_GROUP=A` to select only the legacy inputs. These tests do not open a model runtime or check model behavior.
 
 For A, use a separate clean checkout of the base and copy **only** `test/live/p0-preferences.{cases.ts,live.test.ts}` from the P0 revision into `test/live/`. Keep the base's `src/` unchanged. Use the same installed dependency versions. Run A on both checkouts with the same provider, model, settings and suite files. Match records by case ID and confirm the suite hash and complete input packets match. The recorded system prompts can differ because the policy is under test. Don't compare a base run with no instructions to a P0 run with selected task requirements.
 

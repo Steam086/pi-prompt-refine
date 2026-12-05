@@ -19,19 +19,38 @@ describe("project preference defaults", () => {
   it("resolves built-in defaults without creating user libraries and permits a separately editable copy", async () => {
     const f = await setup();
     const store = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
-    const preset = (await store.load()).entries.find(entry => entry.id === "in-your-own-words")!;
+    const preset = (await store.load()).entries.find(entry => entry.id === "domain-terminology")!;
     expect(preset).toMatchObject({ scope: "builtin", metadata: { kind: "result" } });
     expect(store.getDefaultPreferences()).toEqual([]);
     await store.setProjectDefault(preset, true);
     const resumed = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
     await resumed.load();
-    expect(resumed.getDefaultPreferences().map(preferenceKey)).toEqual(["builtin:in-your-own-words"]);
+    expect(resumed.getDefaultPreferences().map(preferenceKey)).toEqual(["builtin:domain-terminology"]);
     await expect(readFile(join(f.agent, "prompt-refine-preferences.json"))).rejects.toMatchObject({ code: "ENOENT" });
     await expect(resumed.remove(preset)).rejects.toThrow("read-only");
     const copy = await resumed.save("project", { name: preset.name, body: "Describe the open question.", metadata: preset.metadata });
     expect((await resumed.load()).entries.filter(entry => entry.name === preset.name)).toEqual([copy, preset]);
     await resumed.setProjectDefault(preset, false);
     expect(resumed.getDefaultPreferences()).toEqual([]);
+  });
+
+  it("skips defaults for the retired intent note while retaining explicitly saved copies", async () => {
+    const f = await setup();
+    const store = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
+    const copy = await store.save("global", { name: "In Your Own Words", body: "Restate the goal.",
+      metadata: { kind: "result", activation: "manual", description: "My saved copy" } });
+    const key = "builtin:in-your-own-words";
+    const globalPath = join(f.agent, "prompt-refine-global-preference-defaults.json");
+    const global = { version: 1, preferences: [key, preferenceKey(copy)] };
+    const project = { version: 2, overrides: [{ key, enabled: true }] };
+    await writeFile(globalPath, JSON.stringify(global));
+    await writeFile(f.path, JSON.stringify(project));
+
+    const library = await store.load();
+    expect(library.entries.some(entry => preferenceKey(entry) === key)).toBe(false);
+    expect(store.getDefaultPreferences().map(preferenceKey)).toEqual([preferenceKey(copy)]);
+    expect(JSON.parse(await readFile(globalPath, "utf8"))).toEqual(global);
+    expect(JSON.parse(await readFile(f.path, "utf8"))).toEqual(project);
   });
   it("persists ordered references to both scopes per real cwd without changing libraries or selected snapshots", async () => {
     const f = await setup();

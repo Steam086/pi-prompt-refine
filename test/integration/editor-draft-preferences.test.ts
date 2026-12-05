@@ -328,9 +328,9 @@ describe("Preferences for the editor's current draft", () => {
     const screen = () => h.panelLines(88).join("\n");
     if (toggle) {
       h.panelInput("p");
-      await vi.waitFor(() => expect(screen()).toContain("[ ] In Your Own Words"));
-      h.panelInput("/"); h.panelInput("In Your Own Words"); h.panelInput(enter); h.panelInput(" ");
-      expect(screen()).toContain("[x] In Your Own Words");
+      await vi.waitFor(() => expect(screen()).toContain("[ ] Domain Terminology"));
+      h.panelInput("/"); h.panelInput("Domain Terminology"); h.panelInput(enter); h.panelInput(" ");
+      expect(screen()).toContain("[x] Domain Terminology");
       h.panelInput(esc);
     }
     h.panelInput(esc); await open;
@@ -563,8 +563,8 @@ describe("Preferences for the editor's current draft", () => {
     const screen = (width = 100) => h.panelLines(width).join("\n");
     const press = (...keys: string[]) => keys.forEach(h.panelInput);
     press("p");
-    await vi.waitFor(() => expect(screen()).toContain("[ ] In Your Own Words"));
-    press("/", "In Your Own Words", enter, right, tab, " ");
+    await vi.waitFor(() => expect(screen()).toContain("[ ] Domain Terminology"));
+    press("/", "Domain Terminology", enter, right, tab, " ");
     press(" ", enter, left, esc);
     await vi.waitFor(() => expect(screen()).toContain("Saving default…"));
     expect(save).toHaveBeenCalledOnce();
@@ -573,9 +573,9 @@ describe("Preferences for the editor's current draft", () => {
     await vi.waitFor(() => expect(screen()).toContain("Global default not saved: Disk unavailable"));
     expect(screen(40)).toContain("Global default not saved");
     expect(screen()).not.toContain("\x1b[999C");
-    expect(screen()).toMatch(/In Your Own Words +Inherit +›Off/);
+    expect(screen()).toMatch(/Domain Terminology +Inherit +›Off/);
     press(" ");
-    await vi.waitFor(() => expect(screen()).toMatch(/In Your Own Words +Inherit +›On/));
+    await vi.waitFor(() => expect(screen()).toMatch(/Domain Terminology +Inherit +›On/));
     press(esc, esc, esc); await view;
     expect(save).toHaveBeenCalledTimes(2);
     expect(h.complete).not.toHaveBeenCalled();

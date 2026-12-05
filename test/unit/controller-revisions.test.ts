@@ -218,7 +218,7 @@ describe("Unsent preference requirements", () => {
       await flushPromises();
     }
     const source = controller.getCandidate();
-    const builtin = BUILTIN_PREFERENCES.find(entry => entry.id === "in-your-own-words")!;
+    const builtin = BUILTIN_PREFERENCES.find(entry => entry.id === "domain-terminology")!;
     const request = (entry: RevisionPreference) => {
       const preferences = [selectPreference(entry)];
       return operation === "refine" ? input("Draft", { preferences }) : input("Draft", { revision: {

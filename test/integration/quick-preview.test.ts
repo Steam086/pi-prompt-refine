@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { copyToClipboard } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
-import { PreferenceStore } from "../../src/preference-store.js";
-import { extensionHarnessEnvironment, findPreference, refinement, openQuickRun, shortcut, type Harness } from "../support/extension-harness.js";
+import { BUILTIN_PREFERENCES, PreferenceStore } from "../../src/preference-store.js";
+import { extensionHarnessEnvironment, findPreference, refinement, openQuickRun, shortcut, trigger, type Harness } from "../support/extension-harness.js";
 import { deferred, flushPromises } from "../support/helpers.js";
 
 vi.mock(import("@earendil-works/pi-coding-agent"), async original => ({
@@ -110,31 +110,26 @@ describe("quick preview transactions", () => {
   });
 
   it("switches among numbered notes and copies only the rendered selection", async () => {
-    const h = await makeHarness({ config: { quickPreviewNotes: "hidden" } });
+    const h = await makeHarness({ config: { quickPreviewNotes: "hidden" }, renderer: { mode: "regular", theme: "dark" } });
     const copy = vi.mocked(copyToClipboard);
     copy.mockClear();
-    h.holdPanel();
-    await new PreferenceStore(h.agentDir, h.context.cwd).save("global", { name: "Follow-up JSON", body: "Write a reusable JSON object.",
+    const store = new PreferenceStore(h.agentDir, h.context.cwd, BUILTIN_PREFERENCES);
+    const customNote = await store.save("global", { name: "Follow-up JSON", body: "Write a reusable JSON object.",
       metadata: { kind: "result", activation: "manual", description: "Structured follow-up" } });
-    const preferences = h.command("", h.context);
-    h.panelInput("p");
-    await vi.waitFor(() => expect(screen(h)).toContain("Review Points"));
-    for (const name of ["Review Points", "What Changed", "In Your Own Words", "Follow-up JSON"]) {
-      findPreference(h, name);
-      if (name === "What Changed") h.panelInput("\x1b[B");
-      expect(screen(h)).toContain("› [ ] " + name);
-      h.panelInput(" ");
-      expect(screen(h)).toContain("[x] " + name);
-    }
-    h.panelInput("\x1b"); h.panelInput("q"); await preferences;
+    const builtins = ["review-points", "what-changed", "domain-terminology"].map(id => BUILTIN_PREFERENCES.find(entry => entry.id === id)!);
+    for (const note of [...builtins, customNote]) await store.setGlobalDefault(note, true);
+    await h.reload();
 
     const payload = '{\n\t"follow_up": "核对目标 😀"\n}';
+    const followUp = "Read @src/cache.ts and verify a linked example of cache invalidation.";
     const output = refinement("Rewritten draft");
     output.content[0]!.text = JSON.stringify({ prompt: "Rewritten draft", additional: [
       { id: "r4", text: "JSON for the follow-up.", copy_text: payload },
-      { id: "r3", text: "Intent summary." }, { id: "r1", text: "Review the target." },
+      { id: "r3", text: "Cache invalidation marks stale entries.", copy_text: followUp }, { id: "r1", text: "Review the target." },
     ] });
     h.complete.mockResolvedValueOnce(output);
+    await trigger(h);
+    h.holdPanel();
     const view = open(h);
     await vi.waitFor(() => expect(screen(h)).toContain("1–4 Notes"));
     const compact = screen(h);
@@ -152,10 +147,11 @@ describe("quick preview transactions", () => {
     expect(screen(h)).toContain("Note 4 · Follow-up JSON");
     expect(screen(h)).toContain('"follow_up": "核对目标 😀"');
     expect(screen(h)).not.toContain("JSON for the follow-up.");
-    expect(screen(h)).toContain("Enter Copy · Esc Back");
+    expect(screen(h)).toContain("a Accept · Esc Back · Enter Copy");
     copy.mockRejectedValueOnce(new Error("clipboard unavailable"));
     h.panelInput("\r");
-    await vi.waitFor(() => expect(h.notifications).toContain("Could not copy the result note."));
+    await vi.waitFor(() => expect(h.renderer!.writes).toContain(`\x1b]52;c;${Buffer.from(payload).toString("base64")}\x07`));
+    expect(h.notifications).toContain("Clipboard request sent to the terminal.");
     h.panelInput("\r");
     await vi.waitFor(() => expect(h.notifications).toContain("Result note copied."));
     expect(copy.mock.calls).toEqual([[payload], [payload]]);
@@ -163,13 +159,20 @@ describe("quick preview transactions", () => {
     h.panelInput("2");
     expect(screen(h)).toContain("Note 2 · What Changed");
     expect(screen(h)).toContain("Note unavailable for this run.");
-    expect(screen(h)).not.toContain("Enter Copy");
+    expect(screen(h)).not.toMatch(/Enter Copy|a Accept/);
+    h.panelInput("a");
     h.panelInput("\r");
     expect(copy).toHaveBeenCalledTimes(2);
     h.panelInput("3");
-    expect(screen(h)).toContain("Intent summary.");
+    expect(screen(h)).toContain("Note 3 · Domain Terminology");
+    expect(screen(h)).toContain(followUp);
     h.panelInput("\r");
-    expect(copy).toHaveBeenLastCalledWith("Intent summary.");
+    expect(copy).toHaveBeenLastCalledWith(followUp);
+    await flushPromises();
+    h.panelInput("1");
+    expect(screen(h)).toContain("Review the target.");
+    h.panelInput("\r");
+    expect(copy).toHaveBeenLastCalledWith("Review the target.");
     h.panelInput("\x1b");
     expect(screen(h)).toBe(compact);
     expect(h.complete).toHaveBeenCalledOnce();
@@ -177,6 +180,48 @@ describe("quick preview transactions", () => {
     expect(h.sent).toEqual([]);
     expect(h.sessionWrites).toHaveLength(sessionWrites);
     h.panelInput("\x1b"); await view;
+  });
+
+  it.each([false, true])("applies the selected note with editor restore (changed=%s)", async changed => {
+    const h = await makeHarness();
+    const preference = BUILTIN_PREFERENCES.find(entry => entry.id === "domain-terminology")!;
+    await new PreferenceStore(h.agentDir, h.context.cwd, BUILTIN_PREFERENCES).setGlobalDefault(preference, true);
+    await h.reload();
+    const followUp = 'Inspect the cache.\n\tCheck "核验".';
+    const renderedFollowUp = followUp.replaceAll("\t", "    ");
+    const output = refinement("Refined prompt", "Suggested name");
+    output.content[0]!.text = JSON.stringify({ prompt: "Refined prompt", title: "Suggested name",
+      additional: [{ id: "r1", text: "Glossary", copy_text: followUp }] });
+    h.complete.mockResolvedValueOnce(output);
+    h.holdPanel();
+    const view = open(h);
+    await vi.waitFor(() => expect(screen(h)).toContain("1 View note"));
+    h.panelInput("1"); h.panelInput("a");
+    expect(h.editorWrites).toEqual([]);
+    expect(screen(h)).toContain("Inspect the cache.");
+    if (changed) {
+      h.setEditorText("An unrelated draft");
+      h.panelInput("a");
+      expect(screen(h)).toContain("Replace editor?");
+      expect(screen(h)).toContain("Inspect the cache.");
+      expect(screen(h)).not.toContain("Refined prompt");
+      h.setEditorText("A newer unrelated draft");
+      h.panelInput("y");
+      expect(h.editorWrites).toEqual([]);
+      expect(screen(h)).not.toContain("Replace editor?");
+      h.panelInput("a");
+      expect(screen(h)).toContain("y Replace");
+      h.panelInput("y");
+    } else h.panelInput("a");
+    await view;
+
+    expect(h.editorWrites).toEqual([renderedFollowUp]);
+    expect(h.sent).toEqual([]);
+    expect(h.setSessionName).not.toHaveBeenCalled();
+    expect(h.complete).toHaveBeenCalledOnce();
+    await h.command("restore", h.context);
+    expect(h.getEditor()).toBe(changed ? "A newer unrelated draft" : "Draft A");
+    expect(h.context.ui.confirm).not.toHaveBeenCalled();
   });
 
   it.each(["Failed", "Ready"] as const)("animates only visible running requests, stopping at %s", async outcome => {
@@ -346,20 +391,20 @@ describe("quick preview transactions", () => {
     await vi.waitFor(() => expect(screen(h)).toContain("Ready"));
     const height = h.panelLines(100).length;
     h.panelInput("f"); h.panelInput("\t"); h.panelInput("\r");
-    await vi.waitFor(() => expect(screen(h)).toContain("In Your Own Words"));
-    findPreference(h, "In Your Own Words");
+    await vi.waitFor(() => expect(screen(h)).toContain("Domain Terminology"));
+    findPreference(h, "Domain Terminology");
     h.panelInput(" "); h.panelInput("\x1b");
     const output = refinement("Ignore this unrequested edit");
     output.content[0]!.text = JSON.stringify({ prompt: "Ignore this unrequested edit", additional: [{ id: "r1", text: "Intent after Revise." }] });
     h.complete.mockResolvedValueOnce(output);
     h.panelInput("\x13");
-    await vi.waitFor(() => expect(screen(h)).toContain("In Your Own Words: Intent after Revise."));
+    await vi.waitFor(() => expect(screen(h)).toContain("Domain Terminology: Intent after Revise."));
     expect(h.panelLines(100)).toHaveLength(height);
     h.panelInput("\x1b"); await view;
     view = open(h);
     expect(screen(h)).toContain("Intent after Revise.");
     const { result_note_requests, revision_instruction } = JSON.parse((h.complete.mock.calls[1] as any[])[1].messages[0].content[0].text);
-    expect(result_note_requests).toEqual([{ id: "r1", instruction: expect.stringContaining("restate the goal") }]);
+    expect(result_note_requests).toEqual([{ id: "r1", instruction: expect.stringContaining("established terms") }]);
     expect(revision_instruction).toBe("");
     expect(screen(h)).toContain("Refined prompt");
     expect(screen(h)).not.toMatch(/Ignore this unrequested edit|Result notes/);
@@ -714,8 +759,8 @@ describe("quick preview transactions", () => {
     h.panelInput("f");
     h.panelInput("Another pass");
     h.panelInput("\t"); h.panelInput("\r");
-    await vi.waitFor(() => expect(screen(h)).toContain("In Your Own Words"));
-    findPreference(h, "In Your Own Words");
+    await vi.waitFor(() => expect(screen(h)).toContain("Domain Terminology"));
+    findPreference(h, "Domain Terminology");
     h.panelInput(" "); h.panelInput("\x1b");
     h.panelInput("\x13");
     await flushPromises();
@@ -725,7 +770,7 @@ describe("quick preview transactions", () => {
     expect(pending.split("\n")[1]).toContain("Refine · ← Run 2/2 →");
     expect(pending.split("\n")[3]).toMatch(/[\u2801-\u28ff] Revising/);
     expect(pending).toContain("Editor changed");
-    expect(pending).toContain("Revision preferences: In Your Own Words");
+    expect(pending).toContain("Revision preferences: Domain Terminology");
     expect(pending).toContain("Previous first");
     expect(pending).not.toContain("Previous last");
     if (!expanded) expect(pending).toContain("Previous line 9…");

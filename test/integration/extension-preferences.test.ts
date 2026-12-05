@@ -18,38 +18,41 @@ describe("explicit candidate revision", () => {
     h.panelInput("\t");
     const screen = () => h.panelLines(132).join("\n");
     await vi.waitFor(() => expect(screen()).not.toContain("Loading preferences…"));
-    for (const name of ["Review Points", "In Your Own Words"]) {
+    for (const name of ["Review Points", "Domain Terminology"]) {
       findPreference(h, name);
       await vi.waitFor(() => expect(screen()).toContain("[ ] " + name));
       h.panelInput(" ");
     }
     expect(h.complete).not.toHaveBeenCalled();
     h.complete.mockResolvedValueOnce({ stopReason: "stop", content: [{ type: "text", text: JSON.stringify({
-      prompt: "Discuss the options.", additional: [{ id: "r2", text: "You want a discussion." }, { id: "r1", text: "The target is unclear." }],
+      prompt: "Discuss the options.", additional: [
+        { id: "r2", text: "An architecture decision record captures a design choice and its rationale.", copy_text: "Verify how real projects use decision records." },
+        { id: "r1", text: "The target is unclear." },
+      ],
     }) }] });
     h.panelInput("\r"); await flushPromises();
     const packet = JSON.parse((h.complete.mock.calls[0] as any[])[1].messages[0].content[0].text);
     expect(packet.result_note_requests).toEqual([
       { id: "r1", instruction: expect.stringContaining("unresolved choices") },
-      { id: "r2", instruction: expect.stringContaining("restate the goal") },
+      { id: "r2", instruction: expect.stringContaining("established terms") },
     ]);
     expect(packet.editing_instruction).toBeUndefined();
     h.panelInput("\r");
-    await vi.waitFor(() => expect(screen()).toMatch(/Review Points[\s\S]*The target is unclear\.[\s\S]*In Your Own Words[\s\S]*You want a discussion\./));
+    await vi.waitFor(() => expect(screen()).toMatch(/Review Points[\s\S]*The target is unclear\.[\s\S]*Domain Terminology[\s\S]*architecture decision record/));
     h.panelInput("a"); await view;
     expect(h.complete).toHaveBeenCalledTimes(1);
     expect(h.getEditor()).toBe("Discuss the options.");
     expect(h.sent).toEqual([]);
   });
 
-  it("requests the global intent note for new drafts without changing the open Unsent draft", async () => {
+  it("requests the global terminology note for new drafts without changing the open Unsent draft", async () => {
     const h = await makeHarness();
     h.holdPanel();
     const view = h.command("", h.context);
     const output = () => h.panelLines(120).join("\n");
     h.panelInput("n"); h.panelInput("First draft"); h.panelInput("\x13"); h.panelInput("p");
-    await vi.waitFor(() => expect(output()).toContain("[ ] In Your Own Words"));
-    findPreference(h, "In Your Own Words");
+    await vi.waitFor(() => expect(output()).toContain("[ ] Domain Terminology"));
+    findPreference(h, "Domain Terminology");
     h.panelInput("\x1b[C"); h.panelInput("\t"); h.panelInput(" ");
     await vi.waitFor(() => expect(output()).toContain("Global default saved: On"));
     h.panelInput("\x1b"); h.panelInput("\x1b");
@@ -63,7 +66,7 @@ describe("explicit candidate revision", () => {
     const packets = h.complete.mock.calls.map(call => JSON.parse((call[1] as any).messages[0].content[0].text));
     expect(packets).toHaveLength(2);
     expect(packets[0]).not.toHaveProperty("result_note_requests");
-    expect(packets[1].result_note_requests).toEqual([{ id: "r1", instruction: expect.stringContaining("restate the goal") }]);
+    expect(packets[1].result_note_requests).toEqual([{ id: "r1", instruction: expect.stringContaining("established terms") }]);
     expect(h.sent).toEqual([]); expect(h.editorWrites).toEqual([]);
     h.panelInput("q"); await view;
   });
@@ -74,7 +77,7 @@ describe("explicit candidate revision", () => {
     h.holdPanel(); const view = h.command("view", h.context);
     h.panelInput("f"); h.panelInput("\t"); h.panelInput("\r");
     await vi.waitFor(() => expect(h.panelLines(100).join("\n")).not.toContain("Working…"));
-    findPreference(h, edit ? "substantive changes" : "In Your Own Words");
+    findPreference(h, edit ? "substantive changes" : "Domain Terminology");
     h.panelInput(" "); h.panelInput("\x1b");
     const note = edit ? "No substantive change." : "Intent playback";
     h.complete.mockResolvedValueOnce({ stopReason: "stop", content: [{ type: "text", text: JSON.stringify({
@@ -82,7 +85,7 @@ describe("explicit candidate revision", () => {
     }) }] });
     h.panelInput("\x13"); await flushPromises();
     const second = JSON.parse((h.complete.mock.calls[1] as any[])[1].messages[0].content[0].text);
-    expect(second.result_note_requests).toEqual([{ id: "r1", instruction: expect.stringContaining(edit ? "substantive changes" : "restate the goal") }]);
+    expect(second.result_note_requests).toEqual([{ id: "r1", instruction: expect.stringContaining(edit ? "substantive changes" : "established terms") }]);
     expect(second.revision_instruction).toBe("");
     const screen = h.panelLines(100).join("\n");
     expect(screen).toContain("Source prompt"); expect(screen).toContain(note);
@@ -100,7 +103,7 @@ describe("explicit candidate revision", () => {
     const third = JSON.parse((h.complete.mock.calls[2] as any[])[1].messages[0].content[0].text);
     expect(third.result_note_requests).toBeUndefined();
     expect(third.previous_candidate).toBe(edit ? "Manually narrowed prompt" : "Source prompt");
-    expect(JSON.stringify(third)).not.toMatch(/Intent playback|restate the goal|No substantive change|describe up to three substantive changes/);
+    expect(JSON.stringify(third)).not.toMatch(/Intent playback|established terms|No substantive change|describe up to three substantive changes/);
     h.panelInput("q"); await view;
   });
 
@@ -117,11 +120,11 @@ describe("explicit candidate revision", () => {
     await vi.waitFor(() => {
       const screen = h.panelLines(100).join("\n");
       expect(screen).toContain("selected · This session");
-      expect(screen).toContain("[ ] In Your Own Words");
+      expect(screen).toContain("[ ] Domain Terminology");
     });
-    findPreference(h, "In Your Own Words");
-    h.panelInput(" "); expect(h.panelLines(100).join("\n")).toContain("[x] In Your Own Words");
-    h.panelInput(" "); expect(h.panelLines(100).join("\n")).toContain("[ ] In Your Own Words");
+    findPreference(h, "Domain Terminology");
+    h.panelInput(" "); expect(h.panelLines(100).join("\n")).toContain("[x] Domain Terminology");
+    h.panelInput(" "); expect(h.panelLines(100).join("\n")).toContain("[ ] Domain Terminology");
     h.panelInput("n"); h.panelInput("First 中文😀"); h.panelInput("\t"); h.panelInput("Keep literal commands.");
     h.panelInput("\x13");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("Saved; not selected"));
@@ -169,9 +172,9 @@ describe("explicit candidate revision", () => {
       expect(output()).not.toContain("Working…");
     });
     press("c");
-    findPreference(h, "In Your Own Words"); press(" ", "t", "Only shorten the wording.", "\x13", "\x1b", "p");
-    findPreference(h, "In Your Own Words");
-    await vi.waitFor(() => expect(output()).toContain("[x] In Your Own Words"));
+    findPreference(h, "Domain Terminology"); press(" ", "t", "Only shorten the wording.", "\x13", "\x1b", "p");
+    findPreference(h, "Domain Terminology");
+    await vi.waitFor(() => expect(output()).toContain("[x] Domain Terminology"));
     press("\x1b");
     expect(h.complete).toHaveBeenCalledTimes(1);
 
@@ -184,7 +187,7 @@ describe("explicit candidate revision", () => {
     await vi.waitFor(() => expect(output()).not.toContain("Run original with another model"));
     expect(h.complete).toHaveBeenCalledTimes(2);
     expect(packet(1)).toMatchObject({ draft, conversation: first.conversation, project_context: first.project_context,
-      result_note_requests: [{ id: "r1", instruction: expect.stringContaining("restate the goal") }] });
+      result_note_requests: [{ id: "r1", instruction: expect.stringContaining("established terms") }] });
     expect(packet(1).editing_instruction).toBe("Only shorten the wording.");
     expect(first.editing_instruction).not.toContain("Only shorten the wording.");
 
@@ -208,14 +211,14 @@ describe("explicit candidate revision", () => {
     h.panelInput("p");
     await vi.waitFor(() => {
       expect(output()).toContain("Preferences · Next run");
-      expect(output()).toContain("[ ] In Your Own Words");
+      expect(output()).toContain("[ ] Domain Terminology");
     });
-    findPreference(h, "In Your Own Words");
+    findPreference(h, "Domain Terminology");
     h.panelInput(" "); h.panelInput("\x1b"); h.panelInput("g");
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(2));
     const context = h.complete.mock.calls[1]![1] as { messages: [{ content: [{ text: string }] }] };
     expect(JSON.parse(context.messages[0].content[0].text)).toMatchObject({ draft: h.getEditor(),
-      result_note_requests: [{ id: "r1", instruction: expect.stringContaining("restate the goal") }] });
+      result_note_requests: [{ id: "r1", instruction: expect.stringContaining("established terms") }] });
     h.panelInput("q"); await view;
   });
 
@@ -394,7 +397,7 @@ describe("explicit candidate revision", () => {
     const h = await makeHarness(); await trigger(h); h.holdPanel();
     let view = h.command("view", h.context); h.panelInput("a"); await view;
     view = h.command("", h.context); h.panelInput("P");
-    await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("[ ] In Your Own Words"));
+    await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("[ ] Domain Terminology"));
     expect(h.panelLines(100).join("\n")).toContain("selected · This session");
     h.panelInput("n"); h.panelInput("Unsaved form");
     h.handlers.get("session_before_switch")?.[0]?.({}, h.context); await view;

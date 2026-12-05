@@ -370,7 +370,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     } finally { bold.mockRestore(); }
   });
 
-  it("keeps note reading within the current frame and exposes copy only with readable content and actions", () => {
+  it("keeps note reading within the current frame and prioritizes Accept at narrow widths", () => {
     const theme = getThemeByName(name)!;
     const run = record(1);
     run.candidate!.text = Array.from({ length: 20 }, (_, index) => `Prompt line ${index + 1}`).join("\n");
@@ -384,16 +384,19 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const note = render();
     expect(note).toHaveLength(prompt.length);
     expect(note.map(strip).join("\n")).toContain("核对 🧑‍💻");
-    expect(note.at(-2)).toContain(theme.fg("accent", `${theme.bold("Enter")} Copy`));
-    expect(reader.acceptVisible).toBe(false);
-    expect(reader.copyText).toBe(payload);
+    expect(note.at(-2)).toContain(theme.fg("accent", `${theme.bold("a")} Accept`));
+    expect(note.at(-2)).toContain(formatKeyHint(["Enter", "Copy"], theme));
+    expect(reader.acceptVisible).toBe(true);
+    expect(reader.noteText).toBe(payload);
     reader.scroll("end");
     const resized = render(28, 15);
     expect(resized.map(strip).join("\n")).toContain("Last line");
     expect(resized.every(line => visibleWidth(line) <= 28)).toBe(true);
-    expect(reader.copyText).toBe(payload);
-    expect(render(12, 12).map(strip).join("\n")).not.toContain("Enter Copy");
-    expect(reader.copyText).toBeUndefined();
+    expect(reader.acceptVisible).toBe(true);
+    expect(resized.map(strip).join("\n")).not.toContain("Enter Copy");
+    expect(reader.noteText).toBe(payload);
+    expect(render(11, 12).map(strip).join("\n")).not.toMatch(/a Accept|Enter Copy/);
+    expect(reader.noteText).toBeUndefined();
     reader.noteIndex = undefined;
     expect(render()).toEqual(prompt);
   });

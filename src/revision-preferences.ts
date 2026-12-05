@@ -46,9 +46,8 @@ export const PREFERENCE_NAME_LIMIT = 120;
 export const PREFERENCE_BODY_LIMIT = 16_000;
 export const PREFERENCE_SELECTION_LIMIT = 50;
 
-export const BUILTIN_INTENT_PREFERENCE_ID = "in-your-own-words";
 export const RESULT_NOTE_TEXT_LIMIT = 2000;
-export const RESULT_NOTE_HINT = "Shown in Result only. Accept uses the prompt.";
+export const RESULT_NOTE_HINT = "Shown in Result only. Open the numbered note in Quick to copy or accept it.";
 export function preferenceGroup(entry: Pick<RevisionPreference, "metadata">): string {
   switch (entry.metadata?.kind) {
     case "rewrite": return "Prompt rewriting";

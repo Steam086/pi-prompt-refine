@@ -12,7 +12,7 @@ describe("session-local application transport", () => {
     const h = await makeHarness({ mode, configureModel: false });
     if (mode === "rpc") {
       const store = new PreferenceStore(h.agentDir, h.context.cwd, BUILTIN_PREFERENCES);
-      await store.setProjectDefault(BUILTIN_PREFERENCES.find(entry => entry.id === "in-your-own-words")!, true);
+      await store.setProjectDefault(BUILTIN_PREFERENCES.find(entry => entry.id === "domain-terminology")!, true);
       await h.reload();
       h.complete.mockResolvedValueOnce({ stopReason: "stop", content: [
         { type: "text", text: '{"prompt":"Not the rewrite"}', textSignature: JSON.stringify({ v: 1, id: "msg_commentary", phase: "commentary" }) },
@@ -44,7 +44,7 @@ describe("session-local application transport", () => {
     expect(h.internalMessages).toEqual([]);
     expect(h.sessionWrites).toEqual([]);
     expect(h.customCalls()).toBe(0);
-    expect(run.additional).toEqual(mode === "rpc" ? [{ name: "In Your Own Words", text: "Discuss the original goal." }] : undefined);
+    expect(run.additional).toEqual(mode === "rpc" ? [{ name: "Domain Terminology", text: "Discuss the original goal." }] : undefined);
     // The configure receipt is pending. Let its asynchronous write finish before fixture teardown.
     await vi.waitFor(async () => {
       const snapshot = requireValue(await wireRequest<Snapshot>(h.events, { action: "query", binding: hello.binding, query: { method: "snapshot", scope: "current" } }));
