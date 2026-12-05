@@ -17,6 +17,7 @@ import { renderInactivePreferences, renderTaskPreferences } from "./ui/task-pref
 
 export interface TaskPanelActions {
   records(): readonly TaskDisplayRecord[];
+  returnsToDraft?(): boolean;
   elapsedSeconds?(id: number): number | undefined;
   appliedId(): number | undefined;
   activate(id: number): boolean;
@@ -671,11 +672,12 @@ export class TaskPanel {
     return [highlight(title), highlight(this.content.muted(continuation) + this.theme.fg("muted", clipped))];
   }
   private renderEmptyBody(width: number, height: number, showNewDraft: boolean, center = false): readonly string[] {
-    const title = wrapTextWithAnsi("No current prompts.", width).map(line => this.theme.fg("text", line));
+    const editorDraft = this.actions.returnsToDraft?.();
+    const title = wrapTextWithAnsi(editorDraft ? "Draft in Pi editor" : "No current prompts.", width).map(line => this.theme.fg("text", line));
     const body = [...title];
     if (showNewDraft) {
       const action = this.theme.fg("accent", this.theme.bold("n") + (width >= 11 ? " New draft" : width >= 5 ? " New" : ""));
-      if (center) {
+      if (center && !editorDraft) {
         const guide = wrapTextWithAnsi("Refine a prompt or create a new draft.", width);
         if (height >= title.length + guide.length + 3) body.push("", ...guide.map(line => this.content.muted(line)), "");
       }
@@ -735,7 +737,9 @@ export class TaskPanel {
     const restored = selected?.record.input.contextUnavailable;
     const run = selected && !selected.original ? selected.record : undefined;
     const stop = run && pending(run);
-    const back: KeyHint = ["Esc", passiveHints ? "Close" : "Back"];
+    const actionWidth = layout.innerWidth;
+    const back: KeyHint = ["Esc", !passiveHints ? "Back" : this.actions.returnsToDraft?.()
+      ? (actionWidth >= 24 ? "Back to draft" : "Back") : "Close"];
     // Reading the original does not change the action target. Name the result
     // explicitly here, even when the selected result itself is off screen.
     const editorHint = other && run ? layout.innerWidth < 42 ? `#${run.id}` : `#${run.id} to editor`
@@ -743,7 +747,6 @@ export class TaskPanel {
       : "Editor only";
     const editorAction: KeyHint = ["a", editorHint];
     const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [key === "Enter" ? "↵" : key, label]);
-    const actionWidth = layout.innerWidth;
     const hasPromptRows = prompts > 0 || (this.earlierExpanded && earlierCount > 0);
     const split = hasPromptRows && !this.inspecting && !this.retainedEarlier && actionWidth >= 72;
     const showEmpty = passiveHints && !prompts && (split || !this.reading);

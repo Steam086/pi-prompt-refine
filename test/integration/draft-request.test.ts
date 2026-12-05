@@ -67,7 +67,9 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   const stagedMenu = frame(h);
   expect(stagedMenu).toContain("w Workspace");
   press("w");
-  expect(frame(h)).toContain("No current prompts.");
+  expect(frame(h)).toContain("Draft in Pi editor");
+  expect(frame(h)).toContain("Esc Back to draft");
+  expect(frame(h)).not.toContain("No current prompts.");
   press(esc);
   expect(frame(h)).toBe(stagedMenu);
   press("p");
@@ -96,6 +98,12 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   const another = open(h, "alt+r");
   expect(frame(h)).toContain("Fake Chat · low");
   expect(frame(h)).toContain("Preferences");
+  press("w");
+  expect(frame(h)).toContain("1 prompt · 1 run");
+  expect(frame(h)).toContain("Refined prompt");
+  expect(frame(h)).toContain("Esc Back to draft");
+  expect(frame(h)).not.toContain("Draft in Pi editor");
+  press(esc);
   press(enter); await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(2));
   expect(h.complete.mock.calls[1]![0]).toBe(base);
   press(esc); await another;

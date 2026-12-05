@@ -202,7 +202,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         taskPositions.set(sessionId, position);
         const actions = workspaceActions({
           ctx, sessionId, isClosed: () => closed,
-          position, openModelPicker, onRevisionRun: (id) => quick?.followRun(id), finish: (value) => finish(value),
+          position, openModelPicker, returnsToDraft: () => draftInWorkspace,
+          onRevisionRun: (id) => quick?.followRun(id), finish: (value) => finish(value),
         });
         const workspace = new RefineWorkspace(panel, tui, theme, keybindings, actions, (text) => {
           void copyToClipboard(text).catch(() => {

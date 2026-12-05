@@ -27,7 +27,7 @@ See the [terminal screenshots and comparative renders](design-evidence/README.md
 | Shortcut help | Group related actions under bold headings. Align bold accent keys and muted descriptions in two columns, with wrapped lines aligned under their description. Stack keys above their descriptions on narrow terminals. [Help layout](../src/key-hints.ts) |
 | Details, editors, choosers and confirmations | Use neutral bold keys and regular `muted` descriptions. Show actions available at the current focus. Use `a` to accept the selected result into Pi’s editor. |
 
-In empty Prompts, put `n New draft` in the body instead of repeating it in the footer. Prioritize the action over the empty message when height is limited. Keep Preferences in the footer and put the collapsible Earlier group in the body when records exist. Show the model when a draft is ready to optimize, not on the empty screen.
+In empty Prompts, put `n New draft` in the body instead of repeating it in the footer. Prioritize the action over the empty message when height is limited. When the draft menu opens Prompts, use **Draft in Pi editor** as the empty message and label the list's return action **Esc Back to draft** when space allows. Keep Preferences in the footer and put the collapsible Earlier group in the body when records exist. Show the model when a draft is ready to optimize, not on the empty screen.
 
 In Prompts, keep the spinner and elapsed time in the result’s fixed status line. In the task browser, animate only the selected run’s visible summary, not the tree badges. Use the [same spinner](../src/ui/run-spinner.ts) as the quick reader. Schedule animation redraws only while a focused view shows a running request; queued requests stay static.
 

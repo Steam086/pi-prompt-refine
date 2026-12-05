@@ -130,7 +130,8 @@ wait_for 'Offline reviewer · off'
 wait_for 'Preferences · Minimal Changes'
 [[ $(frame) == "$draft_frame" ]]
 key w
-wait_for 'No current prompts.'
+wait_for 'Draft in Pi editor'
+wait_for 'Esc Back to draft'
 key Escape
 wait_for '❯ Refine draft'
 wait_for 'Offline reviewer · off'
@@ -152,6 +153,7 @@ wait_for '› Prompt list'
 [[ $(count) == 1 ]]
 key Escape
 wait_for 'Compare the scheduling options'
+wait_for 'm Model'
 [[ $(count) == 1 ]]
 key m
 wait_for 'Enter Run'

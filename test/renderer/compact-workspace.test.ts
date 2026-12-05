@@ -84,8 +84,13 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
     const menu = frame();
     expect(menu).toMatchObject({ width: 76, height: 9 });
     press("w");
-    await waitFor("No current prompts.");
+    await waitFor("Draft in Pi editor");
+    await waitFor("Esc Back to draft");
     expect(frame()).toEqual(centered(80, 20));
+    resize(48, 18);
+    await waitFor("Draft in Pi editor");
+    await waitFor("Esc Back to draft");
+    resize(100, 30);
     press(esc);
     await waitFor("❯ Refine draft");
     expect(frame()).toEqual(menu);
@@ -95,6 +100,7 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
     const quick = frame();
     press("w");
     await waitFor(/Prompts +Settings/);
+    await waitFor("Esc Close");
     expect(frame()).toEqual(centered(80, 20));
     press(esc);
     await waitFor("Refined prompt");
