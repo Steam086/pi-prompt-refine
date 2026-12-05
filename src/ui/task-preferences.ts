@@ -26,8 +26,6 @@ export function renderTaskPreferences(
 ): string[] {
   const width = layout.innerWidth;
   const mode = inline.hints;
-  const warning = inline.warning;
-  const showInlineWarning = layout.headerHeight === 0;
   const back: KeyHint = ["Esc", width < 13 ? "" : "Back"];
   const submit: KeyHint = [width < 29 ? "↵" : "Enter", width < 14 ? "Start" : "Optimize"];
   const primary: KeyHint[] = mode === "select" ? [back, submit]
@@ -37,6 +35,9 @@ export function renderTaskPreferences(
   if (expansion) secondary.push(expansion);
   const separator = width < 26 ? " " : " · ";
   const pairFits = visibleWidth(formatKeyHint(primary[0]!, theme) + separator + formatKeyHint(primary[1]!, theme)) <= width;
+  const rankingWarning = mode === "select" ? inline.rankingWarning : "";
+  const warning = inline.warning || (pairFits ? rankingWarning : "");
+  const showInlineWarning = layout.headerHeight === 0 || !!(rankingWarning && !warning);
   const header = [content.heading("Choose preferences"), mode === "search" ? content.muted("Search") : mode === "read" ? content.muted("Read-only") : ""];
   const footer = fittingKeyHints([...primary, ...secondary], width, theme, separator);
   if (mode === "select" && !pairFits && layout.headerHeight > 0) {

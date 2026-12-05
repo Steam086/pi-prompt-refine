@@ -1,10 +1,10 @@
-import { constants } from "node:fs";
-import { link, mkdir, open, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { link, readFile, realpath, rename } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
-import { dirname, join, resolve } from "node:path";
-import { metadataValidation, preferenceValidation, preferenceKey, resolvePreferenceSelection, type SelectedPreference, type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference } from "./revision-preferences.js";
+import { join, resolve } from "node:path";
+import { isPreferenceId, metadataValidation, preferenceValidation, preferenceKey, resolvePreferenceSelection, type SelectedPreference, type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference } from "./revision-preferences.js";
 import { PreferenceDefaultsFile } from "./preference-defaults.js";
-import { PreferenceUsageFile } from "./preference-usage.js";
+import { PreferenceUsageFile, projectUsageKey } from "./preference-usage.js";
+import { fileErrorCode, PREFERENCE_MAX_BYTES, readPreferenceText, withPreferenceFileLock, writePreferenceTemp } from "./preference-files.js";
 
 export const BUILTIN_PREFERENCES: readonly RevisionPreference[] = [
   {
@@ -51,11 +51,10 @@ Write in the user's conversational language. Use Key Terms when useful: usually 
   },
 ];
 
-export const PREFERENCE_MAX_BYTES = 1024 * 1024;
+export { PREFERENCE_MAX_BYTES } from "./preference-files.js";
 export const PREFERENCE_MAX_ENTRIES = 500;
 const scopes: PreferenceScope[] = ["project", "global"];
 const starterIds = ["translate-prompt-to-english"];
-const code = (error: unknown): string | undefined => (error as NodeJS.ErrnoException)?.code;
 const message = (error: unknown): string => error instanceof Error ? error.message : "Unknown storage error";
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
@@ -66,7 +65,7 @@ function decode(content: string, scope: PreferenceScope): RevisionPreference[] {
   }
   const ids = new Set<string>();
   return data.entries.map((entry: unknown) => {
-    if (!object(entry) || typeof entry.id !== "string" || !/^[a-zA-Z0-9-]{1,80}$/.test(entry.id) || ids.has(entry.id) ||
+    if (!object(entry) || !isPreferenceId(entry.id) || ids.has(entry.id) ||
       !Number.isSafeInteger(entry.version) || (entry.version as number) < 1 || typeof entry.name !== "string" || typeof entry.body !== "string" ||
       preferenceValidation({ name: entry.name, body: entry.body }) ||
       entry.metadata !== undefined && metadataValidation(entry.metadata, true)) throw new Error("Invalid preference entry; original file kept.");
@@ -82,28 +81,29 @@ function decode(content: string, scope: PreferenceScope): RevisionPreference[] {
 /** Libraries are independent of sessions. All cooperating writers lock and re-read. */
 export class PreferenceStore implements PreferenceRepository {
   private projectRoot?: Promise<string>;
+  private projectPartition?: Promise<string>;
   private catalog: PreferenceLibrary = { entries: [], errors: {} };
-  private pendingUsage = new Set<Promise<void>>();
+  private readonly pendingUsage = new Set<Promise<void>>();
+  private readonly usageFile: PreferenceUsageFile;
   constructor(private readonly agentDir: string, private readonly cwd: string,
-    private readonly builtins: readonly RevisionPreference[] = []) {}
+    private readonly builtins: readonly RevisionPreference[] = []) {
+    this.usageFile = new PreferenceUsageFile(join(resolve(agentDir), "prompt-refine-preference-usage.json"));
+  }
 
   private async path(scope: PreferenceScope, file = "prompt-refine-preferences.json"): Promise<string> {
     const root = scope === "project" ? join(await (this.projectRoot ??= realpath(this.cwd)), ".pi") : resolve(this.agentDir);
     return join(root, file);
   }
 
-  private usageFile(): PreferenceUsageFile {
-    return new PreferenceUsageFile(join(resolve(this.agentDir), "prompt-refine-preference-usage.json"));
-  }
-
-  private async usageKey(entry: Pick<RevisionPreference, "scope" | "id">): Promise<string> {
-    if (entry.scope !== "project") return preferenceKey(entry);
-    const root = await (this.projectRoot ??= realpath(this.cwd));
-    return `project-${createHash("sha256").update(root).digest("hex")}:${entry.id}`;
+  private async usageKey({ scope, id }: Pick<RevisionPreference, "scope" | "id">): Promise<string> {
+    if (scope !== "project") return preferenceKey({ scope, id });
+    const partition = await (this.projectPartition ??= (this.projectRoot ??= realpath(this.cwd))
+      .then((root) => createHash("sha256").update(root).digest("hex")));
+    return projectUsageKey(partition, id);
   }
 
   recordSelection(entry: RevisionPreference): Promise<void> {
-    const write = this.usageKey(entry).then((key) => this.usageFile().increment(key));
+    const write = this.usageKey(entry).then((key) => this.usageFile.increment(key));
     this.pendingUsage.add(write);
     void write.then(() => this.pendingUsage.delete(write), () => this.pendingUsage.delete(write));
     return write;
@@ -119,22 +119,8 @@ export class PreferenceStore implements PreferenceRepository {
   }
 
   private async read(path: string, scope: PreferenceScope): Promise<RevisionPreference[] | undefined> {
-    let file;
-    try { file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW); }
-    catch (error) { if (code(error) === "ENOENT") return undefined; throw error; }
-    try {
-      const stat = await file.stat();
-      if (!stat.isFile() || stat.size > PREFERENCE_MAX_BYTES) throw new Error("Preference library is not a regular file or exceeds 1 MiB.");
-      const buffer = Buffer.alloc(PREFERENCE_MAX_BYTES + 1);
-      let size = 0;
-      while (size < buffer.length) {
-        const { bytesRead } = await file.read(buffer, size, buffer.length - size, size);
-        if (!bytesRead) break;
-        size += bytesRead;
-      }
-      if (size > PREFERENCE_MAX_BYTES) throw new Error("Preference library exceeds 1 MiB.");
-      return decode(buffer.toString("utf8", 0, size), scope);
-    } finally { await file.close(); }
+    const content = await readPreferenceText(path, PREFERENCE_MAX_BYTES, "Preference library is not a regular file or exceeds 1 MiB.");
+    return content === undefined ? undefined : decode(content, scope);
   }
 
   async load({ initializeStarters = false } = {}): Promise<PreferenceLibrary> {
@@ -160,14 +146,16 @@ export class PreferenceStore implements PreferenceRepository {
       } catch (error) { result.errors[field] = `${scope} defaults: ${message(error)}`; }
     }
     try {
-      const counts = await this.usageFile().load();
-      const usage: Record<string, number> = {};
-      for (const entry of result.entries) {
-        const count = counts[await this.usageKey(entry)];
-        if (count) usage[preferenceKey(entry)] = count;
+      const counts = await this.usageFile.load();
+      if (counts.size) {
+        const usage: Record<string, number> = {};
+        for (const entry of result.entries) {
+          const count = counts.get(await this.usageKey(entry));
+          if (count) usage[preferenceKey(entry)] = count;
+        }
+        if (Object.keys(usage).length) result.usage = usage;
       }
-      if (Object.keys(usage).length) result.usage = usage;
-    } catch (error) { result.errors.usage = `usage: ${message(error)}`; }
+    } catch (error) { result.usageError = message(error); }
     this.catalog = structuredClone(result);
     return result;
   }
@@ -201,7 +189,7 @@ export class PreferenceStore implements PreferenceRepository {
 
   private async initializeGlobal(path: string): Promise<RevisionPreference[]> {
     const readCurrent = async () => await this.read(path, "global") ?? [];
-    return this.withLock(path, async (temp) => {
+    return withPreferenceFileLock(path, async (temp) => {
       const existing = await this.read(path, "global");
       if (existing) return existing; // An existing empty library is intentional too.
       const catalog = decode(await readFile(new URL("../examples/prompt-refine-preferences.json", import.meta.url), "utf8"), "global");
@@ -214,30 +202,9 @@ export class PreferenceStore implements PreferenceRepository {
       await this.writeTemp(temp, entries);
       // Publish a complete file atomically, without replacing even a writer that bypassed the lock.
       try { await link(temp, path); }
-      catch (error) { if (code(error) === "EEXIST") return readCurrent(); throw error; }
+      catch (error) { if (fileErrorCode(error) === "EEXIST") return readCurrent(); throw error; }
       return entries;
-    }, readCurrent);
-  }
-
-  private async withLock<T>(path: string, action: (temp: string) => Promise<T>, onBusy?: () => Promise<T>): Promise<T> {
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-    const lockPath = `${path}.lock`;
-    let lock;
-    try { lock = await open(lockPath, "wx", 0o600); }
-    catch (error) {
-      if (code(error) === "EEXIST") {
-        if (onBusy) return onBusy();
-        throw new Error(`Library busy. Retry; if a writer crashed, remove ${lockPath} only after confirming no writer is active.`);
-      }
-      throw error;
-    }
-    const temp = `${path}.${randomUUID()}.tmp`;
-    try { return await action(temp); }
-    finally {
-      await rm(temp, { force: true }).catch(() => undefined);
-      await lock.close();
-      await rm(lockPath, { force: true });
-    }
+    }, { label: "Library", onBusy: readCurrent });
   }
 
   private async writeTemp(path: string, entries: RevisionPreference[]): Promise<void> {
@@ -245,18 +212,18 @@ export class PreferenceStore implements PreferenceRepository {
     const content = JSON.stringify({ version: entries.some((entry) => entry.metadata) ? 2 : 1,
       entries: entries.map(({ scope: _, ...entry }) => entry) }, null, 2) + "\n";
     if (Buffer.byteLength(content) > PREFERENCE_MAX_BYTES) throw new Error("Preference library exceeds 1 MiB.");
-    await writeFile(path, content, { encoding: "utf8", flag: "wx", mode: 0o600 });
+    await writePreferenceTemp(path, content);
   }
 
   private async mutate<T>(scope: PreferenceScope, change: (entries: RevisionPreference[]) => T): Promise<T> {
     const path = await this.path(scope);
-    return this.withLock(path, async (temp) => {
+    return withPreferenceFileLock(path, async (temp) => {
       const entries = await this.read(path, scope) ?? [];
       const result = change(entries);
       await this.writeTemp(temp, entries);
       await rename(temp, path);
       return result;
-    });
+    }, { label: "Library" });
   }
 
   private current(entries: RevisionPreference[], expected: RevisionPreference): number {

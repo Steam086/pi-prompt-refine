@@ -9,6 +9,7 @@ import { RefineController } from "../controller.js";
 import type { ControllerState } from "../request-types.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import { BUILTIN_PREFERENCES, PreferenceStore } from "../preference-store.js";
+import type { PreferenceRepository, SelectedPreference } from "../revision-preferences.js";
 import { STATUS_KEY } from "./contracts.js";
 import { createCompletion } from "./completion.js";
 import { createContextJobs } from "./context-jobs.js";
@@ -27,6 +28,11 @@ import { createConfigService } from "./config-service.js";
 import { createTuiOperations } from "../adapters/tui-operations.js";
 import { createRpcSlash } from "../adapters/rpc-slash.js";
 import type { ModelIdentity, Thinking } from "./api.js";
+
+interface RuntimePreferenceRepository extends PreferenceRepository {
+  getDefaultPreferences(overrides?: ReadonlyMap<string, boolean>): SelectedPreference[];
+  flushUsage?(): Promise<void>;
+}
 
 /** Composes bounded services; request execution, UI hosting and session state have separate owners. */
 export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSessionName" | "setSessionName">) {
@@ -63,7 +69,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
   let progressTimer: ReturnType<typeof setInterval> | undefined;
   const backgroundStatus = new BackgroundStatus();
   const taskPositions = new Map<string, TaskPanelPosition>();
-  const preferenceStores = new Map<string, PreferenceStore>();
+  const preferenceStores = new Map<string, RuntimePreferenceRepository>();
   const sessionPreferences = new SessionPreferences();
   const preferenceRepository = (ctx: ExtensionContext) => {
     let store = preferenceStores.get(ctx.cwd);
@@ -278,7 +284,8 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
       async shutdown(ctx: ExtensionContext) {
         lifecycleSequence++;
         invalidateBinding();
-        await Promise.all([lifecycle.shutdown(ctx), configuration.flush(), ...[...preferenceStores.values()].map((store) => store.flushUsage())]);
+        await Promise.all([lifecycle.shutdown(ctx), configuration.flush(),
+          ...Array.from(preferenceStores.values(), (repository) => repository.flushUsage?.())]);
         if (progressTimer) clearInterval(progressTimer);
         progressTimer = undefined;
         events.clear();

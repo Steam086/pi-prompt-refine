@@ -54,18 +54,58 @@ describe("inline Unsent preferences", () => {
     f.picker.handleInput(" "); expect(record).toHaveBeenCalledOnce();
     record.mockRejectedValueOnce(new Error("disk full"));
     f.picker.handleInput(" ");
-    await vi.waitFor(() => expect(f.text()).toContain("Usage not saved: disk full"));
+    await vi.waitFor(() => expect(f.text()).toContain("Selection count not saved: disk full"));
     expect(f.state.selected).toHaveLength(1);
     f.picker.dispose();
   });
 
-  it("ranks across groups after refresh without moving the active selection", async () => {
+  it.each([true, false])("keeps a saved selection if recording throws synchronously or is unsupported (%s)", async (throws) => {
     const f = fixture(); await Promise.resolve();
+    if (throws) f.repository.recordSelection = () => { throw new Error("disk full"); };
+    expect(() => f.picker.handleInput(" ")).not.toThrow();
+    expect(f.state.selected).toHaveLength(1);
+    expect(f.text().includes("Selection count not saved: disk full")).toBe(throws);
+    f.picker.dispose();
+  });
+
+  it("ranks across groups after refresh without moving the active selection or reserving heading rows", async () => {
+    const f = fixture(); await Promise.resolve();
+    expect(f.picker.preferredHeight(1)).toBe(5);
     f.picker.handleInput("\x1b[B");
     f.library({ entries: [first, second], errors: {}, usage: { "project:first": 4, "global:second": 1 } });
     await f.picker.refresh();
     expect(f.text()).toContain(`› [ ] ${first.name}`);
     expect(f.text().indexOf(first.name)).toBeLessThan(f.text().indexOf(second.name));
+    expect(f.picker.preferredHeight(1)).toBe(3);
+    expect(f.text()).not.toMatch(/Prompt rewriting|Task requirements/);
+    f.picker.dispose();
+  });
+
+  it.each(["dark", "light"])("uses spare rows for ranked choices at the exact spacious threshold (%s)", async (theme) => {
+    const entries = Array.from({ length: 11 }, (_, i) => ({
+      ...(i % 2 ? first : second), id: `rank-${i}`, name: `Ranked ${i}`,
+    }));
+    const f = fixture(entries, [], theme); await Promise.resolve();
+    f.library({ entries, errors: {}, usage: { "project:rank-1": 4 } });
+    await f.picker.refresh();
+    const rows = f.picker.render(60, 24, true, true).map(stripVTControlCharacters);
+    expect(rows).toHaveLength(23);
+    expect(rows.filter((line) => line.includes("[ ] Ranked "))).toHaveLength(11);
+    expect(rows[1]).toContain("Ranked 1");
+    expect(rows[2]).toContain(first.metadata!.description);
+    expect(rows.join("\n")).not.toMatch(/Prompt rewriting|Task requirements/);
+    f.picker.dispose();
+  });
+
+  it("shows unavailable ranking as an advisory without hiding choices or claiming the library failed", async () => {
+    const f = fixture(); await Promise.resolve();
+    f.library({ entries: [first, second], errors: {}, usageError: "invalid usage JSON" });
+    await f.picker.refresh();
+    expect(f.text()).toContain("Ranking counts unavailable: invalid usage JSON");
+    expect(f.text()).not.toContain("Library unavailable");
+    expect(f.text(24, 2)).toContain("[ ] Rewrite");
+    f.picker.handleInput(" ");
+    expect(f.state.selected.map((entry) => entry.id)).toEqual([second.id]);
     f.picker.dispose();
   });
   it.each(["dark", "light"])("uses spare rows for preference cells, retaining compact layouts when crowded (%s)", async (themeName) => {

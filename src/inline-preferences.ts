@@ -6,8 +6,9 @@ import { selectionWindow } from "./selection-window.js";
 import { renderPreferenceRow } from "./preference-row.js";
 import { formatKeyHint } from "./key-hints.js";
 import { DelayedProgress } from "./ui/delayed-progress.js";
-import { preferenceGroup, rankPreferences, RESULT_NOTE_HINT, preferenceContentKey, preferenceKey, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
+import { RESULT_NOTE_HINT, preferenceContentKey, preferenceKey, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
   type PreferenceLibrary, type PreferenceRepository, type RevisionPreference, type SelectedPreference } from "./revision-preferences.js";
+import { preferenceListGrouping, preferenceRankingWarning, rankPreferenceChoices, recordPreferenceSelection } from "./ui/preference-list.js";
 
 export interface InlinePreferenceTarget {
   selected: SelectedPreference[];
@@ -52,8 +53,9 @@ export class InlinePreferences {
     const selected = this.target(id)?.selected ?? [];
     const entries = [...this.library.entries, ...selected.filter((entry) =>
       !this.library.entries.some((source) => preferenceKey(source) === preferenceKey(entry)))];
-    const groups = new Set(entries.map((entry) => entry.metadata?.kind ?? "unclassified"));
-    return Math.min(7, 1 + (Object.keys(this.library.errors).length ? 1 : 0) + Math.max(1, entries.length + groups.size));
+    const groups = preferenceListGrouping(entries, this.library.usage, !!this.options.simple);
+    const warningRows = Number(!!(Object.keys(this.library.errors).length || this.rankingWarning));
+    return Math.min(7, 1 + warningRows + Math.max(1, entries.length + groups.count));
   }
   get preferenceLibrary(): PreferenceLibrary { return this.library; }
   get loading(): boolean { return this.progress.active; }
@@ -124,7 +126,7 @@ export class InlinePreferences {
     const snapshots = new Map(selected.map((entry) => [preferenceKey(entry), entry]));
     const candidates = [...libraryEntries.map((entry) => snapshots.get(preferenceKey(entry)) ?? entry),
       ...selected.filter((entry) => !keys.has(preferenceKey(entry)))];
-    const entries = rankPreferences(searchPreferences(candidates, query), this.library.usage);
+    const entries = rankPreferenceChoices(searchPreferences(candidates, query), this.library.usage);
     this.cache = { selected: structuredClone(selected), query, library: this.library, entries };
     return entries;
   }
@@ -157,12 +159,15 @@ export class InlinePreferences {
     else {
       const next = existing ? selected.filter((item) => preferenceKey(item) !== key) : [...selected, selectPreference(entry)];
       this.notice = target.save?.(structuredClone(next)) ?? "";
-      if (!existing && !this.notice) void this.repository.recordSelection?.(entry).catch((error) => {
-        if (!this.disposed) {
-          this.notice = `Usage not saved: ${error instanceof Error ? error.message : "Storage error"}`;
-          this.redraw();
-        }
-      });
+      if (!existing && !this.notice) {
+        const id = this.id;
+        void recordPreferenceSelection(this.repository, entry, (message) => {
+          if (!this.disposed && this.id === id && !this.notice) {
+            this.notice = message;
+            this.redraw();
+          }
+        });
+      }
     }
   }
   toggleRow(key: string): void {
@@ -239,6 +244,7 @@ export class InlinePreferences {
     const errors = [...new Set(Object.values(this.library.errors))];
     return this.notice || (errors.length ? `Library unavailable: ${errors.join(" · ")}` : "");
   }
+  get rankingWarning(): string { return preferenceRankingWarning(this.library); }
   /** Read-only summary of the highlighted choice, independent of checked selections. */
   renderDescription(width: number, height: number, showName = true): string[] {
     if (this.disposed || !this.active || width < 1 || height < (showName ? 2 : 1) || this.id === undefined) return [];
@@ -302,7 +308,8 @@ export class InlinePreferences {
     const selectionCount = truncateToWidth(heading + muted(`${target.selected.length} selected${showLoading ? " · Loading…" : ""}`), width, "…");
     const result = simple && (height === 1 || this.document) ? [] : [selectionCount];
     const errors = [...new Set(Object.values(this.library.errors))];
-    const warning = showWarning ? this.warning : "";
+    const warning = showWarning
+      ? this.warning || (!this.document && height - result.length >= 2 ? this.rankingWarning : "") : "";
     if (warning && result.length < height) result.push(truncateToWidth(this.theme.fg("warning", `⚠ ${clean(warning)}`), width, "…"));
     else if (warning) result[0] = truncateToWidth(this.theme.fg("warning", `⚠ ${clean(warning)}`), width, "…");
     if (this.document && this.active) {
@@ -327,15 +334,14 @@ export class InlinePreferences {
     const available = height - result.length;
     // Use spare rows for larger cells only when every choice still fits. Dense
     // libraries and short panes keep the compact, neighbour-preserving window.
-    const groups = new Set(entries.map(preferenceGroup)).size;
-    const spacious = !simple && width >= 36 && height >= 24 && entries.length * 2 + groups <= available;
+    const groups = preferenceListGrouping(entries, this.library.usage, !!simple);
+    const spacious = !simple && width >= 36 && height >= 24 && entries.length * 2 + groups.count <= available;
     // A wide host already owns descriptions in its reference column. Its larger
     // cells use whitespace instead of duplicating that reference content.
     const description = showDescription && !spacious
       ? this.renderDescription(width, Math.max(0, Math.min(4, Math.floor(available / 2), available - 4)), false) : [];
     const count = Math.max(0, available - description.length - (spacious ? entries.length : 0));
-    const window = selectionWindow(entries.length, position.index, count, position.top,
-      simple || Object.keys(this.library.usage ?? {}).length ? undefined : (index) => preferenceGroup(entries[index]!), 0, position.direction);
+    const window = selectionWindow(entries.length, position.index, count, position.top, groups.group, 0, position.direction);
     position.top = window.start;
     this.viewport = Math.max(1, window.end - window.start);
     const groupHeading = (label: string) => this.theme.fg("text", this.theme.bold(clean(label)));

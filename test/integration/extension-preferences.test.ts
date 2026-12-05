@@ -2,9 +2,10 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BUILTIN_PREFERENCES, PreferenceStore } from "../../src/preference-store.js";
+import { PreferenceUsageFile } from "../../src/preference-usage.js";
 import * as preferences from "../../src/revision-preferences.js";
 import { extensionHarnessEnvironment, findPreference, refinement, shortcut, trigger } from "../support/extension-harness.js";
-import { flushPromises } from "../support/helpers.js";
+import { deferred, flushPromises } from "../support/helpers.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
 
@@ -570,6 +571,53 @@ describe("explicit candidate revision", () => {
     const history = JSON.parse(await readFile(`${h.context.sessionManager.getSessionFile()}.prompt-refine.json`, "utf8"));
     expect(history.records[0]).toMatchObject({ draft: original, editingInstruction: `Saved editing requirements (manually selected):\n${entry.body}` });
     expect(history.records[0]).not.toHaveProperty("preferences");
+  });
+
+  it("waits for an already accepted selection count on shutdown, without submitting the draft", async () => {
+    const h = await makeHarness();
+    const store = new PreferenceStore(h.agentDir, h.context.cwd);
+    const entry = await store.save("global", { name: "Shutdown count", body: "Keep this selected." });
+    const started = deferred<void>(), release = deferred<void>();
+    const increment = PreferenceUsageFile.prototype.increment;
+    const delayed = vi.spyOn(PreferenceUsageFile.prototype, "increment").mockImplementationOnce(async function (this: PreferenceUsageFile, key) {
+      started.resolve();
+      await release.promise;
+      return increment.call(this, key);
+    });
+    let shutdown: Promise<unknown> | undefined;
+    try {
+      h.holdPanel();
+      const view = h.command("", h.context);
+      h.panelInput("n"); h.panelInput("Unsent text"); h.panelInput("\x13"); h.panelInput("p");
+      await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("[ ] Shutdown count"));
+      findPreference(h, entry.name);
+      h.panelInput(" ");
+      expect(h.panelLines().join("\n")).toContain("[x] Shutdown count");
+      await started.promise;
+
+      let stopped = false;
+      shutdown = Promise.resolve(h.handlers.get("session_shutdown")![0]!({ type: "session_shutdown" }, h.context));
+      void shutdown.then(() => { stopped = true; });
+      await view;
+      await flushPromises();
+      expect(stopped).toBe(false);
+      release.resolve();
+      await shutdown;
+      expect((await store.load()).usage).toEqual({ [`global:${entry.id}`]: 1 });
+      expect(h.complete).not.toHaveBeenCalled();
+    } finally {
+      release.resolve();
+      await shutdown;
+      delayed.mockRestore();
+    }
+  });
+
+  it("does not broadcast a ranking read failure as a startup Preferences warning", async () => {
+    const h = await makeHarness();
+    await writeFile(join(h.agentDir, "prompt-refine-preference-usage.json"), "invalid counts");
+    h.notifications.length = 0;
+    await h.reload();
+    expect(h.notifications.join("\n")).not.toMatch(/Preferences:|usage JSON/);
   });
 
   it("uses typed rewrites only after explicit selection and never inherits them on a new original", async () => {

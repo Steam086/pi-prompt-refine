@@ -11,7 +11,8 @@ import type { SessionPreferenceChange, SessionPreferenceTarget } from "./app/ses
 import { DelayedProgress } from "./ui/delayed-progress.js";
 import { PreferenceDefaultsView } from "./ui/preference-defaults-view.js";
 import { PreferenceClicks, preferenceHeading, preferencePanes, preferenceTabWidth } from "./ui/preference-navigation.js";
-import { preferenceGroup, rankPreferences, RESULT_NOTE_HINT, composeRevision, preferenceContentKey, preferenceKey, preferenceSelectionLabel,
+import { preferenceListGrouping, preferenceRankingWarning, rankPreferenceChoices, recordPreferenceSelection } from "./ui/preference-list.js";
+import { preferenceGroup, RESULT_NOTE_HINT, composeRevision, preferenceContentKey, preferenceKey, preferenceSelectionLabel,
   preferenceValidationIssue, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
   type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference, type SelectedPreference } from "./revision-preferences.js";
 
@@ -175,7 +176,7 @@ export class PreferencePanel {
     // Selected snapshots are audited in composeRevision order, never search rank.
     const matchedKeys = new Set(matches.map(preferenceKey));
     const entries = this.selectedOnly ? this.selected.filter((entry) => matchedKeys.has(preferenceKey(entry)))
-      : rankPreferences(matches, this.library.usage);
+      : rankPreferenceChoices(matches, this.library.usage);
     this.entriesCache = { query, version: this.contentVersion, entries };
     return entries;
   }
@@ -277,8 +278,8 @@ export class PreferencePanel {
     else if (this.updateSelection([...this.selected, selectPreference(entry)])) this.recordSelection(entry);
   }
   private recordSelection(entry: RevisionPreference): void {
-    void this.repository.recordSelection?.(entry).catch((error) => {
-      if (!this.disposed) { this.setNotice(`Usage not saved: ${this.error(error)}`, "warning"); this.redraw(); }
+    void recordPreferenceSelection(this.repository, entry, (message) => {
+      if (!this.disposed) { this.setNotice(message, "warning"); this.redraw(); }
     });
   }
   private switchDefaults(): void {
@@ -779,6 +780,7 @@ export class PreferencePanel {
     }
     let subtitle = "";
     let subtitleColor: DocumentPart["color"] = "muted";
+    let rankingAdvisory = false;
     let renderBody: (height: number) => string[];
     const back: KeyHint = ["Esc", "Back"];
     let hints: KeyHint[];
@@ -833,20 +835,20 @@ export class PreferencePanel {
       }
       renderBody = (h) => {
         const pinFeedback = !quick && !audit && h >= 6;
-        const statusRows = !quick && (subtitle || pinFeedback) ? [feedback] : [];
+        const statusRows = !quick && (pinFeedback || subtitle && (!rankingAdvisory || h >= 3)) ? [feedback] : [];
         const height = h - statusRows.length;
         const before = pinFeedback ? [] : statusRows;
         const after = pinFeedback ? statusRows : [];
         const room = height >= 3;
-        const showFeedback = quick && !!subtitle;
+        const showFeedback = quick && !!subtitle && (!rankingAdvisory || height > 3);
         const showSummary = room && (height > 3 || entries.length <= 1 || showFeedback);
         const listHeaderHeight = Number(room) + Number(showSummary);
         const panes = preferencePanes(w, height, quick, this.theme);
         const { leftWidth, rightWidth } = panes;
         const available = Math.max(1, height - listHeaderHeight);
         const search = [this.textField(this.search, "Search:", leftWidth, searching, true)];
-        const window = selectionWindow(entries.length, this.index, available, this.top,
-          this.selectedOnly || quick || Object.keys(this.library.usage ?? {}).length ? undefined : (index) => preferenceGroup(entries[index]!), !quick && available >= 10 ? 1 : 0, this.navigationDirection);
+        const { group } = preferenceListGrouping(entries, this.library.usage, this.selectedOnly || quick);
+        const window = selectionWindow(entries.length, this.index, available, this.top, group, !quick && available >= 10 ? 1 : 0, this.navigationDirection);
         this.top = window.start;
         const rows = window.rows;
         this.viewport = Math.max(1, rows.filter((row) => typeof row === "number").length);
@@ -883,7 +885,7 @@ export class PreferencePanel {
         }
         if (!room) {
           const cramped = searching ? search : list;
-          if (quick && subtitle && (!cramped.length || height >= 2)) cramped.push(truncateToWidth(feedback, w, "…"));
+          if (showFeedback && (!cramped.length || height >= 2)) cramped.push(truncateToWidth(feedback, w, "…"));
           return [...before, ...cramped.slice(0, Math.max(1, height)), ...after];
         }
         const entry = entries[this.index];
@@ -905,18 +907,21 @@ export class PreferencePanel {
         subtitle = `Too many selected · limit ${PREFERENCE_SELECTION_LIMIT}`; subtitleColor = "warning";
       } else if (selectable && this.requirementsChars > this.maxChars) {
         subtitle = `Too long · ${this.requirementsChars}/${this.maxChars} chars`; subtitleColor = "warning";
+      } else if (!this.selectedOnly && this.library.usageError) {
+        subtitle = preferenceRankingWarning(this.library); subtitleColor = "warning"; rankingAdvisory = true;
       }
     }
-    if (this.loading || this.progress.visible) { subtitle = "Working…"; subtitleColor = "muted"; }
-    else if (this.notice && (this.noticeColor !== "muted" || subtitleColor === "muted")) {
+    if (this.loading || this.progress.visible) { subtitle = "Working…"; subtitleColor = "muted"; rankingAdvisory = false; }
+    else if (this.notice && (this.noticeColor !== "muted" || subtitleColor === "muted" || rankingAdvisory)) {
       subtitleColor = this.noticeColor;
       subtitle = this.notice;
+      rankingAdvisory = false;
     }
     const severe = subtitleColor !== "muted";
     const feedback = this.theme.fg(subtitleColor, clean(`${severe ? "⚠ " : ""}${subtitle}`));
     let headline = heading(clean(title));
     const bodyRoom = layout.height - layout.topSeparatorHeight - layout.separatorHeight - Number(layout.headerHeight > 0);
-    const actions = page.kind === "list" && severe && bodyRoom < 3 ? "" : fittingKeyHints(hints, w, this.theme, w < 30 && hints.every(([, label]) => !label) ? " " : " · ");
+    const actions = page.kind === "list" && severe && !rankingAdvisory && bodyRoom < 3 ? "" : fittingKeyHints(hints, w, this.theme, w < 30 && hints.every(([, label]) => !label) ? " " : " · ");
     if (page.kind === "list") headline = libraryHeading(libraryTitle, false);
     const formFeedback = (page.kind === "form" || page.kind === "temporary") && !!subtitle;
     const chrome = panelHeader(layout, [formFeedback && layout.headerHeight === 1 ? feedback : headline,

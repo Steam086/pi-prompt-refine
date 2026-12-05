@@ -2,13 +2,12 @@ import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ConfigReader, OptimizationPromptConfig } from "../config.js";
 import { REFINE_SYSTEM_PROMPT } from "../context.js";
-import type { PreferenceStore } from "../preference-store.js";
 import type { RefineController } from "../controller.js";
 import type { RefineRequestInput, TriggerResult } from "../request-types.js";
 import type { HistoryStorageStatus } from "../history-store.js";
 import type { TuiOperations } from "../adapters/tui-operations.js";
 import type { RefineWorkspace } from "../workspace.js";
-import type { RevisionDraft } from "../revision-preferences.js";
+import type { PreferenceRepository, RevisionDraft } from "../revision-preferences.js";
 import type { TaskPanelActions, TaskPanelPosition } from "../task-panel.js";
 import type { createRequestFlows } from "./request-flows.js";
 import type { createConfigService, OptimizationPromptChange } from "./config-service.js";
@@ -35,7 +34,7 @@ interface WorkspaceActionsDependencies {
   registeredModels(ctx: ExtensionContext): ReturnType<ExtensionContext["modelRegistry"]["getAvailable"]>;
   showOptimizerQuota(): boolean;
   notify: Notify;
-  preferenceRepository(ctx: ExtensionContext): PreferenceStore;
+  preferenceRepository(ctx: ExtensionContext): PreferenceRepository;
   sessionPreferences: SessionPreferences;
 }
 interface WorkspaceMount {

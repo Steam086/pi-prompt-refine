@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -28,11 +29,6 @@ describe("revision preference snapshots", () => {
     expect(selected.sourceBody).toBe("  Keep\t中文\n");
     expect(entry.body).toBe("changed later");
   });
-  it("searches body but ranks names first without mutating the library", () => {
-    const entries = ["other", "中文 name", "last"].map((name, i) => ({ id: `${i}`, name, body: "中文", version: 1, scope: "global" as const }));
-    expect(searchPreferences(entries, "中文").map((entry) => entry.id)).toEqual(["1", "0", "2"]);
-    expect(entries.map((entry) => entry.id)).toEqual(["0", "1", "2"]);
-  });
 });
 
 describe("preference persistence", () => {
@@ -51,15 +47,91 @@ describe("preference persistence", () => {
     expect((await stat(join(f.agent, "prompt-refine-preference-usage.json"))).mode & 0o777).toBe(0o600);
   });
 
-  it("preserves invalid usage files and still loads the library", async () => {
+  it("keeps library and defaults usable when the usage file cannot be read, and preserves the original", async () => {
     const f = await setup();
     const entry = await f.store.save("global", { name: "A", body: "B" });
     const path = join(f.agent, "prompt-refine-preference-usage.json");
-    await writeFile(path, "invalid");
-    const library = await f.store.load();
-    expect(library.entries).toEqual([entry]); expect(library.errors.usage).toBeTruthy();
-    await expect(f.store.recordSelection(entry)).rejects.toThrow();
-    expect(await readFile(path, "utf8")).toBe("invalid");
+    for (const content of ["invalid", '{"version":2,"counts":{}}', '{"version":1,"counts":[]}', " ".repeat(PREFERENCE_MAX_BYTES + 1)]) {
+      await writeFile(path, content);
+      const library = await f.store.setGlobalDefault(entry, true);
+      expect(library).toMatchObject({ entries: [entry], errors: {}, globalDefaults: [`global:${entry.id}`],
+        usageError: expect.stringContaining(path) });
+      expect(library.usage).toBeUndefined();
+      expect(f.store.getDefaultPreferences()).toMatchObject([{ id: entry.id }]);
+      await expect(f.store.recordSelection(entry)).rejects.toThrow("reset ranking");
+      expect(await readFile(path, "utf8")).toBe(content);
+    }
+    const target = join(f.agent, "target.json");
+    await rm(path);
+    await writeFile(target, '{"version":1,"counts":{}}');
+    await symlink(target, path);
+    expect((await f.store.load()).usageError).toBeTruthy();
+    await expect(f.store.recordSelection(entry)).rejects.toMatchObject({ code: "ELOOP" });
+    expect(await readFile(target, "utf8")).toBe('{"version":1,"counts":{}}');
+  });
+
+  it("reads valid counts beside invalid rows, and only cleans the file on an explicit count write", async () => {
+    const f = await setup();
+    const first = await f.store.save("global", { name: "First", body: "A" });
+    const second = await f.store.save("global", { name: "Second", body: "B" });
+    const firstKey = `global:${first.id}`, secondKey = `global:${second.id}`;
+    const path = join(f.agent, "prompt-refine-preference-usage.json");
+    const original = JSON.stringify({ version: 1, counts: { "builtin:some_id": 3, [firstKey]: 7, [secondKey]: -1,
+      "project:not-hashed": 2, "global:unsafe": Number.MAX_SAFE_INTEGER + 1, "global:fractional": 1.5,
+      "global:string": "3", "builtin:saturated": Number.MAX_SAFE_INTEGER } });
+    await writeFile(path, original);
+    expect(await f.store.load()).toEqual({ entries: [first, second], errors: {}, usage: { [firstKey]: 7 } });
+    expect(await readFile(path, "utf8")).toBe(original);
+    const pending = f.store.recordSelection(second);
+    // Loading in the same repository must see the registered write without awaiting it at the call site.
+    expect((await f.store.load()).usage).toEqual({ [firstKey]: 7, [secondKey]: 1 });
+    await pending;
+    await f.store.recordSelection({ scope: "builtin", id: "saturated", version: 1, name: "Full", body: "C" });
+    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
+      version: 1, counts: { [firstKey]: 7, [secondKey]: 1, "builtin:saturated": Number.MAX_SAFE_INTEGER },
+    });
+  });
+
+  it("trims an at-limit v1 ledger by recency and scope without dropping other projects wholesale", async () => {
+    const f = await setup();
+    const shared = await f.store.save("global", { name: "Shared", body: "A" });
+    const project = await f.store.save("project", { name: "Local", body: "B" });
+    const partition = createHash("sha256").update(await realpath(f.cwd)).digest("hex");
+    const localKey = `project-${partition}:${project.id}`, sharedKey = `global:${shared.id}`;
+    const obsolete = Array.from({ length: 4700 }, (_, i) => [`project-${"a".repeat(64)}:${String(i).padStart(80, "x")}`, 1] as const);
+    const oldShared = Array.from({ length: 1024 }, (_, i) => [`builtin:old-${i}`, 1] as const);
+    const anotherProject = `project-${"b".repeat(64)}:separate`;
+    const path = join(f.agent, "prompt-refine-preference-usage.json");
+    const legacy = JSON.stringify({ version: 1, counts: Object.fromEntries([
+      [localKey, 5], ...obsolete, [anotherProject, 9], ...oldShared, [sharedKey, 7],
+    ]) }, null, 2);
+    await writeFile(path, legacy.padEnd(PREFERENCE_MAX_BYTES, " "));
+    expect((await f.store.load()).usage).toEqual({ [`project:${project.id}`]: 5, [sharedKey]: 7 });
+    expect((await stat(path)).size).toBe(PREFERENCE_MAX_BYTES);
+
+    await f.store.recordSelection(project);
+    const counts = JSON.parse(await readFile(path, "utf8")).counts as Record<string, number>;
+    expect(Object.keys(counts).filter((key) => key.startsWith("project-"))).toHaveLength(3072);
+    expect(Object.keys(counts).filter((key) => !key.startsWith("project-"))).toHaveLength(1024);
+    expect(counts).toMatchObject({ [localKey]: 6, [sharedKey]: 7, [anotherProject]: 9, [obsolete.at(-1)![0]]: 1 });
+    expect(counts).not.toHaveProperty(obsolete[0]![0]);
+    expect(counts).not.toHaveProperty(oldShared[0]![0]);
+    expect((await stat(path)).size).toBeLessThan(PREFERENCE_MAX_BYTES);
+  });
+
+  it("diagnoses and preserves a residual usage lock until the user can safely remove it", async () => {
+    const f = await setup();
+    const entry = await f.store.save("global", { name: "A", body: "B" });
+    await f.store.recordSelection(entry);
+    const lock = join(f.agent, "prompt-refine-preference-usage.json.lock");
+    const selection = `global:${entry.id}`;
+    await writeFile(lock, "writer");
+    await expect(f.store.recordSelection(entry)).rejects.toThrow(`remove ${lock} only after confirming no writer is active`);
+    expect(await readFile(lock, "utf8")).toBe("writer");
+    expect((await f.store.load()).usage).toEqual({ [selection]: 1 });
+    await rm(lock);
+    await f.store.recordSelection(entry);
+    expect((await f.store.load()).usage).toEqual({ [selection]: 2 });
   });
   it("isolates cwd libraries, shares global entries, and resolves cwd symlinks", async () => {
     const f = await setup();

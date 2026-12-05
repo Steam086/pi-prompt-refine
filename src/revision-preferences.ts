@@ -30,13 +30,14 @@ export interface RevisionDraft {
 export interface ProjectPreferenceOverride { key: string; enabled: boolean }
 export interface PreferenceLibrary {
   entries: RevisionPreference[];
-  errors: Partial<Record<RevisionPreference["scope"] | "projectDefaults" | "globalDefaults" | "usage", string>>;
-  usage?: Record<string, number>;
+  errors: Partial<Record<RevisionPreference["scope"] | "projectDefaults" | "globalDefaults", string>>;
+  usage?: Readonly<Record<string, number>>;
+  usageError?: string;
   globalDefaults?: string[];
   projectOverrides?: ProjectPreferenceOverride[];
 }
 export interface PreferenceRepository {
-  load(): Promise<PreferenceLibrary>;
+  load(options?: { initializeStarters?: boolean }): Promise<PreferenceLibrary>;
   save(scope: PreferenceScope, value: PreferenceValue, expected?: RevisionPreference): Promise<RevisionPreference>;
   remove(expected: RevisionPreference): Promise<void>;
   recordSelection?(entry: RevisionPreference): Promise<void>;
@@ -73,9 +74,14 @@ export function promptInstructions(selected: readonly SelectedPreference[], free
 export function preferenceKey(entry: Pick<RevisionPreference, "id" | "scope">): string {
   return `${entry.scope}:${entry.id}`;
 }
-export function rankPreferences(entries: RevisionPreference[], usage?: Record<string, number>): RevisionPreference[] {
-  return entries.sort((a, b) => (usage?.[preferenceKey(b)] ?? 0) - (usage?.[preferenceKey(a)] ?? 0) ||
-    preferenceGroupOrder(a) - preferenceGroupOrder(b));
+export function isPreferenceId(id: unknown): id is string {
+  return typeof id === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(id);
+}
+export function parsePreferenceKey(key: string): Pick<RevisionPreference, "scope" | "id"> | undefined {
+  const separator = key.indexOf(":");
+  if (separator < 0) return undefined;
+  const scope = key.slice(0, separator), id = key.slice(separator + 1);
+  if ((scope === "project" || scope === "global" || scope === "builtin") && isPreferenceId(id)) return { scope, id };
 }
 export function preferenceContentKey(entry: Pick<RevisionPreference, "body" | "metadata">): string {
   return JSON.stringify([entry.metadata?.kind, entry.body]);

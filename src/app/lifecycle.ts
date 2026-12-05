@@ -3,7 +3,7 @@ import type { ConfigReader, loadConfig } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { Candidate } from "../request-types.js";
 import { HistoryStore, historyPath, type HistoryStorageStatus } from "../history-store.js";
-import type { PreferenceStore } from "../preference-store.js";
+import type { PreferenceRepository } from "../revision-preferences.js";
 import type { Notify } from "./contracts.js";
 
 interface LifecycleDependencies {
@@ -17,7 +17,7 @@ interface LifecycleDependencies {
   closePreview(): void;
   refreshPreview(): void;
   clearContextJobs(): void;
-  preferenceRepository(ctx: ExtensionContext): PreferenceStore;
+  preferenceRepository(ctx: ExtensionContext): Pick<PreferenceRepository, "load">;
   getSessionName: ExtensionAPI["getSessionName"];
   setSessionName: ExtensionAPI["setSessionName"];
   notify: Notify;
