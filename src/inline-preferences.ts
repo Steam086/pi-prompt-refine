@@ -6,7 +6,7 @@ import { selectionWindow } from "./selection-window.js";
 import { renderPreferenceRow } from "./preference-row.js";
 import { formatKeyHint } from "./key-hints.js";
 import { DelayedProgress } from "./ui/delayed-progress.js";
-import { preferenceGroup, preferenceGroupOrder, RESULT_NOTE_HINT, preferenceContentKey, preferenceKey, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
+import { preferenceGroup, rankPreferences, RESULT_NOTE_HINT, preferenceContentKey, preferenceKey, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
   type PreferenceLibrary, type PreferenceRepository, type RevisionPreference, type SelectedPreference } from "./revision-preferences.js";
 
 export interface InlinePreferenceTarget {
@@ -124,7 +124,7 @@ export class InlinePreferences {
     const snapshots = new Map(selected.map((entry) => [preferenceKey(entry), entry]));
     const candidates = [...libraryEntries.map((entry) => snapshots.get(preferenceKey(entry)) ?? entry),
       ...selected.filter((entry) => !keys.has(preferenceKey(entry)))];
-    const entries = searchPreferences(candidates, query).sort((a, b) => preferenceGroupOrder(a) - preferenceGroupOrder(b));
+    const entries = rankPreferences(searchPreferences(candidates, query), this.library.usage);
     this.cache = { selected: structuredClone(selected), query, library: this.library, entries };
     return entries;
   }
@@ -157,6 +157,12 @@ export class InlinePreferences {
     else {
       const next = existing ? selected.filter((item) => preferenceKey(item) !== key) : [...selected, selectPreference(entry)];
       this.notice = target.save?.(structuredClone(next)) ?? "";
+      if (!existing && !this.notice) void this.repository.recordSelection?.(entry).catch((error) => {
+        if (!this.disposed) {
+          this.notice = `Usage not saved: ${error instanceof Error ? error.message : "Storage error"}`;
+          this.redraw();
+        }
+      });
     }
   }
   toggleRow(key: string): void {
@@ -202,7 +208,9 @@ export class InlinePreferences {
       const delta = key === "up" ? -1 : key === "down" ? 1 : key === "pageup" ? -this.viewport : key === "pagedown" ? this.viewport : 0;
       if (delta || key === "home" || key === "end") {
         position.direction = key === "home" ? -1 : key === "end" ? 1 : Math.sign(delta);
-        position.index = key === "home" ? 0 : key === "end" ? Math.max(0, entries.length - 1) : Math.max(0, Math.min(entries.length - 1, position.index + delta));
+        position.index = key === "home" ? 0 : key === "end" ? Math.max(0, entries.length - 1)
+          : (key === "up" || key === "down") && entries.length ? (position.index + delta + entries.length) % entries.length
+          : Math.max(0, Math.min(entries.length - 1, position.index + delta));
         position.key = entries[position.index] && preferenceKey(entries[position.index]!);
       } else if (entry && key === "space") this.toggle(entry, target);
       else if (entry && key === "o") {
@@ -327,7 +335,7 @@ export class InlinePreferences {
       ? this.renderDescription(width, Math.max(0, Math.min(4, Math.floor(available / 2), available - 4)), false) : [];
     const count = Math.max(0, available - description.length - (spacious ? entries.length : 0));
     const window = selectionWindow(entries.length, position.index, count, position.top,
-      simple ? undefined : (index) => preferenceGroup(entries[index]!), 0, position.direction);
+      simple || Object.keys(this.library.usage ?? {}).length ? undefined : (index) => preferenceGroup(entries[index]!), 0, position.direction);
     position.top = window.start;
     this.viewport = Math.max(1, window.end - window.start);
     const groupHeading = (label: string) => this.theme.fg("text", this.theme.bold(clean(label)));

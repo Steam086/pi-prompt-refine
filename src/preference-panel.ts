@@ -11,7 +11,7 @@ import type { SessionPreferenceChange, SessionPreferenceTarget } from "./app/ses
 import { DelayedProgress } from "./ui/delayed-progress.js";
 import { PreferenceDefaultsView } from "./ui/preference-defaults-view.js";
 import { PreferenceClicks, preferenceHeading, preferencePanes, preferenceTabWidth } from "./ui/preference-navigation.js";
-import { preferenceGroup, preferenceGroupOrder, RESULT_NOTE_HINT, composeRevision, preferenceContentKey, preferenceKey, preferenceSelectionLabel,
+import { preferenceGroup, rankPreferences, RESULT_NOTE_HINT, composeRevision, preferenceContentKey, preferenceKey, preferenceSelectionLabel,
   preferenceValidationIssue, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
   type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference, type SelectedPreference } from "./revision-preferences.js";
 
@@ -175,7 +175,7 @@ export class PreferencePanel {
     // Selected snapshots are audited in composeRevision order, never search rank.
     const matchedKeys = new Set(matches.map(preferenceKey));
     const entries = this.selectedOnly ? this.selected.filter((entry) => matchedKeys.has(preferenceKey(entry)))
-      : matches.sort((a, b) => preferenceGroupOrder(a) - preferenceGroupOrder(b));
+      : rankPreferences(matches, this.library.usage);
     this.entriesCache = { query, version: this.contentVersion, entries };
     return entries;
   }
@@ -270,10 +270,16 @@ export class PreferencePanel {
       this.setNotice("Library entry unavailable or deleted; no selection applied.", "warning");
     } else if (index < 0 && this.selected.some((item) => preferenceContentKey(item) === preferenceContentKey(entry))) {
       this.setNotice("Same requirements already selected. Use Selected only (s) to inspect or remove them.", "warning");
-    } else if (this.actions.session) this.changeSessionSelection({ kind: "set", key: preferenceKey(entry), enabled: index < 0 });
-    else if (index >= 0) this.updateSelection(this.selected.filter((_, i) => i !== index));
+    } else if (this.actions.session) {
+      if (this.changeSessionSelection({ kind: "set", key: preferenceKey(entry), enabled: index < 0 }) && index < 0) this.recordSelection(entry);
+    } else if (index >= 0) this.updateSelection(this.selected.filter((_, i) => i !== index));
     else if (this.selected.length >= PREFERENCE_SELECTION_LIMIT) this.setNotice(`Select at most ${PREFERENCE_SELECTION_LIMIT} preferences for one ${this.choosingRefinement ? "refinement" : "revision"}.`, "warning");
-    else this.updateSelection([...this.selected, selectPreference(entry)]);
+    else if (this.updateSelection([...this.selected, selectPreference(entry)])) this.recordSelection(entry);
+  }
+  private recordSelection(entry: RevisionPreference): void {
+    void this.repository.recordSelection?.(entry).catch((error) => {
+      if (!this.disposed) { this.setNotice(`Usage not saved: ${this.error(error)}`, "warning"); this.redraw(); }
+    });
   }
   private switchDefaults(): void {
     if (!this.canOpenDefaults || this.loading || this.progress.active || this.defaults.saving) return;
@@ -840,7 +846,7 @@ export class PreferencePanel {
         const available = Math.max(1, height - listHeaderHeight);
         const search = [this.textField(this.search, "Search:", leftWidth, searching, true)];
         const window = selectionWindow(entries.length, this.index, available, this.top,
-          this.selectedOnly || quick ? undefined : (index) => preferenceGroup(entries[index]!), !quick && available >= 10 ? 1 : 0, this.navigationDirection);
+          this.selectedOnly || quick || Object.keys(this.library.usage ?? {}).length ? undefined : (index) => preferenceGroup(entries[index]!), !quick && available >= 10 ? 1 : 0, this.navigationDirection);
         this.top = window.start;
         const rows = window.rows;
         this.viewport = Math.max(1, rows.filter((row) => typeof row === "number").length);

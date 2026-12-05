@@ -29,10 +29,45 @@ function fixture(entries = [first, second], selected: SelectedPreference[] = [],
   picker.focused = true; picker.setTarget(1, true);
   const render = (width = 60, height = 10) => picker.render(width, height);
   const text = (width = 60, height = 10) => stripVTControlCharacters(render(width, height).join("\n"));
-  return { picker, state, save, load, theme, redraw, render, text, library: (value: PreferenceLibrary) => { library = value; } };
+  return { picker, state, save, load, repository, theme, redraw, render, text, library: (value: PreferenceLibrary) => { library = value; } };
 }
 
 describe("inline Unsent preferences", () => {
+  it("wraps navigation, including filtered and empty lists", async () => {
+    const f = fixture(); await Promise.resolve();
+    f.picker.handleInput("\x1b[A"); expect(f.text()).toContain(`› [ ] ${first.name}`);
+    f.picker.handleInput("\x1b[B"); expect(f.text()).toContain(`› [ ] ${second.name}`);
+    f.picker.handleInput("/"); f.picker.handleInput("Rewrite"); f.picker.handleInput("\r");
+    f.picker.handleInput("\x1b[A"); f.picker.handleInput("\x1b[B"); expect(f.text()).toContain(`› [ ] ${second.name}`);
+    f.picker.handleInput("/"); f.picker.handleInput("missing"); f.picker.handleInput("\r");
+    f.picker.handleInput("\x1b[A"); f.picker.handleInput("\x1b[B"); expect(f.text()).toContain("No matches");
+    f.picker.dispose();
+  });
+
+  it("records only successful selections and reports write failures", async () => {
+    const f = fixture(); await Promise.resolve();
+    const record = vi.fn(async () => {});
+    f.repository.recordSelection = record;
+    f.save.mockReturnValueOnce("Rejected");
+    f.picker.handleInput(" "); expect(record).not.toHaveBeenCalled();
+    f.picker.handleInput(" "); expect(record).toHaveBeenCalledOnce();
+    f.picker.handleInput(" "); expect(record).toHaveBeenCalledOnce();
+    record.mockRejectedValueOnce(new Error("disk full"));
+    f.picker.handleInput(" ");
+    await vi.waitFor(() => expect(f.text()).toContain("Usage not saved: disk full"));
+    expect(f.state.selected).toHaveLength(1);
+    f.picker.dispose();
+  });
+
+  it("ranks across groups after refresh without moving the active selection", async () => {
+    const f = fixture(); await Promise.resolve();
+    f.picker.handleInput("\x1b[B");
+    f.library({ entries: [first, second], errors: {}, usage: { "project:first": 4, "global:second": 1 } });
+    await f.picker.refresh();
+    expect(f.text()).toContain(`› [ ] ${first.name}`);
+    expect(f.text().indexOf(first.name)).toBeLessThan(f.text().indexOf(second.name));
+    f.picker.dispose();
+  });
   it.each(["dark", "light"])("uses spare rows for preference cells, retaining compact layouts when crowded (%s)", async (themeName) => {
     const entry = { ...second, metadata: { ...second.metadata!, description: "Summary 中文😀\x1b[2J **literal**" } };
     const f = fixture([first, entry], [], themeName); await Promise.resolve();
@@ -119,7 +154,7 @@ describe("inline Unsent preferences", () => {
         expect(f.render(width!, height!)).toEqual(frame);
         f.picker.handleInput("\x1b[B");
       }
-      for (let i = entries.length - 2; i >= 0; i--) {
+      for (let i = entries.length - 1; i >= 0; i--) {
         f.picker.handleInput("\x1b[A");
         const plain = f.text(width!, height!);
         expect(plain).toContain(`› [ ] ${entries[i]!.name}`);

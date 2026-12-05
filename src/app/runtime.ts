@@ -278,7 +278,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
       async shutdown(ctx: ExtensionContext) {
         lifecycleSequence++;
         invalidateBinding();
-        await Promise.all([lifecycle.shutdown(ctx), configuration.flush()]);
+        await Promise.all([lifecycle.shutdown(ctx), configuration.flush(), ...[...preferenceStores.values()].map((store) => store.flushUsage())]);
         if (progressTimer) clearInterval(progressTimer);
         progressTimer = undefined;
         events.clear();

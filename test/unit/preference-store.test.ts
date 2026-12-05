@@ -36,6 +36,31 @@ describe("revision preference snapshots", () => {
 });
 
 describe("preference persistence", () => {
+  it("persists usage globally, isolates project identities and serializes concurrent selections", async () => {
+    const f = await setup();
+    const global = await f.store.save("global", { name: "Global", body: "G" });
+    const project = await f.store.save("project", { name: "Project", body: "P" });
+    const peer = new PreferenceStore(f.agent, f.cwd);
+    await Promise.all([f.store.recordSelection(global), peer.recordSelection(global), peer.recordSelection(project)]);
+    expect((await new PreferenceStore(f.agent, f.cwd).load()).usage).toEqual({ [`global:${global.id}`]: 2, [`project:${project.id}`]: 1 });
+    const other = join(f.dir, "other"); await mkdir(other);
+    const otherStore = new PreferenceStore(f.agent, other);
+    await mkdir(join(other, ".pi"));
+    await writeFile(join(other, ".pi", "prompt-refine-preferences.json"), await readFile(f.project));
+    expect((await otherStore.load()).usage).toEqual({ [`global:${global.id}`]: 2 });
+    expect((await stat(join(f.agent, "prompt-refine-preference-usage.json"))).mode & 0o777).toBe(0o600);
+  });
+
+  it("preserves invalid usage files and still loads the library", async () => {
+    const f = await setup();
+    const entry = await f.store.save("global", { name: "A", body: "B" });
+    const path = join(f.agent, "prompt-refine-preference-usage.json");
+    await writeFile(path, "invalid");
+    const library = await f.store.load();
+    expect(library.entries).toEqual([entry]); expect(library.errors.usage).toBeTruthy();
+    await expect(f.store.recordSelection(entry)).rejects.toThrow();
+    expect(await readFile(path, "utf8")).toBe("invalid");
+  });
   it("isolates cwd libraries, shares global entries, and resolves cwd symlinks", async () => {
     const f = await setup();
     expect(await f.store.load()).toEqual({ entries: [], errors: {} });

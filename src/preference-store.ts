@@ -1,9 +1,10 @@
 import { constants } from "node:fs";
 import { link, mkdir, open, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { metadataValidation, preferenceValidation, preferenceKey, resolvePreferenceSelection, type SelectedPreference, type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference } from "./revision-preferences.js";
 import { PreferenceDefaultsFile } from "./preference-defaults.js";
+import { PreferenceUsageFile } from "./preference-usage.js";
 
 export const BUILTIN_PREFERENCES: readonly RevisionPreference[] = [
   {
@@ -82,12 +83,34 @@ function decode(content: string, scope: PreferenceScope): RevisionPreference[] {
 export class PreferenceStore implements PreferenceRepository {
   private projectRoot?: Promise<string>;
   private catalog: PreferenceLibrary = { entries: [], errors: {} };
+  private pendingUsage = new Set<Promise<void>>();
   constructor(private readonly agentDir: string, private readonly cwd: string,
     private readonly builtins: readonly RevisionPreference[] = []) {}
 
   private async path(scope: PreferenceScope, file = "prompt-refine-preferences.json"): Promise<string> {
     const root = scope === "project" ? join(await (this.projectRoot ??= realpath(this.cwd)), ".pi") : resolve(this.agentDir);
     return join(root, file);
+  }
+
+  private usageFile(): PreferenceUsageFile {
+    return new PreferenceUsageFile(join(resolve(this.agentDir), "prompt-refine-preference-usage.json"));
+  }
+
+  private async usageKey(entry: Pick<RevisionPreference, "scope" | "id">): Promise<string> {
+    if (entry.scope !== "project") return preferenceKey(entry);
+    const root = await (this.projectRoot ??= realpath(this.cwd));
+    return `project-${createHash("sha256").update(root).digest("hex")}:${entry.id}`;
+  }
+
+  recordSelection(entry: RevisionPreference): Promise<void> {
+    const write = this.usageKey(entry).then((key) => this.usageFile().increment(key));
+    this.pendingUsage.add(write);
+    void write.then(() => this.pendingUsage.delete(write), () => this.pendingUsage.delete(write));
+    return write;
+  }
+
+  async flushUsage(): Promise<void> {
+    await Promise.allSettled(this.pendingUsage);
   }
 
   private async defaultsFile(scope: PreferenceScope): Promise<PreferenceDefaultsFile> {
@@ -115,6 +138,7 @@ export class PreferenceStore implements PreferenceRepository {
   }
 
   async load({ initializeStarters = false } = {}): Promise<PreferenceLibrary> {
+    await this.flushUsage();
     const result: PreferenceLibrary = { entries: [], errors: {} };
     for (const scope of scopes) {
       try {
@@ -135,6 +159,15 @@ export class PreferenceStore implements PreferenceRepository {
         if (missing.length) result.errors[field] = `${missing.length} ${scope} default(s) unavailable or deleted; skipped. Remove in Preferences → Defaults.`;
       } catch (error) { result.errors[field] = `${scope} defaults: ${message(error)}`; }
     }
+    try {
+      const counts = await this.usageFile().load();
+      const usage: Record<string, number> = {};
+      for (const entry of result.entries) {
+        const count = counts[await this.usageKey(entry)];
+        if (count) usage[preferenceKey(entry)] = count;
+      }
+      if (Object.keys(usage).length) result.usage = usage;
+    } catch (error) { result.errors.usage = `usage: ${message(error)}`; }
     this.catalog = structuredClone(result);
     return result;
   }

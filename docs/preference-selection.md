@@ -11,7 +11,7 @@
 | 高亮一次运行或它的原稿，按 `u` 再按 `p` | **Adopted preferences**：只读审计。选中 **Revised** 查看本次修订提交的偏好；选中原稿查看初始偏好。 |
 | Revise 中按 Preferences 快捷键（或 Tab 到 Preferences 后按 Enter） | 只修改这份修订草稿。 |
 
-在工作台的完整可编辑 Preferences 面板中，Space 立即保存并更新 `[ ]`／`[x]` 和已选计数，Enter 阅读，Esc 返回。`c` 清除当前选择，包括被筛选隐藏的项。
+在工作台的完整可编辑 Preferences 面板中，Space 立即保存并更新 `[ ]`／`[x]` 和已选计数，Enter 阅读，Esc 返回。`c` 清除当前选择，包括被筛选隐藏的项。列表的 ↑／↓ 在首尾循环。每次手动勾选成功计一次，取消勾选、默认项和浏览不计数；下次加载列表时按次数降序排列，同次数保留原有类型和搜索顺序。当前列表不会因勾选而突然移动。**Selected only** 和审计仍按快照顺序排列。
 
 在 **This draft**、**Unsent** 或 **Next run** 的 Preferences 列表按 `t` 编辑一次性改写要求。Enter 换行，Ctrl+S 保存到当前请求配置，Esc 放弃本次编辑。按 `v` 查看所选条目的类型、版本、采用来源和临时文本。保存后用原有的执行操作提交。原样重试使用原请求快照。
 
@@ -76,6 +76,6 @@ Tab 在搜索和列表之间切换，Space 保存当前选择，Enter 阅读高�
 
 ## 库文件与旧版兼容
 
-全局库位于 Pi agent 目录的 `prompt-refine-preferences.json`，项目库位于当前工作目录的 `.pi/prompt-refine-preferences.json`。全局默认和项目例外只保存条目引用。全局默认保存在 Pi agent 目录的 `prompt-refine-global-preference-defaults.json`，项目例外保存在当前项目的 `.pi/prompt-refine-preference-defaults.json`。库与会话历史独立。
+全局库位于 Pi agent 目录的 `prompt-refine-preferences.json`，项目库位于当前工作目录的 `.pi/prompt-refine-preferences.json`。全局默认和项目例外只保存条目引用。全局默认保存在 Pi agent 目录的 `prompt-refine-global-preference-defaults.json`，项目例外保存在当前项目的 `.pi/prompt-refine-preference-defaults.json`。库与会话历史独立。使用次数保存在 Pi agent 目录的 `prompt-refine-preference-usage.json`，全局及内置条目跨项目共享计数；项目条目按项目目录隔离。文件只含条目身份和次数，不含正文。写入失败不撤销选择，界面会提示。
 
 首次加载 TUI 时，没有全局库文件才会从[随包示例](../examples/prompt-refine-preferences.json)初始化。示例只翻译草稿，需手动选用。删除单个示例或保存空库后不会补回。旧版带自动匹配的有效条目按手动项读取，只有对库的显式写入才保存归一化格式。[库实现](../src/preference-store.ts) · [迁移回归](../test/unit/preference-store.test.ts)

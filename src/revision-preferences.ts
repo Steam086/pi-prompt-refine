@@ -30,7 +30,8 @@ export interface RevisionDraft {
 export interface ProjectPreferenceOverride { key: string; enabled: boolean }
 export interface PreferenceLibrary {
   entries: RevisionPreference[];
-  errors: Partial<Record<RevisionPreference["scope"] | "projectDefaults" | "globalDefaults", string>>;
+  errors: Partial<Record<RevisionPreference["scope"] | "projectDefaults" | "globalDefaults" | "usage", string>>;
+  usage?: Record<string, number>;
   globalDefaults?: string[];
   projectOverrides?: ProjectPreferenceOverride[];
 }
@@ -38,6 +39,7 @@ export interface PreferenceRepository {
   load(): Promise<PreferenceLibrary>;
   save(scope: PreferenceScope, value: PreferenceValue, expected?: RevisionPreference): Promise<RevisionPreference>;
   remove(expected: RevisionPreference): Promise<void>;
+  recordSelection?(entry: RevisionPreference): Promise<void>;
   /** Explicit On/Off persists even when it matches Global; undefined always restores inheritance. */
   setProjectDefault?(entry: RevisionPreference, enabled: boolean | undefined, options?: { explicit?: boolean }): Promise<PreferenceLibrary>;
   setGlobalDefault?(entry: RevisionPreference, enabled: boolean): Promise<PreferenceLibrary>;
@@ -70,6 +72,10 @@ export function promptInstructions(selected: readonly SelectedPreference[], free
 
 export function preferenceKey(entry: Pick<RevisionPreference, "id" | "scope">): string {
   return `${entry.scope}:${entry.id}`;
+}
+export function rankPreferences(entries: RevisionPreference[], usage?: Record<string, number>): RevisionPreference[] {
+  return entries.sort((a, b) => (usage?.[preferenceKey(b)] ?? 0) - (usage?.[preferenceKey(a)] ?? 0) ||
+    preferenceGroupOrder(a) - preferenceGroupOrder(b));
 }
 export function preferenceContentKey(entry: Pick<RevisionPreference, "body" | "metadata">): string {
   return JSON.stringify([entry.metadata?.kind, entry.body]);
