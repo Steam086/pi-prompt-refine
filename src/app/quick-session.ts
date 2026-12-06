@@ -13,6 +13,8 @@ import type { RefineWorkspace } from "../workspace.js";
 import type { PanelPlacement } from "../workspace-overlay.js";
 import type { TuiOperations } from "../adapters/tui-operations.js";
 import type { createRequestFlows } from "./request-flows.js";
+import type { createEditorActions } from "./editor-actions.js";
+import type { NativeSkill } from "./skills.js";
 
 export type QuickSelection = { kind: "task"; id: number; remembered: Map<number, number> };
 interface QuickMount {
@@ -28,6 +30,9 @@ interface QuickMount {
   operations: TuiOperations;
   check: ReturnType<typeof createRequestFlows>["checkOptimization"];
   model(id: number): void;
+  selectedSkill(task: TaskDisplayRecord): NativeSkill | undefined;
+  chooseSkill(task: TaskDisplayRecord): void;
+  acceptIntoEditor: ReturnType<typeof createEditorActions>["acceptIntoEditor"];
   shortcut: KeyId | null;
   notesMode: QuickPreviewNotes;
   fromChecklist?: boolean;
@@ -48,7 +53,7 @@ function frameOnScreen(tui: TUI, lines: readonly string[]): boolean {
 }
 
 export function mountQuick({ selection, controller, ctx, theme, placement, tui, position, workspace, run, operations,
-  check, model, shortcut, notesMode, fromChecklist = false, undoKey, close }: QuickMount) {
+  check, model, selectedSkill, chooseSkill, acceptIntoEditor, shortcut, notesMode, fromChecklist = false, undoKey, close }: QuickMount) {
   const session = controller.getSessionId();
   const round = controller.getRoundId();
   const reader = new QuickReader(notesMode !== "hidden", workspace.shortcutHelp);
@@ -93,8 +98,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
   const accept = (id: number, text: string, noteIndex?: number) => {
     if (!controller.applyResult(id)) return;
     const token = controller.getCandidateToken();
-    if (!token || !controller.acceptCandidate(token, text, true, value => ctx.ui.setEditorText(value),
-      { noteIndex, readEditor: () => ctx.ui.getEditorText() })) return;
+    if (!token || !acceptIntoEditor(ctx, token, text, true, noteIndex)) return;
     close();
     ctx.ui.notify(`${noteIndex === undefined ? "Prompt refined." : "Prompt and selected note in editor."} ${undoHint}`, "info");
   };
@@ -109,6 +113,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       if (currentSession()) ctx.ui.notify("Could not copy the result note. Press a to accept the result with this note.", "warning");
     } finally { copyingNote = false; }
   };
+  const canPickSkill = (target: TaskDisplayRecord) => target.status === "generated" || target.status === "unsent";
   const visibleFrame = (id: number) => {
     const { rows, columns } = tui.terminal;
     if (!frame || frame.rows !== rows || frame.columns !== columns || frame.version !== controller.getRunVersion(id)) return false;
@@ -155,7 +160,8 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       const { rows, columns } = tui.terminal;
       const lines = reader.render(width, rows, target, runPosition, editorChanged(target, text),
         (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0,
-        theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun, useDraftHeight });
+        theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun, useDraftHeight,
+          skill: canPickSkill(target) ? { name: selectedSkill(target)?.name } : undefined });
       frame = reader.acceptVisible || reader.copyVisible || reader.confirmationVisible
         ? { rows, columns, lines, version: controller.getRunVersion(id), accept: reader.acceptVisible, copy: reader.copyVisible } : undefined;
       return lines;
@@ -231,6 +237,9 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         if (editorChanged(target, text)) {
           ask(id, { action: "replace", text: "Replace editor? The current text differs from the original prompt." }, text, noteIndex);
         } else accept(id, text, noteIndex);
+      } else if (key === "s" && canPickSkill(target) && !isKeyRepeat(data)) {
+        frame = undefined;
+        chooseSkill(target);
       } else if (noteIndex !== undefined) {
         if (key === "v") focusNote();
         else if (key === "enter" && frame?.copy && !copyingNote && !isKeyRepeat(data) && visibleFrame(id)) {

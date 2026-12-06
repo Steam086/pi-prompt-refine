@@ -6,7 +6,19 @@ export default function fixture(pi: ExtensionAPI) {
   const log = (event: string) => {
     if (process.env.REFINE_FIXTURE_LOG) appendFileSync(process.env.REFINE_FIXTURE_LOG, event + "\n");
   };
-  pi.on("message_start", event => { if (event.message.role === "user") log("user message_start"); });
+  const withSkills = process.env.REFINE_FIXTURE_SKILLS === "1";
+  if (withSkills) {
+    pi.on("input", event => { log("submitted " + JSON.stringify(event.text)); });
+    pi.on("session_start", (_event, ctx) => {
+      const prompt = ctx.getSystemPrompt();
+      log(`model catalog: verify-results=${prompt.includes("<name>verify-results</name>")} verify-code=${prompt.includes("<name>verify-code</name>")}`);
+    });
+  }
+  pi.on("message_start", event => {
+    if (event.message.role !== "user") return;
+    log("user message_start");
+    if (withSkills) log("expanded " + JSON.stringify(event.message.content));
+  });
   pi.registerCommand("fixture-modal", { description: "Test host selector", handler: async (_args, ctx) => {
     await ctx.ui.select("Fixture selector", ["First", "Second"]);
   }});
@@ -39,14 +51,16 @@ export default function fixture(pi: ExtensionAPI) {
         ? JSON.parse(content[0].text) : undefined;
       const expected = Array.from({length:18}, (_, i) => `  paste ${i} 中文\n`).join("") + "  end  ";
       if (packet?.draft === expected) log("expanded paste matched");
+      if (withSkills && packet) log("optimizer packet " + JSON.stringify(packet));
       const withNotes = typeof packet?.draft === "string" && packet.draft.includes("Result notes fixture");
-      const additional = withNotes ? [
+      const additional = withSkills && packet ? [{ id: "r1", text: "Acceptance criteria · 验收条件\nCheck each claim against the evidence." }] : withNotes ? [
         { id: "r1", text: ["Term definitions · 术语", "", "```ts", "\tconst work = '调度 🧑‍💻';", "```",
           ...Array.from({length: 32}, (_, i) => `Term row ${i + 1}.`)].join("\n") },
         { id: "r2", text: "Check how much latency the user can tolerate." },
       ] : undefined;
       const long = JSON.stringify(ctx.messages.at(-1)).includes("Long fixture");
-      const prompt = long ? Array.from({length: 60}, (_, i) =>
+      const prompt = withSkills && packet ? "Review the scheduling design and its trade-offs.\n\n  Keep the public interface unchanged.\nCompare the alternatives and explain the choice."
+        : long ? Array.from({length: 60}, (_, i) =>
         `${i+1}. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.`).join("\n")
         : model.id === "reviewer" ? "Compare the scheduling options and justify the smallest viable change."
           : "Review the scheduling design and explain the main trade-offs.";

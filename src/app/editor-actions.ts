@@ -3,18 +3,41 @@ import type { ConfigReader } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { CandidateToken } from "../request-types.js";
 import type { Notify, NotifyIfSameSession } from "./contracts.js";
+import { prepareSkillWrite, type createSkillSelections } from "./skills.js";
 
 interface EditorActionsDependencies {
   controller: Pick<RefineController,
     "acceptCandidate" | "getCandidate" | "getRestore" | "getRestoreToken" |
-    "isCandidateCurrent" | "isRestoreCurrent" | "restoreDraft" | "updateCandidate">;
+    "getRecord" | "isCandidateCurrent" | "isRestoreCurrent" | "restoreDraft" | "updateCandidate">;
+  skills: Pick<ReturnType<typeof createSkillSelections>, "selected" | "check" | "recordAcceptance">;
   readConfig: ConfigReader<"maxDraftChars" | "maxOutputTokens">;
   useContext(ctx: ExtensionContext): void;
   notify: Notify;
   notifyIfSameSession: NotifyIfSameSession;
 }
 
-export function createEditorActions({ controller, readConfig, useContext, notify, notifyIfSameSession }: EditorActionsDependencies) {
+export function createEditorActions({ controller, skills, readConfig, useContext, notify, notifyIfSameSession }: EditorActionsDependencies) {
+  function acceptIntoEditor(ctx: ExtensionContext, token: CandidateToken, currentDraft: string, confirmed: boolean, noteIndex?: number): boolean {
+    if (!controller.isCandidateCurrent(token) || ctx.sessionManager.getSessionId() !== token.sessionId || ctx.ui.getEditorText() !== currentDraft) return false;
+    const candidate = controller.getCandidate()!;
+    const record = candidate.recordId === undefined ? undefined : controller.getRecord(candidate.recordId);
+    const skill = record && skills.selected(record);
+    let format = (text: string) => text;
+    if (skill) {
+      const unavailable = skills.check(skill);
+      if (unavailable) { notify(ctx, unavailable + " Editor unchanged.", "warning"); return false; }
+      const prepared = prepareSkillWrite(skill, candidate.draft, currentDraft, candidate.text);
+      if ("error" in prepared) { notify(ctx, prepared.error, "warning"); return false; }
+      format = prepared.format;
+    }
+    const accepted = controller.acceptCandidate(token, currentDraft, confirmed, text => ctx.ui.setEditorText(format(text)),
+      { noteIndex, readEditor: () => ctx.ui.getEditorText() });
+    if (accepted && skill) void skills.recordAcceptance(skill).catch(() => {
+      notifyIfSameSession(token.sessionId, "Prompt accepted, but the skill acceptance count could not be saved.");
+    });
+    return accepted;
+  }
+
   async function confirmCurrentDraft(ctx: ExtensionContext, currentDraft: string, purpose: string): Promise<boolean> {
     return ctx.ui.confirm(
       purpose,
@@ -36,7 +59,7 @@ export function createEditorActions({ controller, readConfig, useContext, notify
           notifyIfSameSession(token.sessionId, "Draft, candidate or session changed. Editor unchanged.");
           return;
         }
-        const applied = controller.acceptCandidate(token, currentDraft, true, (text) => ctx.ui.setEditorText(text));
+        const applied = acceptIntoEditor(ctx, token, currentDraft, true);
         if (applied) {
           notify(ctx, "Accepted into editor, not sent. Shortcut views; r refines again.", "info");
         }
@@ -45,7 +68,7 @@ export function createEditorActions({ controller, readConfig, useContext, notify
     }
     confirmedOverwrite = true;
     if (!controller.isCandidateCurrent(token) || ctx.ui.getEditorText() !== currentDraft) return;
-    const applied = controller.acceptCandidate(token, currentDraft, confirmedOverwrite, (text) => ctx.ui.setEditorText(text));
+    const applied = acceptIntoEditor(ctx, token, currentDraft, confirmedOverwrite);
     if (applied) {
       notify(ctx, "Accepted into editor, not sent. Shortcut views; r refines again.", "info");
     }
@@ -102,5 +125,5 @@ export function createEditorActions({ controller, readConfig, useContext, notify
     }
   }
 
-  return { acceptCandidate, editCandidate, restoreDraft };
+  return { acceptCandidate, acceptIntoEditor, editCandidate, restoreDraft };
 }

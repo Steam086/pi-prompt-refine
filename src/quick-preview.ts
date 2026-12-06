@@ -7,6 +7,7 @@ import { READING_WIDTH, resultNoteLabel, sanitizeTerminalText } from "./presenta
 import type { ResultNote } from "./revision-preferences.js";
 import { quickDraftHeight, quickPanelHeight, workspaceFrame, workspaceHeight, workspaceLayout, type PanelPlacement } from "./workspace-overlay.js";
 import { runSpinnerFrame, type AnimateRun } from "./ui/run-spinner.js";
+import { skillEntry } from "./ui/skill-picker.js";
 
 export function quickTarget(records: readonly TaskDisplayRecord[], round: number | undefined, text: string,
   last?: number, remembered?: ReadonlyMap<number, number>, originalTask?: number, acceptedEditorRecord?: number) {
@@ -82,9 +83,9 @@ function quickHelp(hints: KeyHint[], width: number): string {
 function quickFooter(hints: KeyHint[], width: number, theme: Theme, focused: boolean,
   { running, result, note, noteKey, runHint }: { running: boolean; result: boolean; note: boolean; noteKey?: string; runHint?: KeyHint }) {
   const digits = noteKey ? [noteKey] : [];
-  const priority = note ? ["a", "v", "↑↓", "Enter", ...digits, "Tab", "?", "←→", "Esc"]
-    : result ? ["a", "Esc", "←→", "↑↓", ...digits, "v", "f", "?", "Tab", "m", ...(!runHint ? ["w"] : [])]
-      : ["Enter", "r", "Esc", "←→", ...(running ? ["w"] : []), "v", "m", "?", "w", "↑↓"];
+  const priority = note ? ["a", "v", "↑↓", "Enter", "s", ...digits, "Tab", "?", "←→", "Esc"]
+    : result ? ["a", "Esc", "←→", "↑↓", "s", ...digits, "v", "f", "?", "Tab", "m", ...(!runHint ? ["w"] : [])]
+      : ["Enter", "r", "Esc", "←→", ...(running ? ["w"] : []), "s", "v", "m", "?", "w", "↑↓"];
   const backKey = note ? "v" : "Esc";
   const backAlias = note ? "Esc" : "v";
   const backLabel = hints.find(([key]) => key === backKey)?.[1];
@@ -262,8 +263,9 @@ export class QuickReader {
 
   render(width: number, rows: number, record: TaskDisplayRecord, runPosition: { current: number; total: number } | undefined,
     changed: boolean, elapsed: number, theme: Theme, placement: PanelPlacement = "dock",
-    { question, hideKey, animateRun, useDraftHeight }: {
+    { question, hideKey, animateRun, useDraftHeight, skill }: {
       question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun; useDraftHeight?: boolean;
+      skill?: { name?: string };
     } = {}) {
     const budget = this.expanded ? workspaceHeight(rows, "dock")
       : useDraftHeight ? quickDraftHeight(width, rows, placement) : quickPanelHeight(rows);
@@ -295,6 +297,8 @@ export class QuickReader {
     const resultHints = quickHints(record, this.expanded, runHint, noteHint, hideKey);
     const moreNotes: KeyHint[] = notes.length > QUICK_NOTE_KEYS.length ? [["Tab", "More notes"]] : [];
     resultHints.push(...moreNotes);
+    const skillHint: KeyHint[] = skill ? [["s", "Skill"]] : [];
+    const skillRow = skill && !question && !this.help && bodyHeight >= 3 ? skillEntry(skill.name, inner, theme) : "";
     const noteHints: KeyHint[] = [
       ...(availableNote ? [["a", "Accept result + note"] as const] : []),
       ["v", "Result"], ...(availableNote ? [["Enter", "Copy"] as const] : []),
@@ -307,7 +311,7 @@ export class QuickReader {
         (record.error === "timeout" ? "Model request timed out." : `Request failed: ${record.error ?? "failed"}`) :
       `Optimizer: ${record.input.model.id} · ${preferences} preference${preferences === 1 ? "" : "s"}`);
     if (this.help) body = [
-      quickHelp(selectedNote ? noteHints : resultHints, wrapWidth),
+      quickHelp([...(selectedNote ? noteHints : resultHints), ...skillHint], wrapWidth),
       "↑↓ Scroll · PgUp/PgDn Page · Home/End",
       ...(noteHint ? ["Tab / Shift+Tab Move between result and notes",
         "In a note: a Accept result + note · Enter Copy note · v / Esc Back to result"] : []),
@@ -327,8 +331,8 @@ export class QuickReader {
     }
     const { lines, starts, notesAt } = document;
     const questionLines = replacing ? wrapTextWithAnsi(sanitizeTerminalText(question.text), wrapWidth) : [];
-    const headingRow = readingResult && !question && bodyHeight >= 5;
-    const view = Math.max(0, bodyHeight - Number(progressInBody) - Number(!!submitted) -
+    const headingRow = readingResult && !question && bodyHeight - Number(!!skillRow) >= 5;
+    const view = Math.max(0, bodyHeight - Number(progressInBody) - Number(!!submitted) - Number(!!skillRow) -
       questionLines.length - Number(headingRow));
     const anchor = this.anchors.get(key);
     const start = anchor ? starts[anchor.paragraph] ?? lines.length : 0;
@@ -374,6 +378,7 @@ export class QuickReader {
     const actionable = !question && !this.help && !tinyNote && view > 0 && layout.footerHeight > 0 && (!note || availableNote);
     const footer = quickFooter([
       ...hints.filter(([k]) => actionable || (k !== "a" && !(note && k === "Enter"))),
+      ...(!skillRow ? skillHint : []),
       ...(overflow ? [["↑↓", "Scroll"] as const] : []),
     ], inner, theme, this.focused, { running, result, note: !!note, noteKey: noteHint?.[0], runHint });
     this.acceptVisible = actionable && !!record.candidate && footer.acceptShown;
@@ -392,6 +397,7 @@ export class QuickReader {
     const display = resizeToConfirm ? [theme.fg("muted", "Resize to confirm")] : [
       ...(progressInBody ? [theme.fg(generating ? "text" : "muted", progressLine)] : []),
       ...(submitted ? [theme.fg("muted", submitted)] : []),
+      ...(skillRow ? [skillRow] : []),
       ...(headingRow ? [documentHeading(noteHeading || "Refine Result", range && (visibleWidth(range) + 7 <= inner
         ? `${range.replace("/", " / ")} lines` : range), inner, theme, !!note && this.focused)] : []),
       ...visible.map(({ text, kind, boldPrefix }) => kind === "section" ? theme.fg("muted", theme.bold(text))

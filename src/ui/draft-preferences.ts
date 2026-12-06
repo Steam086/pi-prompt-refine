@@ -11,6 +11,7 @@ import { PreferenceDefaultsView } from "./preference-defaults-view.js";
 import { makePromptInput, type PromptInput } from "../prompt-input.js";
 import { requirementsDocument } from "./requirements-document.js";
 import { PreferenceClicks, preferenceHeading } from "./preference-navigation.js";
+import { skillEntry } from "./skill-picker.js";
 
 const LIST_TAB = "This draft";
 const DRAFT_PANEL_WIDTH = 76;
@@ -44,6 +45,8 @@ interface DraftRequestOptions {
   placement: PanelPlacement;
   model(): { name: string; thinking?: ModelThinkingLevel; selected: boolean };
   chooseModel(): void;
+  skill?(): string | undefined;
+  chooseSkill?(): void;
   openWorkspace(): void;
   maxChars(): number;
   submit(selected: readonly SelectedPreference[], temporaryInstruction: string, fromChecklist: boolean): string | undefined;
@@ -120,7 +123,7 @@ function checklistHints(width: number, theme: Theme, focused: boolean, modelSele
     ...secondary, ["t/v", ""], SEARCH, ...(showDefaults ? [DEFAULTS] : [])], width, theme, focused);
 }
 
-export function mountDraftRequest({ initial, repository, tui, theme, keys, placement, model, chooseModel, openWorkspace, maxChars, submit, cancel }: DraftRequestOptions):
+export function mountDraftRequest({ initial, repository, tui, theme, keys, placement, model, chooseModel, skill, chooseSkill, openWorkspace, maxChars, submit, cancel }: DraftRequestOptions):
   Component & Focusable & { dispose(): void; returnsToEditor(): boolean } {
   let selected = initial;
   let temporaryInstruction = "";
@@ -183,9 +186,10 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
     const footer = viewport.rows >= 2 ? summaryHints(cols, theme) : "";
     const available = viewport.rows - Number(!!footer) - Number(!!warning);
     const header = available > 1 && available !== DRAFT_ACTIONS.length;
-    const divider = available >= 5;
-    const blank = available >= 6;
-    const menuRows = available - Number(header) - Number(divider) - Number(blank);
+    const showSkill = !!chooseSkill && available > Number(header) + actions.length;
+    const divider = available >= 5 && (!showSkill || available > Number(header) + actions.length + 1);
+    const blank = !showSkill && available >= 6;
+    const menuRows = available - Number(header) - Number(divider) - Number(blank) - Number(showSkill);
     const visibleActions = menuRows >= actions.length ? actions : menuRows > 0 ? [actions[menuIndex]!] : [];
     const body = [
       ...(header ? [summaryHeading(info, cols, theme, focused)] : []),
@@ -198,6 +202,7 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
         return actionRow(action, selected, cols, theme, focused && actions[menuIndex] === action, !!temporaryInstruction.trim());
       }),
       ...Array<string>(Math.max(0, menuRows - visibleActions.length)).fill(""),
+      ...(showSkill ? [skillEntry(skill?.(), cols, theme)] : []),
       ...(warning ? [warning] : []),
       ...(divider ? [theme.style("─".repeat(cols), { fg: mixColors(borderMuted, customMessageBg, .45) })] : []),
       ...(footer ? [footer] : []),
@@ -258,6 +263,7 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
         const actions = model().selected ? DRAFT_ACTIONS : SETUP_ACTIONS;
         if (back || key === "q") cancel();
         else if (key === WORKSPACE[0]) openWorkspace();
+        else if (key === "s" && chooseSkill && !isKeyRepeat(data)) chooseSkill();
         else if (key === "down") menuIndex = Math.min(menuIndex + 1, actions.length - 1);
         else if (key === "up") menuIndex = Math.max(menuIndex - 1, 0);
         else {
@@ -276,7 +282,8 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
         requirementsLines = undefined;
         helpScroll = 0;
         showView("requirements");
-      } else if (picker.hints === "select" && key === MODEL_ACTION.key) runAction.model();
+      } else if (picker.hints === "select" && key === "s" && chooseSkill && !isKeyRepeat(data)) chooseSkill();
+      else if (picker.hints === "select" && key === MODEL_ACTION.key) runAction.model();
       else if (picker.hints === "select" && key === "right" && defaults.supported) switchDefaults();
       else if (picker.hints === "select" && key === "?") {
         helpScroll = 0;
@@ -332,7 +339,8 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
       } else if (view === "defaults") body = defaults.render(cols, bodyHeight, theme, clicks, inset, y);
       else if (view === "help") {
         const lines = keyHelpSections([{ title: "This draft", hints: [runHint, MODEL, TOGGLE, BACK, TEMPORARY, REVIEW, READ, SEARCH,
-          ["↑↓", "Move"], ["c", "Clear selection"], ...(defaults.supported ? [DEFAULTS] : [])] }], Math.min(cols, READING_WIDTH), theme);
+          ...(chooseSkill ? [["s", "Skill"] as const] : []), ["↑↓", "Move"], ["c", "Clear selection"],
+          ...(defaults.supported ? [DEFAULTS] : [])] }], Math.min(cols, READING_WIDTH), theme);
         helpEnd = Math.max(0, lines.length - bodyHeight);
         helpScroll = Math.min(helpScroll, helpEnd);
         body = lines.slice(helpScroll, helpScroll + bodyHeight);
@@ -347,6 +355,7 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
             ["v", "Review"]], cols, theme);
           prefix.push(editingHints);
         }
+        if (chooseSkill && mode === "select" && bodyHeight - prefix.length >= 3) prefix.push(skillEntry(skill?.(), cols, theme));
         const listHeight = bodyHeight - prefix.length;
         const list = picker.render(cols, listHeight, !error, false, (key, row) => {
           clicks.add(inset, y + prefix.length + row, cols, () => { picker.toggleRow(key); error = undefined; });

@@ -17,6 +17,7 @@ import { createModelSelection } from "./model-selection.js";
 import { createEditorActions } from "./editor-actions.js";
 import { createLifecycle } from "./lifecycle.js";
 import { SessionPreferences } from "./session-preferences.js";
+import { createSkillSelections } from "./skills.js";
 import { createRequestFlows } from "./request-flows.js";
 import { createWorkspaceHost } from "./workspace-host.js";
 import { createWorkspaceActions } from "./workspace-actions.js";
@@ -35,8 +36,9 @@ interface RuntimePreferenceRepository extends PreferenceRepository {
 }
 
 /** Composes bounded services; request execution, UI hosting and session state have separate owners. */
-export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSessionName" | "setSessionName">) {
+export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSessionName" | "setSessionName" | "getCommands">) {
   const filePath = configPath(getAgentDir());
+  const skills = createSkillSelections(getAgentDir(), () => pi.getCommands());
   const loaded = await loadConfig(filePath);
   let currentUiContext: ExtensionContext | undefined;
   let completionContext: ExtensionContext | undefined;
@@ -154,7 +156,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
     return modelService.settled();
   }
   const editor = createEditorActions({
-    controller, readConfig, useContext, notify, notifyIfSameSession,
+    controller, skills, readConfig, useContext, notify, notifyIfSameSession,
   });
   const showOptimizerQuota = () => !optimizerRequestAttempted && !!controller.getModel();
   const workspaceActions = createWorkspaceActions({
@@ -169,7 +171,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
     canNameSession: lifecycle.canNameSession,
     updatePresentation: presentation,
     acknowledge: (sessionId, id) => { backgroundStatus.update(sessionId, controller.getHistory(), true, openHint, id); },
-    workspaceActions, editor, models, requests, preferenceRepository, notify, notifyCurrent,
+    workspaceActions, editor, skills, models, requests, preferenceRepository, notify, notifyCurrent,
   });
   const rpc = createRpcSlash({
     api: application.api, currentBinding: application.currentBinding,
@@ -184,6 +186,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
   });
   function invalidateBinding(): void {
     rpc.clearTracking();
+    skills.clear();
     application.invalidate();
   }
 
@@ -217,7 +220,9 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
 
   function useContext(ctx: ExtensionContext): void {
     currentUiContext = ctx;
-    controller.ensureSession(ctx.sessionManager.getSessionId());
+    const session = ctx.sessionManager.getSessionId();
+    if (controller.getSessionId() !== session) skills.clear();
+    controller.ensureSession(session);
   }
 
   function notify(ctx: ExtensionContext, message: string, type: "info" | "warning" | "error" = "info"): void {
@@ -241,7 +246,10 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
     input: useContext,
     messageStarted(message: unknown, ctx: ExtensionContext) {
       useContext(ctx);
-      if (typeof message === "object" && message !== null && "role" in message && message.role === "user") controller.onMessageStarted();
+      if (typeof message === "object" && message !== null && "role" in message && message.role === "user") {
+        skills.clear();
+        controller.onMessageStarted();
+      }
     },
     api: application.api,
     lifecycle: {
@@ -272,7 +280,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
       async shutdown(ctx: ExtensionContext) {
         lifecycleSequence++;
         invalidateBinding();
-        await Promise.all([lifecycle.shutdown(ctx), configuration.flush(),
+        await Promise.all([lifecycle.shutdown(ctx), configuration.flush(), skills.flush(),
           ...Array.from(preferenceStores.values(), (repository) => repository.flushUsage?.())]);
         if (progressTimer) clearInterval(progressTimer);
         progressTimer = undefined;

@@ -19,8 +19,34 @@ case "${1:-dark}" in
   light|dark) printf '{"theme":"%s","showHardwareCursor":true}\n' "${1:-dark}" > "$box/agent/settings.json" ;;
   *) exit 2 ;;
 esac
+resources=(--no-skills --no-tools)
+if [[ ${REFINE_FIXTURE_SKILLS:-0} == 1 ]]; then
+  resources=(--tools read)
+  mkdir -p "$box/agent/skills/verify-results" "$box/project/.pi/skills/verify-code" "$box/library/skills/verify-report"
+  cat > "$box/agent/skills/verify-results/SKILL.md" <<'SKILL'
+---
+name: verify-results
+description: Validate implementation and results. 核对结果与验收条件。
+disable-model-invocation: true
+---
+
+# Verify results
+
+Compare the reported outcome with the acceptance criteria.
+
+1. Read the result and identify the evidence for each claim.
+2. Mark unverified claims separately.
+SKILL
+  for i in {1..35}; do printf '\nFixture line %02d. Keep the evidence traceable.\n' "$i"; done >> "$box/agent/skills/verify-results/SKILL.md"
+  printf '\nEnd of SKILL.md.\n' >> "$box/agent/skills/verify-results/SKILL.md"
+  printf '%s\n' '---' 'name: verify-code' 'description: Check code correctness and test coverage.' '---' '# Verify code' 'Review the code and tests.' > "$box/project/.pi/skills/verify-code/SKILL.md"
+  printf '%s\n' '---' 'name: verify-report' 'description: Check a report for gaps.' '---' '# Verify report' 'Review report evidence.' > "$box/library/skills/verify-report/SKILL.md"
+  printf '{"name":"refine-skill-fixture","pi":{"skills":["skills"]}}\n' > "$box/library/package.json"
+  printf '{"theme":"%s","showHardwareCursor":true,"defaultProjectTrust":"always","enableSkillCommands":%s,"packages":["%s"]}\n' \
+    "${1:-dark}" "${REFINE_FIXTURE_SKILL_COMPLETION:-true}" "$box/library" > "$box/agent/settings.json"
+fi
 cd "$box/project"
 env -i LANG=C.UTF-8 TERM="${TERM:-xterm-256color}" COLORTERM="${COLORTERM:-}" PATH="$PATH" HOME="$box/home" PI_CODING_AGENT_DIR="$box/agent" PI_OFFLINE=1 \
-  REFINE_FIXTURE_LOG="${REFINE_FIXTURE_LOG:-}" REFINE_FIXTURE_CUSTOM_EDITOR="${REFINE_FIXTURE_CUSTOM_EDITOR:-0}" \
-  "$root/node_modules/.bin/pi" --no-session --no-extensions --no-skills --no-prompt-templates --no-themes --no-tools \
+  REFINE_FIXTURE_LOG="${REFINE_FIXTURE_LOG:-}" REFINE_FIXTURE_CUSTOM_EDITOR="${REFINE_FIXTURE_CUSTOM_EDITOR:-0}" REFINE_FIXTURE_SKILLS="${REFINE_FIXTURE_SKILLS:-0}" \
+  "$root/node_modules/.bin/pi" --no-session --no-extensions "${resources[@]}" --no-prompt-templates --no-themes --no-mcp \
   -e "$root/test/pty/fixture-provider.ts" -e "$root/src/extension.ts" --model fixture/writer --tui-mode "${2:-fullscreen}"

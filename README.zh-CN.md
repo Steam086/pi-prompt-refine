@@ -34,6 +34,10 @@ pi install npm:pi-prompt-refine
 
 从 Refine 菜单进入 **Preferences**，可以组合内置偏好和自己保存的要求。修复 bug 时可选 **Minimal Changes** 和 **Verify Results**，要求主 Agent 聚焦修复并做相关检查。选 **Review Points** 可查看待定事项，选 **Domain Terminology** 可查看术语释义。在快速预览中按数字键打开附注，可复制或用作草稿。接受改写正文不会附带这些内容。
 
+### 调用 Pi Skill
+
+在草稿菜单或快速结果预览中按 `s`，搜索并预览 Pi 已加载的 Skills。选中的 Skill 不参与改写。接受结果时，Refine 只将原生 `/skill:` 命令和完整结果写入编辑器；由你审阅并发送。操作键和兼容性说明见 [Use a Pi Skill](docs/tui-guide.md#use-a-pi-skill)。
+
 ### 模型对比
 
 ![工作台并排显示同一调度器调查草稿的两份改写，各自标有模型和耗时。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/compare.png)

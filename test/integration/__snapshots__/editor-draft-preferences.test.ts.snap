@@ -3,10 +3,10 @@
 exports[`Preferences for the editor's current draft > keeps the dock frame across selection, reading, Defaults, and resize (regular, dark) > Draft summary and Preferences at 100×30 1`] = `
 "╭──────────────────────────────────────────────────────────────────────────╮
 │ ● Refine                                                 Fake Chat · off │
-│                                                                          │
 │ ❯ Refine draft                                                     Enter │
 │   Preferences                                                          p │
 │   Change model                                                         m │
+│ s Skill  None selected                                                   │
 │ ──────────────────────────────────────────────────────────────────────── │
 │ ↑↓ Move · Enter Select · Esc Cancel · w Workspace                        │
 ╰──────────────────────────────────────────────────────────────────────────╯
@@ -16,10 +16,10 @@ exports[`Preferences for the editor's current draft > keeps the dock frame acros
 │  ──────────────────────────────────────────────────────────────────────  │
 │  Model  Fake Chat · off                                                  │
 │  t Temporary requirements · v Review                                     │
+│  s Skill  None selected                                                  │
 │  Preferences · 0 selected                                                │
 │  Search: Clarify Prompt Intent 中文                                      │
 │  › [ ] Clarify Prompt Intent 中文                                        │
-│                                                                          │
 │                                                                          │
 │                                                                          │
 │  Enter Refine · Esc Back · Space Toggle · m Model · o Read · ? Help      │

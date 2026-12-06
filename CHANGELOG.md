@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Native Skill Picker:** Press `s` in Quick to search and preview Pi Skills before or after a rewrite. Accept can place a selected native skill command and the full result in the editor without sending it or changing the optimizer request.
+
 - Quick Preview lays out the result and numbered notes in one scrollable document. Opening a note keeps its own reading position. Accept on **Result** writes the full prompt; accept on a focused note appends only that note. **Enter Copy** still copies the full selected note.
 - The rewrite policy preserves accurate terms and unresolved meanings even with notes off. **Domain Terminology** now gives brief definitions and distinctions instead of research prompts.
 

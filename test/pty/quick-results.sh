@@ -64,8 +64,8 @@ height=$(reader_height)
 [[ -n $height ]]
 capture result-top
 key PageDown
-wait_for '10–19 /'
-for ((i=0; i<5; i++)); do key PageDown; done
+wait_for '9–17 /'
+for ((i=0; i<6; i++)); do key PageDown; done
 wait_for '60. Compare'
 wait_for '[1] Domain Terminology'
 capture result-notes

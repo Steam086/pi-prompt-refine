@@ -11,6 +11,8 @@ import { RefineWorkspace } from "../workspace.js";
 import { REFINE_OVERLAY_OPTIONS, workspaceOverlayWidth, type PanelPlacement } from "../workspace-overlay.js";
 import { muteInactiveEditor } from "../ui/inactive-editor.js";
 import { mountDraftRequest } from "../ui/draft-preferences.js";
+import { mountSkillPicker } from "../ui/skill-picker.js";
+import type { NativeSkill, createSkillSelections } from "./skills.js";
 import type { PreferenceRepository } from "../revision-preferences.js";
 import { RUN_SPINNER_INTERVAL_MS } from "../ui/run-spinner.js";
 import { PreviewPanel, type PreviewOptions } from "../preview.js";
@@ -54,6 +56,7 @@ interface WorkspaceHostDependencies {
   acknowledge(sessionId: string, viewedId?: number): void;
   workspaceActions: ReturnType<typeof createWorkspaceActions>;
   editor: ReturnType<typeof createEditorActions>;
+  skills: ReturnType<typeof createSkillSelections>;
   models: Pick<ReturnType<typeof createModelSelection>, "selectModel" | "cycleModel" | "registeredModels">;
   requests: Pick<ReturnType<typeof createRequestFlows>,
     "triggerOptimize" | "generateSameInput" | "contextLabel" | "checkOptimization" | "prepareDraftRequest" | "startDraftRequest">;
@@ -64,8 +67,8 @@ interface WorkspaceHostDependencies {
 
 export function createWorkspaceHost({ controller, operations, shortcut, readConfig, openHint, taskPositions,
   useContext, canNameSession, updatePresentation, acknowledge, workspaceActions,
-  editor, models, requests, preferenceRepository, notify, notifyCurrent }: WorkspaceHostDependencies) {
-  const { acceptCandidate, editCandidate, restoreDraft } = editor;
+  editor, skills, models, requests, preferenceRepository, notify, notifyCurrent }: WorkspaceHostDependencies) {
+  const { acceptCandidate, acceptIntoEditor, editCandidate, restoreDraft } = editor;
   const { selectModel, cycleModel, registeredModels } = models;
   const { triggerOptimize, generateSameInput, contextLabel } = requests;
   const previewPositions = new Map<string, number>();
@@ -157,6 +160,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         let focused = false;
         let choosingModel = false;
         let modelPicker: (Component & Focusable) | undefined;
+        let skillPicker: ReturnType<typeof mountSkillPicker> | undefined;
         let animatedRun: number | undefined;
         let animation: ReturnType<typeof setTimeout> | undefined;
         const stopAnimation = () => {
@@ -196,6 +200,20 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             refreshPreview?.();
           });
         };
+        const chooseSkill = (selected: NativeSkill | undefined, select: (skill?: NativeSkill) => void) => {
+          if (closed || skillPicker || choosingModel) return;
+          stopAnimation();
+          skillPicker = mountSkillPicker({ tui, theme, keys: keybindings, placement: panelPlacement(), selected, skills, done(selection) {
+            if (closed) return;
+            skillPicker?.dispose();
+            skillPicker = undefined;
+            if (selection) select(selection.skill);
+            syncFocus();
+            tui.requestRender();
+          } });
+          syncFocus();
+          tui.requestRender();
+        };
         const openModelPicker = (id?: number, origin?: "settings") => chooseModel(id === undefined ? { kind: origin ?? "default" }
           : { kind: "run", id, follow: (next) => { if (!closed) quick?.followRun(next); } });
         const backFromWorkspace = () => {
@@ -219,8 +237,10 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         }, panelPlacement);
         const syncFocus = () => {
           if (modelPicker) modelPicker.focused = focused;
-          if (staged) staged.focused = focused && !draftInWorkspace && !choosingModel;
-          workspace.focused = focused && !activeDraft() && !choosingModel && !quick?.reading;
+          if (skillPicker) skillPicker.focused = focused;
+          const inPicker = choosingModel || !!skillPicker;
+          if (staged) staged.focused = focused && !draftInWorkspace && !inPicker;
+          workspace.focused = focused && !activeDraft() && !inPicker && !quick?.reading;
         };
         copyingSinglePane = () => workspace.copyingSinglePane && !activeDraft() && !choosingModel && !quick?.reading;
         const finish = (value?: WorkspaceSelection) => {
@@ -232,6 +252,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           staged = undefined;
           finishModelPicker?.(undefined);
           modelPicker = undefined;
+          skillPicker?.dispose();
+          skillPicker = undefined;
           panel.rememberPosition();
           workspace.dispose();
           refreshPreview = undefined;
@@ -243,7 +265,12 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         const openQuick = (selection: QuickSelection, fromChecklist = false) => {
           quick = mountQuick({ controller, selection, ctx, workspace, theme, position, placement, tui, fromChecklist,
             operations, shortcut, notesMode: readConfig().quickPreviewNotes, run: id => actions.tasks?.run(id),
-            model: openModelPicker, check: requests.checkOptimization, undoKey: keybindings.getKeys("tui.editor.undo")[0], close: finish });
+            model: openModelPicker, check: requests.checkOptimization, undoKey: keybindings.getKeys("tui.editor.undo")[0], close: finish,
+            acceptIntoEditor, selectedSkill: skills.selected,
+            chooseSkill: (target) => chooseSkill(skills.selected(target), (skill) => {
+              const current = controller.getRecord(target.id);
+              if (quick?.valid() && current?.input.draft === target.input.draft) skills.select(current, skill);
+            }) });
         };
         let currentDraftContext: (() => boolean) | undefined;
         if (quickEntry?.kind === "draft-request") {
@@ -265,7 +292,10 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               ? modelKey(ref) : model?.name ?? (ref.id || "Not selected");
           };
           let name = modelName(input.model);
+          let stagedSkill: { skill?: NativeSkill } | undefined;
           staged = mountDraftRequest({ initial: input.preferences ?? [], repository: preferenceRepository(ctx),
+            skill: () => stagedSkill?.skill?.name,
+            chooseSkill: () => chooseSkill(stagedSkill?.skill, (skill) => { if (current()) stagedSkill = { skill }; }),
             tui, theme, keys: keybindings, placement, maxChars: () => actions.preferences?.maxChars ?? Infinity, cancel: () => finish(),
             model: () => ({ name, thinking: choice?.thinking, selected: !!choice || !!input.model.id }),
             openWorkspace: () => {
@@ -294,6 +324,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               staged?.dispose();
               staged = undefined;
               if (closed) return;
+              const record = controller.getRecord(result.id);
+              if (record && stagedSkill) skills.select(record, stagedSkill.skill);
               openQuick({ kind: "task", id: result.id, remembered }, fromChecklist);
               acknowledge(sessionId, result.id);
               refreshPreview?.();
@@ -304,7 +336,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         else if (resultView) workspace.openResult();
         viewingRecords = () => !activeDraft() && (!!quick?.reading || !workspace.isSettings());
         closePreview = (reason) => {
-          if (reason === "idle" && (staged || choosingModel || workspace.keepsOpenOnIdle())) refreshPreview?.();
+          if (reason === "idle" && (staged || choosingModel || skillPicker || workspace.keepsOpenOnIdle())) refreshPreview?.();
           else finish();
         };
         refreshPreview = () => {
@@ -320,7 +352,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         if (!workspace.isSettings() && !staged) acknowledge(sessionId, quick?.viewedId);
         ctx.ui.setStatus(STATUS_KEY, undefined);
         ctx.ui.setWidget(STATUS_KEY, undefined);
-        restoreEditorPresentation = muteInactiveEditor(tui, theme, () => focused && !choosingModel &&
+        restoreEditorPresentation = muteInactiveEditor(tui, theme, () => focused && !choosingModel && !skillPicker &&
           (activeDraft()?.returnsToEditor() ?? !!quick?.returnsToEditor));
         return {
           get focused() { return focused; },
@@ -332,7 +364,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           render: (width) => {
             animatedRun = undefined;
             const draft = activeDraft();
-            const lines = modelPicker ? modelPicker.render(width) : draft ? draft.render(width)
+            const lines = skillPicker ? skillPicker.render(width) : modelPicker ? modelPicker.render(width) : draft ? draft.render(width)
               : quick?.reading ? quick.render(width, focused, watchRun) : workspace.render(width, watchRun, !!quick && !quick.inWorkspace);
             if (!closed && focused && !choosingModel && isAnimating()) {
               animation ??= setTimeout(() => {
@@ -344,13 +376,14 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             return lines;
           },
           handleMouse: (event) => {
-            if (closed || choosingModel) return;
+            if (closed || choosingModel || skillPicker) return;
             const draft = activeDraft();
             return draft ? draft.handleMouse?.(event) : !quick?.reading ? workspace.handleMouse(event) : undefined;
           },
-          invalidate: () => { workspace.invalidate(); modelPicker?.invalidate(); staged?.invalidate(); },
+          invalidate: () => { workspace.invalidate(); modelPicker?.invalidate(); skillPicker?.invalidate?.(); staged?.invalidate(); },
           handleInput(data) {
             if (closed || !focused) return;
+            if (skillPicker) { skillPicker.handleInput?.(data); return; }
             if (choosingModel) {
               // A confirmed picker remains visible while settings are persisted;
               // consume further keys instead of confirming twice or leaking input.

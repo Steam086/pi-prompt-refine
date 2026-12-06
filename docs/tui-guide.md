@@ -53,6 +53,16 @@ In Refine’s multiline editors, press `Enter` for a newline and `Ctrl+S` for th
 
 An accepted result still in the editor reopens for reading. Use `n` in a task’s quick preview to start a fresh editor draft. Refine asks before clearing unrelated text and keeps a confirmed copy as an in-memory Unsent draft. A user message starting in Pi ends the round.
 
+## Use a Pi Skill
+
+Press `s` in the draft menu, **This draft** checklist, or Quick **Result** to open **Skill Picker**. Type to search names and descriptions. Use ↑/↓ or PageUp/PageDown to move, `Tab` to preview the original Markdown, and `Esc` to return to the same search. `Enter` selects the highlighted skill, `Ctrl+X` clears a selected skill, and `Esc` closes the picker without changing your choice. Moving the highlight does not select a skill. Preview reads the file locally without executing it.
+
+You can change the choice after a rewrite, including while reading a focused note. It belongs to that draft, follows its runs and revisions, and is not a default. Starting a different draft starts with no skill. The choice, command prefix, and preview text do not enter the rewrite request. Refine's existing project-context settings for Pi skill metadata are unchanged.
+
+With a skill selected, `a` puts `/skill:<name>` and the full result in the Pi editor, including the full focused note if you accept **Result + Note**. Refine keeps recognized `@` references and local file paths (including Pi's pasted-image paths) if the rewrite left them out. Review the editor before sending. Pi loads the skill only when you submit. If the skill is unavailable or the draft, editor, or result already starts with a slash command, Refine leaves the editor unchanged. Clear the picker selection to use the normal Accept flow. To use a different command, edit the appropriate text rather than nesting commands.
+
+The picker uses Pi's loaded skill commands; use `/reload` to refresh Pi after changing skill files or configuration. In Pi 1.8.0, `enableSkillCommands` only controls native autocomplete, so it does not hide callable skills here. A skill marked `disable-model-invocation` can still be selected explicitly. Older hosts that list commands without a local source path cannot preview those skills. Frequencies break search ties and order an empty search. They count explicit accepts into the editor, not executions, and are stored separately from Preference counts in `prompt-refine-skill-usage.json` in Pi's agent directory.
+
 ## Keyboard shortcut settings
 
 The startup hint in the Pi TUI shows **Refine / Open** (`Ctrl+\` by default). If the shortcut is disabled or Pi already uses it, the hint shows `/refine`, which opens the workspace without calling a model.

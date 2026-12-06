@@ -34,6 +34,10 @@ Press `f` in the preview to narrow “review my code” to a performance review.
 
 Open **Preferences** from the Refine menu to combine built-ins with your own saved instructions. For a bug fix, select **Minimal Changes** and **Verify Results** to request a focused fix and relevant checks. Add **Review Points** to see open decisions or **Domain Terminology** for brief definitions. In Quick Preview, open a numbered note to copy it or use it as a draft. Accepting the rewrite leaves the notes out.
 
+### Native Skill Picker
+
+Press `s` before refining or while reviewing a result to search and preview the Skills Pi has loaded. Accepting with a skill selected puts its native `/skill:` command in the editor; nothing is sent until you submit from Pi. See [Use a Pi Skill](docs/tui-guide.md#use-a-pi-skill).
+
 ### Model comparison
 
 ![The workspace compares two rewrites of the same scheduler investigation side by side, with model names and elapsed times above each result.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/compare.png)

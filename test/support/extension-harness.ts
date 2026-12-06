@@ -96,7 +96,7 @@ export function extensionHarnessEnvironment() {
   };
   afterEach(dispose);
 
-  async function makeHarness(options: { widgetHost?: boolean; renderer?: { mode: "regular" | "fullscreen"; theme: "dark" | "light" }; persistHistory?: boolean; freshInstall?: boolean; sessionName?: string; mode?: "tui" | "rpc" | "print"; busy?: boolean; configureModel?: boolean; noAvailableModels?: boolean; reasoning?: boolean; thinkingLevel?: ModelThinkingLevel; config?: Partial<RefineConfig>; useDefaultShortcuts?: boolean } = {}): Promise<Harness> {
+  async function makeHarness(options: { widgetHost?: boolean; renderer?: { mode: "regular" | "fullscreen"; theme: "dark" | "light" }; persistHistory?: boolean; freshInstall?: boolean; sessionName?: string; mode?: "tui" | "rpc" | "print"; busy?: boolean; configureModel?: boolean; noAvailableModels?: boolean; reasoning?: boolean; thinkingLevel?: ModelThinkingLevel; config?: Partial<RefineConfig>; useDefaultShortcuts?: boolean; skillCommands?: ExtensionAPI["getCommands"] } = {}): Promise<Harness> {
     const agentDir = await mkdtemp(join(tmpdir(), "pi-prompt-refine-agent-"));
     agentDirs.push(agentDir);
     process.env.PI_CODING_AGENT_DIR = agentDir;
@@ -340,7 +340,8 @@ export function extensionHarnessEnvironment() {
           getRefineCompletions = definition.getArgumentCompletions;
         }
       },
-      getCommands: () => [...commands.keys()].map((name) => ({ name, source: "extension", sourceInfo: {} })),
+      getCommands: () => [...commands.keys()].map((name) => ({ name, source: "extension", sourceInfo: {} })).concat(
+        (options.skillCommands?.() ?? []).map(command => ({ ...command }))),
       sendUserMessage,
       getSessionName: () => sessionName,
       setSessionName,
