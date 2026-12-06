@@ -99,6 +99,10 @@ export class RefineController {
   getCandidate(): Candidate | undefined { return this.candidate ? structuredClone(this.candidate) : undefined; }
   getAppliedRecordId(): number | undefined { return (this.candidate ?? this.viewedAccepted)?.recordId; }
   getAccepted(): Candidate | undefined { return this.accepted ? structuredClone(this.accepted) : undefined; }
+  getAcceptedEditorRecordId(text: string): number | undefined {
+    const capture = this.lastCapture;
+    return capture?.kind === "editor" && capture.text === text ? capture.acceptedRecordId : undefined;
+  }
   getViewedAccepted(): Candidate | undefined { return this.viewedAccepted ? structuredClone(this.viewedAccepted) : undefined; }
   getHistory(): RefineRecord[] {
     return this.withElapsed(this.journal.list(this.sessionId ?? ""));
@@ -577,12 +581,24 @@ export class RefineController {
     this.emitState();
     return true;
   }
-  acceptCandidate(token: CandidateToken, currentDraft: string, confirmedOverwrite: boolean, writeEditor: (text: string) => void): boolean {
+  acceptCandidate(token: CandidateToken, currentDraft: string, confirmedOverwrite: boolean,
+    writeEditor: (text: string) => void, { noteIndex, readEditor }: { noteIndex?: number; readEditor?: () => string } = {}): boolean {
     if (!this.isCandidateCurrent(token)) return false;
     const candidate = this.candidate!;
     if (currentDraft !== candidate.draft && !confirmedOverwrite) return false;
-    if (!this.writeEditorWithRestore(currentDraft, candidate.text, writeEditor)) return false;
-    this.lastCapture = { kind: "editor", text: candidate.text, acceptedRecordId: candidate.recordId };
+    const note = noteIndex === undefined ? undefined : candidate.additional?.[noteIndex]?.text;
+    if (noteIndex !== undefined && !note?.trim()) return false;
+    const applied = note === undefined ? candidate.text : `${candidate.text}\n\n${note}`;
+    const sessionId = this.sessionId;
+    if (sessionId === undefined) return false;
+    try { writeEditor(applied); } catch { return false; }
+    // Pi can normalize line endings or tabs. Use the actual editor text only for
+    // reopening and Restore guards; neither the candidate nor the write depends on it.
+    let editorText = applied;
+    try { editorText = readEditor?.() ?? applied; } catch { /* The write already succeeded. */ }
+    this.restoreAccepted = this.accepted;
+    this.restore = { id: ++this.restoreSequence, generation: this.generation, sessionId, before: currentDraft, applied: editorText };
+    this.lastCapture = { kind: "editor", text: editorText, acceptedRecordId: candidate.recordId };
     this.accepted = structuredClone(candidate);
     this.viewedAccepted = structuredClone(candidate);
     if (candidate.recordId) this.journal.update(candidate.recordId, { acceptedAt: Date.now() });
@@ -590,17 +606,6 @@ export class RefineController {
     this.state = { ...this.candidateState(candidate), phase: "idle" };
     this.emitAccepted(candidate);
     this.emitState();
-    return true;
-  }
-  applyResultNote(text: string, currentDraft: string, writeEditor: (text: string) => void): boolean {
-    return !!text.trim() && (text === currentDraft || this.writeEditorWithRestore(currentDraft, text, writeEditor));
-  }
-  private writeEditorWithRestore(before: string, applied: string, writeEditor: (text: string) => void): boolean {
-    const sessionId = this.sessionId;
-    if (sessionId === undefined) return false;
-    try { writeEditor(applied); } catch { return false; }
-    this.restoreAccepted = this.accepted;
-    this.restore = { id: ++this.restoreSequence, generation: this.generation, sessionId, before, applied };
     return true;
   }
   restoreDraft(token: RestoreToken, currentDraft: string, confirmedOverwrite: boolean, writeEditor: (text: string) => void): boolean {

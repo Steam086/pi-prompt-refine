@@ -29,6 +29,10 @@ When refactoring a suite, preserve the scenarios and side effects each case chec
 
 Use the [draft request smoke script](../test/pty/draft-request.sh) with tmux and the installed dependencies. It drives a separate Pi process with an offline provider, checks both execution confirmations and run reuse, and captures plain and ANSI output. See the [recorded screens and acceptance matrix](draft-request-evidence/README.md).
 
+## Verify Quick Result tabs in Pi
+
+Run `bash test/pty/quick-results.sh <output-dir> dark fullscreen` (or `light regular`). The isolated Pi session uses a local fixture to check both note tabs, independent positions, resizing, and acceptance without sending. The script saves plain and ANSI tmux captures. See the [captured terminal output](design-evidence/quick-result-tabs.md).
+
 ## Record the README demos
 
 The [VHS tapes](../scripts/readme-demo/) drive the installed Pi TUI with a temporary session and a scripted offline model. Install the repository dependencies, VHS, ttyd, FFmpeg, fd, and JetBrains Mono. From the repository root, run the tapes to regenerate the GIF and screenshots in `docs/media/`.

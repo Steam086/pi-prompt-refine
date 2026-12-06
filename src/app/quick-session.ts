@@ -5,7 +5,7 @@ import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatBindingKey } from "../key-hints.js";
-import { sanitizeTerminalText } from "../presentation.js";
+import { sanitizeCopiedText } from "../presentation.js";
 import { canOpenQuickWorkspace, isQuickRunning, QUICK_NOTE_KEYS, QuickReader, type QuickQuestion } from "../quick-preview.js";
 import type { AnimateRun } from "../ui/run-spinner.js";
 import type { TaskPanelPosition } from "../task-panel.js";
@@ -57,46 +57,46 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
   let page: "reader" | "workspace" | "revision" | "preferences" = "reader";
   let copyingNote = false;
   const task = { ...selection };
-  let pendingWrite: { question: QuickQuestion; editor: string; version: number; noteText?: string } | undefined;
-  let frame: { version: number; rows: number; columns: number; lines: readonly string[]; noteText?: string } | undefined;
+  let pendingWrite: { question: QuickQuestion; editor: string; version: number; noteIndex?: number } | undefined;
+  let frame: { version: number; rows: number; columns: number; lines: readonly string[]; accept: boolean; copy: boolean } | undefined;
   const currentSession = () => ctx.sessionManager.getSessionId() === session && controller.getSessionId() === session;
   const records = () => controller.getTaskDisplayRecords().filter(r => r.input.roundId === round && r.archivedAt === undefined);
   const record = () => round !== undefined && currentSession() && controller.getRoundId() === round
     ? records().find(r => r.id === task.id) : undefined;
   const runGroup = (target: TaskDisplayRecord) => records().filter(r => r.taskId === target.taskId);
-  const editorChanged = (target: TaskDisplayRecord, text: string) => !!text && text !== target.input.draft &&
-    !records().some(r => r.taskId === target.taskId && r.acceptedAt !== undefined && r.candidate?.text === text);
+  const editorChanged = (target: TaskDisplayRecord, text: string) => {
+    if (!text || text === target.input.draft) return false;
+    const acceptedId = controller.getAcceptedEditorRecordId(text);
+    return !records().some(r => r.taskId === target.taskId && r.acceptedAt !== undefined &&
+      (r.candidate?.text === text || r.id === acceptedId));
+  };
+  const focusNote = (index?: number) => {
+    if (reader.noteIndex === index) return;
+    reader.noteIndex = index;
+    frame = undefined;
+  };
   const select = (id: number) => {
     task.id = id;
     const target = record();
     Object.assign(position, { selectedId: id, selectedTaskId: target?.status === "unsent" ? target.taskId : undefined, scroll: 0 });
     if (target) task.remembered.set(target.taskId, id);
-    reader.noteIndex = undefined;
+    focusNote();
     pendingWrite = undefined;
     frame = undefined;
   };
   select(task.id);
-  const ask = (id: number, question: QuickQuestion, editor: string, noteText?: string) => {
-    pendingWrite = { question, editor, version: controller.getRunVersion(id), noteText };
+  const ask = (id: number, question: QuickQuestion, editor: string, noteIndex?: number) => {
+    pendingWrite = { question, editor, version: controller.getRunVersion(id), noteIndex };
     frame = undefined;
   };
-  const replaceEditor = (id: number, editor: string, noteText?: string) =>
-    ask(id, { action: "replace", text: "Replace editor? The current text differs from the original prompt." }, editor, noteText);
   const undoHint = undoKey ? `${formatBindingKey(undoKey)} to undo.` : "/refine restore to undo.";
-  const accept = (id: number, text: string) => {
+  const accept = (id: number, text: string, noteIndex?: number) => {
     if (!controller.applyResult(id)) return;
     const token = controller.getCandidateToken();
-    if (!token || !controller.acceptCandidate(token, text, true, value => ctx.ui.setEditorText(value))) return;
+    if (!token || !controller.acceptCandidate(token, text, true, value => ctx.ui.setEditorText(value),
+      { noteIndex, readEditor: () => ctx.ui.getEditorText() })) return;
     close();
-    ctx.ui.notify(`Prompt refined. ${undoHint}`, "info");
-  };
-  const useNoteAsDraft = (noteText: string, editor: string) => {
-    if (!controller.applyResultNote(noteText, editor, value => ctx.ui.setEditorText(value))) {
-      ctx.ui.notify("Could not put the result note in the editor.", "warning");
-      return;
-    }
-    close();
-    if (noteText !== editor) ctx.ui.notify(`Result note in editor. ${undoHint}`, "info");
+    ctx.ui.notify(`${noteIndex === undefined ? "Prompt refined." : "Prompt and selected note in editor."} ${undoHint}`, "info");
   };
   const copyNote = async (text: string) => {
     copyingNote = true;
@@ -106,7 +106,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       if (!copied) tui.terminal.write(`\x1b]52;c;${Buffer.from(text, "utf8").toString("base64")}\x07`);
       ctx.ui.notify(copied ? "Result note copied." : "Clipboard request sent to the terminal.", "info");
     } catch {
-      if (currentSession()) ctx.ui.notify("Could not copy the result note. Press a to put it in the editor.", "warning");
+      if (currentSession()) ctx.ui.notify("Could not copy the result note. Press a to accept the result with this note.", "warning");
     } finally { copyingNote = false; }
   };
   const visibleFrame = (id: number) => {
@@ -156,8 +156,8 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       const lines = reader.render(width, rows, target, runPosition, editorChanged(target, text),
         (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0,
         theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun, useDraftHeight });
-      frame = reader.acceptVisible || reader.confirmationVisible
-        ? { rows, columns, lines, version: controller.getRunVersion(id), noteText: reader.noteText } : undefined;
+      frame = reader.acceptVisible || reader.copyVisible || reader.confirmationVisible
+        ? { rows, columns, lines, version: controller.getRunVersion(id), accept: reader.acceptVisible, copy: reader.copyVisible } : undefined;
       return lines;
     },
     input(data: string): boolean {
@@ -175,15 +175,13 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       const { id } = target;
       if (pendingWrite) {
         if (key !== "y" && key !== "escape" && key !== "q") return true;
-        const { editor: text, version, noteText, question: { action } } = pendingWrite;
+        const { editor: text, version, noteIndex, question: { action } } = pendingWrite;
         const confirmed = key === "y" && ctx.ui.getEditorText() === text && controller.getRunVersion(id) === version && visibleFrame(id);
         pendingWrite = undefined;
         frame = undefined;
         if (!confirmed) return true;
-        if (action === "replace") {
-          if (noteText === undefined) accept(id, text);
-          else useNoteAsDraft(noteText, text);
-        } else {
+        if (action === "replace") accept(id, text, noteIndex);
+        else {
           if (editorChanged(target, text) && operations.create(text).kind !== "captured") {
             ctx.ui.notify("Could not protect the current draft. Editor unchanged.", "warning"); return true;
           }
@@ -192,35 +190,26 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         }
         return true;
       }
-      const noteIndex = QUICK_NOTE_KEYS.findIndex(digit => digit === key);
-      if (!reader.help && target.status === "generated" && noteIndex >= 0 && target.candidate?.additional?.[noteIndex]) {
-        if (reader.noteIndex !== noteIndex) {
-          reader.noteIndex = noteIndex;
-          frame = undefined;
+      const notes = target.status === "generated" ? target.candidate?.additional : undefined;
+      const digit = QUICK_NOTE_KEYS.findIndex(shortcut => shortcut === key);
+      const noteIndex = reader.noteIndex;
+      if (key === "?") {
+        reader.help = !reader.help;
+        frame = undefined;
+        return true;
+      }
+      if (!reader.help && notes?.length) {
+        if (digit >= 0 && notes[digit]) { focusNote(digit); return true; }
+        if (key === "tab" || key === "shift+tab") {
+          const count = notes.length + 1;
+          const next = ((noteIndex ?? -1) + 1 + (key === "tab" ? 1 : -1) + count) % count;
+          focusNote(next === 0 ? undefined : next - 1);
+          return true;
         }
-        return true;
       }
-      if (reader.noteIndex !== undefined && key !== "left" && key !== "right") {
-        if (key === "escape" || key === "q") {
-          reader.noteIndex = undefined;
-          frame = undefined;
-        } else if (key === "enter") {
-          const text = frame?.noteText;
-          if (text !== undefined && !copyingNote && !isKeyRepeat(data) && visibleFrame(id)) void copyNote(text);
-        } else if (key === "a") {
-          const text = frame?.noteText;
-          if (text !== undefined && !isKeyRepeat(data) && visibleFrame(id)) {
-            const editor = ctx.ui.getEditorText();
-            const replacement = sanitizeTerminalText(text);
-            if (replacement !== editor && editorChanged(target, editor)) replaceEditor(id, editor, replacement);
-            else useNoteAsDraft(replacement, editor);
-          }
-        } else if (key) reader.scroll(key);
-        return true;
-      }
-      if (key === "?") reader.help = !reader.help;
-      else if (key === "escape" || key === "q") {
+      if (key === "escape" || key === "q") {
         if (reader.help) reader.help = false;
+        else if (noteIndex !== undefined) focusNote();
         else if (isQuickRunning(target)) {
           operations.stop(id);
           const parent = target.input.revision && records().find(r => r.id === target.parentId && r.candidate);
@@ -235,17 +224,23 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         const group = runGroup(target);
         const offset = group.findIndex(r => r.id === id) + (key === "right" ? 1 : -1);
         select(group[(offset + group.length) % group.length]!.id);
+      } else if (key === "a" && target.candidate && frame?.accept && !isKeyRepeat(data) && visibleFrame(id)) {
+        const text = ctx.ui.getEditorText();
+        if (editorChanged(target, text)) {
+          ask(id, { action: "replace", text: "Replace editor? The current text differs from the original prompt." }, text, noteIndex);
+        } else accept(id, text, noteIndex);
+      } else if (noteIndex !== undefined) {
+        if (key === "v") focusNote();
+        else if (key === "enter" && frame?.copy && !copyingNote && !isKeyRepeat(data) && visibleFrame(id)) {
+          const text = notes?.[noteIndex]?.text;
+          if (text !== undefined) void copyNote(sanitizeCopiedText(text));
+        }
       } else if (key === "w" && canOpenQuickWorkspace(target)) { select(id); workspace.openTasks(); page = "workspace"; }
       else if (key === "v" && !isQuickRunning(target) && (reader.expanded || target.candidate)) {
         useDraftHeight = false;
         expandOnReady = false;
         reader.expanded = !reader.expanded;
-      } else if (key === "a" && target.candidate && visibleFrame(id)) {
-        const text = ctx.ui.getEditorText();
-        if (editorChanged(target, text)) replaceEditor(id, text);
-        else accept(id, text);
-      }
-      else if (key === "f" && target.candidate) { workspace.openRevision(id, target.candidate.text); if (workspace.inQuickChild()) page = "revision"; }
+      } else if (key === "f" && target.candidate) { workspace.openRevision(id, target.candidate.text); if (workspace.inQuickChild()) page = "revision"; }
       else if (key === "enter" && !isKeyRepeat(data) && target.status === "unsent") run(id);
       else if (key === "r" && ["cancelled","interrupted","error"].includes(target.status)) {
         const validation = check(ctx, target.input.draft, target.input.model);

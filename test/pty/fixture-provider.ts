@@ -35,10 +35,16 @@ export default function fixture(pi: ExtensionAPI) {
       log("fixture stream");
       const stream = createAssistantMessageEventStream();
       const content = ctx.messages.at(-1)?.content;
-      if (Array.isArray(content) && content[0]?.type === "text" && content[0].text.startsWith("{")) {
-        const expected = Array.from({length:18}, (_, i) => `  paste ${i} 中文\n`).join("") + "  end  ";
-        if (JSON.parse(content[0].text).draft === expected) log("expanded paste matched");
-      }
+      const packet = Array.isArray(content) && content[0]?.type === "text" && content[0].text.startsWith("{")
+        ? JSON.parse(content[0].text) : undefined;
+      const expected = Array.from({length:18}, (_, i) => `  paste ${i} 中文\n`).join("") + "  end  ";
+      if (packet?.draft === expected) log("expanded paste matched");
+      const withNotes = typeof packet?.draft === "string" && packet.draft.includes("Result tabs fixture");
+      const additional = withNotes ? [
+        { id: "r1", text: ["Term definitions · 术语", "", "```ts", "\tconst work = '调度 🧑‍💻';", "```",
+          ...Array.from({length: 32}, (_, i) => `Term row ${i + 1}.`)].join("\n") },
+        { id: "r2", text: "Check how much latency the user can tolerate." },
+      ] : undefined;
       const long = JSON.stringify(ctx.messages.at(-1)).includes("Long fixture");
       const prompt = long ? Array.from({length: 60}, (_, i) =>
         `${i+1}. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.`).join("\n")
@@ -46,7 +52,7 @@ export default function fixture(pi: ExtensionAPI) {
           : "Review the scheduling design and explain the main trade-offs.";
       setTimeout(() => {
         const message = {role: "assistant" as const, provider: model.provider, model: model.id, api: model.api,
-          content: [{type: "text" as const, text: JSON.stringify({prompt})}], stopReason: "stop" as const,
+          content: [{type: "text" as const, text: JSON.stringify({prompt, additional})}], stopReason: "stop" as const,
           timestamp: Date.now(), usage: {input: 0, output: 0, totalTokens: 0, cacheRead: 0, cacheWrite: 0,
             cost: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0}}};
         stream.push({type: "done", reason: "stop", message});

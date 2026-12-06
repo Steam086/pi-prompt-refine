@@ -61,7 +61,7 @@ describe("Library purpose groups", () => {
     expect(text(f.panel)).toContain("○ Result notes");
     f.panel.handleInput(" ");
     expect(text(f.panel)).toContain("● Result notes");
-    expect(text(f.panel)).toContain("Shown in Result only.");
+    expect(text(f.panel)).toContain("accept it with the result.");
     f.panel.handleInput(ctrlS);
     await loaded(f.panel, "Saved; not selected.");
     expect(f.repo.save).toHaveBeenCalledWith("project", { name: "Open question", body: "Name the unresolved question.",

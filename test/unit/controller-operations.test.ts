@@ -166,6 +166,33 @@ describe("multi-model task history", () => {
 });
 
 describe("RefineController explicit operations", () => {
+  it("writes the selected note only as part of acceptance, without changing the candidate or journal result", async () => {
+    const text = "  Complete prompt\n\nKeep whitespace  ";
+    const additional = [{ name: "Other", text: "Not selected" }, { name: "Missing" }, { name: "Selected", text: "\t正文\n" }];
+    const complete = vi.fn(async () => ({ ...success(text), additional }));
+    const { controller, onAccepted } = setup(complete);
+    controller.trigger(input("Draft"));
+    await flushPromises();
+    const candidate = controller.getCandidate()!;
+    const token = controller.getCandidateToken()!;
+    const write = vi.fn();
+    expect(controller.acceptCandidate(token, "Draft", false, write, { noteIndex: 1 })).toBe(false);
+    expect(controller.acceptCandidate(token, "Draft", false, write, { noteIndex: 3 })).toBe(false);
+    expect(controller.acceptCandidate(token, "Changed", false, write, { noteIndex: 2 })).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    const applied = `${candidate.text}\n\n${additional[2]!.text}`;
+    const editorText = applied.replace("\t", "    ");
+    expect(controller.acceptCandidate(token, "Changed", true, write, { noteIndex: 2, readEditor: () => editorText })).toBe(true);
+    expect(write).toHaveBeenCalledExactlyOnceWith(applied);
+    expect(controller.getAcceptedEditorRecordId(editorText)).toBe(candidate.recordId);
+    expect(controller.getAccepted()).toEqual(candidate);
+    expect(controller.getHistory()[0]).toMatchObject({ acceptedAt: expect.any(Number), candidate: { text: candidate.text, additional } });
+    expect(onAccepted).toHaveBeenCalledExactlyOnceWith(candidate);
+    expect(complete).toHaveBeenCalledOnce();
+    expect(controller.restoreDraft(controller.getRestoreToken()!, editorText, false, write)).toBe(true);
+    expect(write).toHaveBeenLastCalledWith("Changed");
+  });
+
   it("commits an independent metadata snapshot exactly once on acceptance", async () => {
     const { controller, onAccepted, scheduler } = setup(async () => ({ ...success("Prompt"), title: "Task name" }));
     controller.trigger(input("Draft"));

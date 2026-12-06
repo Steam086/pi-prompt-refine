@@ -12,7 +12,7 @@ import type { Notify } from "./contracts.js";
 
 interface CommandDependencies {
   controller: Pick<RefineController,
-    "cancelAndDismiss" | "getRoundId" | "getTaskDisplayRecords">;
+    "cancelAndDismiss" | "getRoundId" | "getTaskDisplayRecords" | "getAcceptedEditorRecordId">;
   taskPositions: Map<string, TaskPanelPosition>;
   useContext(ctx: ExtensionContext): void;
   host: Pick<ReturnType<typeof createWorkspaceHost>, "showPreview" | "isInteracting">;
@@ -42,7 +42,8 @@ export function createCommands({ controller, taskPositions, useContext, host, re
       const records = controller.getTaskDisplayRecords();
       const tasks = new Set(records.map(record => record.taskId));
       for (const task of remembered.keys()) if (!tasks.has(task)) remembered.delete(task);
-      const match = quickTarget(records, controller.getRoundId(), draft, position?.selectedId, remembered, position?.selectedTaskId);
+      const match = quickTarget(records, controller.getRoundId(), draft, position?.selectedId, remembered,
+        position?.selectedTaskId, controller.getAcceptedEditorRecordId(draft));
       return showPreview(ctx, undefined, false, match ? { kind: "task", id: match.id, remembered }
         : { kind: "draft-request", draft, remembered });
     },

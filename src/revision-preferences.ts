@@ -50,7 +50,7 @@ export const PREFERENCE_BODY_LIMIT = 16_000;
 export const PREFERENCE_SELECTION_LIMIT = 50;
 
 export const RESULT_NOTE_TEXT_LIMIT = 2000;
-export const RESULT_NOTE_HINT = "Shown in Result only. Open the numbered note in Quick to copy it or use it as a draft.";
+export const RESULT_NOTE_HINT = "Shown with the result. In Quick, open its tab to copy the note or accept it with the result.";
 export function preferenceGroup(entry: Pick<RevisionPreference, "metadata">): string {
   switch (entry.metadata?.kind) {
     case "rewrite": return "Prompt rewriting";

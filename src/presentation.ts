@@ -41,16 +41,15 @@ export function resultNoteHint(notes: readonly ResultNote[] | undefined, theme: 
   return theme.fg("muted", ` · ${notes.length} ${notes.length === 1 ? "note" : "notes"} below`);
 }
 
-export function resultNoteLabel(note: ResultNote, shortcut?: string): string {
-  const name = sanitizeTerminalText(note.name).replaceAll("\n", " ").trim();
-  return shortcut ? `${shortcut}. ${name}` : name;
+export function resultNoteLabel(note: ResultNote): string {
+  return sanitizeTerminalText(note.name).replaceAll("\n", " ").trim();
 }
 
-export function resultNoteLines(notes: readonly ResultNote[] | undefined, theme: PresentationTheme, shortcuts: readonly string[] = []): string[] {
+export function resultNoteLines(notes: readonly ResultNote[] | undefined, theme: PresentationTheme): string[] {
   if (!notes?.length) return [];
-  const lines = ["", theme.fg("muted", "Result notes") + (shortcuts.length ? "" : theme.fg("dim", " · preview only"))];
-  for (const [index, note] of notes.entries()) {
-    lines.push("", theme.fg("accent", theme.bold(resultNoteLabel(note, shortcuts[index]))));
+  const lines = ["", theme.fg("muted", "Result notes") + theme.fg("dim", " · preview only")];
+  for (const note of notes) {
+    lines.push("", theme.fg("accent", theme.bold(resultNoteLabel(note))));
     if (note.text) {
       for (const line of sanitizeTerminalText(note.text).split("\n")) lines.push(line ? theme.fg("text", line) : "");
     } else lines.push(theme.fg("warning", "Note unavailable for this run."));

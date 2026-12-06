@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Result notes now have one text for reading, copying and **Use as Draft**. **Accept** still puts only the refined prompt in the editor.
+- Quick Preview gives the result and each note its own tab and scroll position. Accept on **Result** writes the full prompt; accept on a note appends only that note. **Enter Copy** still copies the full selected note.
 - The rewrite policy preserves accurate terms and unresolved meanings even with notes off. **Domain Terminology** now gives brief definitions and distinctions instead of research prompts.
 
 - The Prompts tree uses single-line excerpts as titles instead of repeated `Earlier` and `Original prompt` labels. The reading pane still shows the full original.
@@ -22,7 +22,6 @@
 - Press `G` in Preferences to enable a built-in or global preference for new drafts across projects. Use `g` to make an exception for the current project. Existing drafts keep their selections.
 
 - Add three optional task requirements: Minimal Changes, Verify Results, and Plan Only. Review Points adds a preview-only note about decisions that could change the outcome. Upgrading leaves existing selections unchanged.
-- Compact quick previews give the rewritten prompt priority, then show whole built-in or custom result notes that fit. Press `v` to read the rest, or use **Quick preview notes** to hide notes in Compact or open results expanded.
 
 ## [0.3.0]
 

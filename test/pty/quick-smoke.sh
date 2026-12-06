@@ -243,7 +243,7 @@ key -l 'Long fixture'
 key C-\\
 wait_for '❯ Refine draft'
 key Enter
-wait_for 'Lines 1'
+wait_for '1–10 / 60 lines'
 capture long
 wait_for 'Fixture overlay'
 key C-\\ a Enter
@@ -263,7 +263,7 @@ wait_for 'a Accept'
 t send-keys -H 1b 5b 34 7e  # legacy End: ESC [ 4 ~
 wait_for '60. Compare'
 t send-keys -H 1b 5b 31 7e  # legacy Home: ESC [ 1 ~
-wait_for 'Lines 1–'
+wait_for '1–10 / 60 lines'
 key PageDown
 sleep .13
 capture scrolled

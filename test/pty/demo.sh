@@ -12,6 +12,9 @@ fi
 cat > "$box/agent/prompt-refine.json" <<JSON
 {"version":1,"model":{"provider":"fixture","id":"writer"},"thinkingLevel":"medium","historyPersistence":false,"projectContext":{"enabled":false},"shortcuts":$shortcuts}
 JSON
+if [[ ${REFINE_FIXTURE_RESULT_NOTES:-0} == 1 ]]; then
+  printf '{"version":1,"preferences":["builtin:domain-terminology","builtin:review-points"]}\n' > "$box/agent/prompt-refine-global-preference-defaults.json"
+fi
 case "${1:-dark}" in
   light|dark) printf '{"theme":"%s","showHardwareCursor":true}\n' "${1:-dark}" > "$box/agent/settings.json" ;;
   *) exit 2 ;;

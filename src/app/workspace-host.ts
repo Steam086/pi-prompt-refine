@@ -139,7 +139,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             revisionInstruction: displayed ? revision?.instruction : source?.revisionInstruction,
             editingInstruction: displayed?.editingInstruction ?? controller.getDisplayedInput()?.editingInstruction,
             previousCandidate: revision?.previousCandidate,
-            accepted: accepted ? { editorChanged: ctx.ui.getEditorText() !== accepted.text } : undefined,
+            accepted: accepted ? { editorChanged: ctx.ui.getEditorText() !== (controller.getRestore()?.applied ?? accepted.text) } : undefined,
             draftChanged: draft !== undefined && ctx.ui.getEditorText() !== draft,
             canRestore: !!controller.getRestore(),
             contextLabel: accepted ? "Accepted snapshot · no model call" : contextLabel(controller.getDisplayedInput()), openHint,
