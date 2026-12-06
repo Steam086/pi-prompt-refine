@@ -55,7 +55,7 @@ pi install npm:pi-prompt-refine
 | --- | --- |
 | `Ctrl+\` | 新草稿打开确认菜单；本轮有匹配运行则打开预览；输入框为空则打开 **Prompts**。 |
 | `/refine` | 不用快捷键也能打开工作台。输入 `/refine ` 可查看子命令补全。 |
-| `/refine settings` | 打开设置。在 **Interface → Keyboard shortcuts** 中修改 **Refine / Open**。 |
+| `/refine settings` | 打开设置。在 **Interface → Keyboard shortcuts** 中修改 Pi 输入框里的 Refine 快捷键。 |
 | `/refine optimize <文本>` | 直接请求改写指定文本。 |
 | Refine 中的 `?` | 查看当前界面可用的操作。 |
 

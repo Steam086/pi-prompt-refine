@@ -6,25 +6,41 @@ import { panelLayout } from "../../src/panel-layout.js";
 import { ShortcutPage, type ShortcutSettings } from "../../src/ui/shortcut-page.js";
 import { getThemeByName } from "../support/pi-theme.js";
 
-it.each(["dark", "light"])("keeps the single editable shortcut within the frame (%s)", (name) => {
+it.each(["dark", "light"])("keeps the active shortcut row visible through navigation and resize (%s)", (name) => {
   const active = { ...DEFAULT_CONFIG.shortcuts, view: "alt+v" as const };
   const page = new ShortcutPage({ active, saved: () => active, save: vi.fn() }, getKeybindings(), vi.fn(), vi.fn());
   const theme = getThemeByName(name)!;
   const selectedBg = theme.bg("selectedBg", "marker").split("marker")[0]!;
-  for (const width of [120, 52, 22]) {
-    const layout = panelLayout(width, 24);
-    const lines = page.render(layout, theme);
-    const text = lines.map(stripVTControlCharacters);
-    const row = text.findIndex(line => line.includes("› Refine"));
-    expect(row).toBeGreaterThanOrEqual(0);
-    expect(text[row]).toContain("Ctrl+\\");
-    expect(lines[row]).toContain(selectedBg);
-    expect(visibleWidth(lines[row]!)).toBe(layout.inset + layout.innerWidth);
-    expect(text.join("\n")).not.toMatch(/Preferences|Unbound|Alt\+V|Current until \/reload|Ctrl\+S|↑↓/);
-    expect(lines.every(line => visibleWidth(line) <= width)).toBe(true);
+  const labels = ["Refine / Open", "View Refine", "Choose optimizer model", "Cycle optimizer model", "Restore original draft", "Cancel refinement"];
+  const values = ["Ctrl+\\", "Alt+V", ...Array<string>(4).fill("Disabled")];
+  const wide = panelLayout(120, 24);
+  const rows = page.render(wide, theme).map(stripVTControlCharacters);
+  const valueColumns = labels.map((label, i) => {
+    const row = rows.find(line => line.includes(label));
+    expect(row).toContain(values[i]);
+    return row!.indexOf(values[i]!);
+  });
+  expect(new Set(valueColumns).size).toBe(1);
+  expect(rows.join("\n")).not.toMatch(/Preferences|Unbound|Current until \/reload|Ctrl\+S/);
+
+  for (const [i, label] of labels.entries()) {
+    for (const [width, height] of [[120, 24], [52, 8], [22, 8], [52, 12], [120, 24]] as const) {
+      const layout = panelLayout(width, height);
+      const lines = page.render(layout, theme);
+      const selected = lines.find(line => stripVTControlCharacters(line).trimStart().startsWith("› "))!;
+      if (width >= 52) expect(selected).toContain(label);
+      expect(selected).toContain(values[i]);
+      expect(selected).toContain(selectedBg);
+      expect(visibleWidth(selected)).toBe(layout.inset + layout.innerWidth);
+      expect(lines).toHaveLength(layout.height);
+      expect(lines.every(line => visibleWidth(line) <= width)).toBe(true);
+      expect(lines.at(-1)).toContain("↑↓");
+    }
     page.input("\x1b[B", false);
-    expect(page.render(layout, theme)).toEqual(lines);
   }
+  expect(page.render(wide, theme).join("\n")).toContain("› Refine / Open");
+  page.input("\x1b[A", false);
+  expect(page.render(wide, theme).join("\n")).toContain("› Cancel refinement");
   page.dispose();
 });
 

@@ -9,6 +9,7 @@
 - The Workspace Preview tree shows each run’s recorded thinking level beside its model when space allows, without run numbers in the list.
 
 - The Refine shortcut opens **This draft** for a new editor draft. Check the model and thinking, press `m` to change them for this request, toggle preferences with Space, or press Enter to start. Existing runs reopen directly.
+- **Settings → Interface → Keyboard shortcuts** now edits all six Refine shortcuts for the Pi editor. Only **Refine / Open** is bound by default.
 - Pi’s startup hint shows only the primary Refine entry (`Ctrl+\` by default). The separate Preferences shortcut setting was removed; old `preferencesKey` values are ignored. Open Preferences with `p` in the draft menu or Prompts, or Tab and Enter in Revise.
 - Model selection in Quick Preview uses **Enter Run** to start another run of the same original, without changing default optimizer settings. The picker remembers each model’s thinking within the task.
 

@@ -65,7 +65,7 @@ it("warns without registering a configured Ctrl+I shortcut or rewriting the file
   expect(config.shortcuts.optimize).toBe("ctrl+i");
 });
 
-it("edits only Refine / Open, dropping the legacy Preferences key on save and keeping advanced bindings", async () => {
+it("edits Refine / Open without changing other bindings and drops the legacy Preferences key on save", async () => {
   const legacyConfig = { shortcuts: { ...DEFAULT_SHORTCUTS, view: "alt+v" as const }, preferencesKey: "ctrl+q" };
   const h = await makeHarness({ useDefaultShortcuts: true, configureModel: false, config: legacyConfig });
   h.setEditorText(""); h.holdPanel();
@@ -77,7 +77,9 @@ it("edits only Refine / Open, dropping the legacy Preferences key on save and ke
   const height = h.panelLines().length;
   press(left, "\t", "\t", enter);
   expect(frame()).toMatch(/› Refine \/ Open\s+Ctrl\+\\/);
-  expect(frame()).not.toMatch(/Preferences|Ctrl\+Q|Unbound|View Refine|Cancel refinement/);
+  expect(frame()).toMatch(/View Refine\s+Alt\+V/);
+  expect(frame()).toMatch(/Cancel refinement\s+Disabled/);
+  expect(frame()).not.toMatch(/Preferences|Ctrl\+Q|Unbound/);
   expect(JSON.parse(before).preferencesKey).toBe("ctrl+q");
   expect(h.panelLines()).toHaveLength(height);
   press(enter, main);
@@ -141,6 +143,57 @@ it("edits only Refine / Open, dropping the legacy Preferences key on save and ke
   expect(frame()).toMatch(/selected · (?:This session|Future prompts in this session)/);
   press(esc, "\x1br");
   await reloaded;
+  expect(h.complete).not.toHaveBeenCalled();
+  expect(h.editorWrites).toEqual([]);
+});
+
+it("stages and saves every optional editor shortcut together, activating them only after reload", async () => {
+  const h = await makeHarness({ useDefaultShortcuts: true });
+  h.holdPanel();
+  const frame = () => h.panelLines(110).join("\n");
+  const press = (...keys: string[]) => keys.forEach(h.panelInput);
+  const down = "\x1b[B";
+  const view = h.command("settings", h.context);
+  press("\t", "\t", enter);
+  expect(frame()).toContain("› Refine / Open");
+  const optional = [
+    ["view", "View Refine", 1], ["selectModel", "Choose optimizer model", 2], ["cycleModel", "Cycle optimizer model", 3],
+    ["restore", "Restore original draft", 4], ["dismiss", "Cancel refinement", 5],
+  ] as const;
+  const expected = { ...DEFAULT_SHORTCUTS };
+  for (const [action, label, number] of optional) {
+    press(down);
+    expect(frame()).toMatch(new RegExp(`› ${label}\\s+Disabled`));
+    press(enter);
+    if (action === "view") {
+      press(main);
+      expect(frame()).toContain("Ctrl+\\ is bound to Refine / Open.");
+      press("\x1b[Z");
+      expect(frame()).toContain("Shift+Tab is bound to Pi: app.thinking.cycle");
+    } else if (action === "selectModel") {
+      press("\x1b1");
+      expect(frame()).toContain("Alt+1 is bound to View Refine.");
+    }
+    press(`\x1b${number}`, enter);
+    expect(frame()).toMatch(new RegExp(`› ${label}\\s+Alt\\+${number}`));
+    expected[action] = `alt+${number}`;
+  }
+  press("d");
+  expect(frame()).toMatch(/› Cancel refinement\s+Disabled/);
+  press(enter, "\x1b5", enter, "r");
+  expect(frame()).toMatch(/› Cancel refinement\s+Disabled/);
+  press(enter, "\x1b5", enter, save);
+  await vi.waitFor(() => expect(frame()).toContain("Saved. Run /reload to apply."));
+  expect(frame()).toContain("Current until /reload: Disabled");
+  expect([...h.shortcuts.keys()]).toEqual(["ctrl+\\"]);
+  const persisted = JSON.parse(await readFile(join(h.agentDir, "prompt-refine.json"), "utf8"));
+  expect(persisted.shortcuts).toEqual(expected);
+  press(esc, esc);
+  await view;
+
+  await h.reload();
+  expect([...h.shortcuts.keys()].sort()).toEqual(Object.values(expected).sort());
+  expect(h.notifications).toEqual(["Ctrl+\\  Refine"]);
   expect(h.complete).not.toHaveBeenCalled();
   expect(h.editorWrites).toEqual([]);
 });

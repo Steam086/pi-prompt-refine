@@ -482,7 +482,7 @@ export class SettingsPage {
       else if (section.label === "Optimizer") addOptimizer();
       for (const index of section.rows) {
         if (index === shortcutsRow) {
-          add(index, "Keyboard shortcuts", "", "", "›", false, { detail: "Change how Refine opens from the Pi editor." });
+          add(index, "Keyboard shortcuts", "", "", "›", false, { detail: "Change Refine shortcuts for the Pi editor." });
           continue;
         }
         if (index === workspaceSizeRow) {

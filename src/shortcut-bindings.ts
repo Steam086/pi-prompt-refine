@@ -7,7 +7,7 @@ export const bindingLabels = {
   selectModel: "Choose optimizer model", cycleModel: "Cycle optimizer model",
   restore: "Restore original draft", dismiss: "Cancel refinement",
 } satisfies Record<ShortcutAction, string>;
-const bindingActions = Object.keys(bindingLabels) as ShortcutAction[];
+export const bindingActions: readonly ShortcutAction[] = Object.keys(bindingLabels) as ShortcutAction[];
 
 export const bindingHelp = (bindings: Readonly<ShortcutConfig>) => [
   "Settings → Interface → Keyboard shortcuts", ...bindingActions.flatMap(action => {
@@ -22,18 +22,18 @@ export function piBindingOwner(keys: KeybindingsManager, key: KeyId): string | u
     .some(bound => bound && canonicalShortcut(bound) === canonical))?.[0];
 }
 
-export function refineBindingProblem(bindings: Readonly<ShortcutConfig>, key: KeyId, keys: KeybindingsManager): string | undefined {
+export function shortcutBindingProblem(bindings: Readonly<ShortcutConfig>, action: ShortcutAction, key: KeyId, keys: KeybindingsManager): string | undefined {
   const identity = canonicalShortcut(key) ?? "";
   const problem = globalShortcutProblem(identity);
   if (problem) return problem;
   const label = formatBindingKey(key);
-  const duplicate = bindingActions.find(other => other !== "optimize" && bindings[other] && canonicalShortcut(bindings[other]!) === identity);
+  const duplicate = bindingActions.find(other => other !== action && bindings[other] && canonicalShortcut(bindings[other]!) === identity);
   if (duplicate) return `${label} is bound to ${bindingLabels[duplicate]}.`;
   const owner = piBindingOwner(keys, key);
   if (owner) return `${label} is bound to Pi: ${owner}.`;
   if (!/(?:^|\+)(?:ctrl|alt|super)\+/.test(identity))
     return "Use Ctrl, Alt or Super so the shortcut does not take over ordinary editor input.";
-  const parsed = parseConfig({ version: 1, shortcuts: { ...bindings, optimize: key } });
-  if (parsed.warnings.length || parsed.shortcutsMigrated || canonicalShortcut(parsed.config.shortcuts.optimize ?? "") !== identity)
-    return `${label} is not supported for ${bindingLabels.optimize}. Try a modified non-function key.`;
+  const parsed = parseConfig({ version: 1, shortcuts: { ...bindings, [action]: key } });
+  if (parsed.warnings.length || parsed.shortcutsMigrated || canonicalShortcut(parsed.config.shortcuts[action] ?? "") !== identity)
+    return `${label} is not supported for ${bindingLabels[action]}. Try a modified non-function key.`;
 }

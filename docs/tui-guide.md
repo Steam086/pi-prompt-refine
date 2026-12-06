@@ -57,9 +57,11 @@ An accepted result still in the editor reopens for reading. Use `n` in a task’
 
 The startup hint in the Pi TUI shows **Refine / Open** (`Ctrl+\` by default). If the shortcut is disabled or Pi already uses it, the hint shows `/refine`, which opens the workspace without calling a model.
 
-Open **Settings → Interface → Keyboard shortcuts** to change **Refine / Open**. Old `preferencesKey` settings are ignored. Use `p` to open **Preferences** in the draft menu or Prompts, or Tab to **Preferences** and press Enter in Revise.
+Open **Settings → Interface → Keyboard shortcuts** to edit the Refine shortcuts for Pi’s editor. Only **Refine / Open** is bound by default. **View Refine**, **Choose optimizer model**, **Cycle optimizer model**, **Restore original draft**, and **Cancel refinement** are optional. The same bindings are available under `shortcuts` in [the config file](../examples/prompt-refine.json).
 
-Press Enter, type the new combination, then press Enter again. Use `d` to disable it or `r` to restore its default. Save with `Ctrl+S`, then run `/reload`. Until then, `?` shows the active bindings. Advanced bindings can be set in [the config file](../examples/prompt-refine.json) in your Pi agent directory.
+Use ↑/↓ to select a row. Press Enter, type the new combination, then press Enter again. Use `d` to disable the selected shortcut or `r` to restore its default. Save with `Ctrl+S`, then run `/reload`. Until then, `?` shows the active bindings.
+
+Keys inside Refine panels are unchanged. Use `p` to open **Preferences** in the draft menu or Prompts, or Tab to **Preferences** and press Enter in Revise. Old `preferencesKey` settings are ignored.
 
 ## Preferences
 

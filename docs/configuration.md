@@ -24,11 +24,20 @@
 
 ## 快捷键
 
-在 **Settings → Interface → Keyboard shortcuts** 修改 **Refine / Open**（`shortcuts.optimize`）。它默认用 `Ctrl+\` 从 Pi 输入框打开 Refine；若已禁用或被 Pi 占用，启动提示会改为 `/refine`。
+在 **Settings → Interface → Keyboard shortcuts** 配置从 Pi 输入框触发的 Refine 操作。它们对应[配置文件](../examples/prompt-refine.json)的 `shortcuts` 对象：
 
-旧配置里的 `preferencesKey` 不再生效，无需手动删掉。草稿菜单和 Prompts 中仍可按 `p` 打开 **Preferences**；在 Revise 中用 Tab 移到 **Preferences**，再按 Enter。
+| 设置项 | 字段 | 默认键位 |
+| --- | --- | --- |
+| **Refine / Open** | `optimize` | `Ctrl+\` |
+| **View Refine** | `view` | 未绑定 |
+| **Choose optimizer model** | `selectModel` | 未绑定 |
+| **Cycle optimizer model** | `cycleModel` | 未绑定 |
+| **Restore original draft** | `restore` | 未绑定 |
+| **Cancel refinement** | `dismiss` | 未绑定 |
 
-按 Enter 开始录入，按下组合键后再按 Enter 暂存。`d` 禁用所选键位，`r` 恢复默认。按 `Ctrl+S` 保存，再运行 `/reload`；重载前，`?` 仍显示当前生效的键位。其他高级绑定见[配置示例](../examples/prompt-refine.json)。
+用 ↑／↓ 选中一项，按 Enter 开始录入，按下组合键后再按 Enter 暂存。`d` 禁用所选键位，`r` 恢复默认。按 `Ctrl+S` 保存，再运行 `/reload`；重载前，`?` 仍显示当前生效的键位。若 **Refine / Open** 已禁用或被 Pi 占用，启动提示会改为 `/refine`。
+
+这些设置不改变 Refine 面板内的按键。旧配置里的 `preferencesKey` 不再生效，无需手动删掉。草稿菜单和 Prompts 中仍可按 `p` 打开 **Preferences**；在 Revise 中用 Tab 移到 **Preferences**，再按 Enter。
 
 Refine 不接受 `Ctrl+I` 绑定，因为部分终端无法区分它和 Tab。[快捷键排查](usage.md#快捷键无响应)
 

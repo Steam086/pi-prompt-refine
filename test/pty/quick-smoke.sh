@@ -90,8 +90,18 @@ key Tab
 wait_for '› Keyboard shortcuts'
 key Enter
 wait_for '› Refine / Open'
+wait_for 'Choose optimizer model'
+wait_for 'Cycle optimizer model'
+wait_for 'Restore original draft'
+wait_for 'Cancel refinement'
 if screen | rg -Fq 'Unbound'; then exit 1; fi
 capture shortcut-settings
+key Down
+wait_for '› View Refine'
+key Enter C-\\
+wait_for 'Ctrl+\ is bound to Refine / Open.'
+key Escape Up
+wait_for '› Refine / Open'
 key Enter Tab
 wait_for 'Tab is reserved by Pi'
 t send-keys -H 1b 5b 31 30 35 3b 35 75 # Explicit CSI-u Ctrl+I.

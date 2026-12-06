@@ -55,7 +55,7 @@ Pick any available rewrite model and keep your main agent's model. Press `m` in 
 | --- | --- |
 | `Ctrl+\` | Open the draft menu, reopen a matching run in the current round, or open **Prompts** if the editor is blank. |
 | `/refine` | Open the workspace without a shortcut. Type `/refine ` for subcommand suggestions. |
-| `/refine settings` | Open Refine settings. Change **Refine / Open** under **Interface → Keyboard shortcuts**. |
+| `/refine settings` | Open Refine settings. Change editor bindings under **Interface → Keyboard shortcuts**. |
 | `/refine optimize <text>` | Request a rewrite of the supplied text directly. |
 | `?` in Refine | See the actions available in the current view. |
 
