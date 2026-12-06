@@ -193,7 +193,6 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       const notes = target.status === "generated" ? target.candidate?.additional : undefined;
       const digit = QUICK_NOTE_KEYS.findIndex(shortcut => shortcut === key);
       const noteIndex = reader.noteIndex;
-      const arrowDirection = key === "left" ? -1 : key === "right" ? 1 : 0;
       if (key === "?") {
         reader.help = !reader.help;
         frame = undefined;
@@ -201,10 +200,9 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       }
       if (!reader.help && notes?.length) {
         if (digit >= 0 && notes[digit]) { focusNote(digit); return true; }
-        const tabDirection = arrowDirection || (key === "tab" ? 1 : key === "shift+tab" ? -1 : 0);
-        if (tabDirection) {
+        if (key === "tab" || key === "shift+tab") {
           const count = notes.length + 1;
-          const next = ((noteIndex ?? -1) + 1 + tabDirection + count) % count;
+          const next = ((noteIndex ?? -1) + 1 + (key === "tab" ? 1 : -1) + count) % count;
           focusNote(next === 0 ? undefined : next - 1);
           return true;
         }
@@ -222,11 +220,12 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         else close();
       } else if (key && ["up","down","pageUp","pageDown","home","end"].includes(key)) reader.scroll(key);
       else if (reader.help) return true;
-      else if (arrowDirection || key === "shift+left" || key === "shift+right") {
+      else if (key === "left" || key === "right" || key === "shift+left" || key === "shift+right") {
         const group = runGroup(target);
-        const runDirection = arrowDirection || (key === "shift+right" ? 1 : -1);
-        const offset = group.findIndex(r => r.id === id) + runDirection;
-        select(group[(offset + group.length) % group.length]!.id);
+        if (group.length > 1) {
+          const offset = group.findIndex(r => r.id === id) + (key === "right" || key === "shift+right" ? 1 : -1);
+          select(group[(offset + group.length) % group.length]!.id);
+        }
       } else if (key === "a" && target.candidate && frame?.accept && !isKeyRepeat(data) && visibleFrame(id)) {
         const text = ctx.ui.getEditorText();
         if (editorChanged(target, text)) {

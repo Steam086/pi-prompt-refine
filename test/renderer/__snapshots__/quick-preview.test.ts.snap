@@ -1,49 +1,61 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`dark quick reader > renders a short result and titled tabs, with no navigation row when there are no notes > Note focus 1`] = `
+exports[`dark quick reader > lays out the result and notes vertically and keeps literal Markdown when focusing a note > Focused note 1`] = `
 [
   "● Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
-  "Result   1 Terminology   2 English Reference",
-  "",
+  "1 · Terminology",
   "# Terminology",
   "术语 · terms",
-  "a Accept result + note · v/Esc Result · Enter Copy · 1–2 Notes · ←→ Tabs",
+  "a Accept result + note · v/Esc Result · Enter Copy · 1–2 Notes · ? Help",
 ]
 `;
 
-exports[`dark quick reader > renders a short result and titled tabs, with no navigation row when there are no notes > Result focus 1`] = `
+exports[`dark quick reader > lays out the result and notes vertically and keeps literal Markdown when focusing a note > Result with notes below 1`] = `
 [
   "● Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
-  "Result   1 Terminology   2 English Reference",
-  "",
+  "Refine Result",
   "# Result",
   "Rewrite **literally**",
-  "a Accept result · f Revise · v Expand · 1–2 Notes · ←→ Tabs · Esc Close",
-]
-`;
-
-exports[`light quick reader > renders a short result and titled tabs, with no navigation row when there are no notes > Note focus 1`] = `
-[
-  "● Refine · Ready                                        model-1 · xhigh · 2s",
-  "────────────────────────────────────────────────────────────────────────────",
-  "Result   1 Terminology   2 English Reference",
   "",
+  "Result notes",
+  "1 · Terminology",
   "# Terminology",
   "术语 · terms",
-  "a Accept result + note · v/Esc Result · Enter Copy · 1–2 Notes · ←→ Tabs",
+  "",
+  "2 · English Reference",
+  "English prompt",
+  "a Accept result · f Revise · v Expand · 1–2 Notes · Esc Close · ? Help",
 ]
 `;
 
-exports[`light quick reader > renders a short result and titled tabs, with no navigation row when there are no notes > Result focus 1`] = `
+exports[`light quick reader > lays out the result and notes vertically and keeps literal Markdown when focusing a note > Focused note 1`] = `
 [
   "● Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
-  "Result   1 Terminology   2 English Reference",
-  "",
+  "1 · Terminology",
+  "# Terminology",
+  "术语 · terms",
+  "a Accept result + note · v/Esc Result · Enter Copy · 1–2 Notes · ? Help",
+]
+`;
+
+exports[`light quick reader > lays out the result and notes vertically and keeps literal Markdown when focusing a note > Result with notes below 1`] = `
+[
+  "● Refine · Ready                                        model-1 · xhigh · 2s",
+  "────────────────────────────────────────────────────────────────────────────",
+  "Refine Result",
   "# Result",
   "Rewrite **literally**",
-  "a Accept result · f Revise · v Expand · 1–2 Notes · ←→ Tabs · Esc Close",
+  "",
+  "Result notes",
+  "1 · Terminology",
+  "# Terminology",
+  "术语 · terms",
+  "",
+  "2 · English Reference",
+  "English prompt",
+  "a Accept result · f Revise · v Expand · 1–2 Notes · Esc Close · ? Help",
 ]
 `;

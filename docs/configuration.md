@@ -10,7 +10,7 @@
 
 在 **Interface → Workspace size** 选择 **Compact** 或 **Max**。按 Ctrl+S 保存，关闭后重新打开 Refine 即可生效。配置项 `workspaceSize` 可设为 `compact` 或 `max`（默认）。Compact 缩小工作台浮层，不改变编辑器上方的快速预览。
 
-在 **Optimizer → Quick preview notes** 选择 **Numbers only**（仅选中的附注显示标题）、**Titled tabs**（默认，附注标签显示标题）或 **Expanded**（使用带标题的标签，且结果就绪时自动展开）。按 Ctrl+S 保存，下次打开快速预览时生效。配置项 `quickPreviewNotes` 对应 `hidden`、`compact` 和 `expanded`；旧值 `intent-preview` 仍可读取，等同于 `compact`。此项只控制显示，不会增加附注或请求。
+在 **Optimizer → Quick preview notes** 选择 **Below result**（默认，附注按顺序显示在正文下方）、**Hidden in Compact**（紧凑视图不在正文下方显示附注，仍可用快捷键打开）或 **Expanded**（结果就绪后直接打开较高的阅读区）。按 Ctrl+S 保存，下次打开快速预览时生效。配置项 `quickPreviewNotes` 对应 `hidden`、`compact` 和 `expanded`；旧值 `intent-preview` 仍可读取，等同于 `compact`。此项只控制显示，不会增加附注或请求。
 
 在 **Optimizer → Generate session title** 控制自动命名，按 Ctrl+S 保存。配置项 `generateSessionTitle` 默认为 `true`。开启时，未命名会话可在同一次改写请求中生成标题。`/refine view` 将标题和正文分开预览；接受结果时，只有会话仍未命名才写入。关闭后，后续请求不再要求标题，已生成或正在生成的候选标题也不会预览或写入，无需重载。
 

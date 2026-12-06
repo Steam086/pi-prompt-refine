@@ -39,7 +39,7 @@ export default function fixture(pi: ExtensionAPI) {
         ? JSON.parse(content[0].text) : undefined;
       const expected = Array.from({length:18}, (_, i) => `  paste ${i} 中文\n`).join("") + "  end  ";
       if (packet?.draft === expected) log("expanded paste matched");
-      const withNotes = typeof packet?.draft === "string" && packet.draft.includes("Result tabs fixture");
+      const withNotes = typeof packet?.draft === "string" && packet.draft.includes("Result notes fixture");
       const additional = withNotes ? [
         { id: "r1", text: ["Term definitions · 术语", "", "```ts", "\tconst work = '调度 🧑‍💻';", "```",
           ...Array.from({length: 32}, (_, i) => `Term row ${i + 1}.`)].join("\n") },

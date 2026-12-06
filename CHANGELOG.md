@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Quick Preview gives the result and each note its own tab and scroll position. Accept on **Result** writes the full prompt; accept on a note appends only that note. **Enter Copy** still copies the full selected note.
+- Quick Preview lays out the result and numbered notes in one scrollable document. Opening a note keeps its own reading position. Accept on **Result** writes the full prompt; accept on a focused note appends only that note. **Enter Copy** still copies the full selected note.
 - The rewrite policy preserves accurate terms and unresolved meanings even with notes off. **Domain Terminology** now gives brief definitions and distinctions instead of research prompts.
 
 - The Prompts tree uses single-line excerpts as titles instead of repeated `Earlier` and `Original prompt` labels. The reading pane still shows the full original.

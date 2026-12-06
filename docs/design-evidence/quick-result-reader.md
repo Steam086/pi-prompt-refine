@@ -1,41 +1,40 @@
-# Quick Result tabs in Pi
+# Quick Result reader in Pi
 
-Captured from Pi 1.8.0 running in tmux with an offline fixture model. The excerpts exclude the Pi transcript and editor. Tmux’s text captures omit color; the scripts also save ANSI captures with the selected-tab styles.
+Captured from Pi 1.8.0 in tmux with an offline fixture model. The excerpts omit the Pi transcript and editor. The smoke script also saves ANSI captures with theme colors.
 
 ```sh
 bash test/pty/quick-results.sh /tmp/refine-result-dark dark fullscreen
 bash test/pty/quick-results.sh /tmp/refine-result-light light regular
 ```
 
-## Result focus · 112×40, Dark
+## Scrolling from the result into its notes · 112×40, Dark
 
 ~~~text
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  ● Refine · Ready · 1–9 / 60 lines                                                     writer · medium · 1s  │
+│  ● Refine · Ready                                                                      writer · medium · 1s  │
 │  ──────────────────────────────────────────────────────────────────────────────────────────────────────────  │
-│   Result   1 Domain Terminology   2 Review Points                                                            │
+│  Refine Result                                                                            55–64 / 103 lines  │
+│  55. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                         │
+│  56. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                         │
+│  57. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                         │
+│  58. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                         │
+│  59. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                         │
+│  60. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                         │
 │                                                                                                              │
-│  1. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
-│  2. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
-│  3. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
-│  4. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
-│  5. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
-│  6. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
-│  7. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
-│  8. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
-│  9. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
-│  a Accept result · f Revise · v Expand · 1–2 Notes · ←→ Tabs · Esc Close · ? Help · m Model · ↑↓ Scroll      │
+│  Result notes                                                                                                │
+│  1 · Domain Terminology                                                                                      │
+│  Term definitions · 术语                                                                                     │
+│  a Accept result · f Revise · v Expand · 1–2 Notes · Esc Close · ? Help · m Model · w Workspace · ↑↓ Scroll  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ~~~
 
-## Note focus · same viewport
+## Focused note · same frame
 
 ~~~text
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  ● Refine · Ready · 1–9 / 37 lines                                                     writer · medium · 1s  │
+│  ● Refine · Ready                                                                      writer · medium · 1s  │
 │  ──────────────────────────────────────────────────────────────────────────────────────────────────────────  │
-│   Result   1 Domain Terminology   2 Review Points                                                            │
-│                                                                                                              │
+│  1 · Domain Terminology                                                                     1–10 / 37 lines  │
 │  Term definitions · 术语                                                                                     │
 │                                                                                                              │
 │  ```ts                                                                                                       │
@@ -45,20 +44,21 @@ bash test/pty/quick-results.sh /tmp/refine-result-light light regular
 │  Term row 2.                                                                                                 │
 │  Term row 3.                                                                                                 │
 │  Term row 4.                                                                                                 │
-│  a Accept result + note · v/Esc Result · Enter Copy · 1–2 Notes · ←→ Tabs · ? Help · ↑↓ Scroll               │
+│  Term row 5.                                                                                                 │
+│  a Accept result + note · v/Esc Result · Enter Copy · 1–2 Notes · ? Help · ↑↓ Scroll                         │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ~~~
 
-## Note focus after resize · 40×15, Light
+## Focused note after resize · 40×15, Light
 
 ~~~text
-  ● Refine · Ready · Lines 1–2/37   1s
+  ● Refine · Ready · Note 1 · 1–3/37
   ────────────────────────────────────
-   Result   1 Domain …   2 Review …
   Term definitions · 术语
 
+  ```ts
   a Accept result + note · v Result
 ────────────────────────────────────────
 ~~~
 
-The smoke test verifies that a short result has no tab row, Left/Right, Tab and the number keys can open note tabs, the result and long note retain separate scroll positions, and acceptance returns to the Pi editor without sending. It also reopens the accepted result after Pi normalizes the note’s tab indentation.
+While browsing the combined document, the footer still says **Accept result**. Explicitly focusing a note changes it to **Accept result + note**. The smoke test verifies that returning to the result restores its previous scroll position and that accepting never sends a message.

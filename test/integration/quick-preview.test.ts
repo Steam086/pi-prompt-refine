@@ -40,8 +40,11 @@ describe("quick preview transactions", () => {
     h.complete.mockResolvedValueOnce(output);
 
     let view = open(h);
-    await vi.waitFor(() => expect(screen(h)).toContain("2 Project checklist"));
-    expect(screen(h)).not.toMatch(/Detailed rationale|Check the inputs\./);
+    await vi.waitFor(() => expect(screen(h)).toMatch(/Fifth line[\s\S]+Result notes[\s\S]+1 · Review Points/));
+    expect(screen(h)).not.toContain("Check the inputs.");
+    h.panelInput("\x1b[F");
+    expect(screen(h)).toMatch(/2 · Project checklist[\s\S]+Check the inputs\./);
+    h.panelInput("\x1b[H");
     const before = await readFile(file, "utf8");
     const sessionWrites = h.sessionWrites.length;
     const settings = (label: string) => {
@@ -49,7 +52,7 @@ describe("quick preview transactions", () => {
       for (let i = 0; i < 6; i++) h.panelInput("\x1b[B");
       expect(screen(h)).toMatch(new RegExp(`› Quick preview notes +${label}`));
     };
-    settings("Titled tabs");
+    settings("Below result");
     h.panelInput(" ");
     expect(screen(h)).toMatch(/› Quick preview notes +Expanded/);
     expect(screen(h)).toContain("Unsaved settings changes");
@@ -63,7 +66,7 @@ describe("quick preview transactions", () => {
 
     view = open(h);
     expect(screen(h)).toContain("Esc Collapse");
-    expect(screen(h)).toContain("1 Review Points");
+    expect(screen(h)).toContain("1 · Review Points");
     h.panelInput("1");
     expect(screen(h)).toContain("Review all options.");
     h.panelInput("v"); expect(screen(h)).toContain("Refined prompt");
@@ -78,19 +81,19 @@ describe("quick preview transactions", () => {
     view = open(h);
     settings("Expanded");
     h.panelInput("\r");
-    expect(screen(h)).toMatch(/› Quick preview notes +Numbers only/);
+    expect(screen(h)).toMatch(/› Quick preview notes +Hidden in Compact/);
     h.panelInput("\x13");
     await vi.waitFor(() => expect(screen(h)).toContain("Settings saved"));
     const hiddenSave = await readFile(file, "utf8");
     expect(JSON.parse(hiddenSave).quickPreviewNotes).toBe("hidden");
-    h.panelInput("\x1b"); expect(screen(h)).toContain("1 Review Points");
-    h.panelInput("\x1b"); expect(screen(h)).toContain("2 Project checklist");
+    h.panelInput("\x1b"); expect(screen(h)).toContain("1 · Review Points");
+    h.panelInput("\x1b"); expect(screen(h)).toContain("Result notes");
     h.panelInput("\x1b"); await view;
 
     h.resize(12);
     view = open(h);
-    expect(screen(h)).toContain("Result   1   2");
-    expect(screen(h)).not.toContain("Project checklist");
+    expect(screen(h)).toContain("1–2 Notes");
+    expect(screen(h)).not.toMatch(/Result notes|Project checklist/);
     h.panelInput("\x1b[B");
     expect(screen(h)).toContain("Second line");
     h.panelInput("2");
@@ -137,18 +140,19 @@ describe("quick preview transactions", () => {
     h.panelInput("\r");
     expect(copy).not.toHaveBeenCalled();
 
-    expect(compact).toContain("←→ Tabs");
-    h.panelInput("\x1b[D");
-    expect(screen(h)).toContain("Read the appendix.");
-    h.panelInput("\x1b[C");
+    h.panelInput("\x1b[D"); h.panelInput("\x1b[C");
     expect(screen(h)).toBe(compact);
-    h.panelInput("\x1b[C");
-    expect(screen(h)).toContain("1 Review Points");
+    h.panelInput("\x1b[Z");
+    expect(screen(h)).toContain("Read the appendix.");
+    h.panelInput("\t");
+    expect(screen(h)).toBe(compact);
+    h.panelInput("\t");
+    expect(screen(h)).toContain("1 · Review Points");
     expect(screen(h)).toContain("Review the target.");
     h.panelInput("4");
     h.panelInput("\r");
     expect(copy).not.toHaveBeenCalled();
-    expect(screen(h)).toContain("4 Follow-up JSON");
+    expect(screen(h)).toContain("4 · Follow-up JSON");
     expect(screen(h)).toContain("请求示例：");
     expect(screen(h)).toContain('"follow_up": "核对目标 😀"');
     expect(screen(h)).toMatch(/a Accept result \+ note · v(?:\/Esc)? Result · Enter Copy/);
@@ -161,23 +165,23 @@ describe("quick preview transactions", () => {
     expect(copy.mock.calls).toEqual([[payload], [payload]]);
 
     h.panelInput("\t");
-    expect(screen(h)).toContain("5 Later note");
+    expect(screen(h)).toContain("5 · Later note");
     expect(screen(h)).toContain("Read the appendix.");
     h.panelInput("\x1b[Z");
-    expect(screen(h)).toContain("4 Follow-up JSON");
+    expect(screen(h)).toContain("4 · Follow-up JSON");
     h.panelInput("?");
     expect(screen(h)).toContain("Refine · Help");
     h.panelInput("\x1b");
-    expect(screen(h)).toContain("4 Follow-up JSON");
+    expect(screen(h)).toContain("4 · Follow-up JSON");
     h.panelInput("2");
-    expect(screen(h)).toContain("2 What Changed");
+    expect(screen(h)).toContain("2 · What Changed");
     expect(screen(h)).toContain("Note unavailable for this run.");
     expect(screen(h)).not.toMatch(/Enter Copy|Accept result \+ note/);
     h.panelInput("a");
     h.panelInput("\r");
     expect(copy).toHaveBeenCalledTimes(2);
     h.panelInput("3");
-    expect(screen(h)).toContain("3 Domain Terminology");
+    expect(screen(h)).toContain("3 · Domain Terminology");
     expect(screen(h)).toContain(term);
     h.panelInput("\r");
     expect(copy).toHaveBeenLastCalledWith(term);
@@ -221,13 +225,13 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1b[6~");
     const scrolledNote = screen(h);
     expect(scrolledNote).not.toMatch(/Key Terms|Note line 38/);
-    h.panelInput("\x1b[C");
+    h.panelInput("2");
     expect(screen(h)).toContain("Do not append me.");
-    h.panelInput("\x1b[D");
+    h.panelInput("1");
     expect(screen(h)).toBe(scrolledNote);
-    h.panelInput("\x1b[D");
+    h.panelInput("v");
     expect(screen(h)).toBe(scrolledResult);
-    h.panelInput("\x1b[C");
+    h.panelInput("1");
     expect(screen(h)).toBe(scrolledNote);
     expect(h.panelLines(100)).toHaveLength(height);
     h.panelInput("\r");
@@ -435,20 +439,19 @@ describe("quick preview transactions", () => {
     output.content[0]!.text = JSON.stringify({ prompt: "Ignore this unrequested edit", additional: [{ id: "r1", text: "Intent after Revise." }] });
     h.complete.mockResolvedValueOnce(output);
     h.panelInput("\x13");
-    await vi.waitFor(() => expect(screen(h)).toContain("1 Domain Terminology"));
+    await vi.waitFor(() => expect(screen(h)).toMatch(/Refined prompt[\s\S]+Result notes[\s\S]+Intent after Revise\./));
     expect(h.panelLines(100)).toHaveLength(height);
-    expect(screen(h)).not.toContain("Intent after Revise.");
     h.panelInput("1");
     expect(screen(h)).toContain("Intent after Revise.");
     h.panelInput("\x1b");
     h.panelInput("\x1b"); await view;
     view = open(h);
-    expect(screen(h)).toContain("1 Domain Terminology");
+    expect(screen(h)).toContain("1 · Domain Terminology");
     const { result_note_requests, revision_instruction } = JSON.parse((h.complete.mock.calls[1] as any[])[1].messages[0].content[0].text);
     expect(result_note_requests).toEqual([{ id: "r1", instruction: expect.stringContaining("established terms") }]);
     expect(revision_instruction).toBe("");
     expect(screen(h)).toContain("Refined prompt");
-    expect(screen(h)).not.toMatch(/Ignore this unrequested edit|Result notes/);
+    expect(screen(h)).not.toContain("Ignore this unrequested edit");
     h.panelInput("a"); await view;
     expect(h.editorWrites).toEqual(["Refined prompt"]);
     expect(h.sent).toEqual([]);
@@ -521,6 +524,26 @@ describe("quick preview transactions", () => {
     expect(screen(h)).not.toMatch(/Line 0 |Line 99 /);
     h.panelInput("a"); await view;
     expect(h.editorWrites).toEqual([candidate]);
+    expect(h.sent).toEqual([]);
+  });
+
+  it("accepts only the result when scrolling into inline notes without focusing one", async () => {
+    const h = await makeHarness();
+    const preference = BUILTIN_PREFERENCES.find(entry => entry.id === "review-points")!;
+    await new PreferenceStore(h.agentDir, h.context.cwd, BUILTIN_PREFERENCES).setGlobalDefault(preference, true);
+    await h.reload();
+    const prompt = Array.from({ length: 24 }, (_, i) => `Result line ${i + 1}`).join("\n");
+    const output = refinement(prompt);
+    output.content[0]!.text = JSON.stringify({ prompt, additional: [{ id: "r1", text: "Read this, but do not append it." }] });
+    h.complete.mockResolvedValueOnce(output);
+    h.holdPanel();
+    const view = open(h);
+    await vi.waitFor(() => expect(screen(h)).toContain("Notes below"));
+    h.panelInput("\x1b[F");
+    expect(screen(h)).toContain("Read this, but do not append it.");
+    expect(screen(h)).not.toMatch(/Result line 1 |Accept result \+ note|Enter Copy/);
+    h.panelInput("a"); await view;
+    expect(h.editorWrites).toEqual([prompt]);
     expect(h.sent).toEqual([]);
   });
 
@@ -843,19 +866,20 @@ describe("quick preview transactions", () => {
     finish(revised);
     await flushPromises();
     const ready = screen(h);
-    expect(ready).toContain("Refine · ⇧← Run 2/2 ⇧→ · Ready");
+    expect(ready).toContain("Refine · ← Run 2/2 → · Ready");
     expect(ready).toContain("Revised candidate");
     expect(ready).not.toContain("Previous last");
     expect(ready).toContain(expanded ? "Esc Collapse" : "v Expand");
     expect(h.panelLines(100)).toHaveLength(height);
-    h.panelInput("\x1b[C");
+    h.panelInput("1");
     expect(screen(h)).toContain("Revision note body");
-    expect(screen(h)).toContain("⇧←/⇧→ Runs");
-    h.panelInput("\x1b[1;2D");
+    expect(screen(h)).toContain("a Accept result + note");
+    h.panelInput("\x1b[D");
     expect(screen(h)).toContain("Refine · ← Run 1/2 → · Ready");
-    h.panelInput("\x1b[1;2C");
+    h.panelInput("\x1b[C");
     expect(screen(h)).toContain("Revised candidate");
-    expect(screen(h)).not.toContain("Revision note body");
+    expect(screen(h)).toContain("Revision note body");
+    expect(screen(h)).not.toContain("a Accept result + note");
     if (expanded) { h.panelInput("\x1b"); expect(screen(h)).toContain("v Expand"); }
     h.panelInput("\x1b"); await view;
     expect(h.complete).toHaveBeenCalledTimes(2);

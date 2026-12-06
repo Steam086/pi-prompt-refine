@@ -27,7 +27,7 @@ const instructionDescriptions = {
 
 const quickPreviewNotesRow = 13;
 const quickPreviewNotesLabels: Record<QuickPreviewNotes, string> = {
-  hidden: "Numbers only", compact: "Titled tabs", expanded: "Expanded",
+  hidden: "Hidden in Compact", compact: "Below result", expanded: "Expanded",
 };
 
 export interface SettingsOptimizer { model: string; thinking: string; thinkingEnabled: boolean; thinkingDetail?: string; prompt?: string }
@@ -493,7 +493,7 @@ export class SettingsPage {
         if (index === quickPreviewNotesRow) {
           const mode = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;
           add(index, "Quick preview notes", quickPreviewNotesLabels[mode], "Next quick preview opening", "›", false,
-            { shortLabel: "Quick notes", detail: "Applies next time Quick Preview opens. Numbers only shows titles on selection. Expanded opens results in a taller reader." });
+            { shortLabel: "Quick notes", detail: "Applies next time Quick Preview opens. Hidden in Compact keeps note shortcuts available. Expanded opens results in the taller reader." });
           continue;
         }
         if (index === generateSessionTitleRow) {

@@ -5,7 +5,6 @@ import { fittingKeyHints, formatBindingKey, formatKeyHint, type KeyHint } from "
 import { fittingHints, panelHeader } from "./panel-layout.js";
 import { READING_WIDTH, resultNoteLabel, sanitizeTerminalText } from "./presentation.js";
 import type { ResultNote } from "./revision-preferences.js";
-import { selectionRange } from "./selection-window.js";
 import { quickDraftHeight, quickPanelHeight, workspaceFrame, workspaceHeight, workspaceLayout, type PanelPlacement } from "./workspace-overlay.js";
 import { runSpinnerFrame, type AnimateRun } from "./ui/run-spinner.js";
 
@@ -41,15 +40,14 @@ export function quickRevisionPreview(record: TaskDisplayRecord): string | undefi
   return isQuickRunning(record) ? record.input.revision?.previousCandidate : undefined;
 }
 
-const TAB_HINT: KeyHint = ["←→", "Tabs"];
-const SHIFT_RUN_HINT: KeyHint = ["⇧←/⇧→", "Runs"];
+const MISSING_NOTE = "Note unavailable for this run.";
 
 function quickHints(record: TaskDisplayRecord, expanded: boolean, runHint?: KeyHint, noteHint?: KeyHint, hideKey?: string): KeyHint[] {
   const hints: KeyHint[] = [];
   const running = isQuickRunning(record);
   if (record.candidate) hints.push(["a", "Accept result"], ["f", "Revise"]);
   if (!running && (expanded || record.candidate)) hints.push(["v", expanded ? "Collapse" : "Expand"]);
-  if (noteHint) hints.push(noteHint, TAB_HINT);
+  if (noteHint) hints.push(noteHint);
   if (record.status === "unsent") hints.push(["Enter", "Start"]);
   if (["cancelled", "error", "interrupted"].includes(record.status)) hints.push(["r", "Retry"]);
   hints.push(["Esc", running ? (record.input.revision ? "Cancel revision" : "Cancel") : expanded ? "Collapse" : "Close"]);
@@ -84,8 +82,8 @@ function quickHelp(hints: KeyHint[], width: number): string {
 function quickFooter(hints: KeyHint[], width: number, theme: Theme, focused: boolean,
   { running, result, note, noteKey, runHint }: { running: boolean; result: boolean; note: boolean; noteKey?: string; runHint?: KeyHint }) {
   const digits = noteKey ? [noteKey] : [];
-  const priority = note ? ["a", "v", "↑↓", "Enter", ...digits, "←→", "?", SHIFT_RUN_HINT[0], "Esc"]
-    : result ? ["a", "Esc", "←→", "↑↓", ...digits, "v", "f", "?", SHIFT_RUN_HINT[0], "m", ...(!runHint ? ["w"] : [])]
+  const priority = note ? ["a", "v", "↑↓", "Enter", ...digits, "Tab", "?", "←→", "Esc"]
+    : result ? ["a", "Esc", "←→", "↑↓", ...digits, "v", "f", "?", "Tab", "m", ...(!runHint ? ["w"] : [])]
       : ["Enter", "r", "Esc", "←→", ...(running ? ["w"] : []), "v", "m", "?", "w", "↑↓"];
   const backKey = note ? "v" : "Esc";
   const backAlias = note ? "Esc" : "v";
@@ -108,7 +106,7 @@ function quickFooter(hints: KeyHint[], width: number, theme: Theme, focused: boo
       const split = HINT_SEPARATOR.length;
       const fullBack = visibleWidth(shortAccept + HINT_SEPARATOR + back) <= width;
       reserve = fullBack ? split + visibleWidth(back) : note ? split + 1 : width >= 7 ? split + 3 : 0;
-      const arrows = (noteKey ? TAB_HINT : runHint)?.join(" ");
+      const arrows = runHint?.join(" ");
       if (!note && arrows && visibleWidth(`${shortAccept} · ${back} · ${arrows}`) <= width) {
         reserve += split + visibleWidth(arrows);
       }
@@ -169,46 +167,46 @@ function quickHeader(title: string, details: string[], changed: boolean, record:
   return right ? heading + " ".repeat(room - visibleWidth(right)) + muted(right) : heading;
 }
 
-function quickResultTabs(notes: readonly ResultNote[], selected: number, width: number, titled: boolean,
-  theme: Theme, focused: boolean): string {
-  const labels = ["Result", ...notes.map((note, index) => {
-    const number = String(index + 1);
-    const name = resultNoteLabel(note);
-    return name && (titled || selected === index + 1) ? `${number} ${name}` : number;
-  })];
-  const gap = " ";
-  const total = labels.reduce((used, label) => used + visibleWidth(label) + 2 + gap.length, -gap.length);
-  const max = total <= width ? width : Math.min(width, Math.max(12, Math.floor((width + gap.length) / labels.length) - gap.length));
-  const fit = (label: string, columns: number, ellipsis: string) => stripTerminalSequences(truncateToWidth(label, columns, ellipsis));
-  const tabs = labels.map((label, index) => max < 4 ? fit(index ? String(index) : label, max, "")
-    : ` ${fit(label, max - 2, "…")} `);
-  const columns = tabs.map(visibleWidth);
-  const { start, end } = selectionRange(tabs.length, selected, width, 0, 1, {
-    first: index => columns[index]!, next: index => gap.length + columns[index]!,
-  });
-  return tabs.slice(start, end).map((label, i) => i + start === selected
-    ? theme.bg("selectedBg", theme.fg(focused ? "text" : "muted", theme.bold(label)))
-    : theme.fg("muted", label)).join(gap);
+function quickNoteHeading(note: ResultNote, number: number): string {
+  const title = resultNoteLabel(note);
+  return title ? `${number} · ${title}` : `Note ${number}`;
 }
 
 type ReadingPosition = { paragraph: number; line: number };
-type WrappedDocument = { body: string | undefined; width: number; lines: string[]; paragraphs: number[]; starts: number[] };
+type DocumentLine = { text: string; kind?: "section" | "note-title" | "warning" };
+type WrappedDocument = { body: string | undefined; width: number; lines: DocumentLine[]; paragraphs: number[];
+  starts: number[]; notes?: readonly ResultNote[]; notesAt?: number };
 const redrawByHost = () => {};
 
-function wrapDocument(body: string | undefined, width: number): WrappedDocument {
-  const lines: string[] = [];
+function wrapDocument(body: string | undefined, width: number, notes?: readonly ResultNote[]): WrappedDocument {
+  const lines: DocumentLine[] = [];
   const paragraphs: number[] = [];
   const starts: number[] = [];
-  // This is prompt source, not a rendered message: keep Markdown delimiters,
-  // code indentation and blank lines visible exactly where the user will edit them.
-  if (body !== undefined) for (const [paragraph, text] of sanitizeTerminalText(body).split("\n").entries()) {
-    starts.push(lines.length);
-    for (const line of wrapTextWithAnsi(text, width)) {
-      lines.push(line);
-      paragraphs.push(paragraph);
+  const append = (source: string, kind?: DocumentLine["kind"]) => {
+    for (const text of sanitizeTerminalText(source).split("\n")) {
+      const paragraph = starts.length;
+      starts.push(lines.length);
+      for (const line of wrapTextWithAnsi(text, width)) {
+        lines.push({ text: line, kind });
+        paragraphs.push(paragraph);
+      }
+    }
+  };
+  // Show prompt source literally, including Markdown fences and blank lines.
+  if (body !== undefined) append(body);
+  let notesAt: number | undefined;
+  if (notes?.length) {
+    append("");
+    notesAt = lines.length;
+    append("Result notes", "section");
+    for (const [index, note] of notes.entries()) {
+      if (index) append("");
+      append(quickNoteHeading(note, index + 1), "note-title");
+      if (note.text?.trim()) append(note.text);
+      else append(MISSING_NOTE, "warning");
     }
   }
-  return { body, width, lines, paragraphs, starts };
+  return { body, width, lines, paragraphs, starts, notes, notesAt };
 }
 
 function documentHeading(title: string, range: string, width: number, theme: Theme): string {
@@ -235,7 +233,7 @@ export class QuickReader {
   // by itself. Use its offsets and layout, then compose the slice into the frame.
   private scrollView = new ScrollView({ render: () => [], invalidate() {} });
 
-  constructor(private readonly titledTabs = true, private readonly shortcutHelp: readonly string[] = []) {}
+  constructor(private readonly inlineNotes = true, private readonly shortcutHelp: readonly string[] = []) {}
 
   scroll(key: string) {
     if (!this.current || !this.scrollView.viewportHeight) return;
@@ -286,12 +284,14 @@ export class QuickReader {
     const submitted = progress && bodyHeight > Number(progressInBody) + Number(previous !== undefined)
       ? submittedPreferenceSummary(record, inner) : "";
 
-    const runHint: KeyHint | undefined = runPosition ? (noteHint ? SHIFT_RUN_HINT : ["←→", "Switch"]) : undefined;
+    const runHint: KeyHint | undefined = runPosition ? ["←→", "Switch"] : undefined;
     const resultHints = quickHints(record, this.expanded, runHint, noteHint, hideKey);
+    const moreNotes: KeyHint[] = notes.length > QUICK_NOTE_KEYS.length ? [["Tab", "More notes"]] : [];
+    resultHints.push(...moreNotes);
     const noteHints: KeyHint[] = [
       ...(availableNote ? [["a", "Accept result + note"] as const] : []),
       ["v", "Result"], ...(availableNote ? [["Enter", "Copy"] as const] : []),
-      ...(noteHint ? [noteHint, TAB_HINT] : []),
+      ...(noteHint ? [noteHint] : []), ...moreNotes,
       ["Esc", "Result"], ["?", "Help"], ...(runHint ? [runHint] : []),
     ];
     const hints = note ? noteHints : resultHints;
@@ -302,65 +302,69 @@ export class QuickReader {
     if (this.help) body = [
       quickHelp(selectedNote ? noteHints : resultHints, wrapWidth),
       "↑↓ Scroll · PgUp/PgDn Page · Home/End",
-      ...(noteHint ? ["Tab / Shift+Tab Switch tabs", "In a note: a Accept result + note · Enter Copy note · v / Esc Back to result"] : []),
+      ...(noteHint ? ["Tab / Shift+Tab Move between result and notes",
+        "In a note: a Accept result + note · Enter Copy note · v / Esc Back to result"] : []),
       ...this.shortcutHelp,
     ].join("\n");
     if (question && !replacing) body = question.text;
-    if (note) body = availableNote ? note.text : "Note unavailable for this run.";
+    if (note) body = availableNote ? note.text : MISSING_NOTE;
+    const attachedNotes = readingResult && !note && !question && notes.length && (this.inlineNotes || this.expanded) ? notes : undefined;
 
     if (this.cachedRun !== record.id) { this.wrapped.clear(); this.cachedRun = record.id; }
     const key = `${record.id}:${this.help ? "help" : question && !replacing ? "new" : readingResult
       ? note ? `note-${this.noteIndex}` : "result" : record.status}`;
     let document = this.wrapped.get(key);
-    if (!document || document.body !== body || document.width !== wrapWidth) {
-      document = wrapDocument(body, wrapWidth);
+    if (!document || document.body !== body || document.width !== wrapWidth || document.notes !== attachedNotes) {
+      document = wrapDocument(body, wrapWidth, attachedNotes);
       this.wrapped.set(key, document);
     }
-    const { lines, starts } = document;
+    const { lines, starts, notesAt } = document;
     const questionLines = replacing ? wrapTextWithAnsi(sanitizeTerminalText(question.text), wrapWidth) : [];
-    const tabRow = readingResult && notes.length > 0 && bodyHeight - questionLines.length >= 2;
-    const tabGap = tabRow && !question && bodyHeight >= 4;
-    const headingRow = readingResult && !question && !tabRow && bodyHeight >= 5;
+    const headingRow = readingResult && !question && bodyHeight >= 5;
     const view = Math.max(0, bodyHeight - Number(progressInBody) - Number(!!submitted) -
-      questionLines.length - Number(tabRow) - Number(tabGap || headingRow));
+      questionLines.length - Number(headingRow));
     const anchor = this.anchors.get(key);
     const start = anchor ? starts[anchor.paragraph] ?? lines.length : 0;
     const end = anchor ? (starts[anchor.paragraph + 1] ?? lines.length) - 1 : 0;
     this.scrollView.updateLayout(lines.length, view, redrawByHost);
-    this.scrollView.scrollTo(replacing ? Math.max(0, lines.findIndex(line => !!line.trim()))
+    this.scrollView.scrollTo(replacing ? Math.max(0, lines.findIndex(({ text }) => !!text.trim()))
       : Math.min(end, start + (anchor?.line ?? 0)));
     this.current = { key, document };
     const offset = this.scrollView.scrollTop;
     const overflow = view > 0 && lines.length > view;
     const range = overflow ? `${offset + 1}–${offset + view}/${lines.length}` : "";
     const selected = note ? this.noteIndex! + 1 : 0;
-    const tabs = tabRow ? [quickResultTabs(notes, selected, inner, this.titledTabs, theme, this.focused)] : [];
-    const tabFallback = readingResult && notes.length && !tabRow ? note ? `Note ${selected}` : "Result" : "";
+    const noteHeading = note ? quickNoteHeading(note, selected) : "";
+    const compactNoteHeading = note && !headingRow ? `Note ${selected}` : "";
     const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(`${this.focused ? "● " : "  "}Refine`));
     const status = progress ? (progressInBody ? "" : progressLine) : question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
       record.status === "generated" ? "success" : record.status === "error" ? "error" : "muted", labels[record.status]);
     const arrow = (key: string) => theme.fg("text", theme.bold(key));
     const navigation = runPosition && !this.help && !question
-      ? ` · ${arrow(noteHint ? "⇧←" : "←")} ${theme.fg("muted", `Run ${runPosition.current}/${runPosition.total}`)} ${arrow(noteHint ? "⇧→" : "→")}` : "";
+      ? ` · ${arrow("←")} ${theme.fg("muted", `Run ${runPosition.current}/${runPosition.total}`)} ${arrow("→")}` : "";
     const statusSuffix = status ? ` · ${status}` : "";
     const statusForFit = progressInBody ? ` · ${labels.generated}` : statusSuffix;
     const showNavigation = navigation !== "" && visibleWidth(title + navigation + statusForFit) <= inner;
     const heading = title + (showNavigation ? navigation : "") + statusSuffix;
-    const fallbackHeading = tabFallback && visibleWidth(heading + HINT_SEPARATOR + tabFallback) > inner
-      ? theme.fg("text", theme.bold(tabFallback)) : heading;
-    const details = fallbackHeading === heading && tabFallback ? [tabFallback] : [];
+    const fallbackHeading = compactNoteHeading && visibleWidth(heading + HINT_SEPARATOR + compactNoteHeading) > inner
+      ? theme.fg("text", theme.bold(compactNoteHeading)) : heading;
+    const details: string[] = [];
+    if (fallbackHeading === heading && compactNoteHeading) {
+      details.push(visibleWidth(heading + HINT_SEPARATOR + noteHeading) <= inner ? noteHeading : compactNoteHeading);
+    }
     if (range && !headingRow) {
-      const counts = [...(tabGap ? [`${range.replace("/", " / ")} lines`] : []), `Lines ${range}`, range].find(text =>
+      const counts = [`Lines ${range}`, range].find(text =>
         visibleWidth([fallbackHeading, ...details, text].join(HINT_SEPARATOR)) <= inner);
       if (counts) details.push(counts);
     }
+    if (notesAt !== undefined && notesAt >= offset + view) details.push("Notes below");
     const header = quickHeader(fallbackHeading, details, changed && !question, record, elapsed, inner, theme);
     const helpActions: KeyHint[] = [["Esc", "Back"], ...(overflow ? [["↑↓", "Scroll"] as const] : [])];
     const confirmationActions = fittingKeyHints([["Esc", "Back"], ["y", replacing ? "Replace" : "Confirm"]], Infinity, theme);
     const visible = lines.slice(offset, offset + view);
     // A blank page inside a long document doesn't change what Accept writes.
-    const tinyTab = tabFallback && !layout.headerHeight && layout.footerHeight > 0;
-    const actionable = !question && !this.help && !tinyTab && view > 0 && layout.footerHeight > 0 && (!note || availableNote);
+    const tinyNote = !!note && !layout.headerHeight;
+    const actionable = !question && !this.help && !tinyNote && view > 0 && layout.footerHeight > 0 && (!note || availableNote);
     const footer = quickFooter([
       ...hints.filter(([k]) => actionable || (k !== "a" && !(note && k === "Enter"))),
       ...(overflow ? [["↑↓", "Scroll"] as const] : []),
@@ -368,23 +372,23 @@ export class QuickReader {
     this.acceptVisible = actionable && !!record.candidate && footer.acceptShown;
     this.copyVisible = actionable && !!note && (footer.copyShown || footer.acceptShown);
     this.confirmationVisible = !!question && view > 0 && layout.footerHeight > 0 &&
-      (replacing ? visible.some(line => !!line.trim()) : offset === 0 && lines.length <= view) && visibleWidth(confirmationActions) <= inner;
+      (replacing ? visible.some(({ text }) => !!text.trim()) : offset === 0 && lines.length <= view) && visibleWidth(confirmationActions) <= inner;
     const resizeToConfirm = question && !this.confirmationVisible;
     const actionLine = resizeToConfirm ? fittingKeyHints([["Esc", inner >= 8 ? "Back" : ""]], inner, theme) :
       question ? confirmationActions : this.help ? fittingKeyHints(helpActions, inner, theme) :
-        tinyTab ? fittingHints([theme.fg("text", theme.bold(note ? `[${selected}]` : "Result")),
-          formatKeyHint(note ? ["v", ""] : ["Esc", ""], theme)], inner, " ") : footer.text;
+        tinyNote ? fittingHints([theme.fg("text", theme.bold(inner >= visibleWidth(compactNoteHeading) + 2 ? compactNoteHeading : `#${selected}`)),
+          formatKeyHint(["v", ""], theme)], inner, " ")
+          : footer.text;
     const chrome = panelHeader(layout, [header], [], actionLine || " ");
     if (generating && width > 0 && this.focused && (progressInBody || layout.headerHeight)) animateRun?.(record.id);
     const color = note && !availableNote ? "warning" : this.focused ? "text" : "muted";
     const display = resizeToConfirm ? [theme.fg("muted", "Resize to confirm")] : [
       ...(progressInBody ? [theme.fg(generating ? "text" : "muted", progressLine)] : []),
       ...(submitted ? [theme.fg("muted", submitted)] : []),
-      ...tabs,
-      ...(tabGap ? [""] : []),
-      ...(headingRow ? [documentHeading("Refine Result", range && (visibleWidth(range) + 7 <= inner
+      ...(headingRow ? [documentHeading(noteHeading || "Refine Result", range && (visibleWidth(range) + 7 <= inner
         ? `${range.replace("/", " / ")} lines` : range), inner, theme)] : []),
-      ...visible.map(line => theme.fg(color, line)),
+      ...visible.map(({ text, kind }) => kind === "section" ? theme.fg("muted", theme.bold(text)) : kind === "note-title"
+        ? theme.fg(color, theme.bold(text)) : theme.fg(kind === "warning" ? "warning" : color, text)),
       ...(replacing ? Array<string>(view - visible.length).fill("") : []),
       ...questionLines.map(text => theme.fg("text", text)),
     ];
