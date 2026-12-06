@@ -84,10 +84,10 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     run.candidate!.additional = [{ name: "Terminology", text: "# Terminology\n术语 · terms" },
       { name: "English Reference", text: "English prompt" }];
     const result = render();
-    expect(result.slice(4, 13).map(inside)).toEqual(["# Result", "Rewrite **literally**", "", "Result notes", "1 · Terminology",
-      "# Terminology", "术语 · terms", "", "2 · English Reference"]);
+    expect(result.slice(4, 13).map(inside)).toEqual(["# Result", "Rewrite **literally**", "", "Result notes", "[1] Terminology",
+      "# Terminology", "术语 · terms", "", "[2] English Reference"]);
     expect(result[7]).toContain(theme.fg("muted", theme.bold("Result notes")));
-    expect(result[8]).toContain(theme.fg("text", theme.bold("1 · Terminology")));
+    expect(result[8]).toContain(theme.fg("text", theme.bold("[1]") + " Terminology"));
     expect(plain(result)).toMatchSnapshot("Result with notes below");
     expect(reader.acceptVisible).toBe(true);
     expect(reader.copyVisible).toBe(false);
@@ -95,7 +95,8 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     reader.noteIndex = 0;
     const note = render();
     expect(note).toHaveLength(result.length);
-    expect(note.slice(3, 6).map(inside)).toEqual(["1 · Terminology", "# Terminology", "术语 · terms"]);
+    expect(note.slice(3, 6).map(inside)).toEqual(["› [1] Terminology", "# Terminology", "术语 · terms"]);
+    expect(note[3]).toContain(theme.fg("accent", theme.bold("› [1] Terminology")));
     expect(plain(note)).toMatchSnapshot("Focused note");
     expect(inside(note.at(-2)!)).toContain("a Accept result + note");
     expect(reader.copyVisible).toBe(true);
@@ -119,7 +120,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const render = () => hidden.render(70, 40, run, undefined, false, 2, theme).map(inside);
     expect(render().join("\n")).not.toMatch(/术语|Result notes/);
     hidden.expanded = true;
-    expect(render()).toContain("1 · 术语 标题🧑‍💻 1 �[2J");
+    expect(render()).toContain("[1] 术语 标题🧑‍💻 1 �[2J");
     hidden.expanded = false;
     hidden.noteIndex = 0;
     expect(render()).toContain("Note body");
@@ -141,7 +142,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(scrolled[4]).toBe("Prompt line 2");
     reader.scroll("end");
     const end = render();
-    expect(end).toContain("2 · Unavailable");
+    expect(end).toContain("[2] Unavailable");
     expect(end.at(-2)).not.toContain("Accept result + note");
     expect(end.at(-2)).toContain("Accept result");
     reader.scroll("home"); reader.scroll("down");

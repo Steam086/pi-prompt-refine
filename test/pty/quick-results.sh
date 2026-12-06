@@ -67,10 +67,10 @@ key PageDown
 wait_for '10–19 /'
 for ((i=0; i<5; i++)); do key PageDown; done
 wait_for '60. Compare'
-wait_for '1 · Domain Terminology'
+wait_for '[1] Domain Terminology'
 capture result-notes
 key End
-wait_for '2 · Review Points'
+wait_for '[2] Review Points'
 assert_absent 'Accept result + note'
 capture result-end
 key 1
@@ -89,7 +89,7 @@ wait_for 'Term row 32.'
 key 2
 wait_for 'Check how much latency'
 key v
-wait_for '2 · Review Points'
+wait_for '[2] Review Points'
 assert_absent 'Accept result + note'
 key 1
 wait_for 'Term row 32.'

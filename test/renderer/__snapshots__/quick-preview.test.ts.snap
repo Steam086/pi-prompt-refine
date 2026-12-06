@@ -4,10 +4,10 @@ exports[`dark quick reader > lays out the result and notes vertically and keeps 
 [
   "● Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
-  "1 · Terminology",
+  "› [1] Terminology",
   "# Terminology",
   "术语 · terms",
-  "a Accept result + note · v/Esc Result · Enter Copy · 1–2 Notes · ? Help",
+  "a Accept result + note · v/Esc Result · Enter Copy · 1–2 View note · ? Help",
 ]
 `;
 
@@ -20,13 +20,13 @@ exports[`dark quick reader > lays out the result and notes vertically and keeps 
   "Rewrite **literally**",
   "",
   "Result notes",
-  "1 · Terminology",
+  "[1] Terminology",
   "# Terminology",
   "术语 · terms",
   "",
-  "2 · English Reference",
+  "[2] English Reference",
   "English prompt",
-  "a Accept result · f Revise · v Expand · 1–2 Notes · Esc Close · ? Help",
+  "a Accept result · f Revise · v Expand · 1–2 View note · Esc Close · ? Help",
 ]
 `;
 
@@ -34,10 +34,10 @@ exports[`light quick reader > lays out the result and notes vertically and keeps
 [
   "● Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
-  "1 · Terminology",
+  "› [1] Terminology",
   "# Terminology",
   "术语 · terms",
-  "a Accept result + note · v/Esc Result · Enter Copy · 1–2 Notes · ? Help",
+  "a Accept result + note · v/Esc Result · Enter Copy · 1–2 View note · ? Help",
 ]
 `;
 
@@ -50,12 +50,12 @@ exports[`light quick reader > lays out the result and notes vertically and keeps
   "Rewrite **literally**",
   "",
   "Result notes",
-  "1 · Terminology",
+  "[1] Terminology",
   "# Terminology",
   "术语 · terms",
   "",
-  "2 · English Reference",
+  "[2] English Reference",
   "English prompt",
-  "a Accept result · f Revise · v Expand · 1–2 Notes · Esc Close · ? Help",
+  "a Accept result · f Revise · v Expand · 1–2 View note · Esc Close · ? Help",
 ]
 `;

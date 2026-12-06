@@ -97,6 +97,7 @@ function quickFooter(hints: KeyHint[], width: number, theme: Theme, focused: boo
     if (!hint || shown.has(key) || (sharedBack && key === backAlias)) continue;
     const labels = [hint[1]];
     if (key === "a") labels.push(...(note ? ["Accept + note", "+note"] : ["Accept", ""]));
+    if (key === noteKey) labels.push("View");
     if (key === "Esc" && hint[1] === "Cancel revision") labels.push("Cancel");
     if (key === "Esc" || (key === "v" && note) || (key === "w" && running) || key === "↑↓" || (key === "←→" && result)) labels.push("");
     let reserve = 0;
@@ -169,11 +170,13 @@ function quickHeader(title: string, details: string[], changed: boolean, record:
 
 function quickNoteHeading(note: ResultNote, number: number): string {
   const title = resultNoteLabel(note);
+  const key = QUICK_NOTE_KEYS[number - 1];
+  if (key) return `[${key}] ${title || "Note"}`;
   return title ? `${number} · ${title}` : `Note ${number}`;
 }
 
 type ReadingPosition = { paragraph: number; line: number };
-type DocumentLine = { text: string; kind?: "section" | "note-title" | "warning" };
+type DocumentLine = { text: string; kind?: "section" | "warning"; boldPrefix?: number };
 type WrappedDocument = { body: string | undefined; width: number; lines: DocumentLine[]; paragraphs: number[];
   starts: number[]; notes?: readonly ResultNote[]; notesAt?: number };
 const redrawByHost = () => {};
@@ -201,7 +204,10 @@ function wrapDocument(body: string | undefined, width: number, notes?: readonly 
     append("Result notes", "section");
     for (const [index, note] of notes.entries()) {
       if (index) append("");
-      append(quickNoteHeading(note, index + 1), "note-title");
+      const first = lines.length;
+      append(quickNoteHeading(note, index + 1));
+      const key = QUICK_NOTE_KEYS[index];
+      if (key) lines[first]!.boldPrefix = `[${key}]`.length;
       if (note.text?.trim()) append(note.text);
       else append(MISSING_NOTE, "warning");
     }
@@ -209,11 +215,12 @@ function wrapDocument(body: string | undefined, width: number, notes?: readonly 
   return { body, width, lines, paragraphs, starts, notes, notesAt };
 }
 
-function documentHeading(title: string, range: string, width: number, theme: Theme): string {
+function documentHeading(title: string, range: string, width: number, theme: Theme, focusedNote: boolean): string {
   const columns = width - (range ? visibleWidth(range) + 2 : 0);
-  const left = stripTerminalSequences(truncateToWidth(title, Math.max(0, columns), "…"));
-  if (!range) return theme.fg("text", theme.bold(left));
-  return theme.fg("text", theme.bold(left)) + " ".repeat(Math.max(0, width - visibleWidth(left) - visibleWidth(range))) +
+  const left = stripTerminalSequences(truncateToWidth(focusedNote ? `› ${title}` : title, Math.max(0, columns), "…"));
+  const heading = theme.fg(focusedNote ? "accent" : "text", theme.bold(left));
+  if (!range) return heading;
+  return heading + " ".repeat(Math.max(0, width - visibleWidth(left) - visibleWidth(range))) +
     theme.fg("muted", truncateToWidth(range, width, ""));
 }
 
@@ -267,7 +274,7 @@ export class QuickReader {
     const result = record.status === "generated" && !!record.candidate;
     const notes = result ? record.candidate?.additional ?? [] : [];
     const lastNoteKey = QUICK_NOTE_KEYS.slice(0, notes.length).at(-1);
-    const noteHint: KeyHint | undefined = !lastNoteKey ? undefined : lastNoteKey === "1" ? ["1", "Note"] : [`1–${lastNoteKey}`, "Notes"];
+    const noteHint: KeyHint | undefined = lastNoteKey ? [lastNoteKey === "1" ? "1" : `1–${lastNoteKey}`, "View note"] : undefined;
     const selectedNote = this.noteIndex === undefined ? undefined : notes[this.noteIndex];
     const replacing = question?.action === "replace";
     const readingResult = result && !this.help && (!question || replacing);
@@ -386,9 +393,9 @@ export class QuickReader {
       ...(progressInBody ? [theme.fg(generating ? "text" : "muted", progressLine)] : []),
       ...(submitted ? [theme.fg("muted", submitted)] : []),
       ...(headingRow ? [documentHeading(noteHeading || "Refine Result", range && (visibleWidth(range) + 7 <= inner
-        ? `${range.replace("/", " / ")} lines` : range), inner, theme)] : []),
-      ...visible.map(({ text, kind }) => kind === "section" ? theme.fg("muted", theme.bold(text)) : kind === "note-title"
-        ? theme.fg(color, theme.bold(text)) : theme.fg(kind === "warning" ? "warning" : color, text)),
+        ? `${range.replace("/", " / ")} lines` : range), inner, theme, !!note && this.focused)] : []),
+      ...visible.map(({ text, kind, boldPrefix }) => kind === "section" ? theme.fg("muted", theme.bold(text))
+        : theme.fg(kind === "warning" ? "warning" : color, boldPrefix ? theme.bold(text.slice(0, boldPrefix)) + text.slice(boldPrefix) : text)),
       ...(replacing ? Array<string>(view - visible.length).fill("") : []),
       ...questionLines.map(text => theme.fg("text", text)),
     ];
