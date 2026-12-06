@@ -33,7 +33,7 @@ function fixture(themeName = "dark", draft = "Short 中文😀", drafts = new Ma
     saveContext: async () => ({ message: "Saved", persisted: true }), submit: () => undefined,
     original: () => ({ text: original.input.draft, save: () => undefined, cancel() {} }), revisionDrafts: drafts,
     revision: () => ({ key: "s:result-2", label: "Run #2 · p/m", submit }),
-    preferences: { key: "alt+p", maxChars: 16000, repository: { load, save: vi.fn(), remove: vi.fn() } },
+    preferences: { maxChars: 16000, repository: { load, save: vi.fn(), remove: vi.fn() } },
     draftPreferences: () => ({ selected: [], save: () => undefined }),
   });
   workspace.focused = true;

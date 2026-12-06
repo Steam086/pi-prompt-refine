@@ -45,10 +45,6 @@ In fullscreen mode, drag from within either pane to copy its visible text. The s
 | Use a result | Press `a` to place it in Pi’s editor. Review and submit from Pi’s editor. |
 | Stop a rewrite | Select its queued or running entry and press `x`. Closing the workspace does not stop it. |
 
-In **Settings → Interface → Keyboard shortcuts**, use ↑/↓ to select **Refine / Open** or **Preferences**. Press Enter, type the combination, and confirm with Enter. Use `d` to disable the selected shortcut or `r` to restore its default. Save with `Ctrl+S`, then run `/reload` in Pi. Until reload, help shows the active shortcut.
-
-Keep optional bindings in `prompt-refine.json` in your Pi agent directory. Refine rejects a global `Ctrl+I` binding because some terminals send the same input for Tab. If your configuration already uses `Ctrl+I`, change the conflicting entry in the file and run `/reload`.
-
 When the editor is empty or contains only whitespace, the shortcut opens **Prompts** in the workspace, just like `/refine`. Opening it doesn't create a draft or call a model. Browse the current round, or press `n` to write a draft in the workspace. `Ctrl+S` saves it as **Unsent**. With the saved draft selected, press `Enter` to run it. `Esc` cancels the new draft and returns to the same position in **Prompts**. Press `P` for session preferences or `Esc` to return to the Pi editor.
 
 In the Preferences library, **Evidence-based** asks the main agent to ground material conclusions in evidence available within the task's scope. **What Changed** adds a preview-only note about substantive changes to the prompt. Both are available for manual selection.
@@ -57,7 +53,15 @@ In Refine’s multiline editors, press `Enter` for a newline and `Ctrl+S` for th
 
 An accepted result still in the editor reopens for reading. Use `n` in a task’s quick preview to start a fresh editor draft. Refine asks before clearing unrelated text and keeps a confirmed copy as an in-memory Unsent draft. A user message starting in Pi ends the round.
 
-### Preferences
+## Keyboard shortcut settings
+
+The startup hint in the Pi TUI shows **Refine / Open** (`Ctrl+\` by default). If the shortcut is disabled or Pi already uses it, the hint shows `/refine`, which opens the workspace without calling a model.
+
+Open **Settings → Interface → Keyboard shortcuts** to change **Refine / Open**. Old `preferencesKey` settings are ignored. Use `p` to open **Preferences** in the draft menu or Prompts, or Tab to **Preferences** and press Enter in Revise.
+
+Press Enter, type the new combination, then press Enter again. Use `d` to disable it or `r` to restore its default. Save with `Ctrl+S`, then run `/reload`. Until then, `?` shows the active bindings. Advanced bindings can be set in [the config file](../examples/prompt-refine.json) in your Pi agent directory.
+
+## Preferences
 
 In **Prompts**, press `p` on an editable **Unsent** original to choose preferences for its first run. On a finished original or run from the current round, `p` opens **Next run**: changes apply when you run the same original again with `m`. The original prompt and its frozen background stay the same. Earlier runs and exact retries keep their submitted preferences.
 
@@ -75,7 +79,7 @@ Press `m` or select **Change model** in the Refine menu. If no optimizer is set,
 
 Focus **Preferences** with ↓ and press Enter, press `p`, or click the row to open the checklist. Press Space or click to toggle a preference, `/` to search, or `o` to read its description and instructions. Press → to open **Defaults** for future drafts. Esc from the checklist restores the previous focus and keeps this draft’s choices. Esc from the menu returns to the editor and discards temporary choices.
 
-For an existing result, press `f` to open **Revise**, then press `Tab` and `Enter` to open **Preferences**. An explicitly configured Preferences shortcut also opens it. `Ctrl+S` in Revise or `Enter` on an Unsent original starts a rewrite.
+For an existing result, press `f` to open **Revise**, then press `Tab` and `Enter` to open **Preferences**. `Ctrl+S` in Revise or `Enter` on an Unsent original starts a rewrite.
 
 The built-ins appear when the library loads. An upgrade does not enable new preferences for you.
 
@@ -129,6 +133,8 @@ Removing the package leaves these files in place; if you no longer want them, cl
 
 ## If the shortcut does not work
 
-If your terminal intercepts the Refine shortcut, choose a different combination under **Refine / Open**. Configure **Preferences** to add an alternate editor entry. In [Rex for macOS](https://www.superlogical.com/rex/docs/reference/mac-settings), set **Settings → Terminal → Keyboard → Option key** to send Alt if your binding uses Option. If it types `π`, Pi receives text, not a shortcut.
+Use `/refine` to open the workspace without a model call, or `/refine optimize <text>` to request a rewrite without the shortcut. If your draft is itself a reserved command name, use the explicit form, for example `/refine optimize model`.
 
-Use `/refine` to open the workspace without a model call, or `/refine optimize <text>` to request a rewrite without the shortcut. If your draft is itself a reserved command name, use the explicit form, for example `/refine optimize model`. Check `/hotkeys` in Pi to see the loaded binding. Avoid testing `Ctrl+\` at a shell prompt: it may send `SIGQUIT`.
+Check `/hotkeys` in Pi for the loaded editor shortcut. If you still see **Refine / Open (alternate)** on startup, check which copy of the extension Pi is loading. Update it, then run `/reload`. If your terminal intercepts the key, [change **Refine / Open**](#keyboard-shortcut-settings). Refine rejects `Ctrl+I` because some terminals send the same input for Tab. Test `Ctrl+\` in Pi’s editor, not at a shell prompt, where it may send `SIGQUIT`.
+
+In [Rex for macOS](https://www.superlogical.com/rex/docs/reference/mac-settings), set **Settings → Terminal → Keyboard → Option key** to send Alt if your binding uses Option. If it types `π`, Pi receives text, not a shortcut.

@@ -1,10 +1,10 @@
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getKeybindings, type KeyId } from "@earendil-works/pi-tui";
+import { getKeybindings } from "@earendil-works/pi-tui";
 import { configPath, loadConfig, saveConfig } from "../config.js";
 import { REFINE_SYSTEM_PROMPT } from "../context.js";
 import { BackgroundStatus, renderBackgroundStatus } from "../background-status.js";
 import { formatBindingKey } from "../key-hints.js";
-import { bindingsFrom, piBindingOwner, resolvePreferenceShortcut } from "../shortcut-bindings.js";
+import { piBindingOwner } from "../shortcut-bindings.js";
 import { RefineController } from "../controller.js";
 import type { ControllerState } from "../request-types.js";
 import type { TaskPanelPosition } from "../task-panel.js";
@@ -57,14 +57,6 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
   });
   const readConfig = configuration.read;
   const config = readConfig();
-  function draftPreferenceBinding(ctx: ExtensionContext): KeyId | null {
-    if (ctx.mode !== "tui" || !config.preferencesKey) return null;
-    const { key, problem } = resolvePreferenceShortcut(bindingsFrom(config), getKeybindings());
-    if (problem) {
-      notify(ctx, `Alternate Refine shortcut disabled. ${problem} Change it in Settings → Keyboard shortcuts and /reload.`, "warning");
-    }
-    return key;
-  }
   let generatingRequestId: number | undefined;
   let progressTimer: ReturnType<typeof setInterval> | undefined;
   const backgroundStatus = new BackgroundStatus();
@@ -243,7 +235,6 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
 
   return {
     shortcuts: config.shortcuts,
-    draftPreferenceBinding,
     ...commands,
     setRpcPromptActive: rpc.setHostPromptActive,
     rpcHostSettled: rpc.hostSettled,
@@ -255,7 +246,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
     api: application.api,
     lifecycle: {
       ...lifecycle,
-      async start(event: { reason: string }, ctx: ExtensionContext, draftPreferencesKey: KeyId | null) {
+      async start(event: { reason: string }, ctx: ExtensionContext) {
         const sequence = ++lifecycleSequence;
         invalidateBinding();
         await lifecycle.start(ctx);
@@ -263,12 +254,9 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
         application.bind(ctx.sessionManager.getSessionId());
         if (ctx.mode !== "tui" || event.reason !== "startup") return;
         const key = config.shortcuts.optimize;
-        const direct = key && !piBindingOwner(getKeybindings(), key) ? formatBindingKey(key) : "/refine optimize";
+        const entry = key && !piBindingOwner(getKeybindings(), key) ? `${formatBindingKey(key)}  Refine` : "/refine  Open Refine";
         const setup = controller.getModel() ? "" : " · No optimizer model selected; use /refine model.";
-        const hints: [string, string][] = [[direct, `Refine${setup}`]];
-        if (draftPreferencesKey) hints.push([formatBindingKey(draftPreferencesKey), "Refine / Open (alternate)"]);
-        const width = Math.max(...hints.map(([key]) => key.length));
-        notify(ctx, hints.map(([key, label]) => `${key.padEnd(width)}  ${label}`).join("\n"));
+        notify(ctx, entry + setup);
       },
       beforeTransition(ctx: ExtensionContext) {
         lifecycleSequence++;

@@ -1,5 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
-import { matchesKey, parseKey, sliceByColumn, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager, type KeyId, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { parseKey, sliceByColumn, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { ReadingMouse, type ReadingRegion } from "./ui/reading-mouse.js";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { selectTaskOriginal, taskGroups, type TaskDisplayRecord } from "./history.js";
@@ -36,7 +36,6 @@ export interface TaskPanelActions {
   preferences?(id?: number, original?: boolean): void;
   auditPreferences?(id: number, original: boolean): void;
   shortcutHelp?: readonly string[];
-  preferencesKey?: KeyId | null;
   inlinePreferences?: InlinePreferences;
   sessionPreferences?: boolean;
   launchModel?(): string;
@@ -378,14 +377,10 @@ export class TaskPanel {
       return true;
     }
     if (inline && this.preferenceFocus) {
-      if (this.actions.preferencesKey && matchesKey(data, this.actions.preferencesKey) && inline.hints === "select") {
-        this.actions.preferences?.(inlineRow!.record.id, true);
-      } else {
-        const action = inline.handleInput(data, refineKey);
-        if (action === "back") { this.preferenceFocus = false; this.reading = false; inline.setTarget(inlineRow!.record.id, false); }
-        else if (action === "manage") this.actions.preferences?.(inlineRow!.record.id, true);
-        else if (action === "submit") this.runOriginal(inlineRow!);
-      }
+      const action = inline.handleInput(data, refineKey);
+      if (action === "back") { this.preferenceFocus = false; this.reading = false; inline.setTarget(inlineRow!.record.id, false); }
+      else if (action === "manage") this.actions.preferences?.(inlineRow!.record.id, true);
+      else if (action === "submit") this.runOriginal(inlineRow!);
       return true;
     }
     if (inline && key === "o") {
@@ -481,7 +476,7 @@ export class TaskPanel {
       this.actions.preferences?.();
       return true;
     }
-    if (key === "p" || (this.actions.preferencesKey && matchesKey(data, this.actions.preferencesKey))) {
+    if (key === "p") {
       if (this.canOpenPreferences(row)) this.actions.preferences!(row?.record.id, row?.original);
       else this.notice = row && row.record.status !== "unsent" ? "Submitted preferences · Press u for Usage" : "Preferences unavailable";
       return true;

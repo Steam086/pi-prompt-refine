@@ -348,16 +348,6 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
 
-  it.each(["linux", "darwin"] as const)("skips an explicitly configured Pi-bound alternate on %s", async (platform) => {
-    vi.spyOn(os, "platform").mockReturnValue(platform);
-    vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({ "tui.editor.cursorUp": "alt+p" });
-    const h = await makeHarness({ useDefaultShortcuts: true, config: { preferencesKey: "alt+p" } });
-    expect([...h.shortcuts.keys()]).toEqual(["ctrl+\\"]);
-    expect(h.editorHintLines()).toEqual([]);
-    expect(h.notifications).toContainEqual(expect.stringContaining("Also bound to Pi: tui.editor.cursorUp."));
-    expect(h.notifications.at(-1)).toBe("Ctrl+\\  Refine");
-  });
-
   it("opens the one-time picker on macOS without requiring Option or changing the draft", async () => {
     vi.spyOn(os, "platform").mockReturnValue("darwin");
     const h = await makeHarness({ useDefaultShortcuts: true });
@@ -583,7 +573,7 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.editorWrites).toEqual([]);
   });
 
-  it.each(["Pi", "Refine"])("does not claim or advertise Ctrl+Q when %s already uses it", async (owner) => {
+  it.each(["Pi", "Refine"])("leaves Ctrl+Q to the existing %s binding", async (owner) => {
     vi.spyOn(os, "platform").mockReturnValue("darwin");
     if (owner === "Pi") vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({ "app.message.followUp": "ctrl+q" });
     const h = await makeHarness(owner === "Refine" ? { config: { shortcuts: { ...DEFAULT_SHORTCUTS, view: "ctrl+q" } } } : {});
@@ -592,35 +582,23 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.notifications.at(-1)).not.toContain("Ctrl+Q");
   });
 
-  it.each([undefined, "ctrl+q"] as const)("opens Revise Preferences with Ctrl+Q only when configured (%s)", async (preferencesKey) => {
-    vi.spyOn(os, "platform").mockReturnValue("darwin");
-    vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({});
-    const h = await makeHarness({ useDefaultShortcuts: true, config: { preferencesKey } });
+  it.each(["ctrl+q", "alt+p"] as const)("uses Tab and Enter in Revise even with the old Preferences key %s in config", async (preferencesKey) => {
+    const config = { version: 1 as const, preferencesKey };
+    const h = await makeHarness({ useDefaultShortcuts: true, config });
     h.setEditorText(draft); h.holdPanel();
     const view = shortcut(h, "ctrl+\\")(h.context);
     const screen = () => h.panelLines(100).map(stripTerminalSequences).join("\n");
     h.panelInput(enter);
     await vi.waitFor(() => expect(screen()).toContain("Ready"));
     h.panelInput("f");
-    expect(screen().includes("Ctrl+Q Preferences")).toBe(!!preferencesKey);
-    expect(h.shortcuts.has("ctrl+q")).toBe(!!preferencesKey);
-    h.panelInput("\x11");
-    if (!preferencesKey) {
-      expect(screen()).toContain("Additional requirements");
-      expect(screen()).not.toContain("Alt+P");
-      h.panelInput(tab); h.panelInput(enter);
-    }
+    expect(screen()).not.toMatch(/(?:Ctrl\+Q|Alt\+P) Preferences/);
+    expect([...h.shortcuts.keys()]).toEqual(["ctrl+\\"]);
+    h.panelInput(preferencesKey === "ctrl+q" ? "\x11" : "\x1bp");
+    expect(screen()).toContain("Additional requirements");
+    h.panelInput(tab); h.panelInput(enter);
     await vi.waitFor(() => expect(screen()).toContain("[ ] Minimal Changes"));
     expect(h.complete).toHaveBeenCalledOnce();
     h.panelInput(esc); h.panelInput(esc); h.panelInput(esc); await view;
-  });
-
-  it.each([null, "alt+j", "alt+p"] as const)("preserves an explicit macOS preferencesKey of %s", async (preferencesKey) => {
-    vi.spyOn(os, "platform").mockReturnValue("darwin");
-    const h = await makeHarness({ config: { preferencesKey } });
-    expect(h.shortcuts.has("ctrl+q")).toBe(false);
-    expect(h.shortcuts.has("alt+p")).toBe(preferencesKey === "alt+p");
-    if (preferencesKey) expect(h.shortcuts.has(preferencesKey)).toBe(true);
   });
 
   it("keeps the picker open when the optimizer is unavailable, without leaving an Unsent source", async () => {

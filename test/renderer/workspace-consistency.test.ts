@@ -53,7 +53,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         optimizer: () => ({ model: "provider/rewrite-model", thinking: "high", thinkingEnabled: true, thinkingDetail: "Inherited from current session." }),
         editSystemPrompt: editPolicy,
         submit, revision: () => ({ key: "run:1", label: "#1 · model-1", submit: revise }),
-        preferences: { key: null, maxChars: 16000, repository: {
+        preferences: { maxChars: 16000, repository: {
           load: async () => ({ entries: [{ id: "literal", scope: "global", version: 1, name: "Preserve 中文😀", body: "Keep literals" }], errors: {} }),
           save: vi.fn(), remove: vi.fn(),
         } },

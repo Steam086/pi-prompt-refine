@@ -37,7 +37,7 @@ describe("/refine slash command", () => {
     ["settings for the build", "settings for the build"],
     ["constructor", "constructor"],
   ])("refines command text: %s", async (args, draft) => {
-    const harness = await makeHarness({ config: { preferencesKey: null,
+    const harness = await makeHarness({ config: {
       shortcuts: { optimize: null, view: null, dismiss: null, selectModel: null, cycleModel: null, restore: null } } });
     harness.setEditorText(""); // Real Pi clears the submitted slash command.
     await harness.command(args, harness.context);

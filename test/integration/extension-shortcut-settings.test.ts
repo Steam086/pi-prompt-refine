@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import os from "node:os";
 import { expect, it, vi } from "vitest";
 import { DEFAULT_SHORTCUTS } from "../../src/config.js";
 import { extensionHarnessEnvironment, shortcut } from "../support/extension-harness.js";
@@ -66,10 +65,9 @@ it("warns without registering a configured Ctrl+I shortcut or rewriting the file
   expect(config.shortcuts.optimize).toBe("ctrl+i");
 });
 
-it("records Refine and Preferences shortcuts and preserves advanced bindings across reload", async () => {
-  const h = await makeHarness({ useDefaultShortcuts: true, configureModel: false, config: {
-    shortcuts: { ...DEFAULT_SHORTCUTS, view: "alt+v" }, preferencesKey: "alt+j",
-  } });
+it("edits only Refine / Open, dropping the legacy Preferences key on save and keeping advanced bindings", async () => {
+  const legacyConfig = { shortcuts: { ...DEFAULT_SHORTCUTS, view: "alt+v" as const }, preferencesKey: "ctrl+q" };
+  const h = await makeHarness({ useDefaultShortcuts: true, configureModel: false, config: legacyConfig });
   h.setEditorText(""); h.holdPanel();
   const view = h.command("", h.context);
   const press = (...keys: string[]) => keys.forEach(h.panelInput);
@@ -79,8 +77,8 @@ it("records Refine and Preferences shortcuts and preserves advanced bindings acr
   const height = h.panelLines().length;
   press(left, "\t", "\t", enter);
   expect(frame()).toMatch(/› Refine \/ Open\s+Ctrl\+\\/);
-  expect(frame()).toMatch(/Preferences\s+Alt\+J/);
-  expect(frame()).not.toMatch(/Unbound|View Refine|Cancel refinement/);
+  expect(frame()).not.toMatch(/Preferences|Ctrl\+Q|Unbound|View Refine|Cancel refinement/);
+  expect(JSON.parse(before).preferencesKey).toBe("ctrl+q");
   expect(h.panelLines()).toHaveLength(height);
   press(enter, main);
   expect(frame()).toContain("Received Ctrl+\\");
@@ -100,29 +98,19 @@ it("records Refine and Preferences shortcuts and preserves advanced bindings acr
   press(enter, "\x1br");
   expect(frame()).toMatch(/› Refine \/ Open\s+Alt\+R/);
   expect(frame()).toContain("Received Alt+R");
-  press(enter, "\x1b[B");
-  expect(frame()).toContain("› Preferences");
-  press(enter, "\x1br");
-  expect(frame()).toContain("Alt+R is bound to Refine / Open");
-  press("\x1b[Z");
-  expect(frame()).toContain("Shift+Tab is bound to Pi: app.thinking.cycle");
-  press(esc, "d");
-  expect(frame()).toMatch(/› Preferences\s+Disabled/);
-  press("r");
-  expect(frame()).toMatch(/› Preferences\s+Disabled/);
-  press(enter, "\x1bk", enter, esc);
+  press(enter, esc);
   expect(frame()).toContain("Discard unsaved shortcuts?");
   expect(await readFile(file, "utf8")).toBe(before);
   press("n", save);
   await vi.waitFor(() => expect(frame()).toContain("Saved. Run /reload to apply."));
-  expect(frame()).toContain("Current until /reload: Alt+J");
-  expect(h.shortcuts.has("alt+k")).toBe(false);
+  expect(frame()).toContain("Current until /reload: Ctrl+\\");
+  expect(h.shortcuts.has("ctrl+q")).toBe(false);
   expect(h.shortcuts.has("alt+r")).toBe(false);
   expect(h.shortcuts.has("ctrl+\\")).toBe(true);
   const config = JSON.parse(await readFile(file, "utf8"));
   expect(config.shortcuts.optimize).toBe("alt+r");
   expect(config.shortcuts.view).toBe("alt+v");
-  expect(config.preferencesKey).toBe("alt+k");
+  expect(config).not.toHaveProperty("preferencesKey");
   press(esc, esc);
   await view;
 
@@ -136,7 +124,7 @@ it("records Refine and Preferences shortcuts and preserves advanced bindings acr
   await reopened;
 
   await h.reload();
-  expect([...h.shortcuts.keys()].sort()).toEqual(["alt+k", "alt+r", "alt+v"]);
+  expect([...h.shortcuts.keys()].sort()).toEqual(["alt+r", "alt+v"]);
   h.setEditorText("A new draft");
   expect(h.editorHintLines()).toEqual([]);
   h.setEditorText("");
@@ -145,39 +133,14 @@ it("records Refine and Preferences shortcuts and preserves advanced bindings acr
   expect(frame()).toContain("No current prompts.");
   press(main, "?", "\x1b[6~");
   expect(frame()).toContain("Alt+R · Refine / Open");
-  expect(frame()).toContain("Alt+K · Preferences");
+  expect(frame()).toContain("Settings → Interface → Keyboard shortcuts");
+  expect(frame()).not.toContain("Ctrl+Q");
+  press(esc, "\x11");
+  expect(frame()).toContain("No current prompts.");
+  press("p");
+  expect(frame()).toMatch(/selected · (?:This session|Future prompts in this session)/);
   press(esc, "\x1br");
   await reloaded;
   expect(h.complete).not.toHaveBeenCalled();
   expect(h.editorWrites).toEqual([]);
-});
-
-it("clears the alternate Preferences binding on reset and keeps the ordinary Workspace entry", async () => {
-  vi.spyOn(os, "platform").mockReturnValue("darwin");
-  const h = await makeHarness({ config: { preferencesKey: "alt+p" } });
-  h.holdPanel();
-  const frame = () => h.panelLines(110).join("\n");
-  const press = (...keys: string[]) => keys.forEach(h.panelInput);
-  const settings = h.command("", h.context);
-  press(left, "\t", "\t", enter, "\x1b[B");
-  expect(frame()).toMatch(/› Preferences\s+Alt\+P/);
-  press("r", save);
-  await vi.waitFor(() => expect(frame()).toContain("Current until /reload: Alt+P"));
-  expect(frame()).toMatch(/› Preferences\s+Disabled/);
-  expect(h.shortcuts.has("ctrl+q")).toBe(false);
-  expect(JSON.parse(await readFile(join(h.agentDir, "prompt-refine.json"), "utf8"))).not.toHaveProperty("preferencesKey");
-  press(esc, esc);
-  await settings;
-
-  await h.reload();
-  const workspace = h.command("", h.context);
-  press("\x11");
-  expect(frame()).toContain("No current prompts.");
-  press("p");
-  expect(frame()).toMatch(/selected · (?:This session|Future prompts in this session)/);
-  press(esc, esc);
-  await workspace;
-  expect(h.shortcuts.has("alt+p")).toBe(false);
-  expect(h.shortcuts.has("ctrl+q")).toBe(false);
-  expect(h.complete).not.toHaveBeenCalled();
 });

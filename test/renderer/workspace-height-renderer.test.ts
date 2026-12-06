@@ -33,7 +33,7 @@ describe.each(["regular", "fullscreen"] as const)("native Refine overlay (%s)", 
       context: () => ({ instructions: "always", tree: false, skills: false }), contextEnabled: () => true,
       saveContext: async () => ({ message: "Saved", persisted: true }), submit: () => undefined,
       revision: () => ({ key: "s:1", label: "Run #1 · p/m", submit: () => "Rejected 中文😀" }),
-      preferences: { key: "alt+p", maxChars: 16000, repository: { load: async () => ({ errors: {}, entries: [] }), save: vi.fn(), remove: vi.fn() } },
+      preferences: { maxChars: 16000, repository: { load: async () => ({ errors: {}, entries: [] }), save: vi.fn(), remove: vi.fn() } },
     });
     const hostEditor = new Input(); hostEditor.setValue("Host draft 中文😀"); hostEditor.handleInput("\x1b[H");
     tui.addChild(new Text("Earlier transcript 中文😀\n".repeat(65), 0, 0));

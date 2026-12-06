@@ -31,7 +31,7 @@ function setup(name: string, rows = 40, columns = 100, host?: TUI) {
     context: () => ({ instructions: "off", tree: false, skills: false }), contextEnabled: () => true,
     submit: vi.fn(), saveContext: async () => ({ message: "Saved", persisted: true }),
     revision: () => ({ key: "run-3", label, submit }),
-    preferences: { key: "alt+p", maxChars: 16000, repository: {
+    preferences: { maxChars: 16000, repository: {
       load: async () => ({ entries: [], errors: {} }), save: async () => { throw new Error("Read-only fixture"); }, remove: async () => {},
     } },
     tasks: { records: () => [record], appliedId: () => 3, activate: () => true, run() {}, stop() {} },
@@ -54,7 +54,7 @@ describe("Revise visual hierarchy and feedback", () => {
     expect(before.split("\n").find((line) => line.includes("Preferences: None"))).toContain("Review full requirements");
     expect(before).toContain(f.theme.bg("selectedBg", f.theme.fg("text", f.theme.bold("› Additional requirements:"))));
     expect(before).toContain("Read-only reference");
-    expect(before).toContain(formatKeyHint(["Alt+P", "Preferences"], f.theme));
+    expect(before).toContain(formatKeyHint(["Tab", "Focus"], f.theme));
     expect(strip(before)).not.toMatch(/↑↓ scroll|o Reference|←.*Preview.*→/);
     const positions = strip(before).split("\n");
     expect(positions.findIndex((line) => line.includes("Revise current result · " + f.label)) - positions.findIndex((line) => line.includes("Read-only reference"))).toBeGreaterThan(1);

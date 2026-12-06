@@ -3,12 +3,11 @@ import { stripVTControlCharacters } from "node:util";
 import { expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG } from "../../src/config.js";
 import { panelLayout } from "../../src/panel-layout.js";
-import { bindingsFrom } from "../../src/shortcut-bindings.js";
 import { ShortcutPage, type ShortcutSettings } from "../../src/ui/shortcut-page.js";
 import { getThemeByName } from "../support/pi-theme.js";
 
-it.each(["dark", "light"])("keeps both selectable shortcut rows within the frame (%s)", (name) => {
-  const active = { ...bindingsFrom(DEFAULT_CONFIG), view: "alt+v" as const, preferencesKey: "alt+p" as const };
+it.each(["dark", "light"])("keeps the single editable shortcut within the frame (%s)", (name) => {
+  const active = { ...DEFAULT_CONFIG.shortcuts, view: "alt+v" as const };
   const page = new ShortcutPage({ active, saved: () => active, save: vi.fn() }, getKeybindings(), vi.fn(), vi.fn());
   const theme = getThemeByName(name)!;
   const selectedBg = theme.bg("selectedBg", "marker").split("marker")[0]!;
@@ -21,19 +20,16 @@ it.each(["dark", "light"])("keeps both selectable shortcut rows within the frame
     expect(text[row]).toContain("Ctrl+\\");
     expect(lines[row]).toContain(selectedBg);
     expect(visibleWidth(lines[row]!)).toBe(layout.inset + layout.innerWidth);
-    expect(text.join("\n")).not.toMatch(/Unbound|Alt\+V|Current until \/reload|Ctrl\+S/);
+    expect(text.join("\n")).not.toMatch(/Preferences|Unbound|Alt\+V|Current until \/reload|Ctrl\+S|↑↓/);
     expect(lines.every(line => visibleWidth(line) <= width)).toBe(true);
     page.input("\x1b[B", false);
-    const preferences = page.render(layout, theme).find(line => stripVTControlCharacters(line).includes("› Pref"));
-    expect(preferences).toContain(selectedBg);
-    expect(preferences).toContain("Alt+P");
-    page.input("\x1b[A", false);
+    expect(page.render(layout, theme)).toEqual(lines);
   }
   page.dispose();
 });
 
 it.each([false, true])("retains keyboard shortcut feedback and hints during a retry (slow save: %s)", async (slow) => {
-  const active = bindingsFrom(DEFAULT_CONFIG);
+  const active = DEFAULT_CONFIG.shortcuts;
   let saved = active;
   let resolve!: (ok: boolean) => void;
   const save = vi.fn<ShortcutSettings["save"]>().mockResolvedValueOnce(false)

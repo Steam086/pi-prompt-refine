@@ -4,13 +4,13 @@ import { formatKeyHint } from "../../src/key-hints.js";
 import { composeRevision, selectPreference } from "../../src/revision-preferences.js";
 import { quickPanelHeight, workspaceHeight, workspaceLayout, workspaceViewport } from "../../src/workspace-overlay.js";
 import { stripVTControlCharacters } from "node:util";
-import { a, altP, b, backTab, bringBack, ctrlS, down, enter, esc, left, loaded, right, save, tab, text, unsentWorkspaceSetup, workspaceSetup } from "../support/preference-panel.js";
+import { a, b, backTab, bringBack, ctrlS, down, enter, esc, left, loaded, right, save, tab, text, unsentWorkspaceSetup, workspaceSetup } from "../support/preference-panel.js";
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("Unsent preference selection", () => {
   it.each(["dark", "light"])("selects inline with one Tab and optimizes directly with Enter (%s)", async (theme) => {
-    const f = unsentWorkspaceSetup(null, false, theme); const w = f.workspace;
+    const f = unsentWorkspaceSetup(theme); const w = f.workspace;
     text(w); await vi.waitFor(() => expect(text(w)).toContain(`[ ] ${a.name}`));
     w.handleInput(tab);
     expect(text(w)).toContain("Choose preferences");
@@ -36,7 +36,7 @@ describe("Unsent preference selection", () => {
   });
 
   it.each(["dark", "light"])("aligns source columns in both Tab's inline list and p's chooser (%s)", async (theme) => {
-    const f = unsentWorkspaceSetup(null, false, theme); const w = f.workspace;
+    const f = unsentWorkspaceSetup(theme); const w = f.workspace;
     f.library.entries[0]!.name = "Long 中文😀\x1b[31m " + "名称".repeat(30);
     f.library.entries[1]!.name = "Short 中文😀";
     text(w); await vi.waitFor(() => expect(text(w)).toContain("Short 中文😀"));
@@ -149,7 +149,7 @@ describe("Unsent preference selection", () => {
   });
 
   it("rejects an over-limit inline addition without discarding the valid selection", async () => {
-    const f = unsentWorkspaceSetup(null, false, "light", 90); const w = f.workspace;
+    const f = unsentWorkspaceSetup("light", 90); const w = f.workspace;
     text(w); await vi.waitFor(() => expect(text(w)).toContain(a.name));
     w.handleInput(backTab); w.handleInput(" "); w.handleInput(down); w.handleInput(" ");
     expect(f.controller.getRecord(f.originals[0]!.id)!.input.preferences).toEqual([selectPreference(a)]);
@@ -166,7 +166,7 @@ describe("Unsent preference selection", () => {
   });
 
   it.each(["generating", "queued"])("follows a directly submitted %s run without resubmitting on the next Enter", async (status) => {
-    const f = unsentWorkspaceSetup(null, false, "dark", 16000, 1); const w = f.workspace;
+    const f = unsentWorkspaceSetup("dark", 16000, 1); const w = f.workspace;
     f.complete.mockImplementation(() => new Promise(() => {}));
     if (status === "queued") f.controller.startRecord(f.originals[1]!.id);
     text(w); await vi.waitFor(() => expect(text(w)).toContain(a.name));
@@ -250,8 +250,8 @@ describe("Unsent preference selection", () => {
     w.dispose(); f.controller.setSession("other");
   });
 
-  it.each(["dark", "light"])("uses p independently of optional keys, freezes snapshots, and requests only on parent Enter (%s)", async (theme) => {
-    const f = unsentWorkspaceSetup(null, false, theme); const w = f.workspace;
+  it.each(["dark", "light"])("uses p to select, freezes snapshots, and requests only on parent Enter (%s)", async (theme) => {
+    const f = unsentWorkspaceSetup(theme); const w = f.workspace;
     expect(text(w)).toContain("Preferences · 0 selected");
     w.handleInput("p"); await loaded(w);
     expect(text(w)).toContain("Preferences · Unsent original");
@@ -273,9 +273,9 @@ describe("Unsent preference selection", () => {
     await Promise.resolve(); w.dispose();
   });
 
-  it("keeps p available when the configured modifier conflicts and does not leak child input", async () => {
-    const f = unsentWorkspaceSetup("alt+p", true); const w = f.workspace;
-    w.handleInput(altP); expect(text(w)).not.toContain("Bring back");
+  it("does not leak input from the Preferences form into the parent draft", async () => {
+    const f = unsentWorkspaceSetup(); const w = f.workspace;
+    w.handleInput("\x1bp"); expect(text(w)).not.toContain("Bring back");
     w.handleInput("p"); await loaded(w);
     w.handleInput("n"); w.handleInput("New entry"); w.handleInput(tab);
     expect(text(w)).not.toContain(f.originals[0]!.input.draft);
@@ -290,7 +290,7 @@ describe("Unsent preference selection", () => {
 
   it("isolates selections by original, preserves deleted-source snapshots, and explicitly clears them", async () => {
     const f = unsentWorkspaceSetup(); const w = f.workspace;
-    w.handleInput(altP); await loaded(w); w.handleInput(" "); w.handleInput(esc);
+    w.handleInput("p"); await loaded(w); w.handleInput(" "); w.handleInput(esc);
     f.position.selectedTaskId = f.originals[1]!.taskId;
     expect(text(w)).toContain("Preferences · 0 selected");
     expect(text(w).split("\n")[2]).not.toContain(a.name);
@@ -308,7 +308,7 @@ describe("Unsent preference selection", () => {
   });
 
   it("rejects over-limit changes without undoing earlier choices and shows warnings through resize", async () => {
-    const f = unsentWorkspaceSetup(null, false, "light", 90); const w = f.workspace;
+    const f = unsentWorkspaceSetup("light", 90); const w = f.workspace;
     w.handleInput("p"); await loaded(w);
     w.handleInput(" "); w.handleInput(down); w.handleInput(" ");
     expect(text(w)).toContain("Editing requirements exceed 90");
@@ -374,11 +374,11 @@ describe("Unsent preference selection", () => {
 
 describe("workspace preference integration", () => {
   it.each(["dark", "light"])("reviews exact snapshots without submitting, restores focus, and fits resized %s views", async (theme) => {
-    const f = workspaceSetup("alt+p", false, theme); const w = f.workspace;
+    const f = workspaceSetup(theme); const w = f.workspace;
     w.handleInput("f"); w.handleInput("补充 中文😀\x1b[2J");
-    w.handleInput(altP); await loaded(w); w.handleInput(" "); w.handleInput(esc);
+    w.handleInput(tab); w.handleInput(enter); await loaded(w); w.handleInput(" "); w.handleInput(esc);
     expect(text(w)).toContain("Preferences: 1");
-    w.handleInput("\t"); w.handleInput("\t"); w.handleInput(enter);
+    w.handleInput(tab); w.handleInput(enter);
     expect(text(w)).toContain("Full revision requirements");
     expect(text(w)).toContain(a.body);
     w.handleInput(ctrlS); expect(f.submit).not.toHaveBeenCalled();
@@ -402,13 +402,6 @@ describe("workspace preference integration", () => {
     expect(text(w)).toContain("Preferences: 1");
   });
 
-  it("disables a local key that conflicts with Pi's resolved bindings", async () => {
-    const f = workspaceSetup("alt+p", true); const w = f.workspace;
-    w.handleInput("f"); expect(text(w)).toContain("Preferences key conflicts");
-    w.handleInput(altP); expect(text(w)).toContain("Revise current result");
-    w.handleInput("\t"); w.handleInput(enter); await loaded(w);
-    expect(text(w)).toContain("Space Toggle");
-  });
   it("does not let Undo restore another candidate's free input", () => {
     const f = workspaceSetup(); const w = f.workspace;
     w.handleInput("f"); w.handleInput("Private first feedback"); w.handleInput(esc);
@@ -420,10 +413,10 @@ describe("workspace preference integration", () => {
   it("submits only on Revise Ctrl+S; preserves cursor, selection and candidate isolation", async () => {
     const f = workspaceSetup(); const w = f.workspace;
     w.handleInput("f"); w.handleInput("AB"); w.handleInput(left);
-    w.handleInput(altP); await loaded(w);
+    w.handleInput(tab); w.handleInput(enter); await loaded(w);
     w.handleInput(" "); w.handleInput(ctrlS); w.handleInput(enter); w.handleInput(ctrlS); w.handleInput(esc);
     expect(f.submit).not.toHaveBeenCalled();
-    w.handleInput(esc); w.handleInput("X");
+    w.handleInput(esc); w.handleInput(backTab); w.handleInput("X");
     const selected = [selectPreference(a)];
     w.handleInput(ctrlS); expect(f.submit).toHaveBeenLastCalledWith(composeRevision(selected, "AXB"), selected, undefined);
     w.handleInput(esc); f.identity("two"); w.handleInput("f"); w.handleInput("Other"); w.handleInput(ctrlS);
@@ -435,14 +428,14 @@ describe("workspace preference integration", () => {
     const f = workspaceSetup(); const w = f.workspace;
     const pasted = "中文 😀 command --literal\n".repeat(100);
     w.handleInput("f"); w.handleInput(`\x1b[200~${pasted}\x1b[201~`);
-    w.handleInput(altP); await loaded(w);
+    w.handleInput(tab); w.handleInput(enter); await loaded(w);
     w.handleInput("n"); w.handleInput("Paste"); save(w); await loaded(w, "Saved; not selected.");
     expect(f.repo.save.mock.calls[0]![1].body).toBe(pasted);
     w.handleInput(esc); w.handleInput(ctrlS);
     expect(f.submit).toHaveBeenLastCalledWith(pasted, [], undefined);
   });
-  it("offers a focusable Preferences control without a binding and removes result p", async () => {
-    const f = workspaceSetup(null); const w = f.workspace;
+  it("offers a focusable Preferences control in Revise instead of a result shortcut", async () => {
+    const f = workspaceSetup(); const w = f.workspace;
     w.openResult(); w.handleInput("p");
     expect(text(w)).toContain("Press f to revise");
     w.handleInput("f"); w.handleInput("\t"); w.handleInput(enter); await loaded(w);

@@ -71,7 +71,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
     const currentSession = () => !isClosed() && ctx.sessionManager.getSessionId() === sessionId && controller.getSessionId() === sessionId;
     return {
       shortcutSettings: { ...settings.shortcutSettings, save: async next => currentSession() && settings.shortcutSettings.save(next) },
-      preferences: { repository: preferenceRepository(ctx), key: settings.shortcutSettings.active.preferencesKey, get maxChars() { return readConfig().maxDraftChars; } },
+      preferences: { repository: preferenceRepository(ctx), get maxChars() { return readConfig().maxDraftChars; } },
       sessionPreferences: sessionPreferences.target(sessionId, currentSession, () => readConfig().maxDraftChars),
       displayedRecordId: () => controller.getAppliedRecordId() ?? controller.getState().recordId,
       draftPreferences: (id, original, submitted) => {

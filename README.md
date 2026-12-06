@@ -47,16 +47,17 @@ Pick any available rewrite model and keep your main agent's model. Press `m` in 
 3. Press `Ctrl+\` to check the draft’s model and thinking, then press Enter to refine. Press `m` to choose a model, or use ↓ then Enter or `p` to open **Preferences**. The same Refine shortcut reopens a matching run in the current round.
 4. In the preview, use `m` then Enter to run the same original with another model, or `v` to expand the result. Press `a` to accept the selected result into the Pi editor. Edit and submit it yourself when you're ready.
 
-## Essential commands
+## Shortcuts and commands
+
+`Ctrl+\` is the only default Refine shortcut in the Pi editor. Opening Refine never starts a rewrite.
 
 | Command or key | Action |
 | --- | --- |
-| `Ctrl+\` in a blank editor | Open the workspace without a model call. Press `n` to write a draft. |
-| `/refine` | Open the workspace regardless of editor text. Type `/refine ` for subcommand suggestions. |
-| `/refine settings` | Open Refine settings directly. |
-| `Ctrl+\` on a new draft | Review model, thinking, and preferences. Enter starts the request; Esc keeps the draft unchanged. |
-| `/refine optimize <text>` | Request a rewrite if the editor shortcut is unavailable. |
-| `?` in Refine | See the shortcuts for your current selection. Change **Refine / Open** or **Preferences** in **Settings → Keyboard shortcuts**. |
+| `Ctrl+\` | Open the draft menu, reopen a matching run in the current round, or open **Prompts** if the editor is blank. |
+| `/refine` | Open the workspace without a shortcut. Type `/refine ` for subcommand suggestions. |
+| `/refine settings` | Open Refine settings. Change **Refine / Open** under **Interface → Keyboard shortcuts**. |
+| `/refine optimize <text>` | Request a rewrite of the supplied text directly. |
+| `?` in Refine | See the actions available in the current view. |
 
 ## Important notes
 

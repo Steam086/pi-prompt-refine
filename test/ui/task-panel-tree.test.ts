@@ -696,9 +696,9 @@ describe("prompt tree and inspection", () => {
           }
           continue;
         }
-        expect(f.actions.preferences.mock.calls).toEqual([[1, true], [1, true]]);
+        expect(f.actions.preferences.mock.calls).toEqual([[1, true]]);
         f.panel.handleInput("?"); expect(f.text()).toMatch(/p +Preferences/);
-        f.panel.handleInput("p"); expect(f.actions.preferences).toHaveBeenCalledTimes(2);
+        f.panel.handleInput("p"); expect(f.actions.preferences).toHaveBeenCalledTimes(1);
         f.panel.handleInput("\x1b");
         if (status !== "unsent") {
           for (const original of [true, false]) {

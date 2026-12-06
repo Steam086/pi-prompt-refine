@@ -13,34 +13,35 @@ const { makeHarness } = extensionHarnessEnvironment();
 
 describe("startup hint", () => {
   it.each([
-    ["ctrl+\\", "Ctrl+\\", "alt+p", "Alt+P"],
-    ["alt+r", "Alt+R", "alt+j", "Alt+J"],
-    [null, "/refine optimize", null, null],
-  ] as const)("prints available bindings once, using configured Refine key %s", async (optimize, label, preferencesKey, preferencesLabel) => {
-    vi.spyOn(os, "platform").mockReturnValue("linux");
-    const harness = await makeHarness({ config: { shortcuts: { ...DEFAULT_CONFIG.shortcuts, optimize }, preferencesKey } });
-    expect(harness.notifications).toHaveLength(1);
-    expect(harness.notifications[0]!.split("\n").map(line => line.replace(/ {2,}/g, " "))).toEqual([
-      `${label} Refine`, ...(preferencesLabel ? [`${preferencesLabel} Refine / Open (alternate)`] : []),
-    ]);
+    ["ctrl+\\", undefined, "Ctrl+\\  Refine"],
+    ["ctrl+\\", "ctrl+q", "Ctrl+\\  Refine"],
+    ["alt+r", "alt+j", "Alt+R  Refine"],
+    [null, null, "/refine  Open Refine"],
+  ] as const)("shows one editor entry for Refine %s with legacy preferencesKey %s", async (optimize, preferencesKey, hint) => {
+    vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({});
+    const config = { shortcuts: { ...DEFAULT_CONFIG.shortcuts, optimize }, preferencesKey };
+    const harness = await makeHarness({ config });
+    expect([...harness.shortcuts.keys()]).toEqual(optimize ? [optimize] : []);
+    expect(harness.notifications).toEqual([hint]);
     for (const reason of ["new", "resume", "fork"]) {
       await harness.handlers.get("session_start")?.[0]?.({ reason }, harness.context);
     }
     await harness.reload();
-    expect(harness.notifications).toHaveLength(1);
+    expect([...harness.shortcuts.keys()]).toEqual(optimize ? [optimize] : []);
+    expect(harness.notifications).toEqual([hint]);
     expect(harness.complete).not.toHaveBeenCalled();
     expect(harness.editorWrites).toEqual([]);
   });
 
-  it("omits bindings that conflict with Pi", async () => {
-    vi.spyOn(os, "platform").mockReturnValue("linux");
-    vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({
-      "tui.editor.cursorUp": "alt+p", "app.exit": "alt+r",
-    });
-    const h = await makeHarness({ config: { preferencesKey: "alt+p", shortcuts: { ...DEFAULT_CONFIG.shortcuts, optimize: "alt+r" } } });
-    expect(h.shortcuts.has("alt+p")).toBe(false);
-    expect(h.notifications.at(-1)).toBe("/refine optimize  Refine");
-    expect(h.notifications).toContainEqual(expect.stringContaining("Alt+P: Also bound to Pi: tui.editor.cursorUp."));
+  it("points to the workspace command if Pi owns the configured Refine key", async () => {
+    vi.spyOn(getKeybindings(), "getResolvedBindings").mockReturnValue({ "app.exit": "alt+r" });
+    const h = await makeHarness({ config: { shortcuts: { ...DEFAULT_CONFIG.shortcuts, optimize: "alt+r" } } });
+    expect(h.notifications).toEqual(["/refine  Open Refine"]);
+    h.holdPanel();
+    const view = h.command("", h.context);
+    expect(h.panelLines().join("\n")).toContain("No current prompts.");
+    expect(h.complete).not.toHaveBeenCalled();
+    h.panelInput("\x1b"); await view;
   });
 
   it.each(["rpc", "print"] as const)("stays silent in %s mode", async (mode) => {

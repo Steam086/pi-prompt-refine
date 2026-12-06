@@ -6,7 +6,8 @@
 | --- | --- |
 | 安装并完成第一次改写 | [中文 README](../README.zh-CN.md) · [English README](../README.md) |
 | 编辑、比较、修订或发送草稿 | [中文使用说明](usage.md) · [English TUI guide](tui-guide.md) |
-| 调整模型、上下文或快捷键 | [配置参考](configuration.md) · [快捷键排查](usage.md#快捷键无响应) |
+| 调整模型或上下文 | [配置参考](configuration.md) |
+| 更换 `Ctrl+\` 或排查按键无响应 | [快捷键配置](configuration.md#快捷键) · [快捷键排查](usage.md#快捷键无响应) |
 | 保存和复用编辑要求 | [Preferences 选择与库管理](preference-selection.md) |
 | 查看用量、恢复或清除历史 | [记录范围与用量](usage.md#记录范围与用量) · [历史保存与隐私](configuration.md#历史保存与隐私) |
 | 在 T3 Code 中查看改写结果 | [RPC 用法](usage.md#在-t3-code-中查看结果) |

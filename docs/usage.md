@@ -106,7 +106,9 @@ Pi 报告可识别的网络传输故障时，运行详情显示 `Error: network`
 
 ### 快捷键无响应
 
-先用 `/refine` 打开工作台，或用 `/refine optimize <文本>` 继续改写。在出现问题的 Pi 会话中运行 `/hotkeys`，确认绑定已加载，再回到主编辑器试按。如果只在终端复用器中失效，用同一个 Pi 配置在直接终端复测。`Ctrl+\` 在普通 shell 提示符下可能触发 SIGQUIT，请在 Pi 编辑器内测试。
+先用 `/refine` 打开工作台，或用 `/refine optimize <文本>` 直接请求改写。在 Pi 中运行 `/hotkeys`，确认 **Refine / Open** 的键位已加载。若仍看到启动提示 **Refine / Open (alternate)**，先确认 Pi 加载的是哪一份扩展，再更新并运行 `/reload`。新版只提示主入口，不再读取旧的 `preferencesKey`。
+
+如果只在终端复用器中失效，用同一个 Pi 配置在直接终端复测。`Ctrl+\` 在普通 shell 提示符下可能触发 SIGQUIT，请在 Pi 输入框内测试。如果终端截获了按键，可以[更换 Refine / Open 键位](configuration.md#快捷键)。
 
 ### 在 T3 Code 中查看结果
 

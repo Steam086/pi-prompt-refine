@@ -82,7 +82,7 @@ describe("configuration ownership", () => {
     const { config, writes, write } = fixture();
     const shortcuts = config.shortcutSettings;
     const original = shortcuts.active;
-    const edited = { ...original, optimize: "alt+r", preferencesKey: null } as const;
+    const edited = { ...original, optimize: "alt+r" } as const;
     const first = shortcuts.save(edited);
     const second = config.setOptimizer(optimizer, "high", "high");
     const failed = shortcuts.save(original);
@@ -100,7 +100,6 @@ describe("configuration ownership", () => {
     expect(write.mock.calls.map(([snapshot]) => snapshot.shortcuts.optimize)).toEqual(["alt+r", "alt+r", original.optimize, "alt+r"]);
     expect(shortcuts.saved()).toEqual(edited);
     expect(config.read().shortcuts.optimize).toBe(original.optimize);
-    expect(config.read().preferencesKey).toBe(original.preferencesKey);
   });
 
   it("keeps a newer optimizer pending until its write settles and reports failure without rolling back", async () => {

@@ -18,7 +18,7 @@ describe("RevisePage focus seam", () => {
     const submit = vi.fn(() => "Retain requirements");
     const back = vi.fn();
     const page = new RevisePage(theme, getKeybindings(), {
-      preferences: false, preferencesKeyNotice: "", openPreferences: vi.fn(), back, submitted: vi.fn(),
+      preferences: false, openPreferences: vi.fn(), back, submitted: vi.fn(),
     }, drafts, () => {
       const input = new PromptInput(tui, { borderColor: (text) => text, selectList: {
         selectedPrefix: (text) => text, selectedText: (text) => text, description: (text) => text,

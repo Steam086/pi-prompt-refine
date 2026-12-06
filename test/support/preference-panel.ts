@@ -1,4 +1,4 @@
-import { KeybindingsManager, TUI_KEYBINDINGS, type KeyId, type TUI } from "@earendil-works/pi-tui";
+import { KeybindingsManager, TUI_KEYBINDINGS, type TUI } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
 import { expect, vi } from "vitest";
 import { selectHistory } from "../../src/context.js";
@@ -11,7 +11,7 @@ import { getThemeByName } from "./pi-theme.js";
 
 export const esc = "\x1b", enter = "\r", tab = "\t", backTab = "\x1b[Z", up = "\x1b[A", down = "\x1b[B", left = "\x1b[D", right = "\x1b[C";
 
-export const ctrlS = "\x13", altP = "\x1bp", bringBack = "\x1b[13;3u";
+export const ctrlS = "\x13", bringBack = "\x1b[13;3u";
 
 export const a: RevisionPreference = { id: "a", version: 1, scope: "global", name: "Concise 中文", body: "Keep hard constraints." };
 
@@ -64,9 +64,8 @@ export const listRows = (panel: PreferencePanel, width = 70) => text(panel, widt
 
 export const highlightedRow = (panel: PreferencePanel, width = 70) => text(panel, width).split("\n").find((line) => /^\s*›/.test(line));
 
-export function unsentWorkspaceSetup(key: KeyId | null = "alt+p", conflict = false, theme = "dark", maxChars = 16000, maxConcurrent = 4) {
+export function unsentWorkspaceSetup(theme = "dark", maxChars = 16000, maxConcurrent = 4) {
   const f = setup([], "", theme); f.panel.dispose();
-  if (conflict) f.keys.setUserBindings({ "tui.editor.cursorLineEnd": "alt+p" });
   const complete = vi.fn(async (_request: unknown) => ({ text: "Result", stopReason: "stop" as const }));
   const model = { provider: "p", id: "m" };
   const controller = new RefineController({ complete, maxDraftChars: maxChars, maxConcurrent, timeoutMs: 1000, onState() {} }, model);
@@ -79,7 +78,7 @@ export function unsentWorkspaceSetup(key: KeyId | null = "alt+p", conflict = fal
   const preview = new PreviewPanel({ state: { phase: "idle", requestId: 0 },
     contextLabel: "Original", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false }, f.theme, () => f.terminal.rows, () => {});
   const workspace = new RefineWorkspace(preview, f.tui, f.theme, f.keys, {
-    preferences: { repository: f.repo, key, maxChars },
+    preferences: { repository: f.repo, maxChars },
     draftPreferences: (id, original) => {
       const source = id === undefined ? undefined : controller.getRecord(id);
       if (id !== undefined && !source) return undefined;
@@ -101,15 +100,14 @@ export function unsentWorkspaceSetup(key: KeyId | null = "alt+p", conflict = fal
   return { ...f, workspace, controller, complete, originals, position, run };
 }
 
-export function workspaceSetup(key: KeyId | null = "alt+p", conflict = false, theme = "dark") {
+export function workspaceSetup(theme = "dark") {
   const f = setup([], "Extra", theme); f.panel.dispose();
-  if (conflict) f.keys.setUserBindings({ "tui.editor.cursorLineEnd": "alt+p" });
   const preview = new PreviewPanel({ state: { phase: "ready", requestId: 1 }, candidateText: "Source",
     contextLabel: "Original", elapsedSeconds: 0, openHint: "ctrl+\\", canRestore: false }, f.theme, () => f.terminal.rows, () => {});
   const submit = vi.fn((_text: string): string | undefined => "Keep editor open");
   let identity = "one";
   const workspace = new RefineWorkspace(preview, f.tui, f.theme, f.keys, {
-    preferences: { repository: f.repo, key, maxChars: 16000 },
+    preferences: { repository: f.repo, maxChars: 16000 },
     context: () => ({ instructions: "off", tree: false, skills: false }), contextEnabled: () => false,
     saveContext: async () => ({ message: "", persisted: true }), submit: vi.fn(), revision: () => ({ key: identity, submit }),
   });

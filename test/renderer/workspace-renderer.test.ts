@@ -39,7 +39,7 @@ describe("workspace terminal rendering", () => {
     const taskPosition: TaskPanelPosition = { selectedId: 2 };
     const run = vi.fn();
     const workspace = new RefineWorkspace(panel, tui, theme, getKeybindings(), {
-      preferences: { key: "alt+p", maxChars: 16000, repository: {
+      preferences: { maxChars: 16000, repository: {
         load: async () => ({ errors: {}, entries: [{ id: "one", version: 1, scope: "global", name: "Keep commands 中文", body: "Preserve literals\n".repeat(100),
           metadata: { kind: "rewrite", description: "Preserve ANSI \u001b[31m and 中文😀 literals", activation: "manual" } }] }),
         save: async () => { throw new Error("Read-only fixture"); }, remove: async () => {},
@@ -181,7 +181,7 @@ describe("workspace terminal rendering", () => {
       expect(taskPosition.selectedId).toBe(unsent.id);
       expect(submittedFrame).toHaveLength(initialHeight);
       taskPosition.selectedTaskId = undefined; taskPosition.selectedId = 2;
-      workspace.openResult(); input("f"); input("\x1bp");
+      workspace.openResult(); input("f"); input("\t"); input("\r");
       await Promise.resolve();
       for (const key of [" ", "\r", "\x1b[6~", "\x1b", "n", "Saved name", "\r", "中文",
         "\x1b", "\x1b[B", " ", "\x1b[B", "\r", " ", "\x1b[B", "中文😀 description", "\x13"]) {

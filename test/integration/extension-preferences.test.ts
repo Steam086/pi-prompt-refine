@@ -110,7 +110,7 @@ describe("explicit candidate revision", () => {
   });
 
   it("opens session Preferences from Workspace without a draft or request", async () => {
-    const h = await makeHarness({ config: { preferencesKey: null } });
+    const h = await makeHarness();
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     h.setEditorText(""); h.holdPanel();
     const view = shortcut(h, "ctrl+\\")(h.context);
@@ -409,7 +409,7 @@ describe("explicit candidate revision", () => {
   });
 
   it("selects inline on Unsent, reads without submission, and freezes the chosen body across reopening", async () => {
-    const h = await makeHarness({ config: { preferencesKey: null } });
+    const h = await makeHarness();
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     const entry = await store.save("project", { name: "Inline 中文😀", body: "Only the main agent should use brief sections." });
     const original = "  Explain this literal task; do not run commands.\n";
@@ -525,7 +525,7 @@ describe("explicit candidate revision", () => {
   });
 
   it("selects Preferences before first refine without a modifier, preserves literal task and snapshots across reopening", async () => {
-    const h = await makeHarness({ config: { preferencesKey: null }, persistHistory: true });
+    const h = await makeHarness({ persistHistory: true });
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     const entry = await store.save("project", { name: "Bullet Points", body: "Ask the main agent to use bullets only where useful." });
     const original = "  Explain this command; do not run it.\n```sh\nnpm test -- --run\n```\n";

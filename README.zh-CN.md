@@ -47,16 +47,17 @@ pi install npm:pi-prompt-refine
 3. 按 `Ctrl+\` 查看本次模型和思考强度，再按 Enter 改写。按 `m` 可选模型，按 ↓ 再按 Enter，或直接按 `p`，可打开 **Preferences**。Refine 快捷键会恢复本轮已有的匹配运行。
 4. 在预览中，可按 `m` 并用 Enter 确认对同一原稿再跑一次，按 `v` 展开结果。按 `a` 将选中的结果放回 Pi 输入框，准备好后自行发送。
 
-## 常用命令
+## 快捷键与命令
+
+`Ctrl+\` 是 Refine 在 Pi 输入框中唯一的默认快捷键。打开 Refine 不会发起改写。
 
 | 命令或按键 | 用途 |
 | --- | --- |
-| 输入框为空时按 `Ctrl+\` | 直接打开工作台，不调用模型。按 `n` 写新草稿。 |
-| `/refine` | 无论输入框里有没有草稿，都打开工作台。输入 `/refine ` 可查看子命令补全。 |
-| `/refine settings` | 直接打开 Refine 设置。 |
-| 在新草稿上按 `Ctrl+\` | 确认本次模型、思考强度和偏好。Enter 发起改写，Esc 原样返回。 |
-| `/refine optimize <文本>` | 快捷键不可用时，直接请求改写。 |
-| Refine 中的 `?` | 查看当前选中项可用的快捷键。在 **Settings → Keyboard shortcuts** 中修改 **Refine / Open** 或 **Preferences**。 |
+| `Ctrl+\` | 新草稿打开确认菜单；本轮有匹配运行则打开预览；输入框为空则打开 **Prompts**。 |
+| `/refine` | 不用快捷键也能打开工作台。输入 `/refine ` 可查看子命令补全。 |
+| `/refine settings` | 打开设置。在 **Interface → Keyboard shortcuts** 中修改 **Refine / Open**。 |
+| `/refine optimize <文本>` | 直接请求改写指定文本。 |
+| Refine 中的 `?` | 查看当前界面可用的操作。 |
 
 ## 使用须知
 

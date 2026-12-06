@@ -1,9 +1,9 @@
-import { isKeyRelease, isKeyRepeat, matchesKey, parseKey, visibleWidth, type Component, type Focusable, type KeybindingsManager, type KeyId, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { isKeyRelease, isKeyRepeat, matchesKey, parseKey, visibleWidth, type Component, type Focusable, type KeybindingsManager, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { PreviewPanel } from "./preview.js";
 import { panelHeader, WORKSPACE_PAGES, type WorkspacePage } from "./panel-layout.js";
 import { quickPanelHeight, workspaceFrame, workspaceLayout, workspaceOverlayWidth, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
-import { fittingKeyHints, formatBindingKey } from "./key-hints.js";
+import { fittingKeyHints } from "./key-hints.js";
 import { makePromptInput, type PromptInput } from "./prompt-input.js";
 import { READING_WIDTH, sanitizeTerminalText } from "./presentation.js";
 import type { AnimateRun } from "./ui/run-spinner.js";
@@ -13,7 +13,7 @@ import { PreferencePanel, type PreferenceAudit } from "./preference-panel.js";
 import { InlinePreferences } from "./inline-preferences.js";
 import type { PreferenceRepository, RevisionDraft, SelectedPreference } from "./revision-preferences.js";
 import { DEFAULT_SHORTCUTS } from "./config.js";
-import { bindingHelp, piBindingOwner, resolvePreferenceShortcut } from "./shortcut-bindings.js";
+import { bindingHelp } from "./shortcut-bindings.js";
 import type { ContextSettings, SettingsResult } from "./settings.js";
 import { SettingsPage, type SettingsOptimizer, type SettingsPageActions } from "./ui/settings-page.js";
 import { RevisePage, type RevisionTarget } from "./ui/revise-page.js";
@@ -21,7 +21,7 @@ import type { SessionPreferenceTarget } from "./app/session-preferences.js";
 export type { ContextSettings, SettingsResult } from "./settings.js";
 
 interface WorkspaceActions {
-  preferences?: { repository: PreferenceRepository; key?: KeyId | null; maxChars: number };
+  preferences?: { repository: PreferenceRepository; maxChars: number };
   sessionPreferences?: SessionPreferenceTarget;
   displayedRecordId?(): number | undefined;
   /** No save capability means this record is an adopted snapshot, never a selection target. */
@@ -74,9 +74,7 @@ export class RefineWorkspace implements Component, Focusable {
   private inputKind: "draft" | "revision" | "original" = "draft";
   private preferencePanel?: PreferencePanel;
   private inlinePreferences?: InlinePreferences;
-  private preferencesKey?: KeyId | null;
   readonly shortcutHelp: readonly string[];
-  private preferencesKeyNotice = "";
   private lastWidth?: number;
   private outerWidth?: number;
   private frameEdge = { x: 0, y: 0 };
@@ -96,15 +94,7 @@ export class RefineWorkspace implements Component, Focusable {
     private readonly placement: () => PanelPlacement = () => "overlay",
   ) {
     this.panel.setLayoutProvider(this.layout);
-    this.preferencesKey = actions.preferences?.key;
-    if (actions.preferences && this.preferencesKey === undefined && actions.shortcutSettings) {
-      this.preferencesKey = resolvePreferenceShortcut(actions.shortcutSettings.active, keys).key;
-    }
-    if (this.preferencesKey && piBindingOwner(keys, this.preferencesKey)) {
-      this.preferencesKey = null;
-      this.preferencesKeyNotice = "Preferences key conflicts with Pi bindings; use p in Prompts or Tab then Enter in Revise. ";
-    }
-    this.shortcutHelp = actions.shortcutSettings ? bindingHelp({ ...actions.shortcutSettings.active, preferencesKey: this.preferencesKey ?? null }) : [];
+    this.shortcutHelp = actions.shortcutSettings ? bindingHelp(actions.shortcutSettings.active) : [];
     panel.setShortcutHelp(this.shortcutHelp);
     if (actions.tasks && actions.preferences && actions.draftPreferences) {
       this.inlinePreferences = new InlinePreferences(actions.preferences.repository,
@@ -117,7 +107,7 @@ export class RefineWorkspace implements Component, Focusable {
         sessionPreferences: !!actions.sessionPreferences,
         preferences: actions.preferences ? (id, original) => this.openDraftPreferences(id, original) : undefined,
         auditPreferences: actions.preferences ? (id, original) => this.openDraftPreferences(id, original, true) : undefined,
-        preferencesKey: this.preferencesKey, shortcutHelp: this.shortcutHelp,
+        shortcutHelp: this.shortcutHelp,
         revise: (id) => this.openRevision(id),
         editOriginal: (id) => this.openOriginal(id), activate: (id) => {
         const applied = actions.tasks!.activate(id);
@@ -138,7 +128,7 @@ export class RefineWorkspace implements Component, Focusable {
       saveContext: (selected) => actions.saveContext(selected),
     }, () => this.makeInput(), this.layout, tui);
     this.revise = new RevisePage(theme, keys, {
-      get preferences() { return !!actions.preferences; }, preferencesKey: this.preferencesKey, preferencesKeyNotice: this.preferencesKeyNotice,
+      get preferences() { return !!actions.preferences; },
       openPreferences: () => this.openPreferences(), back: () => this.switchMode(this.inputReturnMode),
       submitted: () => this.switchMode("result"),
     }, actions.revisionDrafts ?? new Map(), () => this.makeInput(), this.layout, tui);
@@ -380,12 +370,12 @@ export class RefineWorkspace implements Component, Focusable {
       this.openDraftPreferences();
       return true;
     }
-    if (key?.toLowerCase() === "p" || (this.mode === "result" && this.preferencesKey && matchesKey(data, this.preferencesKey))) {
+    if (key?.toLowerCase() === "p") {
       if (this.mode === "result" && this.actions.sessionPreferences) {
         this.openDraftPreferences(this.actions.displayedRecordId?.());
         return true;
       }
-      this.panel.setNotice(`Press f to revise, then open Preferences with ${this.preferencesKey ? formatBindingKey(this.preferencesKey) + " or " : ""}Tab.`);
+      this.panel.setNotice("Press f to revise, then Tab to Preferences and press Enter.");
       this.tui.requestRender();
       return true;
     }

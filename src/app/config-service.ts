@@ -1,7 +1,6 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { modelKey, validOptimizationPromptName, type ConfigReader, type ContextSettings, type ModelRef,
-  type OptimizationPromptConfig, type OptimizationPromptPreset, type RefineConfig } from "../config.js";
-import { bindingConfig, bindingsFrom, type ShortcutBindings } from "../shortcut-bindings.js";
+  type OptimizationPromptConfig, type OptimizationPromptPreset, type RefineConfig, type ShortcutConfig } from "../config.js";
 import { immutable } from "../immutable.js";
 import type { OptimizerDto } from "./api.js";
 
@@ -21,10 +20,10 @@ export function createConfigService(initial: RefineConfig, deps: {
   let optimizerSave: { pending: number; persistence: OptimizerDto["persistence"] } = { pending: 0, persistence: initialPersistence };
   let queue = Promise.resolve(true);
 
-  const active = immutable(bindingsFrom(config));
+  const active = config.shortcuts;
   let savedBindings = active;
 
-  function persist(snapshot: ReturnType<ConfigReader>, replacement?: ShortcutBindings): Promise<boolean> {
+  function persist(snapshot: ReturnType<ConfigReader>, replacement?: Readonly<ShortcutConfig>): Promise<boolean> {
     const write = deps.write;
     if (!write) {
       deps.changed();
@@ -39,7 +38,7 @@ export function createConfigService(initial: RefineConfig, deps: {
     // also persist the current optimizer, since each write saves the whole config.
     const saved = queue.then(async () => {
       // Later full-config writes carry the last successful shortcut edit, never a failed one.
-      await write(immutable({ ...snapshot, ...bindingConfig(replacement ?? savedBindings) }));
+      await write(immutable({ ...snapshot, shortcuts: replacement ?? savedBindings }));
       if (replacement) savedBindings = replacement;
       return true;
     }).catch(() => false);
@@ -62,7 +61,7 @@ export function createConfigService(initial: RefineConfig, deps: {
   }
 
   return {
-    shortcutSettings: { active, saved: () => savedBindings, save: (next: ShortcutBindings) => persist(config, immutable({ ...next })) },
+    shortcutSettings: { active, saved: () => savedBindings, save: (next: Readonly<ShortcutConfig>) => persist(config, immutable({ ...next })) },
     read: (): ReturnType<ConfigReader> => config,
     contextSettings(): ContextSettings {
       const { context, projectContext, maxOutputTokens, timeoutMs, maxDraftChars,

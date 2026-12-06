@@ -58,8 +58,6 @@ export interface RefineConfig {
   activeOptimizationPrompt?: string | null;
   favorites: ModelRef[];
   shortcuts: ShortcutConfig;
-  /** Optional alternate binding. Omission and null both leave it disabled. */
-  preferencesKey?: KeyId | null;
   quickPreviewNotes: QuickPreviewNotes;
   workspaceSize: WorkspaceSize;
   generateSessionTitle: boolean;
@@ -425,18 +423,6 @@ export function parseConfig(value: unknown): LoadedConfig {
 
   const shortcutsMigrated = isLegacyDefaultShortcuts(value.shortcuts);
   config.shortcuts = validateShortcuts(shortcutsMigrated ? undefined : value.shortcuts, warnings);
-  if (value.preferencesKey === null) config.preferencesKey = null;
-  else if (value.preferencesKey !== undefined) {
-    const key = typeof value.preferencesKey === "string" ? canonicalShortcut(value.preferencesKey) : undefined;
-    // Ignore the previously shipped F2 default.
-    if (key !== "f2") {
-      if (key && !globalShortcutProblem(key) && !/(^|\+)f\d+$/.test(key) && (key.includes("ctrl+") || key.includes("alt+")) &&
-        !["ctrl+e", "ctrl+c", "ctrl+\\", "tab", "shift+tab", "escape", "enter"].includes(key) &&
-        !Object.values(config.shortcuts).some((shortcut) => shortcut && canonicalShortcut(shortcut) === key)) {
-        config.preferencesKey = key as KeyId;
-      } else warnings.push("preferencesKey must be a non-function modified key without a reserved Revise or extension conflict; the alternate Refine shortcut is disabled.");
-    }
-  }
   config.timeoutMs = boundedInteger(value.timeoutMs, DEFAULT_CONFIG.timeoutMs, 1_000, 300_000, "timeoutMs", warnings);
   config.maxDraftChars = boundedInteger(value.maxDraftChars, DEFAULT_CONFIG.maxDraftChars, 1, 100_000, "maxDraftChars", warnings);
   config.maxOutputTokens = boundedInteger(value.maxOutputTokens, DEFAULT_CONFIG.maxOutputTokens, 16, 65_536, "maxOutputTokens", warnings);
