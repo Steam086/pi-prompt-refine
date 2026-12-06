@@ -11,7 +11,7 @@ const enabled = process.env.REFINE_LIVE === "1";
 const mode = process.env.REFINE_LIVE_MODE === "seeded" ? "seeded" : "chain";
 const scenarios = [
   { name: "remove-response-language", draft: "解释 `npm test -- --run` 的用途和注意事项，不执行命令。",
-    kind: "task", initial: "Answer in English.",
+    kind: "temporary", initial: "Add an explicit requirement to answer in English.",
     seed: "简述 `npm test -- --run` 的用途和注意事项，不执行命令。",
     revisions: ["删除回答语言要求，不添加任何其他回答语言限制。", "再精简一点。", "保留命令原样。"] },
   { name: "retain-translation", draft: "解释 `npm test -- --run` 的用途和注意事项，不执行命令。",
@@ -32,8 +32,9 @@ describe.skipIf(!enabled)("live revision semantics (observations, not proof of g
     const provider = process.env.REFINE_LIVE_PROVIDER ?? "openai-codex";
     const model = runtime.getModel(provider, process.env.REFINE_LIVE_MODEL ?? "gpt-6-luna");
     expect(model, "Model must be configured locally").toBeDefined();
-    const preferences = [selectPreference({ id: "synthetic", scope: "project", version: 1, name: scenario.name,
-      body: scenario.initial, metadata: { kind: scenario.kind, activation: "manual", description: "Synthetic fixture" } })];
+    const preferences = scenario.kind === "rewrite" ? [selectPreference({ id: "synthetic", scope: "project", version: 1, name: scenario.name,
+      body: scenario.initial, metadata: { kind: "rewrite", activation: "manual", description: "Synthetic fixture" } })] : [];
+    const initial = composeRevision(preferences, scenario.kind === "temporary" ? scenario.initial : "");
     const history = selectHistory([], 0, 0);
     // Seeded probes isolate the late-window request with identical candidates in
     // both arms. The removed requirement/correction is absent from this candidate.
@@ -44,7 +45,7 @@ describe.skipIf(!enabled)("live revision semantics (observations, not proof of g
       const instruction = scenario.revisions[step - 1];
       const packet = JSON.parse(buildRefineInput(scenario.draft, history, "", step ? {
         previousCandidate: candidate, instruction: instruction!, previousInstruction,
-      } : undefined, step ? undefined : composeRevision(preferences, ""), preferences));
+      } : undefined, step ? undefined : initial, preferences));
       if (strategy === "omit-history") delete packet.historical_editing_context;
       const response = await runtime.streamSimple(model!, {
         systemPrompt: buildRefineSystemPrompt(false), tools: [],

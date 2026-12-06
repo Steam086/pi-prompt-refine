@@ -57,7 +57,7 @@ describe("source preservation in the provider path", () => {
     expect(h.getSessionName()).toBeUndefined(); // Also after explicit acceptance.
   });
 
-  it.each(["rewrite", "task"] as const)("respects the scope of a selected %s removal preference", async (kind) => {
+  it.each(["rewrite", "result"] as const)("respects the scope of a selected %s removal preference", async (kind) => {
     const h = await makeHarness();
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     await store.save("project", { name: "Removal", body: "Remove the screenshot.",
@@ -71,8 +71,12 @@ describe("source preservation in the provider path", () => {
     h.panelInput(" "); h.panelInput("\x1b");
     h.panelInput("\r"); await flushPromises();
     const packet = JSON.parse((h.complete.mock.calls[0] as any[])[1].messages[0].content[0].text);
-    expect(packet.editing_instruction).toContain("Remove the screenshot.");
-    expect(h.notifications.some((message) => message.includes("Original draft kept"))).toBe(kind === "task");
+    if (kind === "rewrite") expect(packet.editing_instruction).toContain("Remove the screenshot.");
+    else {
+      expect(packet).not.toHaveProperty("editing_instruction");
+      expect(packet.result_note_requests).toEqual([{ id: "r1", instruction: "Remove the screenshot." }]);
+    }
+    expect(h.notifications.some((message) => message.includes("Original draft kept"))).toBe(kind === "result");
     h.panelInput("a"); await view; await flushPromises();
     expect(h.getEditor()).toBe(kind === "rewrite" ? "Right side too low?" : screenDraft);
     expect(h.getSessionName()).toBe(kind === "rewrite" ? "Layout question" : undefined);

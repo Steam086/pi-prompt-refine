@@ -3,13 +3,13 @@ import { composeRevision, metadataValidation, searchPreferences, selectPreferenc
 
 const entry = (id: string, name: string, description = "", body = ""): RevisionPreference => ({
   id, name, body, scope: "project", version: 1,
-  ...(description ? { metadata: { description, kind: "task", activation: "manual" } } : {}),
+  ...(description ? { metadata: { description, kind: "rewrite", activation: "manual" } } : {}),
 });
 const ids = (entries: RevisionPreference[], query: string) => searchPreferences(entries, query).map((item) => item.id);
 
 describe("manual preference metadata", () => {
   it("accepts manual preferences of each type, but rejects automatic adoption on new writes", () => {
-    for (const kind of ["rewrite", "task", "result"]) {
+    for (const kind of ["rewrite", "result"]) {
       const metadata = { kind, activation: "manual", description: "Requirements" };
       expect(metadataValidation(metadata)).toBeUndefined();
       expect(metadataValidation({ ...metadata, activation: "auto", match: "always" })).toContain("manually");
@@ -24,6 +24,9 @@ describe("manual preference metadata", () => {
       expect(metadataValidation({ ...legacy, kind: "task" }, true)).toBeTruthy();
     }
     expect(metadataValidation({ kind: "rewrite", activation: "auto", description: "Missing condition" }, true)).toBeTruthy();
+    const retired = { kind: "task", activation: "manual", description: "Old task" };
+    expect(metadataValidation(retired)).toContain("rewrite or result");
+    expect(metadataValidation(retired, true)).toBeUndefined();
   });
 });
 
@@ -32,10 +35,10 @@ describe("requirement composition boundaries", () => {
     const first = selectPreference({ ...entry("a", "First", "Description", "  Keep 中文\n"),
       metadata: { kind: "rewrite", activation: "manual", description: "Not sent" } });
     const duplicate = { ...selectPreference(first), id: "copy", scope: "global" as const };
-    const task = { ...duplicate, id: "task", metadata: { ...duplicate.metadata!, kind: "task" as const } };
-    expect(uniquePreferences([first, duplicate, task])).toEqual([first, task]);
-    const composed = composeRevision([first, duplicate, task], "Replace only the answer format.");
-    expect(composed).toBe("Prompt rewriting instructions (manually selected):\n  Keep 中文\n\n\nMain-agent task requirements (manually selected):\n  Keep 中文\n\n\nCurrent user instructions:\nReplace only the answer format.");
+    const note = { ...duplicate, id: "note", metadata: { ...duplicate.metadata!, kind: "result" as const } };
+    expect(uniquePreferences([first, duplicate, note])).toEqual([first, note]);
+    const composed = composeRevision([first, duplicate, note], "Replace only the answer format.");
+    expect(composed).toBe("Prompt rewriting instructions (manually selected):\n  Keep 中文\n\n\nResult note instructions (manually selected):\n  Keep 中文\n\n\nCurrent user instructions:\nReplace only the answer format.");
     expect(composed).not.toContain("Not sent");
     expect(composed).not.toContain("automatic default");
     expect(uniquePreferences([duplicate, first])).toEqual([duplicate]);

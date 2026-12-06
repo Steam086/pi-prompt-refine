@@ -1,5 +1,5 @@
 import { rename } from "node:fs/promises";
-import { isPreferenceId, parsePreferenceKey, type RevisionPreference } from "./revision-preferences.js";
+import { isPreferenceId, isRetiredBuiltinPreferenceKey, parsePreferenceKey, type RevisionPreference } from "./revision-preferences.js";
 import { PREFERENCE_MAX_BYTES, readPreferenceText, withPreferenceFileLock, writePreferenceTemp } from "./preference-files.js";
 const SHARED_LIMIT = 1024;
 const PROJECT_LIMIT = 3072;
@@ -16,6 +16,7 @@ function usageScope(key: string): RevisionPreference["scope"] | undefined {
         isPreferenceId(key.slice(separator + 1))) return "project";
     return undefined;
   }
+  if (isRetiredBuiltinPreferenceKey(key)) return undefined;
   const identity = parsePreferenceKey(key);
   return identity?.scope === "project" ? undefined : identity?.scope;
 }

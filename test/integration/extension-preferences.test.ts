@@ -302,7 +302,7 @@ describe("explicit candidate revision", () => {
     await trigger(h);
     const output = () => h.panelLines(116).join("\n");
     const packet = (index: number) => JSON.parse((h.complete.mock.calls[index] as any[])[1].messages[0].content[0].text);
-    const selections = second ? [second.name] : ["Plan Only", "Review Points"];
+    const selections = second ? [second.name] : ["What Changed", "Review Points"];
 
     h.holdPanel(); let view = h.command("view", h.context);
     h.panelInput("f"); h.panelInput("\t"); h.panelInput("\r");
@@ -323,8 +323,10 @@ describe("explicit candidate revision", () => {
     } else {
       expect(packet(1)).not.toHaveProperty("historical_editing_context");
       const body = (id: string) => BUILTIN_PREFERENCES.find(entry => entry.id === id)!.body;
-      expect(packet(1).revision_instruction).toBe(`Main-agent task requirements (manually selected):\n${body("plan-only")}`);
-      expect(packet(1).result_note_requests).toEqual([{ id: "r1", instruction: body("review-points") }]);
+      expect(packet(1).revision_instruction).toBe("");
+      expect(packet(1).result_note_requests).toEqual([
+        { id: "r1", instruction: body("what-changed") }, { id: "r2", instruction: body("review-points") },
+      ]);
     }
     h.panelInput("q"); await view;
     if (second) await store.save("project", { name: "Changed commands", body: "Changed library body" }, second);
@@ -352,10 +354,12 @@ describe("explicit candidate revision", () => {
     h.holdPanel(); view = h.command("view", h.context);
     h.panelInput("f"); h.panelInput("Keep it concise."); h.panelInput("\x13"); await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(3);
-    expect(packet(2).previous_candidate).toBe("Revised candidate");
+    expect(packet(2).previous_candidate).toBe(withInitial ? "Revised candidate" : "Refined prompt");
     expect(packet(2).revision_instruction).toBe("Keep it concise.");
-    expect(packet(2).historical_editing_context.initial_instruction).toBe(packet(0).editing_instruction);
-    expect(packet(2).historical_editing_context.previous_revision_instruction).toBe(packet(1).revision_instruction);
+    if (withInitial) {
+      expect(packet(2).historical_editing_context.initial_instruction).toBe(packet(0).editing_instruction);
+      expect(packet(2).historical_editing_context.previous_revision_instruction).toBe(packet(1).revision_instruction);
+    } else expect(packet(2)).not.toHaveProperty("historical_editing_context");
     expect(packet(2)).not.toHaveProperty("result_note_requests");
     h.panelInput("q"); await view;
 
@@ -627,8 +631,14 @@ describe("explicit candidate revision", () => {
     const body = "Keep existing parallel questions as separate items.";
     await store.save("project", { name: "Structure", body, metadata });
     await store.save("global", { name: "Same structure", body, metadata });
-    await store.save("global", { name: "English response", body: "Answer in English.",
+    const libraryPath = join(h.agentDir, "prompt-refine-preferences.json");
+    const library = JSON.parse(await readFile(libraryPath, "utf8"));
+    library.entries.push({ id: "legacy-language", version: 1, name: "English response", body: "Answer in English.",
       metadata: { kind: "task", description: "Response language", activation: "manual" } });
+    await writeFile(libraryPath, JSON.stringify(library));
+    await writeFile(join(h.agentDir, "prompt-refine-global-preference-defaults.json"), JSON.stringify({
+      version: 1, preferences: ["global:legacy-language", "builtin:plan-only"],
+    }));
     await h.reload();
     h.holdPanel(); const view = h.command("", h.context);
     h.panelInput("n"); h.panelInput("Why? How?"); h.panelInput("\x13");
@@ -636,7 +646,7 @@ describe("explicit candidate revision", () => {
     expect(h.complete).not.toHaveBeenCalled();
     h.panelInput("p");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).not.toContain("Working…"));
-    expect(h.panelLines().join("\n")).not.toContain("Automatically selected");
+    expect(h.panelLines().join("\n")).not.toMatch(/Automatically selected|English response|Plan Only|Task requirements/);
     h.panelInput("/"); h.panelInput("Structure"); h.panelInput("\r");
     h.panelInput(" "); h.panelInput("\x1b");
     expect(h.panelLines().join("\n")).toContain("Preferences · 1 selected");

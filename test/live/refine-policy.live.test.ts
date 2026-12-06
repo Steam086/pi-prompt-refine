@@ -94,8 +94,8 @@ const cases = [
     revision: { previousCandidate: literal,
       instruction: 'Replace only the double-quoted string "foo" with "bar"; keep every other character unchanged, including the shell example.' },
     check: (text: string) => expect(text).toBe(literal.replace('"foo"', '"bar"')) },
-  { name: "compatible-task-requirement", draft: clear,
-    instruction: "Main-agent task requirements (manually selected):\nAnswer in Chinese.", revision: undefined,
+  { name: "temporary-response-language-requirement", draft: clear,
+    instruction: "Add an explicit requirement to answer in Chinese without translating the prompt.", revision: undefined,
     check: (text: string) => {
       expect(text).toContain(command);
       expect(text).toMatch(/Chinese|中文/u);

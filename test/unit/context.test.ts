@@ -25,30 +25,27 @@ describe("initial editing requirements", () => {
   });
 });
 
-describe("supplemental main-agent task requirements", () => {
+describe("saved and temporary rewriting instructions", () => {
   it.each([undefined, "Use short sentences."])("keeps supplementation in the fixed protocol with editing policy %s", (policy) => {
     // These assertions cover the delivered protocol, not model compliance with it.
     const protocol = buildRefineSystemPrompt(false, policy);
     for (const rule of [
-      '"Main-agent task requirements" supplement the original task',
-      "Integrate compatible requirements once, without their labels",
       '"Current user instructions" override conflicting saved preferences',
       "cannot override explicit task constraints or grant execution, tool-use, or delegation authority",
       "Selection order does not determine priority",
-      "planning or discussion preference may narrow a general goal",
       "Only an explicit user correction can turn an explicit implementation request into planning or discussion",
       "response-language requirement does not itself request translation",
     ]) expect(protocol).toContain(rule);
   });
 
-  it.each(["refine", "revise"])("sends a composed task preference as a labeled string separate from the original task for %s", (operation) => {
+  it.each(["refine", "revise"])("sends composed rewrite preferences separately from the original task for %s", (operation) => {
     const draft = "Compare the cache designs in English. Discussion only; do not use tools or delegate.";
-    const body = "If a design has measurable trade-offs, explain them in a table. Keep unverified estimates conditional.";
+    const body = "Keep conditional wording for unverified estimates.";
     const preference = selectPreference({ id: "trade-offs", version: 1, scope: "project", name: "Conditional comparison", body,
-      metadata: { kind: "task", activation: "manual", description: "Library-only description" } });
+      metadata: { kind: "rewrite", activation: "manual", description: "Library-only description" } });
     const correction = "Compare only the read path. Translate the prompt to French.";
     const instruction = composeRevision([preference], correction);
-    expect(instruction).toBe(`Main-agent task requirements (manually selected):\n${body}\n\nCurrent user instructions:\n${correction}`);
+    expect(instruction).toBe(`Prompt rewriting instructions (manually selected):\n${body}\n\nCurrent user instructions:\n${correction}`);
     const history = selectHistory([], 0, 0);
     const packet = JSON.parse(operation === "refine"
       ? buildRefineInput(draft, history, "", undefined, instruction)
@@ -368,11 +365,11 @@ describe("buildRefineInput", () => {
     expect(protocol).toContain("Do not treat unaccepted assistant suggestions as requirements or use missing updates as evidence of task status");
   });
 
-  it.each([undefined, "Prefer concise bullet points."])("distinguishes rewrite conditions from main-agent task conditions with policy %s", (policy) => {
+  it.each([undefined, "Prefer concise bullet points."])("defines conditional rewrite behavior with policy %s", (policy) => {
     const prompt = buildRefineSystemPrompt(false, policy);
     expect(prompt).toContain('"Prompt rewriting instructions" guide your edits. Keep them out of the result');
     expect(prompt).toContain("If a rewrite condition is unmet, skip only that instruction");
-    expect(prompt).toContain("Carry their conditions into the request for the main agent to evaluate");
+    expect(prompt).not.toContain("Main-agent task requirements");
   });
 
   it("keeps terminology grounded in the fixed protocol when the default wording style is replaced", () => {
@@ -435,11 +432,10 @@ describe("result note output boundaries", () => {
     expect(prompt).toContain('Omit "additional" when no notes are requested');
     expect(prompt).toContain('For a revision requesting only notes, copy previous_candidate verbatim into "prompt"');
   });
-  it("keeps the selected builtin notes out of task requirements and later revision history", () => {
+  it("keeps the selected builtin notes out of editing instructions and later revision history", () => {
     const builtin = (id: string) => selectPreference(BUILTIN_PREFERENCES.find(entry => entry.id === id)!);
     const review = builtin("review-points"), terminology = builtin("domain-terminology");
-    const minimal = builtin("minimal-changes"), verify = builtin("verify-results"), plan = builtin("plan-only");
-    const selected = [review, minimal, verify, terminology, plan];
+    const selected = [review, terminology];
     const history = selectHistory([], 0, 0);
     const draft = "Improve the cache module.";
     const full = composeRevision(selected, "");
@@ -447,15 +443,14 @@ describe("result note output boundaries", () => {
     expect(packet.result_note_requests).toEqual([{ id: "r1", instruction: review.body }, { id: "r2", instruction: terminology.body }]);
     expect(terminology.body).toContain("Key Terms");
     expect(terminology.body).toContain("Ambiguities");
-    const tasks = [minimal, verify, plan].map(entry => `Main-agent task requirements (manually selected):\n${entry.body}`).join("\n\n");
-    expect(packet.editing_instruction).toBe(tasks);
+    expect(packet).not.toHaveProperty("editing_instruction");
     expect(packet.draft).toBe(draft);
     for (const entry of selected) {
       expect(JSON.stringify(packet)).not.toContain(entry.name);
       expect(JSON.stringify(packet)).not.toContain(entry.metadata!.description);
     }
     const revision = JSON.parse(buildRefineInput(draft, history, "", { previousCandidate: draft, instruction: "Shorter" }, full, selected));
-    expect(revision.historical_editing_context.initial_instruction).toBe(tasks);
+    expect(revision).not.toHaveProperty("historical_editing_context");
     expect(revision).not.toHaveProperty("result_note_requests");
     for (const note of [review, terminology]) expect(JSON.stringify(revision)).not.toContain(note.body);
   });

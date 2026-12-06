@@ -228,13 +228,12 @@ describe("preference rendering and responsiveness", () => {
     const compact = text(f.panel, 40).split("\n");
     const typeRow = compact.findIndex((line) => line.includes("› Type:"));
     expect(typeRow).toBeGreaterThan(0);
-    expect(compact[typeRow]).toContain("○ Prompt rewriting");
-    expect(compact[typeRow + 1]).toContain("● Task requirements");
-    expect(compact[typeRow + 2]).toContain("○ Result notes");
+    expect(compact[typeRow]).toContain("● Prompt rewriting");
+    expect(compact.join("\n")).toContain("○ Result notes");
     expect(compact.join("\n")).toContain("↵ Next");
     expect(text(f.panel)).toContain("Draft instr!uction");
     expect(text(f.panel)).toContain("Second line");
-    expect(highlightedRow(f.panel)).toMatch(/Type:.*● Task requirements/);
+    expect(highlightedRow(f.panel)).toMatch(/Type:.*● Prompt rewriting/);
     expect(shortcuts()).toContain("Enter Next option");
     f.panel.handleInput(esc);
     expect(text(f.panel)).not.toContain("Draft name");

@@ -15,34 +15,9 @@ Write in the user's conversational language. Use Key Terms when useful: usually 
     metadata: { kind: "result", activation: "manual", description: "Explain useful terms and distinguish meanings that could change how you understand the task." },
   },
   {
-    scope: "builtin", id: "minimal-changes", version: 1, name: "Minimal Changes",
-    body: "Make the smallest coherent changes that fully satisfy the requested outcome. Follow relevant existing patterns and preserve unrelated behavior. Add refactors, abstractions, dependencies, or files only when needed for this task. Keep explicitly requested restructuring in scope, and do not sacrifice correctness or necessary validation merely to minimize the diff.",
-    metadata: { kind: "task", activation: "manual", description: "Keep changes focused on the requested outcome. Avoid unrelated refactors, abstractions, and dependencies." },
-  },
-  {
     scope: "builtin", id: "review-points", version: 1, name: "Review Points",
     body: "In the user's conversational language, identify up to three unresolved choices, material assumptions, or conflicting instructions that could change the task, scope, authorization, or deliverable. Use only the supplied input. Distinguish supported context from unresolved choices and briefly state the consequence. Do not invent issues, repeat resolved questions, or request details the main agent can obtain by ordinary inspection. If a saved preference conflicts with a current explicit requirement, note which requirement prevails without reopening the decision. Do not label compatible, explicitly selected requirements as unauthorized assumptions. Use one short sentence per bullet; if nothing material needs attention, say so in one short sentence. Keep this feedback out of the prompt.",
     metadata: { kind: "result", activation: "manual", description: "Before sending, review up to three unresolved choices, assumptions, or conflicts that could change the outcome." },
-  },
-  {
-    scope: "builtin", id: "verify-results", version: 1, name: "Verify Results",
-    body: "For implementation or other authorized execution tasks, verify the requested outcome with relevant checks proportionate to the change and its risks. Prefer existing tests or direct evidence; add tests only for changed behavior or a concrete uncovered risk. Report what was actually checked, the result, and any specific blocker. Once the necessary checks are sufficient, finish. For analysis-only tasks, perform relevant read-only evidence checks and describe validation that would require changes or experiments; preserve the task's authorization boundaries.",
-    metadata: { kind: "task", activation: "manual", description: "Check the outcome in proportion to the task and distinguish completed checks from those still needed." },
-  },
-  {
-    scope: "builtin", id: "plan-only", version: 1, name: "Plan Only",
-    body: "Analyze the requested work and provide a concrete implementation plan. Use available read-only inspection where useful. Cover the affected areas, meaningful trade-offs, and suitable validation. Keep this round to analysis and planning without modifying files or applying changes, subject to the current draft and explicit editing corrections.",
-    metadata: { kind: "task", activation: "manual", description: "Request read-only analysis and a plan when compatible with your current instructions. Pi tool permissions stay the same." },
-  },
-  {
-    scope: "builtin", id: "long-running-task", version: 1, name: "Long-Running Task",
-    body: "Work independently toward the requested outcome. Continue past intermediate findings and setbacks while a useful next step remains within the authorized scope and the user's limits. Take that step rather than merely suggesting it. Finish when the outcome is achieved or further work is unlikely to improve it materially. If progress requires a user decision or additional authorization, stop and explain what is needed.",
-    metadata: { kind: "task", activation: "manual", description: "Continue through intermediate steps without pausing for confirmation. Stop when further work would not help or needs your input." },
-  },
-  {
-    scope: "builtin", id: "evidence-based", version: 1, name: "Evidence-based",
-    body: "Support material conclusions with identifiable evidence already supplied or obtainable within the task's existing authorization. Cite the relevant file, section, log excerpt, or source when it helps the user verify a claim. Distinguish observations, inferences, and unresolved assumptions. Do not invent sources, measurements, or completed checks, add redundant verification, or expand the task into browsing, tool use, experiments, or implementation. Omit unnecessary citations for translation, formatting, or strictly specified answer formats.",
-    metadata: { kind: "task", activation: "manual", description: "Ground material conclusions in identifiable evidence and distinguish observations from inferences." },
   },
   {
     scope: "builtin", id: "what-changed", version: 1, name: "What Changed",
@@ -64,17 +39,17 @@ function decode(content: string, scope: PreferenceScope): RevisionPreference[] {
     throw new Error("Invalid or unsupported preference library; original file kept.");
   }
   const ids = new Set<string>();
-  return data.entries.map((entry: unknown) => {
+  return data.entries.flatMap((entry: unknown) => {
     if (!object(entry) || !isPreferenceId(entry.id) || ids.has(entry.id) ||
       !Number.isSafeInteger(entry.version) || (entry.version as number) < 1 || typeof entry.name !== "string" || typeof entry.body !== "string" ||
       preferenceValidation({ name: entry.name, body: entry.body }) ||
       entry.metadata !== undefined && metadataValidation(entry.metadata, true)) throw new Error("Invalid preference entry; original file kept.");
     ids.add(entry.id);
+    // Old task entries are not reclassified. The next successful library edit drops them from disk.
+    if (object(entry.metadata) && entry.metadata.kind === "task") return [];
     const metadata = entry.metadata as PreferenceMetadata | undefined;
-    // Read old auto/match fields for compatibility, but never expose or execute them.
-    // Loading does not rewrite the file; the next explicit mutation writes manual metadata.
-    return { id: entry.id, version: entry.version as number, scope, name: entry.name, body: entry.body,
-      ...(metadata ? { metadata: { description: metadata.description, kind: metadata.kind, activation: "manual" as const } } : {}) };
+    return [{ id: entry.id, version: entry.version as number, scope, name: entry.name, body: entry.body,
+      ...(metadata ? { metadata: { description: metadata.description, kind: metadata.kind, activation: "manual" as const } } : {}) }];
   });
 }
 

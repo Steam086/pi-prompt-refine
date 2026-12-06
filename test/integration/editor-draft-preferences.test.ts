@@ -299,7 +299,7 @@ describe("Preferences for the editor's current draft", () => {
     const press = (...keys: string[]) => keys.forEach(h.panelInput);
     const initial = screen();
     press("p");
-    await vi.waitFor(() => expect(screen()).toContain("[ ] Minimal Changes"));
+    await vi.waitFor(() => expect(screen()).toContain("[ ] Domain Terminology"));
     press(esc);
     expect(screen()).toBe(initial);
     press(down, down);
@@ -596,7 +596,7 @@ describe("Preferences for the editor's current draft", () => {
     h.panelInput(preferencesKey === "ctrl+q" ? "\x11" : "\x1bp");
     expect(screen()).toContain("Additional requirements");
     h.panelInput(tab); h.panelInput(enter);
-    await vi.waitFor(() => expect(screen()).toContain("[ ] Minimal Changes"));
+    await vi.waitFor(() => expect(screen()).toContain("[ ] Domain Terminology"));
     expect(h.complete).toHaveBeenCalledOnce();
     h.panelInput(esc); h.panelInput(esc); h.panelInput(esc); await view;
   });

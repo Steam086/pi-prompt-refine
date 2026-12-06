@@ -44,11 +44,11 @@ exports[`Preferences for the editor's current draft > keeps the dock frame acros
 │  ──────────────────────────────────────────────────────────────────────  │
 │    Preference                       Project    Global                    │
 │  › Clarify Prompt Intent 中文      ›Inherit    Off                       │
-│    Minimal Changes                  Inherit    Off                       │
-│    Verify Results                   Inherit    Off                       │
-│    Plan Only                        Inherit    Off                       │
-│    Long-Running Task                Inherit    Off                       │
-│    Evidence-based                   Inherit    Off                       │
+│    Domain Terminology               Inherit    Off                       │
+│    Review Points                    Inherit    Off                       │
+│    What Changed                     Inherit    Off                       │
+│                                                                          │
+│                                                                          │
 │  Global entry · Applies to future drafts                                 │
 │  ← Back · Tab Column · Space Change · ↑↓ Browse                          │
 ╰──────────────────────────────────────────────────────────────────────────╯"

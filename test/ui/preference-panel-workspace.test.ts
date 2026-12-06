@@ -78,7 +78,7 @@ describe("Unsent preference selection", () => {
 
   it("shows a short summary in the capped Preferences child without changing its Enter-to-read behavior", async () => {
     const f = unsentWorkspaceSetup(); const w = f.workspace;
-    f.library.entries[0]!.metadata = { kind: "task", activation: "manual", description: "Keep this brief." };
+    f.library.entries[0]!.metadata = { kind: "rewrite", activation: "manual", description: "Keep this brief." };
     w.handleInput("p"); await loaded(w);
     const frame = () => w.render(100, undefined, true).map(stripVTControlCharacters);
     const list = frame();

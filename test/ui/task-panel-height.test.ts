@@ -22,7 +22,7 @@ describe("original and checklist geometry", () => {
       input: { draft: "Original 中文😀\x1b[2J", model: { provider: "p", id: "m" }, sessionId: "s", branchLeafId: null,
         systemPrompt: "Policy", history: selectHistory([], 0, 0) } };
     const entries: RevisionPreference[] = Array.from({ length: 18 }, (_, i) => ({ id: `p${i}`, scope: "project", version: 1,
-      name: `Preference ${i}`, body: "Requirement\n".repeat(40), metadata: { kind: "task", activation: "manual", description: "" } }));
+      name: `Preference ${i}`, body: "Requirement\n".repeat(40), metadata: { kind: "rewrite", activation: "manual", description: "" } }));
     const picker = new InlinePreferences({ load: async () => ({ entries, errors: {} }), save: vi.fn(), remove: vi.fn() },
       () => ({ selected: [], save: () => undefined }), theme, keys, () => {});
     const position: TaskPanelPosition = { selectedTaskId: 1 };

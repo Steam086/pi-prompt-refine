@@ -149,7 +149,7 @@ describe.each(["regular", "fullscreen"] as const)("inline preference rendering (
     const entries: RevisionPreference[] = Array.from({ length: 18 }, (_, index) => ({
       id: `item-${index}`, scope: index % 2 ? "global" : "project", version: 1,
       name: `Item ${String(index).padStart(2, "0")} 中文😀 \x1b]52;c;payload\x07`, body: `Requirement ${index} **literal**\n${"Reference 中文😀\x1b[2J\n".repeat(30)}`,
-      metadata: { kind: index < 9 ? "rewrite" : "task",
+      metadata: { kind: index < 9 ? "rewrite" : "result",
         description: `Description ${index} 中文😀 \x1b[2J: use clear explanations that wrap naturally across the available reading width.\nKeep literal **requirements** readable.\nSummary ending ${index}.`, activation: "manual" },
     }));
     const complete = vi.fn(async () => ({ text: "Result", stopReason: "stop" as const }));

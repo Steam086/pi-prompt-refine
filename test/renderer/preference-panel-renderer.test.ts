@@ -256,7 +256,7 @@ describe.each(["regular", "fullscreen"] as const)("preference selection terminal
       expect(render()).toContain("Filters reset to All.");
       expect(render()).toMatch(/›\s+\[ \] Saved 中文😀/);
       expect(entries.find((entry) => entry.id === "returned-identity")?.metadata).toEqual({
-        kind: "task", description: "Saved 中文😀", activation: "manual",
+        kind: "rewrite", description: "Saved 中文😀", activation: "manual",
       });
       input("\r"); expect(render()).toContain("project · returned-identity");
       input("\x1b");

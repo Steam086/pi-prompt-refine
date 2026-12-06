@@ -6,7 +6,7 @@ describe("preference usage ranking", () => {
   it("wraps, ranks all entries on load, and records only successful selections", async () => {
     const f = setup([], "", "dark", [
       { ...a, metadata: { kind: "rewrite", description: "Rewriting note", activation: "manual" } },
-      { ...b, metadata: { kind: "task", description: "Task note", activation: "manual" } },
+      { ...b, metadata: { kind: "result", description: "Task note", activation: "manual" } },
     ]);
     f.library.usage = { "project:b": 3, "global:a": 1 };
     const recordSelection = vi.fn(async () => {});

@@ -52,13 +52,12 @@ const ACTIONS = [
   { id: "edit", key: "e" },
   { id: "delete", key: "x" },
 ] as const;
-const KINDS = ["rewrite", "task", "result"] as const;
+const KINDS = ["rewrite", "result"] as const;
 const SCOPES = ["project", "global"] as const;
 const TYPE_LABELS = KINDS.map((kind) => preferenceGroup({ metadata: { kind, description: "", activation: "manual" } }));
-const SHORT_TYPES = ["Rewrite", "Task", "Result"];
+const SHORT_TYPES = ["Rewrite", "Result"];
 const TYPE_HELP = {
   rewrite: "Guides how Refine rewrites the prompt.",
-  task: "Adds requirements for the main agent.",
   result: RESULT_NOTE_HINT,
 };
 const textEditBindings = ["cursorLineStart", "cursorLineEnd", "deleteToLineStart", "deleteToLineEnd",
@@ -412,7 +411,7 @@ export class PreferencePanel {
     const form: Form = { kind, scope: entry?.scope === "global" ? "global" : "project", name, rawName, initialEditorName: name.getValue(),
       body, rawBody, initialEditorBody: body.editor.getExpandedText(),
       description, rawDescription, initialEditorDescription: description.getValue(),
-      metadata: entry ? entry.metadata && structuredClone(entry.metadata) : { kind: "task", description: "", activation: "manual" },
+      metadata: entry ? entry.metadata && structuredClone(entry.metadata) : { kind: "rewrite", description: "", activation: "manual" },
       expected: kind === "library" ? structuredClone(entry) : undefined,
       focus: kind === "library" ? "instruction" : "name", editing: false, top: 0 };
     this.page = { kind: "form", form }; this.setNotice("");
@@ -531,7 +530,7 @@ export class PreferencePanel {
       const input = form[field];
       const before = input.getValue();
       input.handleInput(data);
-      if (field === "description" && input.getValue() !== before) form.metadata ??= { kind: "task", description: "", activation: "manual" };
+      if (field === "description" && input.getValue() !== before) form.metadata ??= { kind: "rewrite", description: "", activation: "manual" };
     }
   }
 

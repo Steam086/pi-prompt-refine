@@ -13,7 +13,7 @@ describe("selected-only preference audit", () => {
       kind: "rewrite", activation: "manual", description: "Retained description" } };
     const selected = selectPreference(original);
     const current: RevisionPreference = { ...a, version: 2, name: "Current name", body: "CURRENT_BODY", metadata: {
-      kind: "task", activation: "manual", description: "Current description" } };
+      kind: "rewrite", activation: "manual", description: "Current description" } };
     const f = setup([selected], "", themeName, [current]); await loaded(f.panel);
     vi.spyOn(f.theme, "bold").mockImplementation((value) => `\x1b[1m${value}\x1b[22m`);
     f.panel.invalidate();
@@ -31,7 +31,8 @@ describe("selected-only preference audit", () => {
     const [snapshot, source] = output.split("Current library entry");
     for (const value of ["Selected snapshot", original.name, original.body, original.metadata!.description,
       "Prompt rewriting · manual", "Manually selected"]) expect(snapshot).toContain(value);
-    for (const value of [current.name, current.metadata!.description, "Task requirements · manual"]) {
+    expect(source).toContain("Prompt rewriting · manual");
+    for (const value of [current.name, current.metadata!.description]) {
       expect(source).toContain(value);
       expect(snapshot).not.toContain(value);
     }

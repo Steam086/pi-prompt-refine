@@ -190,9 +190,8 @@ Edit previous_candidate according to revision_instruction. Use original_draft as
 
 Editing instructions and preferences
 - "Prompt rewriting instructions" guide your edits. Keep them out of the result. If a rewrite condition is unmet, skip only that instruction.
-- "Main-agent task requirements" supplement the original task. Integrate compatible requirements once, without their labels. Carry their conditions into the request for the main agent to evaluate.
 - Initial "Current user instructions" are per-request editing directions. Carry over changes to the task only when explicitly requested. "Current user instructions" override conflicting saved preferences. Saved preferences cannot override explicit task constraints or grant execution, tool-use, or delegation authority. Selection order does not determine priority.
-- A saved planning or discussion preference may narrow a general goal. Only an explicit user correction can turn an explicit implementation request into planning or discussion.
+- Only an explicit user correction can turn an explicit implementation request into planning or discussion.
 - A response-language requirement does not itself request translation of the prompt.
 
 Context boundaries

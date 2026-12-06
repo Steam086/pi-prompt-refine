@@ -14,7 +14,7 @@ import { getThemeByName } from "../support/pi-theme.js";
 afterEach(() => vi.restoreAllMocks());
 
 const first: RevisionPreference = { id: "first", version: 1, scope: "project", name: "Keep 中文😀", body: "Original body\n".repeat(20),
-  metadata: { kind: "task", description: "Literal description", activation: "manual" } };
+  metadata: { kind: "result", description: "Literal description", activation: "manual" } };
 const second: RevisionPreference = { id: "second", version: 1, scope: "global", name: "Rewrite", body: "Another body",
   metadata: { kind: "rewrite", description: "Rewrite description", activation: "manual" } };
 function fixture(entries = [first, second], selected: SelectedPreference[] = [], themeName = "dark") {
@@ -126,7 +126,7 @@ describe("inline Unsent preferences", () => {
             expect(frame[index + 1]).toContain(f.theme.fg("muted", sanitizeTerminalText(entry.metadata.description)));
             expect(frame[index + 1]).not.toContain("\x1b[1m");
             if (active) expect(frame[index + 1]).toContain(bg);
-          } else expect(plain[index + 1]).toBe("Task requirements");
+          } else expect(plain[index + 1]).toBe("Result notes");
           expect(frame.length).toBeLessThanOrEqual(height);
           expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);
           expect(frame.join("\n")).not.toContain("\x1b[2J");
@@ -153,26 +153,26 @@ describe("inline Unsent preferences", () => {
       expect(dense.save).not.toHaveBeenCalled();
     } finally { dense.picker.dispose(); }
   });
-  it.each(["dark", "light"])("puts rewriting before task and legacy entries without reordering selections (%s)", async (themeName) => {
+  it.each(["dark", "light"])("puts rewriting before unclassified entries and result notes without reordering selections (%s)", async (themeName) => {
     const legacy = { ...first, id: "legacy", name: "Legacy", metadata: undefined };
     const f = fixture([first, legacy, second], [], themeName); await Promise.resolve();
     const assertOrder = () => {
       const plain = f.text(60, 16);
-      const labels = ["Prompt rewriting", second.name, "Task requirements", first.name, "Unclassified", legacy.name];
+      const labels = ["Prompt rewriting", second.name, "Unclassified", legacy.name, "Result notes", first.name];
       for (let index = 1; index < labels.length; index++) {
         expect(plain.indexOf(labels[index - 1]!)).toBeGreaterThanOrEqual(0);
         expect(plain.indexOf(labels[index]!)).toBeGreaterThan(plain.indexOf(labels[index - 1]!));
       }
     };
     assertOrder();
-    f.picker.handleInput("\x1b[B"); f.picker.handleInput(" ");
     f.picker.handleInput("\x1b[A"); f.picker.handleInput(" ");
+    f.picker.handleInput("\x1b[B"); f.picker.handleInput(" ");
     expect(f.state.selected.map((entry) => entry.id)).toEqual([first.id, second.id]);
     assertOrder();
     // Both typed entries match; filtering must retain the same purpose order.
     f.picker.handleInput("/"); f.picker.handleInput("description"); f.picker.handleInput("\r");
     const filtered = f.text(60, 16);
-    expect(filtered.indexOf("Prompt rewriting")).toBeLessThan(filtered.indexOf("Task requirements"));
+    expect(filtered.indexOf("Prompt rewriting")).toBeLessThan(filtered.indexOf("Result notes"));
     expect(filtered).not.toContain("Unclassified");
     expect(f.state.selected.map((entry) => entry.id)).toEqual([first.id, second.id]);
     f.picker.dispose();
@@ -253,9 +253,9 @@ describe("inline Unsent preferences", () => {
   });
 
   it("keeps focus, descriptions, search text and warnings safe and bounded with ANSI and wide text", async () => {
-    const malicious = { ...first, name: "Safe 中文😀 \x1b]52;c;payload\x07", metadata: { ...first.metadata!, description: "Info \x1b[2J 中文😀" } };
+    const malicious = { ...first, name: "Safe 中文😀 \x1b]52;c;payload\x07", metadata: { ...second.metadata!, description: "Info \x1b[2J 中文😀" } };
     const f = fixture([malicious, second]); await Promise.resolve();
-    f.picker.handleInput("\x1b[F");
+    f.picker.handleInput("\x1b[H");
     const full = f.render().join("\n");
     expect(full).toContain(f.theme.fg("text", f.theme.bold(sanitizeTerminalText(malicious.name))));
     expect(full).toContain(f.theme.fg("muted", sanitizeTerminalText(malicious.metadata.description)));
@@ -278,9 +278,9 @@ describe("inline Unsent preferences", () => {
 
   it.each(["dark", "light"])("wraps the highlighted summary without changing checked snapshots (%s)", async (themeName) => {
     const description = "简介 中文😀 \x1b[2J literal **text** wraps across several lines without dropping the ending.";
-    const entry = { ...first, metadata: { ...first.metadata!, description } };
+    const entry = { ...first, metadata: { ...second.metadata!, description } };
     const f = fixture([entry, second], [selectPreference(entry)], themeName); await Promise.resolve();
-    f.picker.handleInput("\x1b[F");
+    f.picker.handleInput("\x1b[H");
     const selected = structuredClone(f.state.selected);
     for (const width of [24, 60, 24]) {
       const summary = f.picker.renderDescription(width, 12);
@@ -300,7 +300,7 @@ describe("inline Unsent preferences", () => {
     const clipped = f.picker.renderDescription(24, 3);
     expect(clipped).toHaveLength(3);
     expect(stripVTControlCharacters(clipped[2]!)).toContain("…");
-    f.picker.handleInput("\x1b[A");
+    f.picker.handleInput("\x1b[B");
     expect(stripVTControlCharacters(f.picker.renderDescription(60, 6).join("\n"))).toContain("Rewrite description");
     expect(f.state.selected).toEqual(selected);
     expect(f.save).not.toHaveBeenCalled(); expect(f.load).toHaveBeenCalledTimes(1);
@@ -311,10 +311,10 @@ describe("inline Unsent preferences", () => {
 
   it.each(["dark", "light"])("previews literal instructions with distinct heading and description styles (%s)", async (themeName) => {
     const entry = { ...first, body: "# Literal **instructions** 中文😀\n\x1b[1mDo not render Markdown\x1b[22m\n".repeat(10),
-      metadata: { ...first.metadata!, description: "Description 中文😀\x1b[2J\nSecond line\nThird line\nFourth line" } };
+      metadata: { ...second.metadata!, description: "Description 中文😀\x1b[2J\nSecond line\nThird line\nFourth line" } };
     const f = fixture([entry, second], [], themeName); await Promise.resolve();
     vi.spyOn(f.theme, "bold").mockImplementation((text) => `\x1b[1m${text}\x1b[22m`);
-    f.picker.handleInput("\x1b[F");
+    f.picker.handleInput("\x1b[H");
     const preview = f.picker.renderPreview(60, 14);
     expect(preview[0]).toBe(f.theme.fg("text", f.theme.bold(entry.name)));
     expect(preview[1]).toBe(f.theme.fg("muted", sanitizeTerminalText(entry.metadata.description.split("\n")[0]!)));

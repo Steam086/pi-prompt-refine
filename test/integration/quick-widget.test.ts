@@ -112,7 +112,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     if (kind === "next run") await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
     else expect(screen()).toContain("Preferences");
     input("p");
-    await vi.waitFor(() => expect(screen()).toContain("Minimal Changes"));
+    await vi.waitFor(() => expect(screen()).toContain("Dock choice A"));
     expect(lines()).toHaveLength(16);
 
     input("\x1b[H");
@@ -186,7 +186,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(lines()).toHaveLength(9);
     if (checklist) {
       input("p");
-      await vi.waitFor(() => expect(lines().join("\n")).toContain("Minimal Changes"));
+      await vi.waitFor(() => expect(lines().join("\n")).toContain("Domain Terminology"));
       expect(lines()).toHaveLength(16);
     }
     input("\r");
@@ -331,7 +331,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
       return (tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines).map(stripTerminalSequences).join("\n");
     };
     input("p");
-    await vi.waitFor(() => expect(lines().join("\n")).toContain("Minimal Changes"));
+    await vi.waitFor(() => expect(lines().join("\n")).toContain("Domain Terminology"));
     input("/"); input("Captured wording"); input("\r"); input(" "); input("\x1b");
     expect(lines().join("\n")).toContain("Preferences · Captured wording");
     input("\x1b[A"); input("\r");

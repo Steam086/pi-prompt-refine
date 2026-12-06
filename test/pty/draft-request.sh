@@ -68,16 +68,16 @@ key Down
 wait_for '❯ Preferences'
 [[ $(frame) == "$empty_frame" ]]
 key Enter
-wait_for '[ ] Minimal Changes'
+wait_for '[ ] Domain Terminology'
 key Down Space
-wait_for '[x] Minimal Changes'
+wait_for '[x] Domain Terminology'
 key o
 wait_for 'Read preference'
-wait_for 'Keep changes focused'
+wait_for 'Explain useful terms'
 key Escape
-wait_for '› [x] Minimal Changes'
+wait_for '› [x] Domain Terminology'
 key Escape
-wait_for '❯ Preferences · Minimal Changes'
+wait_for '❯ Preferences · Domain Terminology'
 key Down
 wait_for '❯ Change model'
 [[ $(frame) == "$empty_frame" ]]
@@ -94,14 +94,14 @@ for size in 80x24 100x30 120x36 160x45 200x50 64x24 48x18; do
   wait_for 'Offline writer · medium'
   wait_for "$original"
   wait_for 'w Workspace'
-  wait_for 'Preferences · Minimal Changes'
+  wait_for 'Preferences · Domain Terminology'
   compact_frame=$(frame)
   capture "draft-$size"
   [[ -z $(count) ]]
   key p
   wait_for 'Space'
-  wait_for '› [x] Minimal Changes'
-  if screen | rg -Fq 'Keep changes focused'; then exit 1; fi
+  wait_for '› [x] Domain Terminology'
+  if screen | rg -Fq 'Explain useful terms'; then exit 1; fi
   [[ $(frame | cut -d: -f2-) == $(cut -d: -f2- <<<"$compact_frame") ]]
   if (( ${size#*x} >= 23 )); then [[ $(frame) != "$compact_frame" ]]; fi
   capture "preferences-$size"
@@ -118,7 +118,7 @@ wait_for 'Thinking: high'
 capture draft-model
 key Escape
 wait_for 'Offline writer · medium'
-wait_for 'Preferences · Minimal Changes'
+wait_for 'Preferences · Domain Terminology'
 [[ $(frame) == "$draft_frame" ]]
 [[ -z $(count) ]]
 key m
@@ -127,7 +127,7 @@ key -l 'reviewer'
 wait_for 'not supported by this model'
 key Enter
 wait_for 'Offline reviewer · off'
-wait_for 'Preferences · Minimal Changes'
+wait_for 'Preferences · Domain Terminology'
 [[ $(frame) == "$draft_frame" ]]
 key w
 wait_for 'In Pi editor'
@@ -138,7 +138,7 @@ capture workspace-draft
 key Enter
 wait_for '❯ Refine draft'
 wait_for 'Offline reviewer · off'
-wait_for 'Preferences · Minimal Changes'
+wait_for 'Preferences · Domain Terminology'
 [[ $(frame) == "$draft_frame" ]]
 [[ -z $(count) ]]
 key Enter Enter Enter

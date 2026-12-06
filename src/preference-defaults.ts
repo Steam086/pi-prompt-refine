@@ -1,5 +1,5 @@
 import { rename } from "node:fs/promises";
-import { parsePreferenceKey, PREFERENCE_SELECTION_LIMIT, type PreferenceScope } from "./revision-preferences.js";
+import { isRetiredBuiltinPreferenceKey, parsePreferenceKey, PREFERENCE_SELECTION_LIMIT, type PreferenceScope } from "./revision-preferences.js";
 import { readPreferenceText, withPreferenceFileLock, writePreferenceTemp } from "./preference-files.js";
 
 const MAX_BYTES = 16_384;
@@ -25,6 +25,7 @@ export class PreferenceDefaultsFile {
       if (!object(value) || !this.validKey(value.key) || typeof value.enabled !== "boolean" || defaults.has(value.key)) throw invalid;
       defaults.set(value.key, value.enabled);
     }
+    for (const key of defaults.keys()) if (isRetiredBuiltinPreferenceKey(key)) defaults.delete(key);
     return defaults;
   }
 
@@ -34,7 +35,7 @@ export class PreferenceDefaultsFile {
   }
 
   async set(key: string, enabled: boolean | undefined): Promise<void> {
-    if (!this.validKey(key)) throw new Error("Invalid preference identity for this scope.");
+    if (!this.validKey(key) || isRetiredBuiltinPreferenceKey(key)) throw new Error("Invalid preference identity for this scope.");
     const path = this.path;
     await withPreferenceFileLock(path, async (temp) => {
       const defaults = await this.load();

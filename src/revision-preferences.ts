@@ -1,7 +1,7 @@
 export type PreferenceScope = "project" | "global";
 export interface PreferenceMetadata {
   description: string;
-  kind: "rewrite" | "task" | "result";
+  kind: "rewrite" | "result";
   activation: "manual";
 }
 export interface PreferenceValue {
@@ -54,13 +54,12 @@ export const RESULT_NOTE_HINT = "Shown below the result. In Quick, open the note
 export function preferenceGroup(entry: Pick<RevisionPreference, "metadata">): string {
   switch (entry.metadata?.kind) {
     case "rewrite": return "Prompt rewriting";
-    case "task": return "Task requirements";
     case "result": return "Result notes";
     default: return "Unclassified";
   }
 }
 export function preferenceGroupOrder(entry: RevisionPreference): number {
-  return ["rewrite", "task", undefined, "result"].indexOf(entry.metadata?.kind);
+  return ["rewrite", undefined, "result"].indexOf(entry.metadata?.kind);
 }
 export interface ResultNote { name: string; text?: string }
 export interface ResultNoteRequest extends Pick<ResultNote, "name"> { body: string }
@@ -74,6 +73,13 @@ export function promptInstructions(selected: readonly SelectedPreference[], free
 export function preferenceKey(entry: Pick<RevisionPreference, "id" | "scope">): string {
   return `${entry.scope}:${entry.id}`;
 }
+const retiredBuiltinKeys = new Set([
+  "builtin:minimal-changes", "builtin:verify-results", "builtin:plan-only", "builtin:long-running-task", "builtin:evidence-based",
+]);
+export function isRetiredBuiltinPreferenceKey(key: string): boolean {
+  return retiredBuiltinKeys.has(key);
+}
+
 export function isPreferenceId(id: unknown): id is string {
   return typeof id === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(id);
 }
@@ -152,8 +158,7 @@ export function composeRevision(selected: readonly SelectedPreference[], freeTex
   const entries = uniquePreferences(selected);
   const blocks = entries.map((entry) => {
     const purpose = !entry.metadata ? "Saved editing requirements"
-      : entry.metadata.kind === "result" ? "Result note instructions"
-      : entry.metadata.kind === "rewrite" ? "Prompt rewriting instructions" : "Main-agent task requirements";
+      : entry.metadata.kind === "result" ? "Result note instructions" : "Prompt rewriting instructions";
     const adoption = entry.selectionSource === "project-default" || entry.selectionSource === "global-default"
       ? preferenceSelectionLabel(entry).toLowerCase() : "manually selected";
     return `${purpose} (${adoption}):\n${entry.body}`;
@@ -170,7 +175,9 @@ function metadataIssue(value: unknown, legacy: boolean): PreferenceValidationIss
   if (typeof data.description !== "string" || !data.description.trim() || data.description.length > 2000) {
     return { field: "description", message: "Description must contain 1–2000 characters." };
   }
-  if (data.kind !== "rewrite" && data.kind !== "task" && data.kind !== "result") return typeIssue("Preference type must be rewrite, task or result.");
+  if (data.kind !== "rewrite" && data.kind !== "result" && !(legacy && data.kind === "task")) {
+    return typeIssue("Preference type must be rewrite or result.");
+  }
   if (data.activation !== "manual" && !(legacy && data.activation === "auto")) return typeIssue("Preferences must be selected manually.");
   if (legacy) {
     if (data.match !== undefined && !["always", "parallel", "sequence"].includes(data.match as string)) return typeIssue("Unknown legacy adoption condition.");
@@ -180,7 +187,7 @@ function metadataIssue(value: unknown, legacy: boolean): PreferenceValidationIss
   return undefined;
 }
 
-/** Only the storage reader accepts legacy adoption fields, before normalizing to manual. */
+/** Only the storage reader accepts retired types and legacy adoption fields. */
 export function metadataValidation(value: unknown, legacy = false): string | undefined {
   return metadataIssue(value, legacy)?.message;
 }

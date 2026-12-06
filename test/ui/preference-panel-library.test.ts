@@ -30,28 +30,28 @@ describe("Library purpose groups", () => {
     expect(full).toContain("Prompt rewriting · manual");
   });
 
-  const task: RevisionPreference = { ...a, id: "task", name: "Z task 中文😀", metadata: { kind: "task", description: "", activation: "manual" } };
+  const note: RevisionPreference = { ...a, id: "note", name: "Z note 中文😀", metadata: { kind: "result", description: "", activation: "manual" } };
   const rewrite: RevisionPreference = { ...b, id: "rewrite", name: "A rewrite", metadata: { kind: "rewrite", description: "", activation: "manual" } };
 
   it.each(["dark", "light"])("groups by purpose without changing selection order or source styling (%s)", async (themeName) => {
-    const f = setup([], "", themeName, [task, rewrite, b]);
+    const f = setup([], "", themeName, [note, rewrite, b]);
     await loaded(f.panel);
     const lines = f.panel.render(100);
     const left = lines.map((line) => stripVTControlCharacters(line).split("│")[0]!).join("\n");
     expect(left.indexOf("Prompt rewriting")).toBeLessThan(left.indexOf(rewrite.name));
-    expect(left.indexOf(rewrite.name)).toBeLessThan(left.indexOf("Task requirements"));
-    expect(left.indexOf("Task requirements")).toBeLessThan(left.indexOf(task.name));
-    expect(left.indexOf(task.name)).toBeLessThan(left.indexOf("Unclassified"));
-    expect(lines.join("\n")).toContain(f.theme.fg("text", f.theme.bold("Task requirements")));
+    expect(left.indexOf(rewrite.name)).toBeLessThan(left.indexOf("Unclassified"));
+    expect(left.indexOf("Unclassified")).toBeLessThan(left.indexOf("Result notes"));
+    expect(left.indexOf("Result notes")).toBeLessThan(left.indexOf(note.name));
+    expect(lines.join("\n")).toContain(f.theme.fg("text", f.theme.bold("Result notes")));
     expect(lines.join("\n")).toContain(f.theme.fg("text", f.theme.bold("Prompt rewriting")));
     expect(lines.join("\n")).toContain(f.theme.fg("muted", "Project"));
     expect(lines.join("\n")).toContain(f.theme.fg("muted", " Global"));
     // Navigation skips non-interactive group headings and spacers.
-    f.panel.handleInput(down); f.panel.handleInput(" "); f.panel.handleInput("\x1b[A"); f.panel.handleInput(" ");
+    f.panel.handleInput("\x1b[A"); f.panel.handleInput(" "); f.panel.handleInput(down); f.panel.handleInput(" ");
     const selected = f.updateSelection.mock.lastCall![0];
-    expect(selected.map((entry) => entry.id)).toEqual(["task", "rewrite"]);
+    expect(selected.map((entry) => entry.id)).toEqual(["note", "rewrite"]);
     const composed = composeRevision(selected, "");
-    expect(composed.indexOf("Main-agent task requirements")).toBeLessThan(composed.indexOf("Prompt rewriting instructions"));
+    expect(composed.indexOf("Result note instructions")).toBeLessThan(composed.indexOf("Prompt rewriting instructions"));
   });
 
   it("creates a custom result note and shows its destination while choosing the type", async () => {
@@ -59,6 +59,7 @@ describe("Library purpose groups", () => {
     f.panel.handleInput("n"); f.panel.handleInput("Open question");
     for (const key of [enter, down, down]) f.panel.handleInput(key);
     expect(text(f.panel)).toContain("○ Result notes");
+    expect(text(f.panel)).not.toContain("Task requirements");
     f.panel.handleInput(" ");
     expect(text(f.panel)).toContain("● Result notes");
     expect(text(f.panel)).toContain("accept it with the result.");
@@ -70,7 +71,7 @@ describe("Library purpose groups", () => {
   });
 
   it("wraps arrow navigation across groups and filtered/selected lists", async () => {
-    const f = setup([selectPreference(rewrite), selectPreference(task)], "", "dark", [rewrite, task]);
+    const f = setup([selectPreference(rewrite), selectPreference(note)], "", "dark", [rewrite, note]);
     await loaded(f.panel);
     const position = () => text(f.panel).match(/(?:Library|Selected only) (\d+)\/(\d+)/)?.slice(1);
     expect(position()).toEqual(["1", "2"]);
@@ -80,29 +81,29 @@ describe("Library purpose groups", () => {
     f.panel.handleInput("\x1b[H"); f.panel.handleInput("\x1b[A"); expect(position()).toEqual(["2", "2"]);
     f.panel.handleInput(down); expect(position()).toEqual(["1", "2"]);
     f.panel.handleInput("s");
-    search(f.panel, "Z task");
+    search(f.panel, "Z note");
     for (const key of ["\x1b[A", down]) { f.panel.handleInput(key); expect(position()).toEqual(["1", "1"]); }
     search(f.panel, "No matching preference");
     for (const key of ["\x1b[A", down]) { f.panel.handleInput(key); expect(position()).toEqual(["0", "0"]); }
   });
 
   it("hides empty groups during search and retains Selected-only adoption order", async () => {
-    const f = setup([selectPreference(task), selectPreference(rewrite)], "", "dark", [rewrite, task]);
+    const f = setup([selectPreference(note), selectPreference(rewrite)], "", "dark", [rewrite, note]);
     await loaded(f.panel);
-    search(f.panel, "Z task");
+    search(f.panel, "Z note");
     const left = text(f.panel).split("\n").map((line) => line.split("│")[0]).join("\n");
-    expect(left).toContain("Task requirements");
+    expect(left).toContain("Result notes");
     expect(left).not.toContain("Prompt rewriting");
     expect(left).not.toContain("Unclassified");
     search(f.panel, ""); f.panel.handleInput("s");
     const selected = text(f.panel).split("\n").map((line) => line.split("│")[0]).join("\n");
-    expect(selected.indexOf(task.name)).toBeLessThan(selected.indexOf(rewrite.name));
-    expect(selected).not.toContain("Task requirements");
+    expect(selected.indexOf(note.name)).toBeLessThan(selected.indexOf(rewrite.name));
+    expect(selected).not.toContain("Result notes");
     expect(selected).not.toContain("Prompt rewriting");
   });
 
   it.each(["dark", "light"])("keeps group context and focused entries visible through scroll and resize (%s)", async (themeName) => {
-    const entries = Array.from({ length: 24 }, (_, i) => ({ ...(i < 12 ? rewrite : task), id: `entry-${i}`, name: `Item ${String(i).padStart(2, "0")} 中文😀` }));
+    const entries = Array.from({ length: 24 }, (_, i) => ({ ...(i < 12 ? rewrite : note), id: `entry-${i}`, name: `Item ${String(i).padStart(2, "0")} 中文😀` }));
     const f = setup([], "", themeName, entries); await loaded(f.panel);
     for (const [width, height] of [[100, 16], [45, 14], [100, 20], [100, 40], [45, 14]]) {
       f.terminal.rows = height!;
@@ -111,7 +112,7 @@ describe("Library purpose groups", () => {
         const lines = f.panel.render(width!);
         expect(lines.every((line) => visibleWidth(line) <= width!)).toBe(true);
         const left = lines.map((line) => stripVTControlCharacters(line).split("│")[0]!).join("\n");
-        expect(left).toContain(i < 12 ? "Prompt rewriting" : "Task requirements");
+        expect(left).toContain(i < 12 ? "Prompt rewriting" : "Result notes");
         expect(left).toContain(entries[i]!.name);
         if (i < entries.length - 1 && (i !== 11 || height! >= 20)) expect(left).toContain(entries[i + 1]!.name);
         expect(lines.join("\n")).toContain(f.theme.fg("text", f.theme.bold(entries[i]!.name)));
@@ -247,14 +248,14 @@ describe("three-action preference library", () => {
     const f = setup([], "Preserve existing structure.", themeName); await loaded(f.panel);
     f.panel.handleInput("n"); f.panel.handleInput("Structure");
     expect(text(f.panel)).toContain("Scope: ● Project  ○ Global");
-    expect(text(f.panel)).toMatch(/Type:\s+○ Prompt rewriting  ● Task requirements  ○ Result notes/);
+    expect(text(f.panel)).toMatch(/Type:\s+● Prompt rewriting  ○ Result notes/);
     for (const key of [esc, down, down, enter]) f.panel.handleInput(key);
     expect(highlightedRow(f.panel)).toContain("Scope: ○ Project  ● Global");
     f.panel.handleInput(" ");
     expect(highlightedRow(f.panel)).toContain("Scope: ● Project  ○ Global");
     f.panel.handleInput(" ");
     f.panel.handleInput(down);
-    for (const [key, label] of [[" ", "Result notes"], [enter, "Prompt rewriting"], [" ", "Task requirements"],
+    for (const [key, label] of [[" ", "Result notes"], [enter, "Prompt rewriting"],
       [enter, "Result notes"], [" ", "Prompt rewriting"]]) {
       f.panel.handleInput(key!);
       expect(highlightedRow(f.panel)).toContain(`● ${label}`);
@@ -328,7 +329,7 @@ describe("three-action preference library", () => {
     f.panel.handleInput("Saved"); f.panel.handleInput(ctrlS); f.panel.handleInput(ctrlS);
     await loaded(f.panel, "Saved; not selected.");
     expect(f.repo.save).toHaveBeenCalledWith("project", { name: "Saved", body: "Reusable full text",
-      metadata: { kind: "task", description: "Saved", activation: "manual" } }, undefined);
+      metadata: { kind: "rewrite", description: "Saved", activation: "manual" } }, undefined);
     expect(text(f.panel)).toContain("0 selected");
     f.panel.handleInput(esc); expect(f.close).toHaveBeenCalledExactlyOnceWith();
     expect(f.library.entries.find((entry) => entry.id === "new")?.body).toBe("Reusable full text");

@@ -44,10 +44,10 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   expect(frame(h)).toContain("Fake Chat · low");
   expect(frame(h)).toContain("Preferences");
   press("p");
-  await vi.waitFor(() => expect(frame(h)).toContain("[ ] Minimal Changes"));
-  press("/", "Minimal Changes", enter, " ");
+  await vi.waitFor(() => expect(frame(h)).toContain("[ ] Review Points"));
+  press("/", "Review Points", enter, " ");
   const checked = frame(h);
-  expect(checked).toContain("› [x] Minimal Changes");
+  expect(checked).toContain("› [x] Review Points");
   press("m", "alternate");
   expect(frame(h)).toContain("Thinking: medium");
   expect(frame(h)).toContain("Applies to this run only.");
@@ -56,13 +56,13 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   press("m", "alternate", thinking, enter, enter); // Only the first Enter is handled while the picker closes.
   await pickerClosed(h);
   expect(frame(h)).toMatch(/Model  An alternate .*… · high/);
-  expect(frame(h)).toContain("› [x] Minimal Changes");
+  expect(frame(h)).toContain("› [x] Review Points");
   press("m", "fake-chat", enter); await pickerClosed(h);
   expect(frame(h)).toContain("Model  Fake Chat · low");
   press("m", "alternate");
   expect(frame(h)).toContain("Thinking: high");
   press(enter); await pickerClosed(h);
-  expect(frame(h)).toContain("› [x] Minimal Changes");
+  expect(frame(h)).toContain("› [x] Review Points");
   press(esc);
   const stagedMenu = frame(h);
   expect(stagedMenu).toContain("w Workspace");
@@ -77,7 +77,7 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   press("w", esc);
   expect(frame(h)).toBe(stagedMenu);
   press("p");
-  expect(frame(h)).toContain("› [x] Minimal Changes");
+  expect(frame(h)).toContain("› [x] Review Points");
   expect(h.getEditor()).toBe(draft);
   expect(await snapshot(h, handle)).toMatchObject({ tasks: [], runs: [] });
   expect(h.complete).not.toHaveBeenCalled();
@@ -85,7 +85,8 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   await vi.waitFor(() => expect(frame(h)).toContain("Refined prompt"));
   expect(h.complete).toHaveBeenCalledExactlyOnceWith(alternate, expect.anything(), expect.objectContaining({ reasoning: "high" }));
   const packet = JSON.parse(h.complete.mock.calls[0]![1].messages[0].content[0].text);
-  expect(packet).toMatchObject({ draft, editing_instruction: expect.stringContaining("Make the smallest coherent changes") });
+  expect(packet).toMatchObject({ draft, result_note_requests: [{ id: "r1", instruction: expect.stringContaining("unresolved choices") }] });
+  expect(packet).not.toHaveProperty("editing_instruction");
   expect(await snapshot(h, handle)).toMatchObject({ runs: [{ model: { id: alternate.id }, thinking: "high", status: "generated" }] });
   press(esc); await view;
   expect(h.context.model).toBe(main);

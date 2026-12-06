@@ -219,10 +219,8 @@ describe("shipped preferences", () => {
     expect(errors).toEqual({});
     expect(entries.filter(entry => entry.scope === "global").map(entry => entry.name)).toEqual(["Translate Prompt to English"]);
     const builtins = entries.filter(entry => entry.scope === "builtin");
-    expect(builtins).toHaveLength(8);
     expect(Object.fromEntries(builtins.map(entry => [entry.id, entry.metadata?.kind]))).toEqual({
-      "domain-terminology": "result", "minimal-changes": "task", "review-points": "result", "verify-results": "task", "plan-only": "task", "long-running-task": "task",
-      "evidence-based": "task", "what-changed": "result",
+      "domain-terminology": "result", "review-points": "result", "what-changed": "result",
     });
     for (const entry of entries) {
       expect(entry).toMatchObject({ version: 1, metadata: { activation: "manual" } });
@@ -297,19 +295,55 @@ describe("typed preferences", () => {
   const metadata: PreferenceMetadata = { kind: "rewrite", description: "并列问题条目化", activation: "manual" };
   const entry: RevisionPreference = { id: "structured", version: 1, scope: "global", name: "Structure", body: "Keep literal 中文\tcommands.", metadata };
 
-  it("adds builtins on load without rewriting existing libraries or selecting new defaults", async () => {
+  it("drops retired task presets and custom task entries while keeping surviving identities and defaults", async () => {
     const f = await setup();
-    const task = await f.store.save("global", { name: "Answer in Bullet Points", body: "Use bullets for parallel points.",
-      metadata: { kind: "task", description: "Answer format", activation: "manual" } });
-    await f.store.setProjectDefault(task, true);
-    const project = await f.store.save("project", { name: "Keep paths", body: "Keep file paths unchanged." });
-    const paths = [f.global, f.project, join(f.cwd, ".pi", "prompt-refine-preference-defaults.json")];
-    const readFiles = () => Promise.all(paths.map(path => readFile(path, "utf8")));
-    const before = await readFiles();
-    const restarted = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
-    expect((await restarted.load({ initializeStarters: true })).entries).toEqual([project, task, ...BUILTIN_PREFERENCES]);
-    expect(await readFiles()).toEqual(before);
-    expect(composeRevision(restarted.getDefaultPreferences(), "")).toBe(`Main-agent task requirements (project default):\n${task.body}`);
+    const store = new PreferenceStore(f.agent, f.cwd, BUILTIN_PREFERENCES);
+    const note = BUILTIN_PREFERENCES.find(entry => entry.id === "domain-terminology")!;
+    const rewrite = await store.save("global", { name: entry.name, body: entry.body, metadata });
+    const project = await store.save("project", { name: "Keep paths", body: "Keep file paths unchanged." });
+    const retired = ["minimal-changes", "verify-results", "plan-only", "long-running-task", "evidence-based"].map(id => `builtin:${id}`);
+    for (const path of [f.global, f.project]) {
+      const previous = JSON.parse(await readFile(path, "utf8"));
+      previous.entries.push({ id: "old-task", name: "Old task", body: "Do not reuse this body.", version: 1,
+        metadata: { ...metadata, kind: "task" } });
+      await writeFile(path, JSON.stringify(previous));
+    }
+    const rewriteKey = `global:${rewrite.id}`;
+    const noteKey = `builtin:${note.id}`;
+    const globalDefaults = join(f.agent, "prompt-refine-global-preference-defaults.json");
+    const projectDefaults = join(f.cwd, ".pi", "prompt-refine-preference-defaults.json");
+    const usage = join(f.agent, "prompt-refine-preference-usage.json");
+    await writeFile(globalDefaults, JSON.stringify({ version: 1, preferences: [...retired, noteKey, rewriteKey, "global:old-task"] }));
+    await writeFile(projectDefaults, JSON.stringify({ version: 2, overrides: [
+      ...retired.map(key => ({ key, enabled: true })), { key: noteKey, enabled: false }, { key: "project:old-task", enabled: true },
+    ] }));
+    await writeFile(usage, JSON.stringify({ version: 1, counts: {
+      ...Object.fromEntries(retired.map(key => [key, 100])), [noteKey]: 3, [rewriteKey]: 2, "global:old-task": 4,
+    } }));
+    const paths = [f.global, f.project, globalDefaults, projectDefaults, usage];
+    const before = await Promise.all(paths.map(path => readFile(path, "utf8")));
+
+    const loaded = await store.load({ initializeStarters: true });
+    expect(loaded.entries).toEqual([project, rewrite, ...BUILTIN_PREFERENCES]);
+    expect(loaded.errors).toMatchObject({
+      globalDefaults: expect.stringContaining("1 global default"), projectDefaults: expect.stringContaining("1 project default"),
+    });
+    expect(loaded.usage).toEqual({ [noteKey]: 3, [rewriteKey]: 2 });
+    expect(store.getDefaultPreferences(new Map([["global:old-task", true], ["project:old-task", true], [retired[0]!, true]])))
+      .toEqual([{ ...selectPreference(rewrite), selectionSource: "global-default" }]);
+    expect(await Promise.all(paths.map(path => readFile(path, "utf8")))).toEqual(before);
+
+    await store.save("global", { name: rewrite.name, body: rewrite.body, metadata }, rewrite);
+    await store.save("project", { name: project.name, body: project.body }, project);
+    expect(await readFile(f.global, "utf8")).not.toContain("old-task");
+    expect(await readFile(f.project, "utf8")).not.toContain("old-task");
+    await store.setGlobalDefault({ scope: "global", id: "old-task", version: 1, name: "", body: "" }, false);
+    await store.setProjectDefault({ scope: "project", id: "old-task", version: 1, name: "", body: "" }, undefined);
+    await store.recordSelection(note);
+    expect(JSON.parse(await readFile(globalDefaults, "utf8")).preferences).toEqual([noteKey, rewriteKey]);
+    expect(JSON.parse(await readFile(projectDefaults, "utf8")).overrides).toEqual([{ key: noteKey, enabled: false }]);
+    expect(Object.keys(JSON.parse(await readFile(usage, "utf8")).counts)).toEqual([rewriteKey, "global:old-task", noteKey]);
+    expect((await store.load()).errors).toEqual({});
   });
 
   it("loads the reorganized preset catalog through the production reader", async () => {
@@ -347,7 +381,7 @@ describe("typed preferences", () => {
   it.each([false, true])("freezes nested delete expectations before IO (stale source: %s)", async (stale) => {
     const f = await setup();
     const saved = await f.store.save("global", { name: entry.name, body: entry.body, metadata: structuredClone(metadata) });
-    const changedMetadata: PreferenceMetadata = { kind: "task", description: "Changed after delete started", activation: "manual" };
+    const changedMetadata: PreferenceMetadata = { kind: "result", description: "Changed after delete started", activation: "manual" };
     if (stale) {
       const external = JSON.parse(await readFile(f.global, "utf8"));
       external.entries[0].metadata = changedMetadata;
@@ -381,9 +415,9 @@ describe("typed preferences", () => {
   });
 
   it("labels manually selected purposes without sending names/descriptions", () => {
-    const task = { ...entry, id: "language", body: "Require an English answer.", metadata: { kind: "task", description: "回答语言", activation: "manual" } as const };
-    const composed = composeRevision([selectPreference(entry), selectPreference(task)], "Remove only repeated wording.");
-    expect(composed).toBe(`Prompt rewriting instructions (manually selected):\n${entry.body}\n\nMain-agent task requirements (manually selected):\n${task.body}\n\nCurrent user instructions:\nRemove only repeated wording.`);
+    const note = { ...entry, id: "ambiguities", body: "Explain ambiguities.", metadata: { kind: "result", description: "歧义", activation: "manual" } as const };
+    const composed = composeRevision([selectPreference(entry), selectPreference(note)], "Remove only repeated wording.");
+    expect(composed).toBe(`Prompt rewriting instructions (manually selected):\n${entry.body}\n\nResult note instructions (manually selected):\n${note.body}\n\nCurrent user instructions:\nRemove only repeated wording.`);
     expect(composed).not.toContain(metadata.description);
     expect(searchPreferences([entry], "并列")).toEqual([entry]);
   });
