@@ -11,10 +11,10 @@ bash test/pty/quick-results.sh /tmp/refine-result-light light regular
 
 ~~~text
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  ● Refine · Ready                                                                      writer · medium · 1s  │
+│  ● Refine · Ready · 1–9 / 60 lines                                                     writer · medium · 1s  │
 │  ──────────────────────────────────────────────────────────────────────────────────────────────────────────  │
-│  [Result]  [1 Domain Terminology]  [2 Review Points]                                                         │
-│  Refine Result                                                                               1–9 / 60 lines  │
+│   Result   1 Domain Terminology   2 Review Points                                                            │
+│                                                                                                              │
 │  1. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
 │  2. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
 │  3. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
@@ -24,7 +24,7 @@ bash test/pty/quick-results.sh /tmp/refine-result-light light regular
 │  7. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
 │  8. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
 │  9. Compare 中文 and 👩‍💻 output, preserve é, and explain the scheduling constraints.                          │
-│  a Accept result · f Revise · v Expand · 1–2 Notes · Esc Close · ? Help · m Model · w Workspace · ↑↓ Scroll  │
+│  a Accept result · f Revise · v Expand · 1–2 Notes · ←→ Tabs · Esc Close · ? Help · m Model · ↑↓ Scroll      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ~~~
 
@@ -32,10 +32,10 @@ bash test/pty/quick-results.sh /tmp/refine-result-light light regular
 
 ~~~text
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  ● Refine · Ready                                                                      writer · medium · 1s  │
+│  ● Refine · Ready · 1–9 / 37 lines                                                     writer · medium · 1s  │
 │  ──────────────────────────────────────────────────────────────────────────────────────────────────────────  │
-│  [Result]  [1 Domain Terminology]  [2 Review Points]                                                         │
-│  Domain Terminology                                                                          1–9 / 37 lines  │
+│   Result   1 Domain Terminology   2 Review Points                                                            │
+│                                                                                                              │
 │  Term definitions · 术语                                                                                     │
 │                                                                                                              │
 │  ```ts                                                                                                       │
@@ -45,7 +45,7 @@ bash test/pty/quick-results.sh /tmp/refine-result-light light regular
 │  Term row 2.                                                                                                 │
 │  Term row 3.                                                                                                 │
 │  Term row 4.                                                                                                 │
-│  a Accept result + note · v Back · Enter Copy · 1–2 Notes · Esc Back · ? Help · ↑↓ Scroll                    │
+│  a Accept result + note · v/Esc Result · Enter Copy · 1–2 Notes · ←→ Tabs · ? Help · ↑↓ Scroll               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ~~~
 
@@ -54,11 +54,11 @@ bash test/pty/quick-results.sh /tmp/refine-result-light light regular
 ~~~text
   ● Refine · Ready · Lines 1–2/37   1s
   ────────────────────────────────────
-  [Result]  [1 Domain …]  [2 Review …]
+   Result   1 Domain …   2 Review …
   Term definitions · 术语
 
-  a Accept result + note · v Back · ↑↓
+  a Accept result + note · v Result
 ────────────────────────────────────────
 ~~~
 
-The smoke test verifies that a short result has no tab row, either note can be opened, the result and long note retain separate scroll positions, and acceptance returns to the Pi editor without sending. It also reopens the accepted result after Pi normalizes the note’s tab indentation.
+The smoke test verifies that a short result has no tab row, Left/Right, Tab and the number keys can open note tabs, the result and long note retain separate scroll positions, and acceptance returns to the Pi editor without sending. It also reopens the accepted result after Pi normalizes the note’s tab indentation.

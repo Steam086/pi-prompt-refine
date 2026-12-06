@@ -268,7 +268,7 @@ key PageDown
 sleep .13
 capture scrolled
 key v
-wait_for 'v Back'
+wait_for 'Esc Collapse'
 capture expanded
 assert_reader_above_editor expanded 'Long fixture' 'Refine · Ready'
 key Escape
@@ -281,7 +281,7 @@ for pair in 80x24 160x50 240x60 48x18 40x12; do
   if [[ ${pair%x*} -ge 80 ]]; then wait_for '? Help'; fi
 done
 key v
-wait_for 'Esc Back'
+wait_for 'Esc Collapse'
 wait_for 'a Accept'
 wait_for 'Long fixture'
 capture expanded-40x12

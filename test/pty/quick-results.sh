@@ -48,7 +48,7 @@ wait_for 'Refine draft'
 key Enter
 wait_for 'Review the scheduling design and explain the main trade-offs.'
 wait_for 'a Accept result'
-assert_absent '[Result]'
+assert_absent '1 Domain Terminology'
 capture short
 key a
 wait_for 'Prompt refined.'
@@ -59,17 +59,18 @@ wait_for 'Long fixture · Result tabs fixture'
 key C-\\
 wait_for 'Refine draft'
 key Enter
-wait_for '[1 Domain Terminology]'
-wait_for '[2 Review Points]'
+wait_for '1 Domain Terminology'
+wait_for '2 Review Points'
 height=$(reader_height)
 [[ -n $height ]]
+wait_for '←→ Tabs'
 capture result-top
 key PageDown
 wait_for '9–17 / 60 lines'
 key End
 wait_for '60. Compare'
 capture result-end
-key 1
+key Right
 wait_for 'Term definitions'
 wait_for 'a Accept result + note'
 [[ $(reader_height) == "$height" ]]
@@ -77,9 +78,13 @@ capture note-top
 key End
 wait_for 'Term row 32.'
 capture note-end
-key Tab
+key Right
 wait_for 'Check how much latency'
 [[ $(reader_height) == "$height" ]]
+key Left
+wait_for 'Term row 32.'
+key Tab
+wait_for 'Check how much latency'
 key BTab
 wait_for 'Term row 32.'
 key 2
@@ -105,7 +110,7 @@ wait_for 'Prompt and selected note in editor.'
 assert_absent 'Accept result + note'
 capture accepted
 key C-\\
-wait_for '[1 Domain Terminology]'
+wait_for '1 Domain Terminology'
 assert_absent 'Editor changed'
 [[ $(rg -c '^fixture stream$' "$box/events") == 2 ]]
 if rg -q '^user message_start' "$box/events"; then exit 1; fi

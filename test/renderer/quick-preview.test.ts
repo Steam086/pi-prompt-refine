@@ -49,11 +49,12 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     reader.expanded = true;
     const expanded = render().map(strip);
     expect(expanded[1]).toContain("Refine · ← Run 1/2 → · Ready");
-    expect(expanded.at(-2)).toContain("a Accept result · f Revise · v Back · Esc Back · ? Help");
+    expect(expanded.at(-2)).toMatch(/a Accept result · f Revise · (?:v\/)?Esc Collapse · \? Help/);
+    expect(expanded.at(-2)).not.toContain("Esc Close");
     reader.help = true;
     const expandedHelp = render().map(strip).join("\n");
     expect(expandedHelp).not.toContain("Run 1/2");
-    for (const hint of ["a Accept", "v Back", secondary[0]!, secondary[1]!, secondary[4]!, secondary[5]!]) expect(expandedHelp).toContain(hint);
+    for (const hint of ["a Accept", "v Collapse", secondary[0]!, secondary[1]!, secondary[4]!, secondary[5]!]) expect(expandedHelp).toContain(hint);
     for (const hint of secondary.slice(2, 4)) expect(expandedHelp).not.toContain(hint);
     reader.expanded = false;
     const compactHelp = render().map(strip).join("\n");
@@ -69,25 +70,34 @@ describe.each(["light", "dark"])("%s quick reader", name => {
   it("renders a short result and titled tabs, with no navigation row when there are no notes", () => {
     const theme = getThemeByName(name)!;
     const run = record(1);
-    run.candidate!.text = "Rewrite **literally**";
+    run.candidate!.text = "# Result\nRewrite **literally**";
     const reader = new QuickReader();
     const render = () => reader.render(82, 30, run, undefined, false, 2, theme);
-    const plain = () => render().map(inside).filter(Boolean).slice(1, -1);
-    expect(plain().join("\n")).toContain("Refine Result\nRewrite **literally**");
-    expect(plain().join("\n")).not.toContain("[Result]");
-    run.candidate!.additional = [{ name: "Terminology", text: "术语 · terms" }, { name: "English Reference", text: "English prompt" }];
+    const plain = (frame: string[]) => {
+      const body = frame.slice(1, -2).map(inside);
+      while (body.at(-1) === "") body.pop();
+      return [...body, inside(frame.at(-2)!)];
+    };
+    const withoutTabs = render();
+    expect(withoutTabs.slice(3, 6).map(inside)).toEqual(["Refine Result", "# Result", "Rewrite **literally**"]);
+    expect(withoutTabs[3]).not.toContain(theme.getBgAnsi("selectedBg"));
+    run.candidate!.additional = [{ name: "Terminology", text: "# Terminology\n术语 · terms" },
+      { name: "English Reference", text: "English prompt" }];
     const result = render();
-    expect(result.join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold("[Result]"))));
-    expect(plain()).toMatchSnapshot("Result focus");
+    expect(result[3]).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Result "))));
+    expect(result[3]).toContain(theme.fg("muted", " 1 Terminology "));
+    expect(result.slice(4, 6).map(inside)).toEqual(["", "# Result"]);
+    expect(plain(result)).toMatchSnapshot("Result focus");
     reader.noteIndex = 0;
     const note = render();
     expect(note).toHaveLength(result.length);
-    expect(note.join("\n")).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold("[1 Terminology]"))));
-    expect(plain()).toMatchSnapshot("Note focus");
+    expect(note[3]).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" 1 Terminology "))));
+    expect(note.slice(4, 6).map(inside)).toEqual(["", "# Terminology"]);
+    expect(plain(note)).toMatchSnapshot("Note focus");
     expect(note.at(-2)).toContain(theme.fg("accent", `${theme.bold("a")} Accept result + note`));
     expect(reader.copyVisible).toBe(true);
     reader.focused = false;
-    expect(render().join("\n")).toContain(theme.bg("selectedBg", theme.fg("muted", theme.bold("[1 Terminology]"))));
+    expect(render()[3]).toContain(theme.bg("selectedBg", theme.fg("muted", theme.bold(" 1 Terminology "))));
   });
 
   it("can always identify the active tab, even when many long titles cannot fit", () => {
@@ -100,13 +110,13 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     for (const [width, rows] of [[82, 40], [37, 18], [24, 11], [14, 10], [8, 9]] as const) {
       const lines = reader.render(width, rows, run, undefined, false, 2, theme);
       const text = lines.map(inside).join("\n");
-      expect(text).toMatch(/\[50(?:\]| (?:术语|…))|Note 50/);
+      expect(text).toMatch(/(?:^| )50 (?:术语|…)|Note 50|\[50\]/m);
       expect(lines.every(line => visibleWidth(line) <= width && !line.includes("\x1b[2J"))).toBe(true);
       expect(text.split("\n").at(width >= 48 ? -2 : -1)).toContain("v");
     }
     const hidden = new QuickReader(false);
     const tabs = hidden.render(45, 25, run, undefined, false, 2, theme);
-    expect(tabs.map(inside).join("\n")).toContain("[Result]  [1]  [2]");
+    expect(tabs.map(inside).join("\n")).toContain("Result   1   2");
     expect(tabs.map(inside).join("\n")).not.toContain("术语");
   });
 
@@ -119,7 +129,8 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const reader = new QuickReader();
     const render = (width = 80, rows = 40) => reader.render(width, rows, run, undefined, false, 2, theme).map(inside);
     const result = render();
-    expect(result[4]).toMatch(/^Refine Result +1–9 \/ 34 lines$/);
+    expect(result[1]).toContain("1–9 / 34 lines");
+    expect(result[4]).toBe("");
     reader.scroll("down");
     const scrolled = render();
     expect(scrolled[5]).toBe("Prompt line 2");
@@ -152,7 +163,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(render()).toEqual(note);
     const narrow = render(36, 13);
     expect(narrow.join("\n")).toContain("Note line 8");
-    expect(narrow.at(-1)).toMatch(/a Accept (?:result )?\+ note.*v Back/);
+    expect(narrow.at(-1)).toMatch(/a Accept (?:result )?\+ note.*v(?:\/Esc)? Result/);
     reader.scroll("end");
     expect(render(36, 13).join("\n")).toContain("Note line 34");
     expect(render().join("\n")).toContain("Note line 34");
@@ -455,7 +466,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       expect(short[2]!.trim()).toMatch(/^│ +─+ +│$/);
       const content = short.map(inside);
       expect(content).toContain("Short.");
-      expect(content).not.toContain("[Result]");
+      expect(short.join("\n")).not.toContain(getThemeByName(name)!.getBgAnsi("selectedBg"));
       expect(short.at(-2)!.startsWith("│" + inset + "a Accept")).toBe(true);
       expect(long[2]).toBe(short[2]);
     }

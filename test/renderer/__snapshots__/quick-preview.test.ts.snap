@@ -4,10 +4,11 @@ exports[`dark quick reader > renders a short result and titled tabs, with no nav
 [
   "● Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
-  "[Result]  [1 Terminology]  [2 English Reference]",
-  "Terminology",
+  "Result   1 Terminology   2 English Reference",
+  "",
+  "# Terminology",
   "术语 · terms",
-  "a Accept result + note · v Back · Enter Copy · 1–2 Notes · Esc Back · ? Help",
+  "a Accept result + note · v/Esc Result · Enter Copy · 1–2 Notes · ←→ Tabs",
 ]
 `;
 
@@ -15,10 +16,11 @@ exports[`dark quick reader > renders a short result and titled tabs, with no nav
 [
   "● Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
-  "[Result]  [1 Terminology]  [2 English Reference]",
-  "Refine Result",
+  "Result   1 Terminology   2 English Reference",
+  "",
+  "# Result",
   "Rewrite **literally**",
-  "a Accept result · f Revise · v Expand · 1–2 Notes · Esc Close · ? Help",
+  "a Accept result · f Revise · v Expand · 1–2 Notes · ←→ Tabs · Esc Close",
 ]
 `;
 
@@ -26,10 +28,11 @@ exports[`light quick reader > renders a short result and titled tabs, with no na
 [
   "● Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
-  "[Result]  [1 Terminology]  [2 English Reference]",
-  "Terminology",
+  "Result   1 Terminology   2 English Reference",
+  "",
+  "# Terminology",
   "术语 · terms",
-  "a Accept result + note · v Back · Enter Copy · 1–2 Notes · Esc Back · ? Help",
+  "a Accept result + note · v/Esc Result · Enter Copy · 1–2 Notes · ←→ Tabs",
 ]
 `;
 
@@ -37,9 +40,10 @@ exports[`light quick reader > renders a short result and titled tabs, with no na
 [
   "● Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
-  "[Result]  [1 Terminology]  [2 English Reference]",
-  "Refine Result",
+  "Result   1 Terminology   2 English Reference",
+  "",
+  "# Result",
   "Rewrite **literally**",
-  "a Accept result · f Revise · v Expand · 1–2 Notes · Esc Close · ? Help",
+  "a Accept result · f Revise · v Expand · 1–2 Notes · ←→ Tabs · Esc Close",
 ]
 `;

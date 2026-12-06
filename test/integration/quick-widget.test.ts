@@ -287,11 +287,11 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     input("v"); tui.renderNow();
     expect(tui.getFocusedComponent()).toBe(widget);
     expect(h.widgetLines(100)).toHaveLength(24);
-    expect(h.widgetLines(100).map(stripTerminalSequences).join("\n")).toContain("v Back");
+    expect(h.widgetLines(100).map(stripTerminalSequences).join("\n")).toContain("Esc Collapse");
     Object.assign(terminal, { columns: 40, rows: 12 });
     tui.renderNow();
     expect(h.widgetLines(40)).toHaveLength(5);
-    expect(stripTerminalSequences(h.widgetLines(40).at(-1)!)).toContain("Esc Back");
+    expect(stripTerminalSequences(h.widgetLines(40).at(-1)!)).toContain("Esc Collapse");
     Object.assign(terminal, { columns: 100, rows: 40 });
     tui.renderNow();
     input("f"); tui.renderNow();
