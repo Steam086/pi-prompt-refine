@@ -1,15 +1,39 @@
+import { stripVTControlCharacters } from "node:util";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { Input, ScrollView, isKeyRelease, isKeyRepeat, matchesKey, parseKey, truncateToWidth, visibleWidth,
+import { Input, ScrollView, isKeyRelease, isKeyRepeat, matchesKey, parseKey, sliceByColumn, truncateToWidth, visibleWidth,
   wrapTextWithAnsi, type Component, type Focusable, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
 import { rankSkills, readSkill, type NativeSkill, type createSkillSelections } from "../app/skills.js";
 import { fittingKeyHints, formatKeyHint, type KeyHint } from "../key-hints.js";
-import { panelHeader } from "../panel-layout.js";
+import { fittingHints, panelHeader } from "../panel-layout.js";
 import { READING_WIDTH, sanitizeTerminalText } from "../presentation.js";
 import { selectionRange } from "../selection-window.js";
 import { quickPanelHeight, workspaceFrame, workspaceLayout, type PanelPlacement } from "../workspace-overlay.js";
 
 const singleLine = (text: string) => sanitizeTerminalText(text).replace(/\s+/g, " ").trim();
 const clip = (text: string, width: number) => truncateToWidth(text, width, width > 2 ? "…" : "");
+const clipText = (text: string, width: number) => stripVTControlCharacters(clip(text, width));
+const pad = (text: string, width: number) => text + " ".repeat(Math.max(0, width - visibleWidth(text)));
+
+function sourceLabel(source: string): string {
+  return source.replace(/^Temporary\b/, "Temp").replace(/ package$/, " pkg").replace(/^Unknown source$/, "Unknown");
+}
+
+function listName(name: string, width: number): string {
+  const columns = visibleWidth(name);
+  if (columns <= width || width < 16) return clipText(name, width);
+  // Long names can share a namespace or prefix. Keep some of the differentiating suffix.
+  const tail = Math.min(9, Math.floor(width / 3));
+  return clipText(name, width - tail) + sliceByColumn(name, columns - tail, tail, true);
+}
+
+function listColumns(width: number, longestName: number, source: number) {
+  const marker = width >= 10 ? 3 : width >= 3 ? 1 : 0;
+  const content = width - marker;
+  const wide = content >= Math.max(54, source + 42);
+  const text = content - source - 4;
+  const name = wide ? Math.min(Math.max(16, longestName), Math.floor(text * .44)) : content;
+  return { marker, content, name, description: wide ? text - name : 0 };
+}
 
 export function skillEntry(name: string | undefined, width: number, theme: Theme): string {
   const label = formatKeyHint(["s", "Skill"], theme);
@@ -17,13 +41,58 @@ export function skillEntry(name: string | undefined, width: number, theme: Theme
   return label + "  " + theme.fg(name ? "text" : "muted", clip(name ? singleLine(name) : "None selected", width - visibleWidth(label) - 2));
 }
 
-function choiceRow(skill: NativeSkill, width: number, theme: Theme, focused: boolean, selected: boolean): string {
-  const marker = `${focused ? "›" : " "}${selected ? "✓" : " "} `;
-  const source = width >= visibleWidth(skill.source) + 13 ? skill.source : "";
-  const name = clip(singleLine(skill.name), width - (width > 4 ? 3 : 0) - (source ? visibleWidth(source) + 2 : 0));
-  const left = (width > 4 ? theme.fg(focused ? "accent" : "muted", marker) : "") + theme.fg("text", focused ? theme.bold(name) : name);
-  const row = left + " ".repeat(Math.max(0, width - visibleWidth(left + source))) + theme.fg("muted", source);
+function choiceRow(skill: NativeSkill, columns: ReturnType<typeof listColumns>, width: number, theme: Theme, focused: boolean, selected: boolean): string {
+  const { marker, content, name: nameWidth, description } = columns;
+  const name = singleLine(skill.name);
+  const source = sourceLabel(skill.source);
+  const sourceWidth = visibleWidth(source);
+  const showSource = description > 0 || visibleWidth(name) + sourceWidth + 2 <= content;
+  const shownName = listName(name, description ? nameWidth : content - (showSource ? sourceWidth + 2 : 0));
+  const cursor = marker === 3 ? `${focused ? "›" : " "}${selected ? "✓" : " "} ` : marker ? (focused ? "›" : selected ? "✓" : " ") : "";
+  const label = theme.fg("text", focused ? theme.bold(shownName) : shownName);
+  const summary = description ? "  " + theme.fg("muted", clipText(singleLine(skill.description), description)) : "";
+  const main = theme.fg(focused ? "accent" : "muted", cursor) + (summary ? pad(label, nameWidth) : label) + summary;
+  const row = showSource ? pad(main, width - sourceWidth) + theme.fg("muted", source) : pad(main, width);
   return focused ? theme.bg("selectedBg", row) : row;
+}
+
+function focusedDetails(skill: NativeSkill, width: number, height: number, theme: Theme): string[] {
+  const guide = theme.fg("borderMuted", "│ ");
+  const room = Math.min(READING_WIDTH, width - visibleWidth(guide));
+  const name = singleLine(skill.name);
+  const source = ` · ${skill.source}`;
+  const provenance = visibleWidth(name + source) <= room ? theme.fg("muted", source) : "";
+  const description = singleLine(skill.description);
+  const lines = description ? wrapTextWithAnsi(description, room) : [];
+  const visible = lines.slice(0, height - 1);
+  if (visible.length && lines.length > visible.length) visible[visible.length - 1] =
+    stripVTControlCharacters(truncateToWidth(visible.at(-1)!, room - 1, "")) + "…";
+  return [guide + theme.fg("text", theme.bold(clipText(name, room))) + provenance,
+    ...Array.from({ length: height - 1 }, (_, i) => guide + theme.fg("muted", visible[i] ?? ""))];
+}
+
+function searchLine(search: Input, status: string, width: number, theme: Theme): string {
+  const badge = status && width - visibleWidth(status) >= 12 ? status : "";
+  const left = width - (badge ? visibleWidth(badge) + 2 : 0);
+  const label = left >= 16 ? "Search: " : "";
+  return theme.fg("muted", label) + theme.fg("text", search.render(left - visibleWidth(label))[0] ?? "")
+    + (badge ? theme.fg("muted", `  ${badge}`) : "");
+}
+
+function pickerActions(width: number, count: number, room: number, theme: Theme, focused: boolean, selected: boolean, preview: boolean): string {
+  const compact = width < (selected && !preview ? 34 : 24);
+  const separator = compact ? " " : " · ";
+  const back: KeyHint = ["Esc", preview ? (width >= 17 ? "Back" : "") : !compact && (!selected || width >= 46) ? "Back" : ""];
+  if (preview) return fittingKeyHints([back, ["↑↓", "Scroll"], ["PgUp/PgDn", "Page"]], width, theme, separator);
+  const canBrowse = count > 0 && room > 0;
+  const select = compact ? (width >= 14 ? "↵ Select" : "↵") : "Enter Select";
+  const clear: KeyHint[] = selected ? [[width >= 58 ? "Ctrl+X" : "^X", width >= 58 ? "Clear skill" : width >= 17 ? "Clear" : ""]] : [];
+  const open: KeyHint[] = canBrowse ? [["Tab", width >= 29 && (!selected || width >= 52) ? "Preview" : ""]] : [];
+  const navigation: KeyHint[] = canBrowse && count > 1 ? [["↑↓", width >= 49 ? "Move" : ""]] : [];
+  if (canBrowse && count > room) navigation.push(["PgUp/PgDn", "Page"]);
+  return fittingHints([...(canBrowse ? [theme.fg(focused ? "accent" : "muted", theme.bold(select))] : []),
+    ...[back, ...(width < 58 ? [...clear, ...open] : [...open, ...clear]), ...navigation].map(hint => formatKeyHint(hint, theme))],
+  width, theme.fg("muted", separator));
 }
 
 interface PickerOptions {
@@ -42,8 +111,9 @@ export function mountSkillPicker({ tui, theme, keys, placement, selected, skills
   const redraw = () => { if (!disposed) tui.requestRender(); };
   const search = new Input({ prompt: "", placeholder: "Type to filter", placeholderStyle: text => theme.fg("muted", text) });
   const scroll = new ScrollView({ render: () => [], invalidate() {} });
-  let notice: string | undefined;
+  let loadNotice: string | undefined, actionNotice: string | undefined;
   let available: NativeSkill[] = [], items: NativeSkill[] = [];
+  let longestName = 0, longestSource = 0;
   let usage = new Map<string, number>();
   let loading = true;
   let index = 0, top = 0, page = 1, listVisible = false, direction = 1;
@@ -52,9 +122,15 @@ export function mountSkillPicker({ tui, theme, keys, placement, selected, skills
   const rebuild = () => { index = top = 0; items = rankSkills(available, search.getValue(), usage); };
   void Promise.allSettled([skills.list(), skills.usage()]).then(([catalog, counts]) => {
     if (disposed) return;
-    if (catalog.status === "fulfilled") available = catalog.value;
+    if (catalog.status === "fulfilled") {
+      available = catalog.value;
+      for (const skill of available) {
+        longestName = Math.max(longestName, visibleWidth(singleLine(skill.name)));
+        longestSource = Math.max(longestSource, visibleWidth(sourceLabel(skill.source)));
+      }
+    }
     if (counts.status === "fulfilled") usage = counts.value;
-    notice = catalog.status === "rejected" ? "Could not read Pi's skill commands."
+    loadNotice = catalog.status === "rejected" ? "Could not read Pi's skill commands."
       : counts.status === "rejected" ? "Skill acceptance counts unavailable." : undefined;
     loading = false;
     rebuild();
@@ -80,18 +156,19 @@ export function mountSkillPicker({ tui, theme, keys, placement, selected, skills
       if (width < 1) return [];
       const { rows } = tui.terminal;
       const budget = quickPanelHeight(rows);
-      const layout = workspaceLayout(width, rows, placement, budget);
+      const base = workspaceLayout(width, rows, placement, budget);
+      // At three rows, spend the title row on the focused item instead.
+      const layout = !preview && base.height === 3 ? { ...base, headerHeight: 0, bodyHeight: base.bodyHeight + 1 } : base;
       const w = layout.innerWidth;
       const title = theme.fg(focused ? "accent" : "muted", theme.bold("● Refine")) + theme.fg("muted", " · ")
         + theme.fg("text", preview ? "Skill Preview" : "Skill Picker");
-      const compact = w < (selected && !preview ? 34 : 24);
-      const back: KeyHint = ["Esc", !compact || preview && w >= 17 ? "Back" : ""];
-      const select: KeyHint[] = items.length ? [[compact ? "↵" : "Enter", w >= 18 ? "Select" : ""]] : [];
-      const clear: KeyHint[] = selected ? [[w >= 58 ? "Ctrl+X" : "^X", w >= 58 ? "Clear skill" : w >= 17 ? "Clear" : ""]] : [];
-      const previewHint: KeyHint[] = items.length ? [["Tab", selected && w < 52 ? "" : "Preview"]] : [];
-      const hints: KeyHint[] = preview ? [back, ["↑↓", "Scroll"], ["PgUp/PgDn", "Page"]]
-        : [back, ...select, ...(w < 58 ? [...clear, ...previewHint] : [...previewHint, ...clear]), ["↑↓", "Move"], ["PgUp/PgDn", "Page"]];
-      const chrome = panelHeader(layout, [clip(title, w)], [], fittingKeyHints(hints, w, theme, compact ? " " : " · "));
+      const bodyHeight = layout.bodyHeight + Math.max(0, layout.headerHeight - 1);
+      const detailHeight = w >= 18 && bodyHeight >= 7 ? (bodyHeight >= 9 ? 3 : 2) : 0;
+      const notice = actionNotice ?? loadNotice;
+      const warningRow = !!notice && !detailHeight && bodyHeight >= 3;
+      const room = Math.max(0, bodyHeight - 1 - detailHeight - Number(warningRow));
+      const actions = pickerActions(w, items.length, room, theme, focused, !!selected, !!preview);
+      const chrome = panelHeader(layout, [clip(title, w)], [], actions);
       const h = chrome.layout.bodyHeight;
       let body: string[];
       if (preview) {
@@ -101,32 +178,37 @@ export function mountSkillPicker({ tui, theme, keys, placement, selected, skills
         if (text !== undefined && preview.wrap?.width !== wrapWidth) preview.wrap = { width: wrapWidth,
           lines: sanitizeTerminalText(text).split("\n").flatMap(line => wrapTextWithAnsi(line, wrapWidth)) };
         const lines = preview.wrap?.lines ?? [];
-        const room = h - Number(h > 1);
-        scroll.updateLayout(lines.length, room, redraw);
-        const count = lines.length > room ? `  ${scroll.scrollTop + 1}–${scroll.scrollTop + room}/${lines.length}` : "";
+        const documentHeight = h - Number(h > 1);
+        scroll.updateLayout(lines.length, documentHeight, redraw);
+        const count = lines.length > documentHeight ? `  ${scroll.scrollTop + 1}–${scroll.scrollTop + documentHeight}/${lines.length}` : "";
         const range = w >= visibleWidth(count) + 10 ? count : "";
         body = [...(h > 1 ? [theme.fg("text", theme.bold(clip(name, w - visibleWidth(range)))) + theme.fg("muted", range)] : []),
           ...(preview.error ? wrapTextWithAnsi(preview.error, w).map(line => theme.fg("warning", line))
             : text === undefined ? [theme.fg("muted", "Reading skill…")]
-            : lines.slice(scroll.scrollTop, scroll.scrollTop + room).map(line => theme.fg("text", line)))];
+            : lines.slice(scroll.scrollTop, scroll.scrollTop + documentHeight).map(line => theme.fg("text", line)))];
       } else {
-        const label = w >= 24 ? "Search skills: " : w >= 12 ? "Search: " : "";
-        const status = notice ?? (loading ? "Loading skills…" : !available.length ? "No native skill commands in this session."
-          : !items.length ? "No matching skills." : search.getValue().trim() ? `${items.length} matching skill${items.length === 1 ? "" : "s"}`
-          : `${items.length} skill${items.length === 1 ? "" : "s"}`);
-        const showStatus = h >= 4 || !items.length && h >= 2;
-        const room = Math.max(0, h - 1 - Number(showStatus));
-        const rowHeight = room >= 2 && w >= 24 ? 2 : 1;
-        page = Math.max(1, Math.floor(room / rowHeight));
+        page = Math.max(1, room);
         listVisible = room > 0 && items.length > 0;
         const range = selectionRange(items.length, index, room, top, direction,
-          { first: () => rowHeight, next: () => rowHeight, preserveStart: true });
+          { first: () => 1, next: () => 1, preserveStart: true });
         top = range.start;
-        const rangeLabel = items.length > page && listVisible ? ` · ${top + 1}–${range.end}/${items.length}` : "";
-        body = [theme.fg("muted", label) + theme.fg("text", search.render(w - visibleWidth(label))[0] ?? ""),
-          ...(showStatus ? [theme.fg(notice ? "warning" : "muted", clip(status + rangeLabel, w))] : []),
-          ...items.slice(top, range.end).flatMap((skill, offset) => [choiceRow(skill, w, theme, focused && top + offset === index, skill.key === selected?.key),
-            ...(rowHeight === 2 ? [theme.fg("muted", `   ${clip(singleLine(skill.description), w - 3)}`)] : [])])];
+        if (!items.length) {
+          const status = notice ?? (loading ? "Loading skills…" : available.length ? "No matching skills." : "No native skill commands in this session.");
+          body = [searchLine(search, h === 1 ? (loading ? "Loading…" : available.length ? "No matches" : "No skills") : "", w, theme),
+            theme.fg(notice ? "warning" : "muted", clipText(status, w))];
+        } else {
+          const gap = w >= 30 ? " / " : "/";
+          const total = search.getValue().trim() ? (items.length === 1 ? "1 match" : `${items.length} matches`)
+            : items.length === 1 ? "1 skill" : `${items.length} skills`;
+          const count = room > 0 && items.length > room ? `${top + 1}–${range.end}${gap}${items.length}` : total;
+          const status = notice && !warningRow && !detailHeight ? (actionNotice ? "Unavailable" : "Ranking unavailable") : count;
+          const columns = listColumns(w, longestName, longestSource);
+          const list = items.slice(top, range.end).map((skill, offset) => choiceRow(skill, columns, w, theme, focused && top + offset === index, skill.key === selected?.key));
+          const detail = detailHeight ? (notice ? wrapTextWithAnsi(notice, w).slice(0, detailHeight).map(line => theme.fg("warning", line))
+            : focusedDetails(items[index]!, w, detailHeight, theme)) : [];
+          body = [searchLine(search, status, w, theme), ...list, ...Array<string>(room - list.length).fill(""),
+            ...(warningRow ? [theme.fg("warning", clipText(notice, w))] : []), ...detail];
+        }
       }
       return workspaceFrame(width, rows, chrome.render(body, line => theme.fg("borderMuted", line)), theme, placement, focused, budget);
     },
@@ -149,17 +231,18 @@ export function mountSkillPicker({ tui, theme, keys, placement, selected, skills
         if (!target || !listVisible || isKeyRepeat(data)) return;
         if (key === "tab") openPreview(target);
         else {
-          notice = skills.check(target);
-          if (!notice) done({ skill: target });
+          actionNotice = skills.check(target);
+          if (!actionNotice) done({ skill: target });
         }
       } else if (key === "up" || key === "down" || key === "pageUp" || key === "pageDown" ||
           keys.matches(data, "tui.select.up") || keys.matches(data, "tui.select.down")) {
+        actionNotice = undefined;
         direction = key === "up" || key === "pageUp" || keys.matches(data, "tui.select.up") ? -1 : 1;
         index = Math.max(0, Math.min(items.length - 1, index + direction * (key === "pageUp" || key === "pageDown" ? page : 1)));
       } else {
         const before = search.getValue();
         search.handleInput(data);
-        if (search.getValue() !== before) rebuild();
+        if (search.getValue() !== before) { actionNotice = undefined; rebuild(); }
       }
       redraw();
     },

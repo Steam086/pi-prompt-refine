@@ -41,6 +41,22 @@ SKILL
   printf '\nEnd of SKILL.md.\n' >> "$box/agent/skills/verify-results/SKILL.md"
   printf '%s\n' '---' 'name: verify-code' 'description: Check code correctness and test coverage.' '---' '# Verify code' 'Review the code and tests.' > "$box/project/.pi/skills/verify-code/SKILL.md"
   printf '%s\n' '---' 'name: verify-report' 'description: Check a report for gaps.' '---' '# Verify report' 'Review report evidence.' > "$box/library/skills/verify-report/SKILL.md"
+  skill_count=${REFINE_FIXTURE_SKILL_COUNT:-3}
+  for ((i=3; i<skill_count; i++)); do
+    case $i in
+      3) name=audit-log-consistency
+         description='Compare audit log entries with their source records. Check timestamps, missing events, and ordering before drawing conclusions. 核对验收依据，区分缺失记录与时间顺序错误。' ;;
+      4) name=capture-release-evidence
+         description='Collect the checks that support a release decision.' ;;
+      *) printf -v name 'review-case-%03d' "$((i - 4))"
+         description='Review the case report against its requirements. Check the outcome, supporting evidence, and unresolved questions. 审阅报告中的结果与证据。' ;;
+    esac
+    skill_dir=$box/agent/skills/$name
+    if (( i % 2 == 0 )); then skill_dir=$box/project/.pi/skills/$name; fi
+    mkdir -p "$skill_dir"
+    printf '%s\n' '---' "name: $name" "description: $description" 'disable-model-invocation: true' '---' \
+      "# $name" 'Review the synthetic evidence.' > "$skill_dir/SKILL.md"
+  done
   printf '{"name":"refine-skill-fixture","pi":{"skills":["skills"]}}\n' > "$box/library/package.json"
   printf '{"theme":"%s","showHardwareCursor":true,"defaultProjectTrust":"always","enableSkillCommands":%s,"packages":["%s"]}\n' \
     "${1:-dark}" "${REFINE_FIXTURE_SKILL_COMPLETION:-true}" "$box/library" > "$box/agent/settings.json"

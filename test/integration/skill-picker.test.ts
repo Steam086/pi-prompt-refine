@@ -4,6 +4,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { CURSOR_MARKER, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { expect, it, vi } from "vitest";
 import { extensionHarnessEnvironment, openQuickRun, refinement, shortcut, type Harness } from "../support/extension-harness.js";
+import { getThemeByName } from "../support/pi-theme.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
 type Command = ReturnType<ExtensionAPI["getCommands"]>[number];
@@ -23,7 +24,7 @@ async function addSkill(h: Harness, name: string, description: string, body = "O
 }
 async function pick(h: Harness, query: string) {
   h.panelInput("s"); h.panelInput(query);
-  await vi.waitFor(() => expect(frame(h)).toContain("1 matching skill"));
+  await vi.waitFor(() => expect(frame(h)).toContain("1 match"));
   h.panelInput(enter);
   expect(frame(h)).not.toContain("Skill Picker");
 }
@@ -129,40 +130,106 @@ it("doesn't overwrite the editor on stale selection, cancellation, or slash conf
   await expect(readFile(usageFile(h))).rejects.toMatchObject({ code: "ENOENT" });
 });
 
-it.each(["dark", "light"] as const)("keeps query, focus and viewport through literal long preview and resize (%s)", async theme => {
+it.each([[5, "dark"], [70, "light"], [200, "dark"], [200, "light"]] as const)(
+  "keeps a dense, stable viewport for %i skills (%s)", async (size, theme) => {
+    const commands: Command[] = [];
+    const h = await makeHarness({ widgetHost: true, renderer: { mode: "fullscreen", theme }, skillCommands: () => commands });
+    const id = (i: number) => String(i).padStart(3, "0");
+    const longName = `verify-002-${"混排名称".repeat(6)}-distinct`;
+    const longDescription = "Read the original evidence before checking each reported finding. 核对验收依据及每项结论。 ".repeat(5).trim();
+    commands.push(...await Promise.all(Array.from({ length: size }, (_, i) => addSkill(h, i === 2 ? longName : `verify-${id(i)}`,
+      `核对 ${id(i)} · ${i === 1 ? "Short description." : longDescription}`,
+      `## Literal Markdown ${i}\n\n\`\`\`js\n  runNothing()\n\`\`\`\n${"正文内容 é.\n".repeat(55)}End of skill ${i}.`, i % 2 ? "project" : "user"))));
+    commands[0]!.sourceInfo.origin = "package";
+    const { terminal, tui, input } = h.renderer!;
+    const sizeTo = (columns: number, rows: number) => { Object.assign(terminal, { columns, rows }); tui.renderNow(); };
+    sizeTo(120, 40);
+    const rows = () => h.widgetLines(terminal.columns);
+    const screen = () => plain(rows());
+    const listRows = () => rows().filter(line => /^│ {2}[› ][✓ ] verify-\d{3}/.test(stripTerminalSequences(line)));
+    const detailIndex = () => rows().findIndex(line => /^│ {2}│ verify-/.test(stripTerminalSequences(line)));
+    const focusedId = () => Number(/›\s+verify-(\d+)/.exec(screen())?.[1]);
+    h.setEditorText("Draft task");
+    const view = open(h);
+    input("s");
+    await vi.waitFor(() => expect(screen()).toContain(size === 5 ? "5 skills" : `1–7 / ${size}`));
+    expect(rows().some(row => row.includes(CURSOR_MARKER))).toBe(true);
+    expect(rows().find(row => row.includes("Enter Select"))).toContain(getThemeByName(theme)!.getFgAnsi("accent"));
+    expect(listRows()).toHaveLength(Math.min(size, 7));
+    const [first, second, third] = listRows().map(stripTerminalSequences);
+    expect(first).toMatch(/verify-000\s+核对 000.*User pkg\s+│$/);
+    expect(second).toMatch(/verify-001\s+核对 001.*Project\s+│$/);
+    expect(third).toMatch(/verify-002.*….*distinct/);
+    expect(visibleWidth(first!.split("核对")[0]!)).toBe(visibleWidth(second!.split("核对")[0]!));
+    expect(visibleWidth(first!.split("User pkg")[0]! + "User pkg")).toBe(visibleWidth(second!.split("Project")[0]! + "Project"));
+    expect(listRows()[0]).toContain(getThemeByName(theme)!.getBgAnsi("selectedBg"));
+    const detail = detailIndex(), height = rows().length;
+    expect(detail).toBeGreaterThan(0);
+    expect(stripTerminalSequences(rows()[detail + 2]!)).toMatch(/│ {2}│ \S/);
+    input("\x1b[B");
+    expect(focusedId()).toBe(1);
+    expect(detailIndex()).toBe(detail);
+    expect(stripTerminalSequences(rows()[detail + 1]!)).toContain("Short description.");
+    expect(stripTerminalSequences(rows()[detail + 2]!)).toMatch(/^│ {2}│ +│$/);
+    expect(rows()).toHaveLength(height);
+
+    input("核对");
+    expect(screen()).toContain(size === 5 ? "5 matches" : `1–7 / ${size}`);
+    input(nextPage); input(nextPage);
+    const list = screen();
+    const target = focusedId();
+    expect(target).toBe(Math.min(size - 1, 14));
+    expect(detailIndex()).toBe(detail);
+    input(tab); await vi.waitFor(() => expect(screen()).toMatch(/Skill Preview[\s\S]*---[\s\S]*name:/));
+    if (!screen().includes(`## Literal Markdown ${target}`)) input(nextPage);
+    expect(screen()).toContain(`## Literal Markdown ${target}`);
+    if (!screen().includes("  runNothing()")) input(nextPage);
+    expect(screen()).toContain("  runNothing()");
+    expect(rows()).toHaveLength(height);
+    expect(rows().some(row => row.includes(CURSOR_MARKER))).toBe(false);
+    input(end); expect(screen()).toContain(`End of skill ${target}.`);
+    input(esc); expect(screen()).toBe(list);
+
+    sizeTo(48, 18);
+    expect(focusedId()).toBe(target);
+    expect(listRows()).toHaveLength(2);
+    expect(detailIndex()).toBe(-1);
+    expect(screen()).not.toMatch(/核对 \d{3} ·/);
+    for (const row of rows()) expect(visibleWidth(row)).toBeLessThanOrEqual(48);
+    sizeTo(42, 10);
+    expect(rows()).toHaveLength(3);
+    expect(focusedId()).toBe(target);
+    expect(screen()).toMatch(/Search:[\s\S]*Enter Select · Esc Back/);
+    input("xyz"); expect(screen()).toContain("No matching skills.");
+    expect(screen()).not.toContain("Enter Select");
+    input("\x15"); input("verify-002");
+    expect(screen()).toContain("1 match");
+    const narrow = screen().split("\n").find(line => /›\s+verify-002/.test(line));
+    expect(narrow).toMatch(/›\s+verify-002-.+….*distinct/);
+    expect(narrow).not.toContain("User");
+    sizeTo(100, 30);
+    input(esc); expect(screen()).toContain("None selected");
+    input(esc); await view;
+    expect(h.complete).not.toHaveBeenCalled();
+    expect(h.editorWrites).toEqual([]);
+  });
+
+it("accepts the real command when the highlighted name was clipped", async () => {
   const commands: Command[] = [];
-  const h = await makeHarness({ widgetHost: true, renderer: { mode: "fullscreen", theme }, skillCommands: () => commands });
-  commands.push(...await Promise.all(Array.from({ length: 63 }, (_, i) => addSkill(h, `verify-${String(i).padStart(2, "0")}`,
-    `核对本地结果 ${i} ` + "超长说明文本👩‍💻 ".repeat(45), `## Literal Markdown ${i}\n\n\`\`\`js\n  runNothing()\n\`\`\`\n${"正文内容 é.\n".repeat(55)}End of skill ${i}.`, i % 2 ? "user" : "project"))));
-  const { terminal, tui, input } = h.renderer!;
-  const rows = () => h.widgetLines(terminal.columns);
-  const screen = () => plain(rows());
-  h.setEditorText("Draft task");
-  const view = open(h);
-  input("s"); input("核对");
-  await vi.waitFor(() => expect(screen()).toContain("63 matching skills"));
-  expect(rows().some(row => row.includes(CURSOR_MARKER))).toBe(true);
-  input(nextPage); input(nextPage);
-  const list = screen(), height = rows().length;
-  const target = Number(/›\s+verify-(\d+)/.exec(list)?.[1]);
-  expect(target).toBeGreaterThan(0);
-  expect(list).toMatch(/User|Project/);
-  input(tab); await vi.waitFor(() => expect(screen()).toMatch(/Skill Preview[\s\S]*---[\s\S]*name:/));
-  input(nextPage);
-  expect(screen()).toContain(`## Literal Markdown ${target}`);
-  expect(screen()).toContain("  runNothing()");
-  expect(rows()).toHaveLength(height);
-  expect(rows().some(row => row.includes(CURSOR_MARKER))).toBe(false);
-  input(end); expect(screen()).toContain(`End of skill ${target}.`);
-  input(esc); expect(screen()).toBe(list);
-  Object.assign(terminal, { rows: 18, columns: 42 }); tui.renderNow();
-  expect(screen()).toMatch(new RegExp(`›\\s+verify-${String(target).padStart(2, "0")}`));
-  for (const row of rows()) expect(visibleWidth(row)).toBeLessThanOrEqual(42);
-  input("xyz"); expect(screen()).toContain("No matching skills.");
-  input(esc); expect(screen()).toContain("None selected");
-  input(esc); await view;
-  expect(h.complete).not.toHaveBeenCalled();
-  expect(h.editorWrites).toEqual([]);
+  const h = await makeHarness({ skillCommands: () => commands });
+  const name = `verify-${"复核方案".repeat(9)}-final-check`;
+  commands.push(await addSkill(h, name, "Check the original evidence"));
+  h.holdPanel(); h.setEditorText("Draft task");
+  const view = openQuickRun(h);
+  await vi.waitFor(() => expect(frame(h)).toContain("Ready"));
+  h.panelInput("s");
+  await vi.waitFor(() => expect(plain(h.panelLines(42))).toMatch(/›\s+verify-.*….*nal-check/));
+  h.panelInput(enter);
+  expect(frame(h)).toContain("Ready");
+  h.panelInput("a"); await view;
+  expect(h.editorWrites).toEqual([`/skill:${name} Refined prompt`]);
+  expect(h.complete).toHaveBeenCalledOnce();
+  expect(h.sendUserMessage).not.toHaveBeenCalled();
 });
 
 it("discards a picker and its draft choice on a session transition", async () => {
