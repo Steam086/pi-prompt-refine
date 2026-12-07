@@ -639,7 +639,7 @@ describe("quick preview transactions", () => {
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
 
-  it("opens Workspace from a cleared editor without cancelling a running rewrite", async () => {
+  it("opens Quick Empty and Workspace without cancelling a running rewrite", async () => {
     const h = await makeHarness();
     const result = deferred<ReturnType<typeof refinement>>();
     h.complete.mockReturnValueOnce(result.promise);
@@ -649,17 +649,19 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1c"); await quick;
     h.setEditorText("");
     const workspace = open(h);
-    expect(screen(h).split("\n")[1]).toMatch(/^│\s+Refine\s/);
+    expect(screen(h)).toContain("No prompt to refine yet.");
+    h.panelInput("w");
     expect(screen(h)).toContain("Running");
-    h.panelInput("\x1b"); await workspace;
+    h.panelInput("\x1b"); h.panelInput("\x1b"); await workspace;
     expect(h.complete.mock.calls[0]![2].signal.aborted).toBe(false);
 
     result.resolve(refinement("Finished while hidden"));
     await flushPromises();
     const reopened = open(h);
-    expect(screen(h).split("\n")[1]).toMatch(/^│\s+Refine\s/);
+    expect(screen(h)).toContain("No prompt to refine yet.");
+    h.panelInput("w");
     expect(screen(h)).toContain("Finished while hidden");
-    h.panelInput("\x1b"); await reopened;
+    h.panelInput("\x1b"); h.panelInput("\x1b"); await reopened;
     expect(h.complete).toHaveBeenCalledOnce();
     expect(h.getEditor()).toBe("");
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);

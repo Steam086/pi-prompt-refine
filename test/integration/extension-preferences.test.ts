@@ -116,6 +116,7 @@ describe("explicit candidate revision", () => {
     const view = shortcut(h, "ctrl+\\")(h.context);
     await shortcut(h, "ctrl+\\")(h.context);
     expect(h.customCalls()).toBe(1);
+    h.panelInput("w");
     expect(h.panelLines(100).join("\n")).toContain("No current prompts.");
     expect(h.panelLines(100).join("\n")).toMatch(/p:? Preferences/);
     h.panelInput("p");
@@ -141,7 +142,7 @@ describe("explicit candidate revision", () => {
     h.panelInput("x"); h.panelInput("y");
     await vi.waitFor(() => expect(h.panelLines().join("\n")).toContain("Deleted from library"));
     expect((await store.load()).entries).toEqual([]);
-    h.panelInput("\x1b"); h.panelInput("q"); await view;
+    h.panelInput("\x1b"); h.panelInput("q"); h.panelInput("\x1b"); await view;
     expect(h.getEditor()).toBe(""); expect(h.complete).not.toHaveBeenCalled();
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });

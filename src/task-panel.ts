@@ -23,6 +23,7 @@ interface EditorDraft {
 export interface TaskPanelActions {
   records(): readonly TaskDisplayRecord[];
   editorDraft?(): EditorDraft | undefined;
+  returnToQuick?: boolean;
   elapsedSeconds?(id: number): number | undefined;
   appliedId(): number | undefined;
   activate(id: number): boolean;
@@ -606,6 +607,7 @@ export class TaskPanel {
       compareId: this.compareId, inline: !!this.inline(row), preferences: this.canOpenPreferences(row),
       earlier: this.selectionKey() === EARLIER, audit: !!this.actions.auditPreferences,
       editorDraft: this.selectionKey() === EDITOR_DRAFT ? "selected" : this.actions.editorDraft?.() ? "available" : undefined,
+      returnToQuick: this.actions.returnToQuick,
       sessionPreferences: this.actions.sessionPreferences,
       revise: !!this.actions.revise, deleteRecords: !!this.actions.deleteRecords, expansion: document.kind === "help" ? this.expansionHint?.() : undefined,
     }, this.theme, this.content);
@@ -784,7 +786,7 @@ export class TaskPanel {
     const stop = run && pending(run);
     const actionWidth = layout.innerWidth;
     const back: KeyHint = ["Esc", !passiveHints ? "Back" : editorDraft
-      ? (actionWidth >= 24 ? "Back to draft" : "Back") : "Close"];
+      ? (actionWidth >= 24 ? "Back to draft" : "Back") : this.actions.returnToQuick ? "Back" : "Close"];
     // Reading the original does not change the action target. Name the result
     // explicitly here, even when the selected result itself is off screen.
     const editorHint = other && run ? layout.innerWidth < 42 ? `#${run.id}` : `#${run.id} to editor`

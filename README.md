@@ -36,7 +36,7 @@ In Quick, use ↑ and ↓ to move through **Result Notes** and Space to toggle a
 
 ### Native Skill Picker
 
-Press `s` before refining or while reviewing a result to search and preview the Skills Pi has loaded. Accepting with a skill selected puts its native `/skill:` command in the editor; nothing is sent until you submit from Pi. See [Use a Pi Skill](docs/tui-guide.md#use-a-pi-skill).
+Press `s` in Quick (even with an empty editor) or Quick Preview to search and preview Pi’s skills. Select with Enter to add the skill command when you accept a rewrite. To skip rewriting, press `Ctrl+S` on the highlighted skill and confirm with `y`. Both paths write only to the editor; you decide whether to send. See [Use a Pi Skill](docs/tui-guide.md#use-a-pi-skill).
 
 ### Model comparison
 
@@ -51,13 +51,16 @@ Pick any available rewrite model and keep your main agent's model. Press `m` in 
 3. Press `Ctrl+\` to check the draft’s model and thinking, then press Enter to refine. Press `m` to choose a model or Space to toggle the focused Result Note. The same Refine shortcut reopens a matching run in the current round.
 4. In the preview, use `m` then Enter to run the same original with another model, or `v` to expand the result. Press `a` to accept the selected result into the Pi editor. Edit and submit it yourself when you're ready.
 
+With a blank editor, you can open Quick first and make the same choices. Press Esc to keep them while you write the next draft, or `q` to discard them. These choices do not change your defaults.
+
 ## Shortcuts and commands
 
 `Ctrl+\` is the only default Refine shortcut in the Pi editor. Opening Refine never starts a rewrite.
 
 | Command or key | Action |
 | --- | --- |
-| `Ctrl+\` | Open Quick for a new draft, reopen a matching run in the current round, or open **Prompts** if the editor is blank. |
+| `Ctrl+\` | Open Quick to prepare the next draft if the editor is blank, configure a new draft, or preview a request that matches the current editor. |
+| `w` in Quick | Open Workspace for history, comparisons, Preference management, and settings. |
 | `/refine` | Open the workspace without a shortcut. Type `/refine ` for subcommand suggestions. |
 | `/refine settings` | Open Refine settings. Change editor bindings under **Interface → Keyboard shortcuts**. |
 | `/refine optimize <text>` | Request a rewrite of the supplied text directly. |

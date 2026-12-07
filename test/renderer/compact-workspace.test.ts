@@ -59,6 +59,9 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
 
     h.setEditorText(" ");
     const workspace = open();
+    await waitFor("No prompt to refine yet.");
+    expect(frame()).toMatchObject({ width: 76, height: 13 });
+    press("w");
     await waitFor("No current prompts.");
     expect(frame()).toEqual(centered(80, 20));
     press(right, tab, enter);
@@ -71,6 +74,8 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
     expect(frame()).toEqual(centered(96, 28));
     resize(80, 24);
     expect(frame()).toEqual(centered(72, 16));
+    press(esc);
+    await waitFor("No prompt to refine yet.");
     press(esc);
     await workspace;
     expect(tui.getFocusedComponent()).toBe(editor);
@@ -108,7 +113,7 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
     const quick = frame();
     press("w");
     await waitFor(/Prompts +Settings/);
-    await waitFor("Esc Close");
+    await waitFor("Esc Back");
     expect(frame()).toEqual(centered(80, 20));
     press(esc);
     await waitFor("Refined prompt");

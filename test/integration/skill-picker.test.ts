@@ -8,7 +8,7 @@ import { getThemeByName } from "../support/pi-theme.js";
 
 const { makeHarness } = extensionHarnessEnvironment();
 type Command = ReturnType<ExtensionAPI["getCommands"]>[number];
-const enter = "\r", esc = "\x1b", tab = "\t", clear = "\x18", nextPage = "\x1b[6~", end = "\x1b[F";
+const enter = "\r", esc = "\x1b", tab = "\t", clear = "\x18", nextPage = "\x1b[6~", end = "\x1b[F", apply = "\x13";
 const open = (h: Harness) => shortcut(h, "ctrl+\\")(h.context);
 const plain = (lines: string[]) => lines.map(stripTerminalSequences).join("\n");
 const frame = (h: Harness) => plain(h.panelLines(100));
@@ -229,6 +229,89 @@ it("accepts the real command when the highlighted name was clipped", async () =>
   expect(h.editorWrites).toEqual([`/skill:${name} Refined prompt`]);
   expect(h.complete).toHaveBeenCalledOnce();
   expect(h.sendUserMessage).not.toHaveBeenCalled();
+});
+
+it.each(["", " \t", 'Check @src/index.ts and @"files/原图.png"\n/tmp/pasted.txt'])(
+  "applies the native command only after confirmation, without requiring a model (draft=%j)", async draft => {
+    const commands: Command[] = [];
+    const h = await makeHarness({ configureModel: false, noAvailableModels: true, skillCommands: () => commands });
+    commands.push(await addSkill(h, "verify", "Check the original evidence"));
+    h.holdPanel(); h.setEditorText(draft);
+    const view = open(h);
+    h.panelInput("s");
+    await vi.waitFor(() => expect(frame(h)).toContain("Ctrl+S Apply"));
+    h.panelInput("ver"); h.panelInput(tab);
+    await vi.waitFor(() => expect(frame(h)).toContain("Original SKILL.md body"));
+    expect(h.editorWrites).toEqual([]);
+    h.panelInput(esc); frame(h); h.panelInput(apply);
+    const confirm = plain(h.panelLines(36));
+    expect(confirm).toContain("Apply Skill to editor?");
+    expect(confirm).toContain("/skill:verify");
+    expect(confirm).toContain("y Apply");
+    h.panelInput(enter);
+    expect(h.editorWrites).toEqual([]);
+    h.panelInput(esc);
+    expect(frame(h)).toMatch(/Search:[^\n]*ver/);
+    await expect(readFile(usageFile(h))).rejects.toMatchObject({ code: "ENOENT" });
+    h.panelInput(apply); frame(h); h.panelInput("y"); await view;
+    expect(h.editorWrites).toEqual([draft.trim() ? `/skill:verify ${draft}` : "/skill:verify"]);
+    expect(h.complete).not.toHaveBeenCalled();
+    expect(h.sendUserMessage).not.toHaveBeenCalled();
+    expect(h.sent).toEqual([]);
+    await expectCounts(h, [1]);
+  });
+
+it.each(["slash conflict", "editor change", "missing file", "shadowed command"] as const)(
+  "rechecks %s when confirming Direct Skill", async condition => {
+    const commands: Command[] = [];
+    const h = await makeHarness({ skillCommands: () => commands });
+    commands.push(await addSkill(h, "verify", "Verify results"));
+    h.holdPanel();
+    h.setEditorText(condition === "slash conflict" ? "  /model other" : "Original draft");
+    const view = open(h);
+    h.panelInput("s");
+    await vi.waitFor(() => expect(frame(h)).toContain("Ctrl+S Apply"));
+    h.panelInput(apply);
+    expect(frame(h)).toContain("y Apply");
+    if (condition === "editor change") h.setEditorText("New draft");
+    else if (condition === "missing file") await rm(commands[0]!.sourceInfo.path);
+    else if (condition === "shadowed command") commands.push({ ...commands[0]!, source: "extension" });
+    h.panelInput("y");
+    expect(frame(h)).toContain(condition === "slash conflict" ? "leading slash command" : condition === "editor change"
+      ? "editor or conversation changed" : "no longer available");
+    expect(h.editorWrites).toEqual([]);
+    expect(h.complete).not.toHaveBeenCalled();
+    h.panelInput(esc); h.panelInput(esc); await view;
+    await expect(readFile(usageFile(h))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+it("carries a skill from Quick Empty to Accept, or applies directly from Preview without using the result", async () => {
+  const commands: Command[] = [];
+  const h = await makeHarness({ skillCommands: () => commands });
+  commands.push(await addSkill(h, "verify", "Verify results"));
+  h.holdPanel(); h.setEditorText("");
+  let view = open(h);
+  await pick(h, "verify");
+  h.panelInput(esc); await view;
+  h.setEditorText("Original draft");
+  view = open(h);
+  expect(frame(h)).toMatch(/Skill +verify/);
+  h.panelInput(enter);
+  await vi.waitFor(() => expect(frame(h)).toContain("s Skill  verify"));
+  expect(JSON.stringify(h.complete.mock.calls)).not.toContain("/skill:verify");
+  h.panelInput("a"); await view;
+  expect(h.editorWrites).toEqual(["/skill:verify Refined prompt"]);
+
+  h.setEditorText("Original draft");
+  view = open(h);
+  expect(frame(h)).toContain("Refined prompt");
+  h.panelInput("s");
+  await vi.waitFor(() => expect(frame(h)).toContain("Ctrl+S Apply"));
+  h.panelInput(apply); frame(h); h.panelInput("y"); await view;
+  expect(h.editorWrites).toEqual(["/skill:verify Refined prompt", "/skill:verify Original draft"]);
+  expect(h.complete).toHaveBeenCalledOnce();
+  expect(h.sendUserMessage).not.toHaveBeenCalled();
+  await expectCounts(h, [2]);
 });
 
 it("discards a picker and its draft choice on a session transition", async () => {

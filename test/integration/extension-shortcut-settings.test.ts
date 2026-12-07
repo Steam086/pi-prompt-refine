@@ -7,11 +7,13 @@ import { extensionHarnessEnvironment, shortcut } from "../support/extension-harn
 const { makeHarness } = extensionHarnessEnvironment();
 const left = "\x1b[D", esc = "\x1b", enter = "\r", main = "\x1c", save = "\x13";
 
-it("opens Workspace from a blank editor before model setup, even with an Unsent draft", async () => {
+it("opens Quick Empty before model setup, even with an Unsent task in Workspace", async () => {
   const h = await makeHarness({ configureModel: false, useDefaultShortcuts: true });
   h.setEditorText("  "); h.holdPanel();
   const view = shortcut(h, "ctrl+\\")(h.context);
   const frame = () => h.panelLines(100).join("\n");
+  expect(frame()).toContain("No prompt to refine yet.");
+  h.panelInput("w");
   expect(frame()).toContain("No current prompts.");
   expect(frame()).toContain("New draft");
   expect(frame()).not.toContain("Optimizer:");
@@ -24,12 +26,13 @@ it("opens Workspace from a blank editor before model setup, even with an Unsent 
   expect(frame()).toContain("First draft");
   h.panelInput(enter);
   expect(h.notifications.at(-1)).toContain("/refine model");
-  h.panelInput(esc);
+  h.panelInput(esc); h.panelInput(esc);
   await view;
   const reopened = shortcut(h, "ctrl+\\")(h.context);
-  expect(frame()).toContain("Refine");
+  expect(frame()).toContain("No prompt to refine yet.");
+  h.panelInput("w");
   expect(frame()).toContain("First draft");
-  h.panelInput(esc);
+  h.panelInput(esc); h.panelInput(esc);
   await reopened;
   expect(h.complete).not.toHaveBeenCalled();
   expect(h.getEditor()).toBe("  ");
@@ -40,6 +43,7 @@ it("starts a rewrite from a Workspace draft only on explicit submission", async 
   h.setEditorText(""); h.holdPanel();
   const view = shortcut(h, "ctrl+\\")(h.context);
   const frame = () => h.panelLines(100).join("\n");
+  h.panelInput("w");
   expect(frame()).toContain("No current prompts.");
   h.panelInput("n"); h.panelInput("Workspace draft"); h.panelInput(enter);
   h.panelInput("Second line");
@@ -51,7 +55,7 @@ it("starts a rewrite from a Workspace draft only on explicit submission", async 
   await vi.waitFor(() => expect(frame()).toContain("Refined prompt"));
   expect(h.complete).toHaveBeenCalledOnce();
   expect(JSON.parse((h.complete.mock.calls[0] as any[])[1].messages[0].content[0].text).draft).toBe("Workspace draft\nSecond line");
-  h.panelInput(esc); await view;
+  h.panelInput(esc); h.panelInput(esc); await view;
   expect(h.getEditor()).toBe("");
   expect(h.editorWrites).toEqual([]);
   expect(h.sent).toEqual([]);
@@ -132,8 +136,8 @@ it("edits Refine / Open without changing other bindings and drops the legacy Pre
   h.setEditorText("");
   h.holdPanel();
   const reloaded = shortcut(h, "alt+r")(h.context);
-  expect(frame()).toContain("No current prompts.");
-  press(main, "?", "\x1b[6~");
+  expect(frame()).toContain("No prompt to refine yet.");
+  press("w", main, "?", "\x1b[6~");
   expect(frame()).toContain("Alt+R · Refine / Open");
   expect(frame()).toContain("Settings → Interface → Keyboard shortcuts");
   expect(frame()).not.toContain("Ctrl+Q");

@@ -13,11 +13,11 @@ import { muteInactiveEditor } from "../ui/inactive-editor.js";
 import { mountDraftRequest } from "../ui/draft-preferences.js";
 import { mountSkillPicker } from "../ui/skill-picker.js";
 import type { NativeSkill, createSkillSelections } from "./skills.js";
-import type { PreferenceRepository } from "../revision-preferences.js";
+import type { PreferenceRepository, SelectedPreference } from "../revision-preferences.js";
 import { RUN_SPINNER_INTERVAL_MS } from "../ui/run-spinner.js";
 import { PreviewPanel, type PreviewOptions } from "../preview.js";
 import type { RefineController } from "../controller.js";
-import type { CandidateToken, ControllerState } from "../request-types.js";
+import type { CandidateToken, ControllerState, RunModel } from "../request-types.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import { truncatedOutputHint } from "../usage.js";
 import { effectiveThinkingLevel, sameModel } from "./model-utils.js";
@@ -43,6 +43,16 @@ function errorStatus(state: ControllerState): string {
 type InitialPage = "usage" | "history" | "settings";
 type QuickEntry = QuickSelection | { kind: "draft-request"; draft: string; remembered: Map<number, number> };
 
+interface NextDraftOptions {
+  sessionId: string;
+  leaf: string | null;
+  preferences?: SelectedPreference[];
+  temporaryInstruction: string;
+  model?: RunModel;
+  thinking: Map<string, ModelThinkingLevel>;
+  skill?: NativeSkill;
+}
+
 interface WorkspaceHostDependencies {
   controller: RefineController;
   operations: TuiOperations;
@@ -59,7 +69,8 @@ interface WorkspaceHostDependencies {
   skills: ReturnType<typeof createSkillSelections>;
   models: Pick<ReturnType<typeof createModelSelection>, "selectModel" | "cycleModel" | "registeredModels">;
   requests: Pick<ReturnType<typeof createRequestFlows>,
-    "triggerOptimize" | "generateSameInput" | "contextLabel" | "checkOptimization" | "prepareDraftRequest" | "startDraftRequest">;
+    "triggerOptimize" | "generateSameInput" | "contextLabel" | "checkOptimization" | "prepareDraftOptions" |
+    "captureOriginalInput" | "startDraftRequest">;
   preferenceRepository(ctx: ExtensionContext): PreferenceRepository;
   notify: Notify;
   notifyCurrent: NotifyCurrent;
@@ -68,13 +79,17 @@ interface WorkspaceHostDependencies {
 export function createWorkspaceHost({ controller, operations, shortcut, readConfig, openHint, taskPositions,
   useContext, canNameSession, updatePresentation, acknowledge, workspaceActions,
   editor, skills, models, requests, preferenceRepository, notify, notifyCurrent }: WorkspaceHostDependencies) {
-  const { acceptCandidate, acceptIntoEditor, editCandidate, restoreDraft } = editor;
+  const { acceptCandidate, acceptIntoEditor, applySkillToEditor, editCandidate, restoreDraft } = editor;
   const { selectModel, cycleModel, registeredModels } = models;
   const { triggerOptimize, generateSameInput, contextLabel } = requests;
   const previewPositions = new Map<string, number>();
   let quick: ReturnType<typeof mountQuick> | undefined;
   let staged: ReturnType<typeof mountDraftRequest> | undefined;
   let interacting = false;
+  // Only Empty can leave unbound choices behind. New drafts take ownership in their mounted panel.
+  let nextDraft: NextDraftOptions | undefined;
+  let draftEpoch = 0;
+  const discardNextDraft = () => { nextDraft = undefined; draftEpoch++; };
   let viewingRecords: (() => boolean) | undefined;
   let refreshPreview: (() => void) | undefined;
   let closePreview: ((reason?: "idle") => void) | undefined;
@@ -96,6 +111,13 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     }
     if (closePreview) return; // One user-opened panel; never stack dialogs on repeated shortcuts.
     const sessionId = ctx.sessionManager.getSessionId();
+    const leaf = ctx.sessionManager.getLeafId();
+    if (nextDraft && (nextDraft.sessionId !== sessionId || nextDraft.leaf !== leaf)) discardNextDraft();
+    const epoch = draftEpoch;
+    const sameDraftScope = () => epoch === draftEpoch && ctx.sessionManager.getSessionId() === sessionId &&
+      controller.getSessionId() === sessionId && ctx.sessionManager.getLeafId() === leaf;
+    const pending = nextDraft;
+    const empty = quickEntry?.kind === "draft-request" && !quickEntry.draft.trim();
     let selection: WorkspaceSelection | undefined;
     let restoreEditorPresentation: (() => void) | undefined;
     let copyingSinglePane = () => false;
@@ -200,10 +222,18 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             refreshPreview?.();
           });
         };
-        const chooseSkill = (selected: NativeSkill | undefined, select: (skill?: NativeSkill) => void) => {
+        const chooseSkill = (selected: NativeSkill | undefined, select: (skill?: NativeSkill) => void,
+          draft: string, current: () => boolean) => {
           if (closed || skillPicker || choosingModel) return;
           stopAnimation();
-          skillPicker = mountSkillPicker({ tui, theme, keys: keybindings, placement: panelPlacement(), selected, skills, done(selection) {
+          skillPicker = mountSkillPicker({ tui, theme, keys: keybindings, placement: panelPlacement(), selected, skills,
+            apply: (skill) => {
+              const error = applySkillToEditor(ctx, skill, draft, () => !closed && sameDraftScope() && current());
+              if (error) return error;
+              discardNextDraft();
+              finish();
+              notify(ctx, "Skill command added to the editor, not sent.");
+            }, done(selection) {
             if (closed) return;
             skillPicker?.dispose();
             skillPicker = undefined;
@@ -222,7 +252,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           syncFocus();
           tui.requestRender();
         };
-        const editorDraft = quickEntry?.kind === "draft-request" ? { text: quickEntry.draft, resume: backFromWorkspace } : undefined;
+        const editorDraft = quickEntry?.kind === "draft-request" && !empty ? { text: quickEntry.draft, resume: backFromWorkspace } : undefined;
         const position = taskPositions.get(sessionId) ?? {};
         taskPositions.set(sessionId, position);
         const actions = workspaceActions({
@@ -230,7 +260,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           position, openModelPicker, editorDraft: () => draftInWorkspace ? editorDraft : undefined,
           onRevisionRun: (id) => quick?.followRun(id), finish: (value) => finish(value),
         });
-        const workspace = new RefineWorkspace(panel, tui, theme, keybindings, actions, (text) => {
+        const workspace = new RefineWorkspace(panel, tui, theme, keybindings, { ...actions, returnToQuick: !!quickEntry }, (text) => {
           void copyToClipboard(text).catch(() => {
             if (!closed) notify(ctx, "Could not copy the selected text.", "warning");
           });
@@ -267,70 +297,87 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             operations, shortcut, notesMode: readConfig().quickPreviewNotes, run: id => actions.tasks?.run(id),
             model: openModelPicker, check: requests.checkOptimization, undoKey: keybindings.getKeys("tui.editor.undo")[0], close: finish,
             acceptIntoEditor, selectedSkill: skills.selected,
-            chooseSkill: (target) => chooseSkill(skills.selected(target), (skill) => {
-              const current = controller.getRecord(target.id);
-              if (quick?.valid() && current?.input.draft === target.input.draft) skills.select(current, skill);
-            }) });
+            chooseSkill: (target) => {
+              const current = () => !!quick?.valid() && controller.getRecord(target.id)?.input.draft === target.input.draft;
+              chooseSkill(skills.selected(target), (skill) => {
+                const record = controller.getRecord(target.id);
+                if (record && current()) skills.select(record, skill);
+              }, ctx.ui.getEditorText(), current);
+            } });
         };
         let currentDraftContext: (() => boolean) | undefined;
         if (quickEntry?.kind === "draft-request") {
           const { draft, remembered } = quickEntry;
-          const generation = controller.getGeneration();
-          const leaf = ctx.sessionManager.getLeafId();
-          const current = () => ctx.sessionManager.getSessionId() === sessionId && controller.getSessionId() === sessionId &&
-            controller.getGeneration() === generation && ctx.sessionManager.getLeafId() === leaf;
-          currentDraftContext = current;
-          const prepared = requests.prepareDraftRequest(ctx, draft);
-          const { input } = prepared;
-          let choice = prepared.choice;
-          const thinking = new Map<string, ModelThinkingLevel>();
+          currentDraftContext = sameDraftScope;
+          const defaults = requests.prepareDraftOptions(ctx);
+          let override = pending?.model;
+          let choice = override ?? defaults.choice;
+          const initial = pending?.preferences ?? [...defaults.preferences];
+          const input = empty ? undefined : requests.captureOriginalInput(ctx, draft, choice, initial);
+          const thinkingOverrides = new Map(pending?.thinking);
+          const thinking = new Map(thinkingOverrides);
           if (choice) thinking.set(modelKey(choice.model), choice.thinking);
-          const modelName = (ref: typeof input.model) => {
+          const modelName = (ref: typeof defaults.model) => {
+            if (!ref) return "Not selected";
             const available = registeredModels(ctx);
             const model = available.find(model => sameModel(model, ref));
             return model && available.some(other => !sameModel(other, ref) && other.name === model.name)
               ? modelKey(ref) : model?.name ?? (ref.id || "Not selected");
           };
-          let name = modelName(input.model);
-          let stagedSkill: { skill?: NativeSkill } | undefined;
-          staged = mountDraftRequest({ initial: input.preferences ?? [], repository: preferenceRepository(ctx),
-            skill: () => stagedSkill?.skill?.name,
-            chooseSkill: () => chooseSkill(stagedSkill?.skill, (skill) => { if (current()) stagedSkill = { skill }; }),
+          let name = modelName(choice?.model ?? defaults.model);
+          let stagedSkill = pending?.skill;
+          const currentEditor = () => sameDraftScope() && ctx.ui.getEditorText() === draft;
+          staged = mountDraftRequest({ initial, initialTemporary: pending?.temporaryInstruction, repository: preferenceRepository(ctx),
+            returnToEditor: empty ? (selected, temporaryInstruction) => {
+              if (currentEditor()) {
+                const preferences = isDeepStrictEqual(selected, defaults.preferences) ? undefined : selected;
+                if (preferences || temporaryInstruction || override || stagedSkill) {
+                  nextDraft = { sessionId, leaf, preferences, temporaryInstruction, model: override, thinking: thinkingOverrides, skill: stagedSkill };
+                }
+              }
+              finish();
+            } : undefined,
+            skill: () => stagedSkill?.name,
+            chooseSkill: () => chooseSkill(stagedSkill, (skill) => { if (currentEditor()) stagedSkill = skill; }, draft, currentEditor),
             tui, theme, keys: keybindings, placement, maxChars: () => actions.preferences?.maxChars ?? Infinity, cancel: () => finish(),
-            model: () => ({ name, thinking: choice?.thinking, selected: !!choice || !!input.model.id }),
+            model: () => ({ name, thinking: choice?.thinking, selected: !!choice || !!defaults.model?.id }),
             openWorkspace: () => {
               draftInWorkspace = true;
-              workspace.openTasks(true);
+              workspace.openTasks(!!editorDraft);
               syncFocus();
               acknowledge(sessionId);
             },
             chooseModel: () => chooseModel({ kind: "draft", selected: choice, thinking, select: (next) => {
-              if (closed || !current()) return;
-              choice = next;
+              if (closed || !currentEditor()) return;
+              choice = override = next;
               name = modelName(next.model);
               thinking.set(modelKey(next.model), next.thinking);
+              thinkingOverrides.set(modelKey(next.model), next.thinking);
             } }),
             submit: (selected, temporaryInstruction, draftBodyRows) => {
-              if (!current() || ctx.ui.getEditorText() !== draft) {
-                return "The draft or conversation changed. Close and reopen Refine.";
-              }
-              const match = quickTarget(controller.getTaskDisplayRecords(), controller.getRoundId(), draft,
-                position.selectedId, remembered, position.selectedTaskId);
-              // Admission can synchronously refresh the view after rebasing the foreground.
+              if (!input) return "No prompt to refine yet.";
+              if (!currentEditor()) return "The draft or conversation changed. Close and reopen Refine.";
+              // Reuse a concurrently created match only if there are no staged choices to submit.
+              const configured = override || stagedSkill || temporaryInstruction.trim() || !isDeepStrictEqual(selected, defaults.preferences);
+              const match = !configured && quickTarget(controller.getTaskDisplayRecords(), controller.getRoundId(), draft,
+                position.selectedId, remembered, position.selectedTaskId, controller.getAcceptedEditorRecordId(draft));
+              const result = match ? { id: match.id } : requests.startDraftRequest(ctx, input, choice, selected, temporaryInstruction);
+              if ("error" in result) return result.error;
               currentDraftContext = undefined;
-              const editedRequirements = !!temporaryInstruction.trim() || !isDeepStrictEqual(selected, input.preferences ?? []);
-              const result = match && !editedRequirements ? { id: match.id } : requests.startDraftRequest(ctx, input, choice, selected, temporaryInstruction);
-              if ("error" in result) { currentDraftContext = current; return result.error; }
               staged?.dispose();
               staged = undefined;
               if (closed) return;
               const record = controller.getRecord(result.id);
-              if (record && stagedSkill) skills.select(record, stagedSkill.skill);
+              if (record && stagedSkill) skills.select(record, stagedSkill);
               openQuick({ kind: "task", id: result.id, remembered }, draftBodyRows);
               acknowledge(sessionId, result.id);
               refreshPreview?.();
             } });
-        } else if (quickEntry) openQuick(quickEntry);
+          nextDraft = undefined;
+        } else if (quickEntry) {
+          openQuick(quickEntry);
+          if (pending) notify(ctx, "Prepared choices kept for the next new draft. This request is unchanged.");
+        }
         if (initialPage === "settings") workspace.openSettings();
         else if (initialPage === "usage" || initialPage === "history") workspace.openHistory(initialPage === "history");
         else if (resultView) workspace.openResult();
@@ -528,8 +575,10 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     if (!selection || selection.action === "close") return;
     if (controller.getSessionId() !== sessionId || controller.getGeneration() !== selection.generation) return;
     const { action, token } = selection;
-    if (action === "dismiss") controller.cancelAndDismiss();
-    else if (action === "restore") await restoreDraft(ctx);
+    if (action === "dismiss") {
+      discardNextDraft();
+      controller.cancelAndDismiss();
+    } else if (action === "restore") await restoreDraft(ctx);
     else if (action === "cycle") await cycleModel(ctx);
     else if (action === "optimize") {
       triggerOptimize(ctx, true);
@@ -547,6 +596,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
 
   return {
     showPreview,
+    discardNextDraft,
     viewedId: () => quick?.viewedId,
     isInteracting: () => interacting,
     isViewingRecords: () => !!closePreview && !!viewingRecords?.(),

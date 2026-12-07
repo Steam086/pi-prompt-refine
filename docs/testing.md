@@ -29,6 +29,8 @@ When refactoring a suite, preserve the scenarios and side effects each case chec
 
 Use the [draft request smoke script](../test/pty/draft-request.sh) with tmux and the installed dependencies. It drives an isolated Pi process with an offline provider, checks Quick configuration and both run confirmations, and captures plain and ANSI output. See the [Quick screenshots](design-evidence/README.md#quick-draft-panel).
 
+Run [Quick-first](../test/pty/quick-first.sh) as `bash test/pty/quick-first.sh <output-dir> dark fullscreen` or `light regular`. It checks the blank-editor dock, Workspace return, one-shot preparation, and Direct Skill on blank and nonblank editors. It resizes to 48 × 18 and checks that the only model call is the explicit rewrite and that nothing is sent.
+
 ## Verify the Quick Result reader in Pi
 
 Run `bash test/pty/quick-results.sh <output-dir> dark fullscreen` (or `light regular`). The isolated Pi session uses a local fixture to check vertical note layout, explicit note focus, independent positions, resizing, and acceptance without sending. The script saves plain and ANSI tmux captures. See the [captured terminal output](design-evidence/quick-result-reader.md).

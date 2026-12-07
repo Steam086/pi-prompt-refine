@@ -4,6 +4,7 @@ import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { expect, it, vi } from "vitest";
 import type { Hello, Snapshot } from "../../src/app/api.js";
 import { DEFAULT_SHORTCUTS } from "../../src/config.js";
+import { PreferenceStore } from "../../src/preference-store.js";
 import { requireValue, wireMutation, wireRequest } from "../support/application-wire.js";
 import { extensionHarnessEnvironment, refinement, shortcut, trigger, type Harness } from "../support/extension-harness.js";
 import { deferred, flushPromises } from "../support/helpers.js";
@@ -272,3 +273,139 @@ it("submits the model and thinking shown at open even if another surface changes
   h.panelInput(esc); await view;
   expect((await snapshot(h, handle)).optimizer).toMatchObject({ model: { id: alternate.id }, thinking: "high" });
 });
+
+it("prepares the next new draft in Quick Empty, keeps choices on admission failure, and consumes them once", async () => {
+  const h = await makeHarness({ reasoning: true, thinkingLevel: "low" });
+  const { alternate, base, plain } = addModels(h);
+  const store = new PreferenceStore(h.agentDir, h.context.cwd);
+  await store.save("global", { name: "Saved fixture", body: "Keep the public examples." });
+  const handle = await hello(h);
+  const configFile = join(h.agentDir, "prompt-refine.json");
+  const config = await readFile(configFile, "utf8");
+  h.holdPanel(); h.setEditorText("  ");
+  const press = (...keys: string[]) => keys.forEach(h.panelInput);
+  let view = open(h);
+  expect(frame(h)).toContain("No prompt to refine yet.");
+  expect(frame(h)).not.toContain("Enter Refine");
+  press(enter, "r");
+  await vi.waitFor(() => expect(frame(h)).toContain("[ ] Saved fixture"));
+  press(" ", esc);
+  await vi.waitFor(() => expect(frame(h)).toContain("[ ] Review Points"));
+  press("/", "Review Points", enter, " ", "t", "Bound to the next draft.", "\x13", "m", "alternate", thinking, enter);
+  await pickerClosed(h);
+  expect(frame(h)).toContain("Bound to the next draft.");
+  expect(frame(h)).toContain("1 saved");
+  expect(frame(h)).toContain("[x] Review Points");
+  expect(frame(h)).toContain(" · medium");
+  press("w");
+  expect(frame(h)).toContain("Esc Back");
+  expect(frame(h)).not.toMatch(/In Pi editor|Continue draft|Unsent/);
+  press(esc);
+  expect(frame(h)).toContain("Bound to the next draft.");
+  expect(await snapshot(h, handle)).toMatchObject({ tasks: [], runs: [] });
+  expect(h.complete).not.toHaveBeenCalled();
+  press(esc); await view;
+
+  view = open(h);
+  await vi.waitFor(() => expect(frame(h)).toContain("[x] Review Points"));
+  press(esc); await view;
+  h.setEditorText(draft);
+  view = open(h);
+  await vi.waitFor(() => expect(frame(h)).toContain("[x] Review Points"));
+  vi.mocked(h.context.modelRegistry.getAvailable).mockReturnValue([base, plain]);
+  press(enter);
+  expect(frame(h)).toContain("Optimizer model is missing or unavailable");
+  expect(frame(h)).toContain("Bound to the next draft.");
+  expect(frame(h)).toContain("[x] Review Points");
+  expect(await snapshot(h, handle)).toMatchObject({ tasks: [], runs: [] });
+  expect(h.complete).not.toHaveBeenCalled();
+
+  vi.mocked(h.context.modelRegistry.getAvailable).mockReturnValue([base, alternate, plain]);
+  press(enter);
+  await vi.waitFor(() => expect(frame(h)).toContain("Ready"));
+  expect(h.complete).toHaveBeenCalledExactlyOnceWith(alternate, expect.anything(), expect.objectContaining({ reasoning: "medium" }));
+  const packet = JSON.parse(h.complete.mock.calls[0]![1].messages[0].content[0].text);
+  expect(packet).toMatchObject({ draft, result_note_requests: [{ instruction: expect.stringContaining("unresolved choices") }] });
+  expect(packet.editing_instruction).toContain("Keep the public examples.");
+  expect(packet.editing_instruction).toContain("Bound to the next draft.");
+  press(esc); await view;
+  h.setEditorText("An independent draft");
+  view = open(h);
+  await vi.waitFor(() => expect(frame(h)).toContain("[ ] Review Points"));
+  expect(frame(h)).toContain("Fake Chat · low");
+  expect(frame(h)).not.toMatch(/Bound to the next draft|1 saved/);
+  press(esc); await view;
+  expect(await readFile(configFile, "utf8")).toBe(config);
+  expect(h.editorWrites).toEqual([]);
+  expect(h.sent).toEqual([]);
+});
+
+it("keeps a note toggled immediately before leaving Quick Empty", async () => {
+  const h = await makeHarness();
+  h.holdPanel(); h.setEditorText("");
+  let view = open(h);
+  h.panelInput(" "); h.panelInput(esc); await view;
+  h.setEditorText(draft);
+  view = open(h);
+  await vi.waitFor(() => expect(frame(h)).toContain("[x] Domain Terminology"));
+  h.panelInput(esc); await view;
+  expect(h.complete).not.toHaveBeenCalled();
+});
+
+it("keeps prepared options separate from matches before opening Quick and while staging a new draft", async () => {
+  const h = await makeHarness({ reasoning: true, thinkingLevel: "low" });
+  const { alternate, base } = addModels(h);
+  const handle = await hello(h);
+  await trigger(h);
+  const prior = await snapshot(h, handle);
+  h.holdPanel(); h.setEditorText("");
+  const press = (...keys: string[]) => keys.forEach(h.panelInput);
+  let view = open(h);
+  press("m", "alternate", enter); await pickerClosed(h);
+  press(esc); await view;
+
+  h.setEditorText("Draft A");
+  view = open(h);
+  expect(frame(h)).toContain("Refined prompt");
+  expect(h.notifications.at(-1)).toContain("Prepared choices kept for the next new draft");
+  expect(await snapshot(h, handle)).toMatchObject({ tasks: prior.tasks, runs: prior.runs });
+  expect(h.complete).toHaveBeenCalledOnce();
+  press(esc); await view;
+
+  h.setEditorText(draft);
+  view = open(h);
+  expect(frame(h)).toContain("An alternate Optimizer");
+  // A matching run admitted elsewhere must neither consume nor mutate the staged choices.
+  await trigger(h);
+  expect(h.complete.mock.calls[1]![0]).toBe(base);
+  expect(frame(h)).toContain("An alternate Optimizer");
+  press(enter); await vi.waitFor(() => expect(frame(h)).toContain("Ready"));
+  expect(h.complete.mock.calls[2]![0]).toBe(alternate);
+  expect((await snapshot(h, handle)).tasks).toHaveLength(3);
+  press(esc); await view;
+});
+
+it.each(["discard", "cancel", "session_before_tree", "session_before_switch", "message_start", "bound draft cancel"] as const)(
+  "clears prepared requirements on %s", async boundary => {
+    const h = await makeHarness();
+    h.holdPanel(); h.setEditorText("");
+    const view = open(h);
+    ["t", "Temporary choice", "\x13", boundary === "discard" ? "q" : esc].forEach(h.panelInput);
+    await view;
+    if (boundary === "cancel") await h.command("cancel", h.context);
+    else if (boundary === "session_before_tree" || boundary === "session_before_switch") {
+      await h.handlers.get(boundary)![0]!({}, h.context);
+    } else if (boundary === "message_start") {
+      await h.handlers.get(boundary)![0]!({ message: { role: "user", content: "Other prompt" } }, h.context);
+    } else if (boundary === "bound draft cancel") {
+      h.setEditorText(draft);
+      const first = open(h);
+      expect(frame(h)).toContain("Temporary choice");
+      h.panelInput(esc); await first;
+    }
+    h.setEditorText("Different draft");
+    const independent = open(h);
+    expect(frame(h)).not.toContain("Temporary choice");
+    h.panelInput(esc); await independent;
+    expect(h.complete).not.toHaveBeenCalled();
+  });

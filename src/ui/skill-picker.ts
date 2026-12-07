@@ -4,8 +4,9 @@ import { Input, ScrollView, isKeyRelease, isKeyRepeat, matchesKey, parseKey, sli
   wrapTextWithAnsi, type Component, type Focusable, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
 import { rankSkills, readSkill, type NativeSkill, type createSkillSelections } from "../app/skills.js";
 import { fittingKeyHints, formatKeyHint, type KeyHint } from "../key-hints.js";
-import { fittingHints, panelHeader } from "../panel-layout.js";
+import { fittingHints, panelConfirmation, panelHeader } from "../panel-layout.js";
 import { READING_WIDTH, sanitizeTerminalText } from "../presentation.js";
+import { frameOnScreen } from "./frame-on-screen.js";
 import { selectionRange } from "../selection-window.js";
 import { quickPanelHeight, workspaceFrame, workspaceLayout, type PanelPlacement } from "../workspace-overlay.js";
 
@@ -87,11 +88,12 @@ function pickerActions(width: number, count: number, room: number, theme: Theme,
   const canBrowse = count > 0 && room > 0;
   const select = compact ? (width >= 14 ? "↵ Select" : "↵") : "Enter Select";
   const clear: KeyHint[] = selected ? [[width >= 58 ? "Ctrl+X" : "^X", width >= 58 ? "Clear skill" : width >= 17 ? "Clear" : ""]] : [];
-  const open: KeyHint[] = canBrowse ? [["Tab", width >= 29 && (!selected || width >= 52) ? "Preview" : ""]] : [];
+  const apply: KeyHint[] = canBrowse ? [[width >= 58 ? "Ctrl+S" : "^S", "Apply"]] : [];
+  const open: KeyHint[] = canBrowse ? [["Tab", width >= (selected ? 70 : 58) ? "Preview" : ""]] : [];
   const navigation: KeyHint[] = canBrowse && count > 1 ? [["↑↓", width >= 49 ? "Move" : ""]] : [];
   if (canBrowse && count > room) navigation.push(["PgUp/PgDn", "Page"]);
   return fittingHints([...(canBrowse ? [theme.fg(focused ? "accent" : "muted", theme.bold(select))] : []),
-    ...[back, ...(width < 58 ? [...clear, ...open] : [...open, ...clear]), ...navigation].map(hint => formatKeyHint(hint, theme))],
+    ...[back, ...apply, ...(width < 58 ? [...clear, ...open] : [...open, ...clear]), ...navigation].map(hint => formatKeyHint(hint, theme))],
   width, theme.fg("muted", separator));
 }
 
@@ -102,10 +104,11 @@ interface PickerOptions {
   placement: PanelPlacement;
   selected?: NativeSkill;
   skills: Pick<ReturnType<typeof createSkillSelections>, "list" | "check" | "usage">;
+  apply(skill: NativeSkill): string | undefined;
   done(selection?: { skill?: NativeSkill }): void;
 }
 
-export function mountSkillPicker({ tui, theme, keys, placement, selected, skills, done }: PickerOptions):
+export function mountSkillPicker({ tui, theme, keys, placement, selected, skills, apply, done }: PickerOptions):
   Component & Focusable & { dispose(): void } {
   let focused = false, disposed = false;
   const redraw = () => { if (!disposed) tui.requestRender(); };
@@ -118,7 +121,9 @@ export function mountSkillPicker({ tui, theme, keys, placement, selected, skills
   let loading = true;
   let index = 0, top = 0, page = 1, listVisible = false, direction = 1;
   let preview: { skill: NativeSkill; text?: string; error?: string; wrap?: { width: number; lines: string[] } } | undefined;
-  const focusSearch = () => { search.focused = focused && !preview; };
+  let applying: NativeSkill | undefined;
+  let confirmation: { rows: number; columns: number; lines: string[] } | undefined;
+  const focusSearch = () => { search.focused = focused && !preview && !applying; };
   const rebuild = () => { index = top = 0; items = rankSkills(available, search.getValue(), usage); };
   void Promise.allSettled([skills.list(), skills.usage()]).then(([catalog, counts]) => {
     if (disposed) return;
@@ -157,6 +162,21 @@ export function mountSkillPicker({ tui, theme, keys, placement, selected, skills
       const { rows } = tui.terminal;
       const budget = quickPanelHeight(rows);
       const base = workspaceLayout(width, rows, placement, budget);
+      if (applying) {
+        const w = base.innerWidth;
+        const question = w >= 24 ? "Apply Skill to editor?" : "Apply Skill?";
+        const command = wrapTextWithAnsi(singleLine(applying.command), w);
+        const confirm: KeyHint = ["y", "Apply"];
+        const back: KeyHint = ["Esc", w >= 24 ? "Back" : ""];
+        const fits = command.length + 2 <= base.height - base.topSeparatorHeight && visibleWidth(question) <= w &&
+          visibleWidth(formatKeyHint(confirm, theme) + " · " + formatKeyHint(back, theme)) <= w;
+        const hints = fittingKeyHints(fits ? [confirm, back] : [back], w, theme);
+        const body = panelConfirmation(base, theme.fg("accent", theme.bold(fits ? question : "Resize to confirm")), hints,
+          command.map(line => theme.fg("text", line)), line => theme.fg("borderMuted", line));
+        const lines = workspaceFrame(width, rows, body, theme, placement, focused, budget);
+        confirmation = fits ? { rows, columns: tui.terminal.columns, lines } : undefined;
+        return lines;
+      }
       // At three rows, spend the title row on the focused item instead.
       const layout = !preview && base.height === 3 ? { ...base, headerHeight: 0, bodyHeight: base.bodyHeight + 1 } : base;
       const w = layout.innerWidth;
@@ -216,7 +236,16 @@ export function mountSkillPicker({ tui, theme, keys, placement, selected, skills
       if (disposed || !focused || isKeyRelease(data)) return;
       const key = parseKey(data);
       const back = matchesKey(data, "escape") || keys.matches(data, "tui.select.cancel");
-      if (preview) {
+      if (applying) {
+        if (isKeyRepeat(data)) return;
+        if (back) applying = undefined;
+        else if (key === "y" && confirmation?.rows === tui.terminal.rows && confirmation.columns === tui.terminal.columns &&
+            (placement !== "dock" || frameOnScreen(tui, confirmation.lines))) {
+          actionNotice = apply(applying);
+          applying = undefined;
+        }
+        focusSearch();
+      } else if (preview) {
         if ((back || key === "tab") && !isKeyRepeat(data)) { preview = undefined; focusSearch(); }
         else if (key === "up" || key === "down") scroll.scrollBy(key === "up" ? -1 : 1);
         else if (key === "pageUp" || key === "pageDown") scroll.scrollBy((key === "pageUp" ? -1 : 1) * Math.max(1, scroll.viewportHeight - 1));
@@ -226,11 +255,15 @@ export function mountSkillPicker({ tui, theme, keys, placement, selected, skills
         if (!isKeyRepeat(data)) done();
       } else if (key === "ctrl+x" && selected) {
         if (!isKeyRepeat(data)) done({});
-      } else if (key === "tab" || key === "enter" || keys.matches(data, "tui.input.submit")) {
+      } else if (key === "tab" || key === "ctrl+s" || key === "enter" || keys.matches(data, "tui.input.submit")) {
         const target = items[index];
         if (!target || !listVisible || isKeyRepeat(data)) return;
         if (key === "tab") openPreview(target);
-        else {
+        else if (key === "ctrl+s") {
+          applying = target;
+          confirmation = undefined;
+          focusSearch();
+        } else {
           actionNotice = skills.check(target);
           if (!actionNotice) done({ skill: target });
         }

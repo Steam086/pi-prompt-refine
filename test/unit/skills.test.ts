@@ -70,6 +70,9 @@ it("uses a literal space, preserves complete text and recognized attachment refe
   const full = "  Review 中文.\n\n  Keep indented context and /skill:literal in the middle.\n\nFull note\n  last line  ";
   const write = prepareSkillWrite(skill!, draft, draft + "\n/tmp/pasted/extra.txt", full);
   expect("format" in write && write.format(full)).toBe(`/skill:verify ${full}\n\n@"sample data/input.json"\n@src/index.ts\n/tmp/pi-clipboard-123.png\n/tmp/pasted/extra.txt`);
+  const blank = " \t\n  ";
+  const noArgs = prepareSkillWrite(skill!, blank, blank, blank);
+  expect("format" in noArgs && noArgs.format(blank)).toBe("/skill:verify");
   const already = "Review @src/index.ts and /tmp/pi-clipboard-123.png";
   const noDuplicates = prepareSkillWrite(skill!, already, already, already);
   expect("format" in noDuplicates && noDuplicates.format(already)).toBe(`/skill:verify ${already}`);

@@ -33,6 +33,7 @@ const quickPreviewNotesLabels: Record<QuickPreviewNotes, string> = {
 export interface SettingsOptimizer { model: string; thinking: string; thinkingEnabled: boolean; thinkingDetail?: string; prompt?: string }
 
 export interface SettingsPageActions {
+  returnToQuick?: boolean;
   shortcutSettings?: ShortcutSettings;
   context(): ContextSettings;
   contextEnabled(): boolean;
@@ -412,8 +413,9 @@ export class SettingsPage {
       : this.cursor === 0 || this.cursor === quickPreviewNotesRow || this.cursor === workspaceSizeRow ? "Change" : "Toggle";
     const enterHint = (key: string, keyOnly = false): KeyHint[] => action ? [[key, keyOnly ? "" : action]] : [];
     // Saving has a fixed key and an explicit scope, independent of row focus.
-    const close: KeyHint = ["Esc", dirty ? "Discard…" : "Close"];
-    const compactClose: KeyHint = ["Esc", innerWidth < (dirty ? 19 : 17) ? "" : dirty ? "Discard" : "Close"];
+    const backLabel = this.actions.returnToQuick ? "Back" : "Close";
+    const close: KeyHint = ["Esc", dirty ? "Discard…" : backLabel];
+    const compactClose: KeyHint = ["Esc", innerWidth < (dirty ? 19 : 17) ? "" : dirty ? "Discard" : backLabel];
     const groupHints: KeyHint[] = groups.length > 1 ? [["Tab", "Group"]] : [];
     const { tabs, footer } = this.hintLayout(layout,
       [close, ["Ctrl+S", "Save"], ["↑↓", "Move"], ...enterHint("Enter"),

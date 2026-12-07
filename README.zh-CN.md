@@ -36,7 +36,7 @@ pi install npm:pi-prompt-refine
 
 ### 调用 Pi Skill
 
-在 Quick 草稿面板或快速结果预览中按 `s`，搜索并预览 Pi 已加载的 Skills。选中的 Skill 不参与改写。接受结果时，Refine 只将原生 `/skill:` 命令和完整结果写入编辑器；由你审阅并发送。操作键和兼容性说明见 [Use a Pi Skill](docs/tui-guide.md#use-a-pi-skill)。
+在 Quick（输入框为空也可以）或快速预览中按 `s`，搜索并预览 Pi 已加载的 Skill。按 Enter 选择，接受改写结果时才会加上 Skill 命令。若想跳过改写，高亮 Skill 后按 `Ctrl+S`，再按 `y` 确认。两种方式都只写入 Pi 输入框，由你审阅并发送。操作键和兼容性说明见 [Use a Pi Skill](docs/tui-guide.md#use-a-pi-skill)。
 
 ### 模型对比
 
@@ -51,13 +51,16 @@ pi install npm:pi-prompt-refine
 3. 按 `Ctrl+\` 查看本次模型和思考强度，再按 Enter 改写。按 `m` 可选模型，按 Space 可切换当前聚焦的附注。Refine 快捷键会恢复本轮已有的匹配运行。
 4. 在预览中，可按 `m` 并用 Enter 确认对同一原稿再跑一次，按 `v` 展开结果。按 `a` 将选中的结果放回 Pi 输入框，准备好后自行发送。
 
+输入框为空时，也可以先在 Quick 选好本次选项。按 Esc 暂存并回到 Pi 输入框写下一份草稿，或按 `q` 丢弃。这些选择不会修改默认配置。
+
 ## 快捷键与命令
 
 `Ctrl+\` 是 Refine 在 Pi 输入框中唯一的默认快捷键。打开 Refine 不会发起改写。
 
 | 命令或按键 | 用途 |
 | --- | --- |
-| `Ctrl+\` | 新草稿打开 Quick；本轮有匹配运行则打开预览；输入框为空则打开 **Prompts**。 |
+| `Ctrl+\` | 空输入框打开 Quick 准备下一份草稿；新草稿打开 Quick 配置；本轮已有匹配请求则打开预览。 |
+| Quick 中的 `w` | 打开工作台，管理历史、对比结果、管理偏好或修改设置。 |
 | `/refine` | 不用快捷键也能打开工作台。输入 `/refine ` 可查看子命令补全。 |
 | `/refine settings` | 打开设置。在 **Interface → Keyboard shortcuts** 中修改 Pi 输入框里的 Refine 快捷键。 |
 | `/refine optimize <文本>` | 直接请求改写指定文本。 |

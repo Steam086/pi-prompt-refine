@@ -129,13 +129,13 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     return result;
   }
 
-  function prepareDraftRequest(ctx: ExtensionContext, draft: string): { input: RefineRequestInput; choice?: RunModel } {
+  function prepareDraftOptions(ctx: ExtensionContext) {
     const model = controller.getModel();
     const registered = model && ctx.modelRegistry.find(model.provider, model.id);
     const choice = model && registered ? {
       model, thinking: effectiveThinkingLevel(registered, readConfig().thinkingLevel, ctx.thinkingLevel),
     } : undefined;
-    return { input: captureOriginalInput(ctx, draft, choice), choice };
+    return { model, choice, preferences: initialPreferences(ctx) };
   }
 
   function startDraftRequest(ctx: ExtensionContext, input: RefineRequestInput, choice: RunModel | undefined,
@@ -233,6 +233,6 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     if (projectWarnings.length) notify(ctx, projectWarnings.join("\n"), "warning");
     updatePresentation();
   }
-  return { checkOptimization, captureOriginalInput, prepareDraftRequest, startDraftRequest, triggerOptimize,
+  return { checkOptimization, captureOriginalInput, prepareDraftOptions, startDraftRequest, triggerOptimize,
     generateSameInput, reviseCandidate, contextLabel, clearContext, reportProject };
 }

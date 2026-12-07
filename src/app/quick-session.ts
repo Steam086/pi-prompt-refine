@@ -1,5 +1,4 @@
-import { stripVTControlCharacters } from "node:util";
-import { isKeyRelease, isKeyRepeat, matchesKey, parseKey, type KeyId, type TUI, type TuiAltScreen, type TuiMainScreen } from "@earendil-works/pi-tui";
+import { isKeyRelease, isKeyRepeat, matchesKey, parseKey, type KeyId, type TUI } from "@earendil-works/pi-tui";
 import { copyToClipboard, type ExtensionContext, type Theme } from "@earendil-works/pi-coding-agent";
 import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
@@ -7,6 +6,7 @@ import type { TaskDisplayRecord } from "../history.js";
 import { formatBindingKey } from "../key-hints.js";
 import { sanitizeCopiedText } from "../presentation.js";
 import { canOpenQuickWorkspace, isQuickRunning, QUICK_NOTE_KEYS, QuickReader, type QuickQuestion } from "../quick-preview.js";
+import { frameOnScreen } from "../ui/frame-on-screen.js";
 import type { AnimateRun } from "../ui/run-spinner.js";
 import type { TaskPanelPosition } from "../task-panel.js";
 import type { RefineWorkspace } from "../workspace.js";
@@ -38,18 +38,6 @@ interface QuickMount {
   draftBodyRows?: number;
   undoKey?: KeyId;
   close(): void;
-}
-
-function frameOnScreen(tui: TUI, lines: readonly string[]): boolean {
-  const host = tui as TUI & Partial<Pick<TuiAltScreen, "getScreenLines"> & Pick<TuiMainScreen, "captureRenderState">>;
-  const state = host.captureRenderState?.();
-  const screen = state ? state.previousLines.slice(state.previousViewportTop, state.previousViewportTop + tui.terminal.rows)
-    : host.getScreenLines?.();
-  if (!screen) return true;
-  const plain = (line: string) => stripVTControlCharacters(line).trimEnd().normalize("NFKD");
-  const expected = lines.map(plain);
-  const visible = screen.map(plain);
-  return visible.some((line, start) => line === expected[0] && expected.every((text, i) => visible[start + i] === text));
 }
 
 export function mountQuick({ selection, controller, ctx, theme, placement, tui, position, workspace, run, operations,

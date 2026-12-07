@@ -37,6 +37,7 @@ interface WorkspaceActions {
   inputDraft?: { text: string; save(text: string): void };
   inputCaptureOnly?(): boolean;
   historyStorage?(): HistoryStorageStatus;
+  returnToQuick?: boolean;
   tasks?: TaskPanelActions;
   taskPosition?: TaskPanelPosition;
   context(): ContextSettings;
@@ -103,6 +104,7 @@ export class RefineWorkspace implements Component, Focusable {
     if (actions.tasks) {
       const taskActions: TaskPanelActions = { ...actions.tasks,
         historyStorage: actions.historyStorage,
+        returnToQuick: actions.returnToQuick,
         inlinePreferences: this.inlinePreferences,
         sessionPreferences: !!actions.sessionPreferences,
         preferences: actions.preferences ? (id, original) => this.openDraftPreferences(id, original) : undefined,
@@ -119,6 +121,7 @@ export class RefineWorkspace implements Component, Focusable {
     this.input = this.makeInput();
     this.input.editor.setText(actions.inputDraft?.text ?? "");
     this.settings = new SettingsPage(theme, keys, {
+      returnToQuick: actions.returnToQuick,
       context: () => actions.context(), contextEnabled: () => actions.contextEnabled(),
       get optimizer() { return actions.optimizer; },
       get chooseModel() { return actions.chooseModel; },

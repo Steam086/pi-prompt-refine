@@ -2,6 +2,14 @@
 
 For installation and your first rewrite, start with the [README](../README.md). The native Pi TUI is the supported interface for this release.
 
+## Start in Quick
+
+`Ctrl+\` opens Quick for an empty editor or a new draft, and Quick Preview for a matching request in the current round. Use `w` from Quick or `/refine` from Pi to open Workspace for history, comparisons, Preference management, and settings.
+
+With a blank or whitespace-only editor, Quick says there is no prompt to refine. You can still choose a Skill (`s`), saved requirements (`r`), Result Notes (Space on a note), temporary requirements (`t`), and an optimizer model and thinking level (`m`). Enter cannot start a rewrite. Esc keeps your choices in memory and returns to the Pi editor; `q` discards them. You can visit Workspace and press Esc to return to the same Quick panel.
+
+The choices attach when you open Quick for the next **new** draft. A match opens the existing request unchanged and tells you the choices are still waiting. Once attached, they stay with that draft while Quick is open, including after a failed attempt to start. Closing that draft without submitting discards its choices. Switching sessions or branches, starting a new user round, or cancelling Refine clears the preparation. None of these choices changes defaults.
+
 ## Work with drafts and results
 
 With a new draft in Pi’s editor, press `Ctrl+\` to open Quick. The header shows the optimizer model and thinking level. Use ↑ and ↓ to move through **Result Notes** and Space or a click to toggle a note. The first ranked note starts focused. Press Enter anywhere in the list to refine. Quick keeps the original visible in Pi’s editor, and the first run keeps the draft panel’s height until a result is ready. The same shortcut reopens an existing match in the current round.
@@ -30,7 +38,7 @@ Select a run and press `Enter` to read its result and notes. On wide terminals, 
 
 Scroll within the workspace to read long results. The frame stays stable as you switch pages and may cover part of the Pi footer in a short terminal.
 
-To use a smaller workspace window, open **Settings → Interface → Workspace size** and select **Compact**. Press `Ctrl+S`, then close and reopen Refine. **Max** is the default. The shortcut still opens Quick or the matching result above the editor when there is a draft. With an empty editor, it opens the workspace.
+To use a smaller workspace window, open **Settings → Interface → Workspace size** and select **Compact**. Press `Ctrl+S`, then close and reopen Refine. **Max** is the default. This setting resizes Workspace only; Quick keeps its own size above the editor.
 
 In details, press `c` to compare existing results for the same original. `Tab` moves the highlighted heading and changes which run `a` and `f` act on. The footer shows which run `a` will place in the editor. `Esc` returns to that run’s details.
 
@@ -45,21 +53,23 @@ In fullscreen mode, drag from within either pane to copy its visible text. The s
 | Use a result | Press `a` to place it in Pi’s editor. Review and submit from Pi’s editor. |
 | Stop a rewrite | Select its queued or running entry and press `x`. Closing the workspace does not stop it. |
 
-When the editor is empty or contains only whitespace, the shortcut opens **Prompts** in the workspace, just like `/refine`. Opening it doesn't create a draft or call a model. Browse the current round, or press `n` to write a draft in the workspace. `Ctrl+S` saves it as **Unsent**. With the saved draft selected, press `Enter` to run it. `Esc` cancels the new draft and returns to the same position in **Prompts**. Press `P` for session preferences or `Esc` to return to the Pi editor.
+In Workspace, press `n` to write a separate draft or `P` to manage session Preferences. `Ctrl+S` saves the draft as **Unsent**; Enter on that original starts the rewrite. Esc cancels the new draft and returns to the same position in **Prompts**.
 
-In Refine’s multiline editors, press `Enter` for a newline and `Ctrl+S` for the action shown in the footer. On a menu or confirmation, `Enter` activates the selected action. Pi’s main editor and the host editor opened by **Edit candidate** use Pi’s keybindings.
+In Refine’s multiline editors, press `Enter` for a newline and `Ctrl+S` for the action shown in the footer. In menus, `Enter` activates the selected action. For confirmations, use the key shown in the footer. Pi’s main editor and the host editor opened by **Edit candidate** use Pi’s keybindings.
 
 An accepted result still in the editor reopens for reading. Use `n` in a task’s quick preview to start a fresh editor draft. Refine asks before clearing unrelated text and keeps a confirmed copy as an in-memory Unsent draft. A user message starting in Pi ends the round.
 
 ## Use a Pi Skill
 
-Press `s` in Quick before submitting or while reading **Result** to open **Skill Picker**. Type to search names and descriptions. Use ↑/↓ or PageUp/PageDown to move, `Tab` to preview the original Markdown, and `Esc` to return to the same search. `Enter` selects the highlighted skill, `Ctrl+X` clears a selected skill, and `Esc` closes the picker without changing your choice. Moving the highlight does not select a skill. Preview reads the file locally without executing it.
+Press `s` in Quick (with or without a draft) or while reading **Result** to open **Skill Picker**. Type to search names and descriptions. Use ↑/↓ or PageUp/PageDown to move, `Tab` to preview the original Markdown, and `Esc` to return to the same search. `Enter` selects the highlighted skill, `Ctrl+X` clears a selected skill, and `Esc` closes the picker without changing your choice. Moving the highlight does not select a skill. Preview reads the file locally without executing it.
 
-You can change the choice after a rewrite, including while reading a focused note. It belongs to that draft, follows its runs and revisions, and is not a default. Starting a different draft starts with no skill. The choice, command prefix, and preview text do not enter the rewrite request. Refine's existing project-context settings for Pi skill metadata are unchanged.
+**Refine + Skill.** A skill choice belongs to the draft and follows its runs and revisions. You can change it after a rewrite, including while reading a focused note. The choice, command prefix, and preview text do not enter the rewrite request. Refine’s existing project-context settings for Pi skill metadata are unchanged.
 
 With a skill selected, `a` puts `/skill:<name>` and the full result in the Pi editor, including the full focused note if you accept **Result + Note**. Refine keeps recognized `@` references and local file paths (including Pi's pasted-image paths) if the rewrite left them out. Review the editor before sending. Pi loads the skill only when you submit. If the skill is unavailable or the draft, editor, or result already starts with a slash command, Refine leaves the editor unchanged. Clear the picker selection to use the normal Accept flow. To use a different command, edit the appropriate text rather than nesting commands.
 
-The picker uses Pi's loaded skill commands; use `/reload` to refresh Pi after changing skill files or configuration. In Pi 1.8.0, `enableSkillCommands` only controls native autocomplete, so it does not hide callable skills here. A skill marked `disable-model-invocation` can still be selected explicitly. Older hosts that list commands without a local source path cannot preview those skills. Frequencies break search ties and order an empty search. They count explicit accepts into the editor, not executions, and are stored separately from Preference counts in `prompt-refine-skill-usage.json` in Pi's agent directory.
+**Direct Skill.** Highlight a skill, press `Ctrl+S` (**Apply**), then confirm with `y`. Enter is not the confirmation key, so holding it cannot apply and then send the command. Refine puts the native command before the current draft without rewriting the draft or losing its file references. A blank editor gets just the command. Esc cancels the confirmation and returns to the same search. Confirming closes Quick without running a model or sending a message; it also ends any preparation for the next draft. Refine checks that the editor has not changed, the skill is still available, and the text has no leading slash command. Use Pi’s editor undo key if you want to undo the write.
+
+The picker uses Pi's loaded skill commands; use `/reload` to refresh Pi after changing skill files or configuration. In Pi 1.8.0, `enableSkillCommands` only controls native autocomplete, so it does not hide callable skills here. A skill marked `disable-model-invocation` can still be selected explicitly. Older hosts that list commands without a local source path cannot preview those skills. Frequencies break search ties and order an empty search. They count editor writes from Accept or Direct Skill, not selections or executions, and are stored separately from Preference counts in `prompt-refine-skill-usage.json` in Pi's agent directory.
 
 ## Keyboard shortcut settings
 
@@ -85,9 +95,9 @@ From the **Library** list, press `n` to add an entry or use `e` and `x` to edit 
 
 On **Type** or **Scope**, press `Enter` or `Space` to cycle through the options in display order. The filled dot marks the current value. **Scope** is editable when adding an entry. Press `Esc` from the form to return to the library without saving. In the library, press `?` for shortcuts.
 
-Press `m` in Quick to choose the optimizer for this draft. With no optimizer set, Enter opens the picker as well. Use Pi’s thinking-cycle key (normally Shift+Tab) to adjust thinking. **Enter Select** stages the model and returns to the draft, where Enter submits it.
+Press `m` in Quick to choose the optimizer for this draft. With a draft but no optimizer set, Enter opens the picker as well. Use Pi’s thinking-cycle key (normally Shift+Tab) to adjust thinking. **Enter Select** stages the model and returns to the draft, where Enter submits it.
 
-In Quick, `r` opens **Saved requirements** for custom **Prompt rewriting** and unclassified entries. In either list, `/` searches, `o` reads the highlighted item, and `c` clears that list’s choices. Quick keeps the usage-based note order for the lifetime of the draft panel. Esc from the main panel discards the draft’s temporary choices. Manage long-term defaults in **Workspace → Preferences → Defaults**.
+In Quick, `r` opens **Saved requirements** for custom **Prompt rewriting** and unclassified entries. In either list, `/` searches, `o` reads the highlighted item, and `c` clears that list’s choices. Quick keeps the usage-based note order for the lifetime of the draft panel. Esc from the main panel discards choices attached to a nonempty draft. In Quick Empty, Esc keeps unbound choices and `q` discards them. Manage long-term defaults in **Workspace → Preferences → Defaults**.
 
 For an existing result, press `f` to open **Revise**, then press `Tab` and `Enter` to open **Preferences**. `Ctrl+S` in Revise or `Enter` on an Unsent original starts a rewrite.
 

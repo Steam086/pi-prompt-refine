@@ -89,14 +89,15 @@ function inputReferences(text: string): string[] {
 export function prepareSkillWrite(skill: NativeSkill, draft: string, editor: string, result: string):
   { format(text: string): string } | { error: string } {
   if ([draft, editor, result].some(leadingSlash)) {
-    return { error: "Skill not added: a leading slash command is already present. Clear the picker selection or remove the command before accepting. Editor unchanged." };
+    return { error: "Skill not added: a leading slash command is already present. Remove the command, or clear the skill selection to accept without a skill. Editor unchanged." };
   }
   const originals = new Set([...inputReferences(draft), ...inputReferences(editor)]);
   return { format(text) {
     const retained = new Set(inputReferences(text));
     const missing = [...originals].filter(path => !retained.has(path));
     // Pi's parser splits on the first ASCII space, not on a tab or a newline.
-    return `${skill.command} ${text}${missing.length ? `\n\n${missing.join("\n")}` : ""}`;
+    const args = text + (missing.length ? `\n\n${missing.join("\n")}` : "");
+    return args.trim() ? `${skill.command} ${args}` : skill.command;
   } };
 }
 

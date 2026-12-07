@@ -83,7 +83,7 @@ async function exercisePanels(themeName: typeof themes[number], columns: number,
   }
 
   h.setEditorText("");
-  const workspace = shortcut(h, "ctrl+\\")(h.context);
+  const workspace = h.command("", h.context);
   await waitFor(/No (?:current )?prompts(?: yet)?/i);
   const workspaceFrame = frame("Empty Prompts", true);
   const width = workspaceOverlayWidth(columns), height = workspaceHeight(rows);

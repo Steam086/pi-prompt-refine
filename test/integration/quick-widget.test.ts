@@ -62,7 +62,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.sent).toEqual([]);
   });
 
-  it.each(["", "  \t"])("opens the centered Workspace directly from a blank editor (%j)", async draft => {
+  it.each(["", "  \t"])("docks Quick Empty above a blank editor (%j) and opens Workspace with w", async draft => {
     const h = await makeHarness({ configureModel: false, widgetHost: true, renderer: { mode, theme: "dark" } });
     const { tui, input } = h.renderer!;
     h.setEditorText(draft);
@@ -73,12 +73,18 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const screen = () => (tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines)
       .map(stripTerminalSequences).join("\n");
     expect(tui.getFocusedComponent()).not.toBe(editor);
-    expect(h.customOptions).toEqual([{ overlay: true, overlayOptions: expect.objectContaining({ anchor: "center" }) }]);
-    expect(h.context.ui.setWidget).not.toHaveBeenCalledWith(expect.stringMatching(/^pi-prompt-refine-quick-/), expect.any(Function), expect.anything());
-    expect(h.widgetLines(100)).toEqual([]);
+    expect(h.customOptions).toEqual([]);
+    expect(h.widgetLines(100).map(stripTerminalSequences).join("\n")).toContain("No prompt to refine yet.");
+    expect(screen()).toContain("Esc Editor");
+    expect(screen()).not.toMatch(/Enter Refine|No current prompts\./);
+    input("\r"); tui.renderNow();
+    expect(screen()).toContain("No prompt to refine yet.");
+    input("w"); tui.renderNow();
     expect(screen()).toContain("No current prompts.");
     input("\x1b[C"); tui.renderNow();
     expect(screen()).toContain("Settings");
+    input("\x1b"); tui.renderNow();
+    expect(screen()).toContain("No prompt to refine yet.");
     input("\x1b"); await view; tui.renderNow();
     expect(tui.getFocusedComponent()).toBe(editor);
     expect(tui.hasOverlay()).toBe(false);

@@ -22,7 +22,7 @@ const compactLabels: Record<ShortcutAction, string> = {
   selectModel: "Choose model", cycleModel: "Cycle model", restore: "Restore draft",
 };
 const details: Record<ShortcutAction, string> = {
-  optimize: "Open Refine from the Pi editor.", view: "Review the current result.",
+  optimize: "Open Quick or a matching preview from the Pi editor.", view: "Review the current result.",
   dismiss: "Cancel the current rewrite without changing the editor.",
   selectModel: "Choose the default optimizer model.", cycleModel: "Cycle through task models and favorites.",
   restore: "Restore the draft from before acceptance.",

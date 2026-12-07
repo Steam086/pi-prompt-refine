@@ -186,6 +186,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
   });
   function invalidateBinding(): void {
     rpc.clearTracking();
+    host.discardNextDraft();
     skills.clear();
     application.invalidate();
   }
@@ -221,7 +222,10 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
   function useContext(ctx: ExtensionContext): void {
     currentUiContext = ctx;
     const session = ctx.sessionManager.getSessionId();
-    if (controller.getSessionId() !== session) skills.clear();
+    if (controller.getSessionId() !== session) {
+      host.discardNextDraft();
+      skills.clear();
+    }
     controller.ensureSession(session);
   }
 
@@ -247,6 +251,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
     messageStarted(message: unknown, ctx: ExtensionContext) {
       useContext(ctx);
       if (typeof message === "object" && message !== null && "role" in message && message.role === "user") {
+        host.discardNextDraft();
         skills.clear();
         controller.onMessageStarted();
       }

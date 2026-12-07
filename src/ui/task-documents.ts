@@ -18,6 +18,7 @@ interface TaskDocumentOptions {
   retainedEarlier: boolean;
   earlier: boolean;
   editorDraft?: "selected" | "available";
+  returnToQuick?: boolean;
   audit: boolean;
   compareId?: number;
   inline: boolean;
@@ -89,7 +90,7 @@ export function renderTaskDocument(
     }
     if (row || options.editorDraft === "selected") body.push(content.muted(`Focus: ${options.inspecting || options.reading ? "Reading · ↑↓ scroll" : "List · ↑↓ select"}`), "");
     const hints: KeyHint[] = [["Esc", options.inspecting || options.retainedEarlier ? "Back"
-      : options.editorDraft ? "Back to draft" : "Close workspace"], ["?", "Available actions and full feedback"]];
+      : options.editorDraft ? "Back to draft" : options.returnToQuick ? "Back to Quick" : "Close workspace"], ["?", "Available actions and full feedback"]];
     const expansion = options.expansion;
     if (expansion) hints.push(expansion);
     const inline = options.inline;

@@ -3,7 +3,7 @@ import type { ConfigReader } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { CandidateToken } from "../request-types.js";
 import type { Notify, NotifyIfSameSession } from "./contracts.js";
-import { prepareSkillWrite, type createSkillSelections } from "./skills.js";
+import { prepareSkillWrite, type NativeSkill, type createSkillSelections } from "./skills.js";
 
 interface EditorActionsDependencies {
   controller: Pick<RefineController,
@@ -36,6 +36,21 @@ export function createEditorActions({ controller, skills, readConfig, useContext
       notifyIfSameSession(token.sessionId, "Prompt accepted, but the skill acceptance count could not be saved.");
     });
     return accepted;
+  }
+
+  function applySkillToEditor(ctx: ExtensionContext, skill: NativeSkill, draft: string, current: () => boolean): string | undefined {
+    const sessionId = ctx.sessionManager.getSessionId();
+    if (!current() || ctx.ui.getEditorText() !== draft) return "The editor or conversation changed. Reopen Refine. Editor unchanged.";
+    const unavailable = skills.check(skill);
+    if (unavailable) return unavailable + " Editor unchanged.";
+    const prepared = prepareSkillWrite(skill, draft, draft, draft);
+    if ("error" in prepared) return prepared.error;
+    try { ctx.ui.setEditorText(prepared.format(draft)); }
+    catch { return "Could not write the skill command to the Pi editor."; }
+    void skills.recordAcceptance(skill).catch(() => {
+      notifyIfSameSession(sessionId, "Skill added, but the skill acceptance count could not be saved.");
+    });
+    return undefined;
   }
 
   async function confirmCurrentDraft(ctx: ExtensionContext, currentDraft: string, purpose: string): Promise<boolean> {
@@ -125,5 +140,5 @@ export function createEditorActions({ controller, skills, readConfig, useContext
     }
   }
 
-  return { acceptCandidate, acceptIntoEditor, editCandidate, restoreDraft };
+  return { acceptCandidate, acceptIntoEditor, applySkillToEditor, editCandidate, restoreDraft };
 }

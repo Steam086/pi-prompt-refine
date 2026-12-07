@@ -545,7 +545,7 @@ describe("Preferences for the editor's current draft", () => {
     h.panelInput(esc); await view;
     h.setEditorText("");
     const empty = shortcut(h, "ctrl+\\")(h.context);
-    expect(h.panelLines().join("\n")).toContain("No current prompts.");
+    expect(h.panelLines().join("\n")).toContain("No prompt to refine yet.");
     h.panelInput(esc); await empty;
   });
 
@@ -554,9 +554,9 @@ describe("Preferences for the editor's current draft", () => {
     const choose = shortcut(h, "ctrl+\\");
     h.setEditorText(" \t"); h.holdPanel();
     expect(h.editorHintLines()).toEqual([]);
-    const workspace = choose(h.context);
-    expect(h.panelLines().join("\n")).toContain("No current prompts.");
-    h.panelInput(esc); await workspace;
+    const empty = choose(h.context);
+    expect(h.panelLines().join("\n")).toContain("No prompt to refine yet.");
+    h.panelInput(esc); await empty;
     h.setEditorText(draft);
     const view = choose(h.context);
     h.setEditorText("Different text");

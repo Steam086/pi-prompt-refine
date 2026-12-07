@@ -49,7 +49,7 @@ capture() {
 
 wait_for 'Ctrl+\  Refine'
 key C-\\
-wait_for 'No current prompts.'
+wait_for 'No prompt to refine yet.'
 key Escape
 sleep .2
 original='Review the scheduling options · 核对调度方案'

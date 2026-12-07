@@ -63,6 +63,10 @@ wait_for '@refine-tab-fixture.md'
 key C-u
 if rg -qx 'fixture stream' "$box/events"; then exit 1; fi
 key C-\\
+wait_for 'No prompt to refine yet.'
+capture quick-empty
+assert_cursor quick-empty 0
+key w
 wait_for 'No current prompts.'
 capture empty
 assert_cursor empty 0
@@ -73,6 +77,8 @@ key Escape
 wait_for 'No current prompts.'
 key Right
 wait_for 'Context changes take effect next round'
+key Escape
+wait_for 'No prompt to refine yet.'
 key Escape
 sleep .15
 key -l 'Focus returned'
