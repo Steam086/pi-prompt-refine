@@ -92,10 +92,11 @@ wait_for '›  verify-results'
 wait_for '2–3 / 3'
 capture picker-48x18
 key Enter
-wait_for 'Skill         verify-results'
+wait_for 'Enter Refine'
 capture draft-48x18
 t resize-window -x 100 -y 30
 wait_for 'Enter Refine'
+wait_for 'Skill         verify-results'
 key Enter
 wait_for 'Ready'
 wait_for 's Skill  verify-results'

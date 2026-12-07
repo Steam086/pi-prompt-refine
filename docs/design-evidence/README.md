@@ -7,7 +7,7 @@
 | [Dark, 100×30](quick-draft-dark.png) | Domain Terminology is checked and focused. Skill and Requirements show None. |
 | [Light, 64×24](quick-draft-light.png) | Review Points is focused. Domain Terminology remains checked, and the panel shows the selected Skill and temporary text. |
 
-These screenshots capture Alacritty displaying Pi 1.8.0 in fullscreen mode through tmux. The isolated project uses the [offline provider fixture](../../test/pty/demo.sh). The [PTY smoke](../../test/pty/draft-request.sh) exercises both themes and eight terminal sizes, including resizing with a checked note, editing requirements, and returning from Model and Workspace. Renderer tests cover longer lists and Unicode summaries. [Draft interaction tests](../../test/integration/editor-draft-preferences.test.ts)
+The screenshots replay fullscreen Pi 1.8.0 tmux captures in Alacritty with JetBrains Mono. Start the same isolated project with `REFINE_FIXTURE_SKILLS=1 bash test/pty/demo.sh dark fullscreen` or substitute `light`. The PTY smoke exercises both themes and eight terminal sizes, including resizing with a checked note, editing requirements, and returning from Model and Workspace. [Offline fixture](../../test/pty/demo.sh) · [PTY smoke](../../test/pty/draft-request.sh) · [Draft interaction tests](../../test/integration/editor-draft-preferences.test.ts)
 
 ## Historical panel comparison
 
@@ -17,7 +17,7 @@ Both captures use the same synthetic journey, Pi 1.6.0 fullscreen renderer and b
 
 ## Terminal screenshots
 
-These are screenshots of Alacritty attached to an isolated tmux pane, not images generated from the text above. Each pair uses the same 100×30 geometry, theme and [in-process fixture](../../test/pty/demo.sh) on Pi 1.6.0.
+The screenshots replay new tmux captures from the historical revisions `37145ad` (before) and `31aa13f` (after) in Alacritty. Each pair uses the same 100×30 geometry, theme and fixture on Pi 1.6.0. [Offline fixture](../../test/pty/demo.sh)
 
 | Screen | Before | After |
 | --- | --- | --- |

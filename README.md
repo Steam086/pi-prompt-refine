@@ -4,7 +4,7 @@
 
 Refine your prompt without leaving Pi Coding Agent. The rewrite model uses your current conversation to clarify the draft. You can preview it above the editor, ask for changes, and decide what to send.
 
-![An earlier Refine layout shows the rewrite model and thinking level. Refine turns “fix it and test it” into a request to stabilize the overlay height. The user accepts it and adds “Run the test locally.” in the Pi editor.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
+![Quick shows the rewrite model and thinking level. Refine turns “fix it and test it” into a request to stabilize the overlay height. The user accepts it and adds “Run the test locally.” in the Pi editor.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
 
 Press `Ctrl+\` on “fix it and test it”, then press Enter to refine. The conversation identifies the overlay height issue and the keybindings to preserve. Press `a` to put the rewrite back in the Pi editor, where you can keep editing before sending.
 
@@ -29,6 +29,8 @@ Start Pi, or run `/reload` in an existing Pi session.
 Press `f` in the preview to narrow “review my code” to a performance review. Use Enter for a new line and `Ctrl+S` to request the next rewrite.
 
 ### Reusable Preferences
+
+![Quick with the Domain Terminology and Review Points result notes selected.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/preferences.png)
 
 In Quick, use ↑ and ↓ to move through **Result Notes** and Space to toggle a note. Press `r` to pick saved requirements for the current draft. Choose **Review Points** for unresolved decisions or **Domain Terminology** for brief definitions. In Quick Preview, open a numbered note to copy it. Accepting the rewrite alone leaves notes out. If you used the old Task requirements, see the [migration guide](docs/tui-guide.md#migrating-task-requirements).
 

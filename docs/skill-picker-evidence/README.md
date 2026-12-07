@@ -1,6 +1,6 @@
 # Native Skill Picker — Pi TUI evidence
 
-These PNGs render terminal captures from Pi 1.8.0 in fullscreen mode. Wide Picker captures are cropped above the panel to omit the startup transcript. Refine ran against an in-process fixture provider in an isolated agent directory, with `PI_OFFLINE=1`. No credentials, real provider, or user skill files were used.
+These PNGs replay fullscreen Pi 1.8.0 tmux captures in Alacritty with JetBrains Mono. Wide Picker captures are cropped above the panel to omit the startup transcript. Refine ran against an in-process fixture provider with synthetic skills, an isolated agent directory, and `PI_OFFLINE=1`.
 
 | Screen | Capture |
 | --- | --- |

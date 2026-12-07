@@ -6,7 +6,7 @@
 
 ## 实际终端输出
 
-以下由 **Pi 1.6.0** 在 **tmux 3.7c** 的真实 PTY 中渲染，模型由进程内离线 fixture 提供。PNG 通过 xterm.js 用 JetBrains Mono 回放 PTY 捕获的 ANSI，画面从 Refine 面板开始，保留原稿和 Pi 的状态栏。临时项目路径统一替换为 `/tmp/fixture/project`。可用 `less -R <文件>` 查看 ANSI。
+以下由 **Pi 1.6.0** 在 **tmux** 的真实 PTY 中渲染，模型由进程内离线 fixture 提供。PNG 从历史提交 `fb784b5` 重新采集，用 Alacritty 和 JetBrains Mono 回放 ANSI。画面从 Refine 面板开始，保留原稿和 Pi 的状态栏。临时项目路径统一替换为 `/tmp/fixture/project`。可用 `less -R <文件>` 查看 ANSI。
 
 | 画面 | Dark | Light |
 | --- | --- | --- |
@@ -28,7 +28,7 @@
 | 并行 Run、失败与重试 | 集成测试从 Running、Ready、Failed 打开模型选择器；检查同任务身份、候选未覆盖、正在运行的请求未停止，以及重复提交去重。PTY 验证总共只发起两次离线优化调用，切回第一个候选并接受，不向主 Agent 发送消息。 |
 | 视觉与恢复 | 两套主题下验证 **48×18、64×24、76×24、80×24、100×30、120×36、160×45、200×50**。PTY 检查菜单与子页之间的焦点和勾选保留、缩放后原稿与主要按键可见，以及取消或确认选模后外框位置相同。渲染与集成测试还覆盖 20 列窄屏、长模型名、Unicode、中英文、筛选、Defaults 和 Read。 |
 
-从仓库根目录使用依赖、tmux 和 fd 复验以下离线流程。
+从 `fb784b5` 的 checkout 根目录使用依赖、tmux 和 fd 复验菜单流程。
 
 ```sh
 npm run typecheck

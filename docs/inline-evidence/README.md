@@ -36,7 +36,7 @@ Pi 1.7.0 复测使用临时仓库副本，将 `@earendil-works/pi-coding-agent`�
 
 ## 终端截图（Pi 1.6.0）
 
-PNG 取自独立虚拟显示器上的实际 Alacritty 客户窗口。客户端通过 UTF-8 tmux 连接隔离 Pi。各 PNG 的同名 txt 是 tmux 屏幕文本。复现场景用上面的 smoke 脚本；如需重新拍摄 PNG，可设置 `REFINE_CAPTURE_HOOK` 为本地截图程序，三个参数依次为 tmux socket、目标 PNG 路径和主题。现有截图用 Alacritty 连接对应 socket 后以 ImageMagick 抓取 Xwayland 客户窗口。
+PNG 使用历史提交 `81842bf` 的 smoke 脚本重新采集。在独立虚拟显示器上，用 Alacritty 和 JetBrains Mono 回放 tmux 捕获的 ANSI，再截取终端窗口。同名 txt 保留历史实验的屏幕文本。可用 `REFINE_CAPTURE_HOOK` 接收采集事件，三个参数依次为 tmux socket、目标 PNG 路径和主题。
 
 | 状态 | Dark | Light |
 | --- | --- | --- |

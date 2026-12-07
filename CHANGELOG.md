@@ -1,18 +1,23 @@
 # Changelog
 
-## Unreleased
+## [0.6.0]
 
 - **Native Skill Picker:** Press `s` in Quick to search and preview Pi Skills before or after a rewrite. Accept can place a selected native skill command and the full result in the editor without sending it or changing the optimizer request.
-
+- **Breaking:** Remove the five built-in Task requirements and the `task` preference type. Old custom `task` entries stop applying immediately and are removed the next time their library is saved. Back up the library before editing if you want to reuse their text. Saved rewrite instructions, result notes and their defaults continue to work. See the [migration guide](docs/tui-guide.md#migrating-task-requirements).
 - Quick Preview lays out the result and numbered notes in one scrollable document. Opening a note keeps its own reading position. Accept on **Result** writes the full prompt; accept on a focused note appends only that note. **Enter Copy** still copies the full selected note.
 - The rewrite policy preserves accurate terms and unresolved meanings even with notes off. **Domain Terminology** now gives brief definitions and distinctions instead of research prompts.
+- The Refine shortcut opens Quick for a new editor draft. Check the model and thinking, press `m` to change them for this request, or press `s` to select a skill. Toggle result notes with Space, press `t` for temporary requirements or `r` for saved requirements, then press Enter to refine. Existing runs reopen directly.
+- **Settings → Interface → Keyboard shortcuts** now edits all six Refine shortcuts for the Pi editor. Only **Refine / Open** is bound by default.
+- Pi’s startup hint shows the primary Refine entry (`Ctrl+\` by default). The separate Preferences shortcut setting was removed. Open full Preferences with `p` in Workspace or by choosing **Preferences** in Revise.
+- Re-record the README demos and terminal screenshots with scripted offline models.
 
+## [0.5.0]
+
+- Choose **Compact** in **Settings → Interface → Workspace size** for a smaller workspace window. Save and reopen Refine to apply the change. **Max** remains the default, and the quick preview above the Pi editor is unchanged.
 - The Prompts tree uses single-line excerpts as titles instead of repeated `Earlier` and `Original prompt` labels. The reading pane still shows the full original.
 - The Workspace Preview tree shows each run’s recorded thinking level beside its model when space allows, without run numbers in the list.
 
-- The Refine shortcut opens **This draft** for a new editor draft. Check the model and thinking, press `m` to change them for this request, toggle preferences with Space, or press Enter to start. Existing runs reopen directly.
-- **Settings → Interface → Keyboard shortcuts** now edits all six Refine shortcuts for the Pi editor. Only **Refine / Open** is bound by default.
-- Pi’s startup hint shows only the primary Refine entry (`Ctrl+\` by default). The separate Preferences shortcut setting was removed; old `preferencesKey` values are ignored. Open Preferences with `p` in the draft menu or Prompts, or Tab and Enter in Revise.
+- The Refine shortcut opens **This draft** for a new editor draft. Check the model and thinking, press `m` to change them for this request, toggle preferences with Space, or press Enter to start. Existing runs reopen directly. Explicit Preferences shortcuts remain usable as aliases; there is no second default editor shortcut.
 - Model selection in Quick Preview uses **Enter Run** to start another run of the same original, without changing default optimizer settings. The picker remembers each model’s thinking within the task.
 
 - In Workspace Preview, press `p` on a finished original or run to change preferences for new runs of that original. Press `P` for session preferences instead. Earlier runs and exact retries keep their original selections.
@@ -24,6 +29,13 @@
 - Press `G` in Preferences to enable a built-in or global preference for new drafts across projects. Use `g` to make an exception for the current project. Existing drafts keep their selections.
 
 - Add three optional task requirements: Minimal Changes, Verify Results, and Plan Only. Review Points adds a preview-only note about decisions that could change the outcome. Upgrading leaves existing selections unchanged.
+- Compact quick previews give the rewritten prompt priority, then show whole built-in or custom result notes that fit. Press `v` to read the rest, or use **Quick preview notes** to hide notes in Compact or open results expanded.
+
+## [0.4.0]
+
+- Open the Refine workspace from an empty editor and customize key bindings in **Settings → Keyboard shortcuts**.
+- Choose a model while a quick preview run is in progress. The preview shows run numbers only when you can switch between runs.
+- The quick preview shows up to two lines of **In Your Own Words** when a run produced it and the full prompt leaves room. Switch between runs without resizing the Compact frame. Use **Quick preview notes** to hide the preview or open results expanded.
 
 ## [0.3.0]
 

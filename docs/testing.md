@@ -42,3 +42,5 @@ for scene in workflow preferences revise compare; do
   vhs "scripts/readme-demo/$scene.tape" || exit 1
 done
 ```
+
+For terminal screenshots, replay the ANSI from the PTY checks in Alacritty with JetBrains Mono. The evidence pages list the themes, terminal sizes, and historical revisions used for each scene. [Quick draft and panel comparison](design-evidence/README.md) · [Skill Picker](skill-picker-evidence/README.md) · [Historical draft menu](draft-request-evidence/README.md) · [Historical inline preview](inline-evidence/README.md)

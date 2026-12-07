@@ -4,7 +4,7 @@
 
 Pi Prompt Refine 是 Pi Coding Agent 的提示词改写扩展。它用你选择的模型结合当前对话整理草稿。你可以在 Pi 中预览改写，接受后回到输入框继续编辑，准备好再发送。
 
-![早期 Refine 界面显示改写模型和思考强度。Refine 将「fix it and test it」改写为修复浮层高度的要求。用户接受后在 Pi 输入框补写「Run the test locally.」。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
+![Quick 显示改写模型和思考强度。Refine 将「fix it and test it」改写为修复浮层高度的要求。用户接受后在 Pi 输入框补写「Run the test locally.」。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
 
 输入「fix it and test it」，按 `Ctrl+\` 打开 Quick，再按 Enter 改写。Refine 从前文识别出浮层高度问题和需要保留的快捷键。按 `a` 把改写放回 Pi 输入框，发送前可以继续编辑。
 
@@ -29,6 +29,8 @@ pi install npm:pi-prompt-refine
 在预览中按 `f`，给「review my code」补上只审查性能、保持文件原样的要求。按 Enter 换行，按 `Ctrl+S` 请求下一版改写。
 
 ### 复用 Preferences
+
+![Quick 中已勾选 Domain Terminology 和 Review Points 两项结果附注。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/preferences.png)
 
 在 Quick 用上下键浏览 **Result Notes**，按 Space 勾选或取消附注。按 `r` 为本次草稿选用已保存的改写要求。**Review Points** 提示待定事项，**Domain Terminology** 解释有用的术语。在快速预览中按数字键打开附注即可复制。只接受改写正文不会附带附注。旧版 Task requirements 用户请参阅[迁移说明](docs/preference-selection.md#task-requirements-迁移)。
 
