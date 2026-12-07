@@ -82,7 +82,7 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
     const request = open();
     await waitFor("w Workspace");
     const menu = frame();
-    expect(menu).toMatchObject({ width: 76, height: 12 });
+    expect(menu).toMatchObject({ width: 76, height: 13 });
     press("w");
     await waitFor(/Prompt list.*│.*Original prompt/);
     await waitFor(`│ ${draft}`);

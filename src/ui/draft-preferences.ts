@@ -17,6 +17,7 @@ const NOTES = 0;
 const SAVED = 1;
 const REFINE: KeyHint = ["Enter", "Refine"];
 const TOGGLE: KeyHint = ["Space", "Toggle"];
+const MOVE: KeyHint = ["↑↓", "Move"];
 const SKILL: KeyHint = ["s", "Skills"];
 const MODEL: KeyHint = ["m", "Model"];
 const TEMPORARY: KeyHint = ["t", "Edit requirements"];
@@ -58,34 +59,47 @@ function heading(info: ReturnType<DraftRequestOptions["model"]>, width: number, 
   const name = info.selected ? singleLine(info.name) : "No optimizer model";
   const room = Math.max(0, width - visibleWidth(title) - 2);
   const level = info.thinking === undefined ? "" : ` · ${info.thinking}`;
-  const thinking = room - visibleWidth(level) >= 10 ? level : "";
-  const model = theme.fg("muted", truncateToWidth(name, room - visibleWidth(thinking), "…")) + theme.fg("dim", thinking);
+  const modelHint = theme.fg("dim", " · ") + formatKeyHint(MODEL, theme);
+  const compactHint = theme.fg("dim", ` · ${MODEL[0]}`);
+  const nameWidth = visibleWidth(name);
+  const hint = room >= Math.min(nameWidth, 16) + visibleWidth(level + modelHint) ? modelHint
+    : room >= Math.min(nameWidth, 10) + visibleWidth(compactHint) ? compactHint : "";
+  const modelRoom = room - visibleWidth(hint);
+  const thinking = modelRoom - visibleWidth(level) >= Math.min(nameWidth, 10) ? level : "";
+  const model = theme.fg("muted", truncateToWidth(name, modelRoom - visibleWidth(thinking), "…")) + theme.fg("dim", thinking) + hint;
   return theme.fg(focused ? "accent" : "muted", theme.bold(title))
     + " ".repeat(width - visibleWidth(title + model)) + model;
 }
 
-function statusRow(label: string, value: string, key: string, width: number, theme: Theme): string {
+function statusRow(label: string, value: string, key: string, width: number, theme: Theme, secondary?: KeyHint): string {
   const labelWidth = width >= 24 ? 14 : visibleWidth(label) + 1;
-  if (width <= labelWidth + 2) return theme.fg("muted", truncateToWidth(label, width, "…"));
-  const text = theme.fg(value ? "text" : "dim", truncateToWidth(value || "None", width - labelWidth - 2, "…"));
+  const room = width - labelWidth - 1;
+  if (room <= 1) return theme.fg("muted", truncateToWidth(label, width, "…"));
+  let hints = theme.fg("dim", key);
+  if (secondary) {
+    const separator = theme.fg("dim", " · ");
+    const full = separator + formatKeyHint(secondary, theme);
+    const compact = separator + theme.fg("dim", secondary[0]);
+    const hintRoom = room - visibleWidth(hints) - Math.min(12, visibleWidth(value || "None"));
+    hints += visibleWidth(full) <= hintRoom ? full : visibleWidth(compact) <= hintRoom ? compact : "";
+  }
+  const text = theme.fg(value ? "text" : "dim", truncateToWidth(value || "None", room - visibleWidth(hints), "…"));
   return theme.fg("muted", label.padEnd(labelWidth)) + text
-    + " ".repeat(width - labelWidth - visibleWidth(text) - 1) + theme.fg("dim", key);
+    + " ".repeat(width - labelWidth - visibleWidth(text + hints)) + hints;
 }
 
 function draftFooter(width: number, rows: number, theme: Theme, focused: boolean): string[] {
-  const accent = (text: string) => theme.fg(focused ? "accent" : "muted", theme.bold(text));
-  const toggle = formatKeyHint(TOGGLE, theme);
-  if (width < 27 && rows >= 4 && width >= 12) return [accent(REFINE.join(" ")), toggle];
-  const primary = width >= 27 ? accent(REFINE.join(" ")) : accent(width >= 16 ? "↵ Refine" : "↵");
-  const space = width >= 27 ? toggle : formatKeyHint(["Space", ""], theme);
-  const separator = theme.fg("muted", width < 27 ? " " : " · ");
-  const twoRows = rows >= 9 && width >= 27;
-  const render = (first: string[], rest: KeyHint[]) => fittingHints([...first, ...rest.map(hint => formatKeyHint(hint, theme))], width, separator);
-  if (!twoRows) return [render([primary, space], [width >= 43 ? CANCEL : ["Esc", ""], MODEL, WORKSPACE, HELP])];
-  return [
-    render([primary, space], [MODEL]),
-    render([], [CANCEL, WORKSPACE, HELP, SAVED_REQUIREMENTS]),
-  ];
+  const twoRows = rows >= 6 || (rows >= 3 && width < 33);
+  const compact = width < (twoRows ? 27 : 33);
+  const primary = !compact || width >= (twoRows ? 18 : 22) ? REFINE.join(" ") : width >= 14 ? "↵ Refine" : "↵";
+  const refine = theme.fg(focused ? "accent" : "muted", theme.bold(primary));
+  const toggle: KeyHint = compact ? [TOGGLE[0], ""] : TOGGLE;
+  const move: KeyHint = compact ? [MOVE[0], ""] : MOVE;
+  const cancel: KeyHint = width >= (twoRows ? 10 : 40) ? CANCEL : [CANCEL[0], ""];
+  const separator = theme.fg("muted", compact ? " " : " · ");
+  const actions = (hints: KeyHint[]) => fittingHints([refine, ...hints.map(hint => formatKeyHint(hint, theme))], width, separator);
+  if (twoRows) return [actions([toggle, move]), fittingKeyHints([cancel, WORKSPACE, HELP], width, theme)];
+  return [actions(compact ? [cancel, toggle, move, HELP] : [toggle, cancel, move, WORKSPACE, HELP])];
 }
 
 export function mountDraftRequest({ initial, repository, tui, theme, keys, placement, model, chooseModel, skill, chooseSkill, openWorkspace, maxChars, submit, cancel }: DraftRequestOptions):
@@ -125,7 +139,7 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
     redraw();
   };
   const openModel = () => { error = undefined; chooseModel(); };
-  const draftBodyRows = () => 6 + Math.min(6, picker.preferredHeight(NOTES, 4)) + Number(!!error);
+  const draftBodyRows = () => 8 + Math.min(6, picker.preferredHeight(NOTES, 4)) + Number(!!error);
   const confirm = () => {
     if (model().selected) error = submit(selected, temporaryInstruction, draftBodyRows());
     else openModel();
@@ -146,25 +160,28 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
     const padding = viewport.width >= 24 ? 1 : 0;
     const cols = viewport.width - padding * 2;
     const footer = draftFooter(cols, viewport.rows, theme, focused);
-    // Reserve a note row and the actions before spending rows on summaries or separators.
-    const spare = viewport.rows - footer.length - 1;
-    const showWarning = !!error && spare > 0;
-    const summaryRoom = spare - Number(showWarning);
+    // In short terminals keep the actions and a selectable note ahead of decoration.
+    const bodyRoom = viewport.rows - footer.length;
+    const showWarning = !!error && bodyRoom > 1;
+    const summaryRoom = bodyRoom - (viewport.rows >= 6 ? 2 : 1) - Number(showWarning);
     const savedCount = selected.filter(isSavedRequirement).length;
     const requirementSummary = [savedCount ? `${savedCount} saved` : "", singleLine(temporaryInstruction)].filter(Boolean).join(" · ");
     const { borderMuted, customMessageBg } = theme.colors;
+    const divider = summaryRoom >= 5
+      ? [theme.style("─".repeat(cols), { fg: mixColors(borderMuted, customMessageBg, .45) })] : [];
     const prefix = [
       ...(summaryRoom >= 1 ? [heading(model(), cols, theme, focused)] : []),
-      ...(summaryRoom >= 7 ? [theme.style("─".repeat(cols), { fg: mixColors(borderMuted, customMessageBg, .45) })] : []),
+      ...divider,
       ...(summaryRoom >= 3 ? [statusRow("Skill", singleLine(skill() ?? ""), SKILL[0], cols, theme)] : []),
-      ...(summaryRoom >= 2 ? [statusRow("Requirements", requirementSummary, TEMPORARY[0], cols, theme)] : []),
+      ...(summaryRoom >= 2 ? [statusRow("Requirements", requirementSummary, TEMPORARY[0], cols, theme, SAVED_REQUIREMENTS)] : []),
+      ...(summaryRoom >= 6 ? [""] : []),
       ...(showWarning ? [warning(cols)] : []),
     ];
-    const listHeight = viewport.rows - prefix.length - footer.length;
+    const listHeight = bodyRoom - prefix.length - divider.length;
     const list = picker.render(cols, listHeight, !error, false, (key, row) => {
       clicks.add(padding, prefix.length + row, cols, () => picker.toggleRow(key));
     });
-    return renderFrame(width, rows, [...prefix, ...list, ...Array<string>(Math.max(0, listHeight - list.length)).fill(""), ...footer]
+    return renderFrame(width, rows, [...prefix, ...list, ...Array<string>(Math.max(0, listHeight - list.length)).fill(""), ...divider, ...footer]
       .map(line => " ".repeat(padding) + line), cap);
   };
 

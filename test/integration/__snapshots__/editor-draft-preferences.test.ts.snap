@@ -2,17 +2,19 @@
 
 exports[`Preferences for the editor's current draft > scrolls the notes and preserves focus through resize (regular, dark) > Quick notes at 120×36 1`] = `
 "╭──────────────────────────────────────────────────────────────────────────╮
-│ ● Refine                                                 Fake Chat · off │
+│ ● Refine                                       Fake Chat · off · m Model │
 │ ──────────────────────────────────────────────────────────────────────── │
 │ Skill         None                                                     s │
-│ Requirements  None                                                     t │
+│ Requirements  None                              t · r Saved requirements │
+│                                                                          │
 │ Result Notes · 1 selected                                                │
 │ › [x] Note 1 中文                                                        │
 │   [ ] Note 2 中文                                                        │
 │   [ ] Note 3 中文                                                        │
 │   [ ] Note 4 中文                                                        │
 │   [ ] Note 5 中文                                                        │
-│ Enter Refine · Space Toggle · m Model                                    │
-│ Esc Cancel · w Workspace · ? Help · r Saved requirements                 │
+│ ──────────────────────────────────────────────────────────────────────── │
+│ Enter Refine · Space Toggle · ↑↓ Move                                    │
+│ Esc Cancel · w Workspace · ? Help                                        │
 ╰──────────────────────────────────────────────────────────────────────────╯"
 `;

@@ -56,8 +56,10 @@ original='Review the scheduling options · 核对调度方案'
 key -l "$original"
 key C-\\
 wait_for '› [ ] Domain Terminology'
-wait_for 'Offline writer · medium'
-wait_for 'Enter Refine · Space Toggle'
+wait_for 'Offline writer · medium · m Model'
+wait_for 't · r Saved requirements'
+wait_for 'Enter Refine · Space Toggle · ↑↓ Move'
+wait_for 'Esc Cancel · w Workspace · ? Help'
 if screen | rg -q 'Enter Select|p Preferences'; then exit 1; fi
 capture initial-100x30
 resize_draft 76x24

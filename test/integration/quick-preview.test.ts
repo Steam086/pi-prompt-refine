@@ -345,16 +345,19 @@ describe("quick preview transactions", () => {
     h.holdPanel();
     let finish!: (result: ReturnType<typeof refinement>) => void;
     h.complete.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-    const view = open(h);
+    const view = shortcut(h, "ctrl+\\")(h.context);
+    await vi.waitFor(() => expect(screen(h)).toContain("› [ ] Domain Terminology"));
+    const draftHeight = h.panelLines(100).length;
+    h.panelInput("\r");
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledOnce());
     expect(screen(h)).toMatch(/[\u2801-\u28ff] Refining/);
-    expect(h.panelLines(100)).toHaveLength(12);
+    expect(h.panelLines(100)).toHaveLength(draftHeight);
     h.panelInput("?");
     finish(refinement("First ready prompt"));
     await flushPromises();
     expect(screen(h)).toContain("Refine · Help");
     expect(screen(h)).not.toContain("Esc Collapse");
-    expect(h.panelLines(100)).toHaveLength(12);
+    expect(h.panelLines(100)).toHaveLength(draftHeight);
     h.panelInput("\x1b");
     expect(screen(h)).toContain("First ready prompt");
     expect(screen(h)).toContain("Esc Collapse");
@@ -378,17 +381,20 @@ describe("quick preview transactions", () => {
       [first, alternate, third].find(model => model.provider === provider && model.id === id));
     const runs = Array.from({ length: 3 }, () => deferred<ReturnType<typeof refinement>>());
     for (const run of runs) h.complete.mockReturnValueOnce(run.promise);
-    const view = open(h);
+    const view = shortcut(h, "ctrl+\\")(h.context);
+    await vi.waitFor(() => expect(screen(h)).toContain("› [ ] Domain Terminology"));
+    const draftHeight = h.panelLines(100).length;
+    h.panelInput("\r");
     const launch = async (id: string, count: number) => {
       h.panelInput("m"); h.panelInput(id); h.panelInput("\r");
       await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(count));
     };
     const height = (rows: number) => expect(h.panelLines(100)).toHaveLength(rows);
     await vi.waitFor(() => expect(screen(h)).toContain("Refining"));
-    height(12);
+    height(draftHeight);
     await launch("alternate", 2);
     expect(screen(h)).toMatch(/Run 2\/2.*alternate/);
-    height(12);
+    height(draftHeight);
 
     const long = ["First result", ...Array.from({ length: 32 }, (_, i) => `Result line ${i + 1}`), "End of first result"];
     runs[0]!.resolve(refinement(long.join("\n")));
