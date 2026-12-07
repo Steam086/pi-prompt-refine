@@ -82,7 +82,7 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
     const request = open();
     await waitFor("w Workspace");
     const menu = frame();
-    expect(menu).toMatchObject({ width: 76, height: 9 });
+    expect(menu).toMatchObject({ width: 76, height: 12 });
     press("w");
     await waitFor(/Prompt list.*│.*Original prompt/);
     await waitFor(`│ ${draft}`);
@@ -100,7 +100,7 @@ it.each([["fullscreen", "dark", true], ["regular", "light", true], ["fullscreen"
     await waitFor("Esc ↵ Continue Tab");
     resize(100, 30);
     press(enter);
-    await waitFor("❯ Refine draft");
+    await waitFor("Enter Refine");
     expect(frame()).toEqual(menu);
     expect(h.complete).not.toHaveBeenCalled();
     press(enter);

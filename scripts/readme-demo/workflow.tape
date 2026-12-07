@@ -9,7 +9,7 @@ Type@85ms "fix it and test it"
 Show
 Sleep 2.5s
 Ctrl+\
-Wait+Screen /Refine draft/
+Wait+Screen /Enter Refine/
 Sleep 3s
 Enter
 Wait+Screen /Refining/

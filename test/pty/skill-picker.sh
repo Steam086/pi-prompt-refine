@@ -41,7 +41,7 @@ wait_for 'Ctrl+\  Refine'
 grep -Fqx 'model catalog: verify-results=false verify-code=true' "$box/events" || { grep -F 'model catalog' "$box/events" >&2; screen >&2; exit 1; }
 key -l 'Review the scheduling changes · 核对调度方案'
 key C-\\
-wait_for 's Skill  None selected'
+wait_for 'Skill         None'
 key s
 if (( count > 7 )); then
   wait_for "1–7 / $count"
@@ -92,10 +92,10 @@ wait_for '›  verify-results'
 wait_for '2–3 / 3'
 capture picker-48x18
 key Enter
-wait_for 's Skill  verify-results'
+wait_for 'Skill         verify-results'
 capture draft-48x18
 t resize-window -x 100 -y 30
-wait_for 'Refine draft'
+wait_for 'Enter Refine'
 key Enter
 wait_for 'Ready'
 wait_for 's Skill  verify-results'

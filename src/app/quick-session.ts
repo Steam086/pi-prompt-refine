@@ -35,7 +35,7 @@ interface QuickMount {
   acceptIntoEditor: ReturnType<typeof createEditorActions>["acceptIntoEditor"];
   shortcut: KeyId | null;
   notesMode: QuickPreviewNotes;
-  fromChecklist?: boolean;
+  draftBodyRows?: number;
   undoKey?: KeyId;
   close(): void;
 }
@@ -53,11 +53,11 @@ function frameOnScreen(tui: TUI, lines: readonly string[]): boolean {
 }
 
 export function mountQuick({ selection, controller, ctx, theme, placement, tui, position, workspace, run, operations,
-  check, model, selectedSkill, chooseSkill, acceptIntoEditor, shortcut, notesMode, fromChecklist = false, undoKey, close }: QuickMount) {
+  check, model, selectedSkill, chooseSkill, acceptIntoEditor, shortcut, notesMode, draftBodyRows = 7, undoKey, close }: QuickMount) {
   const session = controller.getSessionId();
   const round = controller.getRoundId();
   const reader = new QuickReader(notesMode !== "hidden", workspace.shortcutHelp);
-  let useDraftHeight = !fromChecklist;
+  let pendingBodyRows: number | undefined = draftBodyRows;
   let expandOnReady = notesMode === "expanded";
   let page: "reader" | "workspace" | "revision" | "preferences" = "reader";
   let copyingNote = false;
@@ -146,9 +146,9 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       if (!target) return [];
       const { id } = target;
       const group = runGroup(target);
-      if ((useDraftHeight || expandOnReady) && !reader.help && !pendingWrite &&
+      if ((pendingBodyRows !== undefined || expandOnReady) && !reader.help && !pendingWrite &&
           group.some(r => r.status === "generated" && r.candidate)) {
-        useDraftHeight = false;
+        pendingBodyRows = undefined;
         if (expandOnReady) {
           expandOnReady = false;
           reader.expanded = true;
@@ -160,7 +160,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       const { rows, columns } = tui.terminal;
       const lines = reader.render(width, rows, target, runPosition, editorChanged(target, text),
         (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0,
-        theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun, useDraftHeight,
+        theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun, draftBodyRows: pendingBodyRows,
           skill: canPickSkill(target) ? { name: selectedSkill(target)?.name } : undefined });
       frame = reader.acceptVisible || reader.copyVisible || reader.confirmationVisible
         ? { rows, columns, lines, version: controller.getRunVersion(id), accept: reader.acceptVisible, copy: reader.copyVisible } : undefined;
@@ -248,7 +248,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         }
       } else if (key === "w" && canOpenQuickWorkspace(target)) { select(id); workspace.openTasks(); page = "workspace"; }
       else if (key === "v" && !isQuickRunning(target) && (reader.expanded || target.candidate)) {
-        useDraftHeight = false;
+        pendingBodyRows = undefined;
         expandOnReady = false;
         reader.expanded = !reader.expanded;
       } else if (key === "f" && target.candidate) { workspace.openRevision(id, target.candidate.text); if (workspace.inQuickChild()) page = "revision"; }

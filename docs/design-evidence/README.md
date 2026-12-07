@@ -1,5 +1,16 @@
 # Refine panel design evidence
 
+## Quick draft panel
+
+| Capture | Visible state |
+| --- | --- |
+| [Dark, 100×30](quick-draft-dark.png) | Domain Terminology is checked and focused. Skill and Requirements show None. |
+| [Light, 64×24](quick-draft-light.png) | Review Points is focused. Domain Terminology remains checked, and the panel shows the selected Skill and temporary text. |
+
+These screenshots capture Alacritty displaying Pi 1.8.0 in fullscreen mode through tmux. The isolated project uses the [offline provider fixture](../../test/pty/demo.sh). The [PTY smoke](../../test/pty/draft-request.sh) exercises both themes and eight terminal sizes, including resizing with a checked note, editing requirements, and returning from Model and Workspace. Renderer tests cover longer lists and Unicode summaries. [Draft interaction tests](../../test/integration/editor-draft-preferences.test.ts)
+
+## Historical panel comparison
+
 [Before: `37145ad`](before-100x30.md) · [After](after-100x30.md)
 
 Both captures use the same synthetic journey, Pi 1.6.0 fullscreen renderer and built-in dark theme at **100 columns × 30 rows**. They show Pi’s composited screen, including the host editor where visible. ANSI styling and trailing blank cells are removed for Markdown; the captures compare text and geometry, not colors or font rendering. The renderer test exercises actual ANSI styling in both themes.
@@ -13,7 +24,7 @@ These are screenshots of Alacritty attached to an isolated tmux pane, not images
 | Ready, dark | [PNG](quick-ready-before.png) | [PNG](quick-ready-final.png) |
 | Draft preferences, light | [PNG](quick-preferences-before.png) | [PNG](quick-preferences-final.png) |
 
-These screenshots show the earlier layout. See [draft request evidence](../draft-request-evidence/README.md) for the current entry flow. To inspect it yourself, run `bash test/pty/demo.sh dark`, type `Long fixture: compare scheduling`, press the Refine shortcut, then Enter. Use `light` for the other theme. Neither uses a real provider or your Pi profile.
+These screenshots show the earlier layout. The [draft request evidence](../draft-request-evidence/README.md) records the menu-based entry that followed it.
 
 ## Capture the current renderer
 
@@ -34,10 +45,10 @@ The [cross-flow test](../../test/renderer/panel-design.test.ts) follows the same
 | --- | --- |
 | Prompts, Settings, and Prompt Editor | Tabs, empty and populated Prompts, and child-page frame positions; Settings persists only on explicit save; cancelling a draft leaves the host editor unchanged. |
 | Preferences Library and Defaults | Long mixed-language name and instructions, long list, stable split during focus movement, search and scroll to the end, inherited Project / enabled Global status. |
-| Quick Preferences | Search and Defaults navigation in the dock; cancellation returns to the original draft without a rewrite. |
-| Refining and Ready | Submitting from the menu keeps the waiting frame height and the editor row. The first result gets a larger reading area; the long mixed-language result scrolls in Expanded and stays within the terminal through resize. |
+| Quick draft | Toggle a note, search saved requirements, then return to the same note focus. |
+| Refining and Ready | The first run keeps the draft frame height and the editor row. The Ready result uses its reading height. The long mixed-language result scrolls in Expanded through resize. |
 | Model picker and Revise | Search a long model ID, reach thinking controls, cancel without requesting a run; cancel an edit, render a failed revision, and accept a later successful revision without sending it. |
 
-On the baseline, Refining was 6 rows in all five sizes. The long Ready result expanded it to 7, 9, 10, 13, and 15 rows respectively. The current test keeps both the menu and the first Refining view at 9 rows, then checks that Ready uses 10, 13, 16, 16, and 16 rows respectively and leaves the editor visible below the dock. The saved captures above show an earlier version of the flow.
+The test measures the draft frame and checks the same height during the first run. It checks that Ready uses 10, 13, 16, 16, and 16 rows respectively and leaves the editor visible below the dock.
 
 This fixture uses a mocked provider and a recording terminal, not a physical terminal session. It does not verify keyboard or IME behavior reported by an actual emulator, font-dependent width differences, or human contrast perception. See [TUI conventions](../ui-conventions.md) for the broader renderer and interaction coverage.

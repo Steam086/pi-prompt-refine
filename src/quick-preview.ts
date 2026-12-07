@@ -263,12 +263,12 @@ export class QuickReader {
 
   render(width: number, rows: number, record: TaskDisplayRecord, runPosition: { current: number; total: number } | undefined,
     changed: boolean, elapsed: number, theme: Theme, placement: PanelPlacement = "dock",
-    { question, hideKey, animateRun, useDraftHeight, skill }: {
-      question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun; useDraftHeight?: boolean;
+    { question, hideKey, animateRun, draftBodyRows, skill }: {
+      question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun; draftBodyRows?: number;
       skill?: { name?: string };
     } = {}) {
     const budget = this.expanded ? workspaceHeight(rows, "dock")
-      : useDraftHeight ? quickDraftHeight(width, rows, placement) : quickPanelHeight(rows);
+      : draftBodyRows !== undefined ? quickDraftHeight(width, rows, placement, draftBodyRows) : quickPanelHeight(rows);
     const layout = workspaceLayout(width, rows, placement, budget);
     const { innerWidth: inner } = layout;
     const bodyHeight = layout.bodyHeight + Math.max(0, layout.headerHeight - 1);

@@ -7,7 +7,7 @@ Enter
 Wait+Screen@30s /CPU profile for each run/
 Type@20ms "figure out why the scheduler got slower"
 Ctrl+\
-Wait+Screen /Refine draft/
+Wait+Screen /Enter Refine/
 Enter
 Wait+Screen /a Accept/
 Type "m"

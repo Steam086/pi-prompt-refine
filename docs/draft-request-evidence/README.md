@@ -1,5 +1,7 @@
 # Refine 草稿菜单验收
 
+这组截图和 ANSI 记录旧版菜单流程。当前 Quick 的界面和验证方式见 [Quick 草稿面板](../design-evidence/README.md#quick-draft-panel)。
+
 新草稿走 `Ctrl+\ → Enter`。菜单显示本次模型和思考强度。用方向键选择 **Preferences** 或 **Change model**，也可直接按 `p` 或 `m`。Esc 返回菜单时保留进入前的焦点和暂存选择。首次运行之后，预览中的 `m` 改用 **Enter Run**，对原稿另开一次运行。现在排队和运行中也可按 `w` 进入 Workspace，不会中断请求；下方截图和 ANSI 保留采集时的界面。
 
 ## 实际终端输出

@@ -42,8 +42,7 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   const view = open(h, "alt+r");
   expect([...h.shortcuts.keys()]).toEqual(["alt+r"]);
   expect(frame(h)).toContain("Fake Chat · low");
-  expect(frame(h)).toContain("Preferences");
-  press("p");
+  expect(frame(h)).toContain("Result Notes");
   await vi.waitFor(() => expect(frame(h)).toContain("[ ] Review Points"));
   press("/", "Review Points", enter, " ");
   const checked = frame(h);
@@ -55,15 +54,14 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   expect(frame(h)).toBe(checked);
   press("m", "alternate", thinking, enter, enter); // Only the first Enter is handled while the picker closes.
   await pickerClosed(h);
-  expect(frame(h)).toMatch(/Model  An alternate .*… · high/);
+  expect(frame(h)).toMatch(/An alternate .*… · high/);
   expect(frame(h)).toContain("› [x] Review Points");
   press("m", "fake-chat", enter); await pickerClosed(h);
-  expect(frame(h)).toContain("Model  Fake Chat · low");
+  expect(frame(h)).toContain("Fake Chat · low");
   press("m", "alternate");
   expect(frame(h)).toContain("Thinking: high");
   press(enter); await pickerClosed(h);
   expect(frame(h)).toContain("› [x] Review Points");
-  press(esc);
   const stagedMenu = frame(h);
   expect(stagedMenu).toContain("w Workspace");
   press("w");
@@ -76,7 +74,6 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   expect(frame(h)).toBe(stagedMenu);
   press("w", esc);
   expect(frame(h)).toBe(stagedMenu);
-  press("p");
   expect(frame(h)).toContain("› [x] Review Points");
   expect(h.getEditor()).toBe(draft);
   expect(await snapshot(h, handle)).toMatchObject({ tasks: [], runs: [] });
@@ -102,7 +99,7 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   h.setEditorText("Another draft");
   const another = open(h, "alt+r");
   expect(frame(h)).toContain("Fake Chat · low");
-  expect(frame(h)).toContain("Preferences");
+  expect(frame(h)).toContain("Result Notes");
   press("w");
   expect(frame(h)).toContain("1 prompt · 1 run");
   expect(frame(h)).toContain("Another draft · In Pi editor");
@@ -178,7 +175,7 @@ it("can select a non-thinking model without a default, and discards the choice o
   h.holdPanel(); h.setEditorText(draft);
   let view = open(h);
   expect(frame(h)).toContain("No optimizer model");
-  expect(frame(h)).toMatch(/❯ Choose model… +m/);
+  expect(frame(h)).toContain("No optimizer model");
   expect(frame(h)).not.toMatch(/Refine draft|Change model/);
   h.panelInput(enter);
   expect(frame(h)).toContain("Optimizer model · This draft");
@@ -188,8 +185,8 @@ it("can select a non-thinking model without a default, and discards the choice o
   h.panelInput(thinking); h.panelInput(enter);
   await pickerClosed(h);
   expect(frame(h)).toContain("Plain model · off");
-  expect(frame(h)).toMatch(/❯ Refine draft +Enter/);
-  expect(frame(h)).not.toContain("Space Toggle");
+  expect(frame(h)).toContain("Enter Refine");
+  expect(frame(h)).toContain("Space Toggle");
   h.panelInput(esc); await view;
   expect(await snapshot(h, initial)).toMatchObject({ tasks: [], runs: [] });
   expect(h.getEditor()).toBe(draft);

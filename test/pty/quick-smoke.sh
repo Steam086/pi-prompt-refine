@@ -124,7 +124,7 @@ key Escape
 sleep .25
 key -l 'Review scheduling'
 key C-\\
-wait_for '❯ Refine draft'
+wait_for 'Enter Refine'
 key Enter
 wait_for 'Refining'
 wait_for 'Esc Cancel'
@@ -241,9 +241,9 @@ key Enter
 sleep .18
 key -l 'Long fixture'
 key C-\\
-wait_for '❯ Refine draft'
+wait_for 'Enter Refine'
 key Enter
-wait_for '1–10 / 60 lines'
+wait_for '1–9 / 60 lines'
 capture long
 wait_for 'Fixture overlay'
 key C-\\ a Enter
@@ -263,7 +263,7 @@ wait_for 'a Accept'
 t send-keys -H 1b 5b 34 7e  # legacy End: ESC [ 4 ~
 wait_for '60. Compare'
 t send-keys -H 1b 5b 31 7e  # legacy Home: ESC [ 1 ~
-wait_for '1–10 / 60 lines'
+wait_for '1–9 / 60 lines'
 key PageDown
 sleep .13
 capture scrolled
@@ -301,7 +301,7 @@ t load-buffer "$box/paste"
 t paste-buffer -p
 sleep .2
 key C-\\
-wait_for '❯ Refine draft'
+wait_for 'Enter Refine'
 key Enter
 wait_for 'a Accept'
 rg -q '^expanded paste matched$' "$box/events"

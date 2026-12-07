@@ -7,16 +7,12 @@ Enter
 Wait+Screen@30s /Each tab sizes the overlay/
 Type@20ms "fix it and test it"
 Ctrl+\
-Wait+Screen /Refine draft/
-Down
-Enter
-Wait+Screen /This draft/
+Wait+Screen /› \[ \] Domain Terminology/
+Space
+Wait+Screen /\[x\] Domain Terminology/
 Down
 Space
-Wait+Screen /\[x\] Minimal Changes/
-Down
-Space
-Wait+Screen /\[x\] Verify Results/
+Wait+Screen /\[x\] Review Points/
 Show
 Screenshot docs/media/preferences.png
 Sleep 300ms

@@ -262,8 +262,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           restoreEditorPresentation = undefined;
           done(value);
         };
-        const openQuick = (selection: QuickSelection, fromChecklist = false) => {
-          quick = mountQuick({ controller, selection, ctx, workspace, theme, position, placement, tui, fromChecklist,
+        const openQuick = (selection: QuickSelection, draftBodyRows?: number) => {
+          quick = mountQuick({ controller, selection, ctx, workspace, theme, position, placement, tui, draftBodyRows,
             operations, shortcut, notesMode: readConfig().quickPreviewNotes, run: id => actions.tasks?.run(id),
             model: openModelPicker, check: requests.checkOptimization, undoKey: keybindings.getKeys("tui.editor.undo")[0], close: finish,
             acceptIntoEditor, selectedSkill: skills.selected,
@@ -310,7 +310,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               name = modelName(next.model);
               thinking.set(modelKey(next.model), next.thinking);
             } }),
-            submit: (selected, temporaryInstruction, fromChecklist) => {
+            submit: (selected, temporaryInstruction, draftBodyRows) => {
               if (!current() || ctx.ui.getEditorText() !== draft) {
                 return "The draft or conversation changed. Close and reopen Refine.";
               }
@@ -326,7 +326,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
               if (closed) return;
               const record = controller.getRecord(result.id);
               if (record && stagedSkill) skills.select(record, stagedSkill.skill);
-              openQuick({ kind: "task", id: result.id, remembered }, fromChecklist);
+              openQuick({ kind: "task", id: result.id, remembered }, draftBodyRows);
               acknowledge(sessionId, result.id);
               refreshPreview?.();
             } });

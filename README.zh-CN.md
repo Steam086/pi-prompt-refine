@@ -4,9 +4,9 @@
 
 Pi Prompt Refine 是 Pi Coding Agent 的提示词改写扩展。它用你选择的模型结合当前对话整理草稿。你可以在 Pi 中预览改写，接受后回到输入框继续编辑，准备好再发送。
 
-![Refine 菜单显示改写模型和思考强度。Refine 将「fix it and test it」改写为修复浮层高度的要求。用户接受后在 Pi 输入框补写「Run the test locally.」。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
+![早期 Refine 界面显示改写模型和思考强度。Refine 将「fix it and test it」改写为修复浮层高度的要求。用户接受后在 Pi 输入框补写「Run the test locally.」。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
 
-输入「fix it and test it」，按 `Ctrl+\` 打开菜单，再在 **Refine draft** 上按 Enter。Refine 从前文识别出浮层高度问题和需要保留的快捷键。按 `a` 把改写放回 Pi 输入框，发送前可以继续编辑。
+输入「fix it and test it」，按 `Ctrl+\` 打开 Quick，再按 Enter 改写。Refine 从前文识别出浮层高度问题和需要保留的快捷键。按 `a` 把改写放回 Pi 输入框，发送前可以继续编辑。
 
 演示使用离线模型的预设回复，画面中的耗时仅作示意。
 
@@ -30,13 +30,11 @@ pi install npm:pi-prompt-refine
 
 ### 复用 Preferences
 
-![改写前，当前草稿的 Preferences 列表已勾选 Minimal Changes 和 Verify Results。](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/preferences.png)
-
-从 Refine 菜单进入 **Preferences**，可以组合内置偏好和自己保存的要求。修复 bug 时可选 **Minimal Changes** 和 **Verify Results**，要求主 Agent 聚焦修复并做相关检查。选 **Review Points** 可查看待定事项，选 **Domain Terminology** 可查看术语释义。在快速预览中按数字键打开附注，可复制或用作草稿。接受改写正文不会附带这些内容。
+在 Quick 用上下键浏览 **Result Notes**，按 Space 勾选或取消附注。按 `r` 为本次草稿选用已保存的改写要求。**Review Points** 提示待定事项，**Domain Terminology** 解释有用的术语。在快速预览中按数字键打开附注即可复制。只接受改写正文不会附带附注。旧版 Task requirements 用户请参阅[迁移说明](docs/preference-selection.md#task-requirements-迁移)。
 
 ### 调用 Pi Skill
 
-在草稿菜单或快速结果预览中按 `s`，搜索并预览 Pi 已加载的 Skills。选中的 Skill 不参与改写。接受结果时，Refine 只将原生 `/skill:` 命令和完整结果写入编辑器；由你审阅并发送。操作键和兼容性说明见 [Use a Pi Skill](docs/tui-guide.md#use-a-pi-skill)。
+在 Quick 草稿面板或快速结果预览中按 `s`，搜索并预览 Pi 已加载的 Skills。选中的 Skill 不参与改写。接受结果时，Refine 只将原生 `/skill:` 命令和完整结果写入编辑器；由你审阅并发送。操作键和兼容性说明见 [Use a Pi Skill](docs/tui-guide.md#use-a-pi-skill)。
 
 ### 模型对比
 
@@ -48,7 +46,7 @@ pi install npm:pi-prompt-refine
 
 1. 用 `/refine model` 设置默认改写模型，也可以在下文的草稿面板里只为本次选择。
 2. 在 Pi 输入框写下草稿，例如「看看刚才说的错误处理，先给改进建议，别改代码。」
-3. 按 `Ctrl+\` 查看本次模型和思考强度，再按 Enter 改写。按 `m` 可选模型，按 ↓ 再按 Enter，或直接按 `p`，可打开 **Preferences**。Refine 快捷键会恢复本轮已有的匹配运行。
+3. 按 `Ctrl+\` 查看本次模型和思考强度，再按 Enter 改写。按 `m` 可选模型，按 Space 可切换当前聚焦的附注。Refine 快捷键会恢复本轮已有的匹配运行。
 4. 在预览中，可按 `m` 并用 Enter 确认对同一原稿再跑一次，按 `v` 展开结果。按 `a` 将选中的结果放回 Pi 输入框，准备好后自行发送。
 
 ## 快捷键与命令
@@ -57,7 +55,7 @@ pi install npm:pi-prompt-refine
 
 | 命令或按键 | 用途 |
 | --- | --- |
-| `Ctrl+\` | 新草稿打开确认菜单；本轮有匹配运行则打开预览；输入框为空则打开 **Prompts**。 |
+| `Ctrl+\` | 新草稿打开 Quick；本轮有匹配运行则打开预览；输入框为空则打开 **Prompts**。 |
 | `/refine` | 不用快捷键也能打开工作台。输入 `/refine ` 可查看子命令补全。 |
 | `/refine settings` | 打开设置。在 **Interface → Keyboard shortcuts** 中修改 Pi 输入框里的 Refine 快捷键。 |
 | `/refine optimize <文本>` | 直接请求改写指定文本。 |

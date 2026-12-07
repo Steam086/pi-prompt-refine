@@ -348,13 +348,13 @@ describe("quick preview transactions", () => {
     const view = open(h);
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledOnce());
     expect(screen(h)).toMatch(/[\u2801-\u28ff] Refining/);
-    expect(h.panelLines(100)).toHaveLength(9);
+    expect(h.panelLines(100)).toHaveLength(12);
     h.panelInput("?");
     finish(refinement("First ready prompt"));
     await flushPromises();
     expect(screen(h)).toContain("Refine · Help");
     expect(screen(h)).not.toContain("Esc Collapse");
-    expect(h.panelLines(100)).toHaveLength(9);
+    expect(h.panelLines(100)).toHaveLength(12);
     h.panelInput("\x1b");
     expect(screen(h)).toContain("First ready prompt");
     expect(screen(h)).toContain("Esc Collapse");
@@ -385,10 +385,10 @@ describe("quick preview transactions", () => {
     };
     const height = (rows: number) => expect(h.panelLines(100)).toHaveLength(rows);
     await vi.waitFor(() => expect(screen(h)).toContain("Refining"));
-    height(9);
+    height(12);
     await launch("alternate", 2);
     expect(screen(h)).toMatch(/Run 2\/2.*alternate/);
-    height(9);
+    height(12);
 
     const long = ["First result", ...Array.from({ length: 32 }, (_, i) => `Result line ${i + 1}`), "End of first result"];
     runs[0]!.resolve(refinement(long.join("\n")));

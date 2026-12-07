@@ -391,7 +391,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       pref("Clear\x1b[2J 🐙\nintent", "a"), pref("很长的名称".repeat(20), "b"), pref("Third", "c"),
     ] } };
     const render = (target = pending, width = 80, rows = 40) => reader.render(width, rows, target, { current: 1, total: 2 },
-      false, 0, theme, "dock", { useDraftHeight: true }).map(inside);
+      false, 0, theme, "dock", { draftBodyRows: 7 }).map(inside);
     const large = render();
     expect(large).toHaveLength(9);
     expect(large[3]).toContain("Refining");

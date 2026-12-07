@@ -27,7 +27,7 @@ When refactoring a suite, preserve the scenarios and side effects each case chec
 
 ## Verify the draft request flow in Pi
 
-Use the [draft request smoke script](../test/pty/draft-request.sh) with tmux and the installed dependencies. It drives a separate Pi process with an offline provider, checks both execution confirmations and run reuse, and captures plain and ANSI output. See the [recorded screens and acceptance matrix](draft-request-evidence/README.md).
+Use the [draft request smoke script](../test/pty/draft-request.sh) with tmux and the installed dependencies. It drives an isolated Pi process with an offline provider, checks Quick configuration and both run confirmations, and captures plain and ANSI output. See the [Quick screenshots](design-evidence/README.md#quick-draft-panel).
 
 ## Verify the Quick Result reader in Pi
 

@@ -1,40 +1,36 @@
-import { isKeyRelease, isKeyRepeat, mixColors, parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type Focusable, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
+import { isKeyRelease, isKeyRepeat, mixColors, parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi,
+  type Component, type Focusable, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { InlinePreferences } from "../inline-preferences.js";
 import { formatKeyHint, keyHelpSections, fittingKeyHints, type KeyHint } from "../key-hints.js";
 import { fittingHints, panelHeader } from "../panel-layout.js";
 import { READING_WIDTH, sanitizeTerminalText } from "../presentation.js";
-import { composeRevision, preferenceKey, type PreferenceRepository, type SelectedPreference } from "../revision-preferences.js";
+import { composeRevision, type PreferenceRepository, type RevisionPreference, type SelectedPreference } from "../revision-preferences.js";
 import { quickDraftHeight, quickPanelHeight, workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "../workspace-overlay.js";
-import { PreferenceDefaultsView } from "./preference-defaults-view.js";
 import { makePromptInput, type PromptInput } from "../prompt-input.js";
 import { requirementsDocument } from "./requirements-document.js";
-import { PreferenceClicks, preferenceHeading } from "./preference-navigation.js";
-import { skillEntry } from "./skill-picker.js";
+import { PreferenceClicks } from "./preference-navigation.js";
 
-const LIST_TAB = "This draft";
 const DRAFT_PANEL_WIDTH = 76;
-const PREFERENCES_ACTION = { id: "preferences", label: "Preferences", key: "p" } as const;
-const MODEL_ACTION = { id: "model", label: "Change model", key: "m" } as const;
-const DRAFT_ACTIONS = [{ id: "refine", label: "Refine draft", key: "Enter" }, PREFERENCES_ACTION, MODEL_ACTION] as const;
-const SETUP_ACTIONS = [{ ...MODEL_ACTION, label: "Choose model…" }, PREFERENCES_ACTION] as const;
-type DraftAction = (typeof DRAFT_ACTIONS | typeof SETUP_ACTIONS)[number];
-
+const NOTES = 0;
+const SAVED = 1;
 const REFINE: KeyHint = ["Enter", "Refine"];
-const MODEL: KeyHint = ["m", "Model"];
-const WORKSPACE = ["w", "Workspace"] as const;
-const CHOOSE_MODEL: KeyHint = ["Enter", "Choose model"];
 const TOGGLE: KeyHint = ["Space", "Toggle"];
-const BACK: KeyHint = ["Esc", "Back"];
-const READ: KeyHint = ["o", "Read"];
-const HELP: KeyHint = ["?", "Help"];
-const SEARCH: KeyHint = ["/", "Search"];
-const DEFAULTS: KeyHint = ["→", "Defaults"];
+const SKILL: KeyHint = ["s", "Skills"];
+const MODEL: KeyHint = ["m", "Model"];
 const TEMPORARY: KeyHint = ["t", "Edit requirements"];
+const WORKSPACE: KeyHint = ["w", "Workspace"];
+const CANCEL: KeyHint = ["Esc", "Cancel"];
+const BACK: KeyHint = ["Esc", "Back"];
+const HELP: KeyHint = ["?", "Help"];
+const SAVED_REQUIREMENTS: KeyHint = ["r", "Saved requirements"];
 const REVIEW: KeyHint = ["v", "Review requirements"];
+const READ: KeyHint = ["o", "Read highlighted item"];
+const SEARCH: KeyHint = ["/", "Search"];
+const CLEAR: KeyHint = ["c", "Clear this list's selection"];
 
-type DraftView = "summary" | "preferences" | "defaults" | "help" | "temporary" | "requirements";
+type DraftView = "main" | "saved" | "help" | "temporary" | "requirements";
 
 interface DraftRequestOptions {
   initial: SelectedPreference[];
@@ -45,82 +41,51 @@ interface DraftRequestOptions {
   placement: PanelPlacement;
   model(): { name: string; thinking?: ModelThinkingLevel; selected: boolean };
   chooseModel(): void;
-  skill?(): string | undefined;
-  chooseSkill?(): void;
+  skill(): string | undefined;
+  chooseSkill(): void;
   openWorkspace(): void;
   maxChars(): number;
-  submit(selected: readonly SelectedPreference[], temporaryInstruction: string, fromChecklist: boolean): string | undefined;
+  submit(selected: readonly SelectedPreference[], temporaryInstruction: string, bodyRows: number): string | undefined;
   cancel(): void;
 }
 
-function modelValue(name: string, thinking: ModelThinkingLevel | undefined, width: number, theme: Theme): string {
-  if (width < 1) return "";
-  const level = thinking === undefined ? "" : theme.fg("muted", ` · ${thinking}`);
-  const room = width - visibleWidth(level);
-  const model = sanitizeTerminalText(name).replaceAll("\n", " ");
-  return room > 0 ? theme.fg("text", truncateToWidth(model, room, "…")) + level : truncateToWidth(model, width, "…");
-}
+const singleLine = (text: string) => sanitizeTerminalText(text).replace(/\s+/gu, " ").trim();
+const isNote = (entry: RevisionPreference) => entry.metadata?.kind === "result";
+const isSavedRequirement = (entry: RevisionPreference) => !isNote(entry);
 
-function preferenceSummary(selected: readonly SelectedPreference[], room: number, hasTemporary: boolean): string {
-  const separator = " · ";
-  room -= visibleWidth(separator);
-  if ((!selected.length && !hasTemporary) || room < 1) return "";
-  const labels = selected.map(({ name }) => sanitizeTerminalText(name).replaceAll("\n", " "));
-  if (hasTemporary) labels.push("temporary edit");
-  const names = labels.join(", ");
-  const count = hasTemporary ? `${selected.length} selected + edit` : `${selected.length} selected`;
-  const compact = hasTemporary ? `${selected.length}+edit` : String(selected.length);
-  if (visibleWidth(names) <= room) return separator + names;
-  if (visibleWidth(count) <= room) return separator + count;
-  return visibleWidth(compact) <= room ? separator + compact : "";
-}
-
-function actionRow(action: DraftAction, selected: readonly SelectedPreference[], width: number, theme: Theme, active: boolean, hasTemporary: boolean): string {
-  const key = visibleWidth(action.key) + 2 < width ? action.key : "";
-  const labelRoom = width - (key ? visibleWidth(key) + 1 : 0);
-  const label = truncateToWidth(`${active ? "❯" : " "} ${action.label}`, labelRoom, "…");
-  const detail = action.id === "preferences" ? preferenceSummary(selected, labelRoom - visibleWidth(label), hasTemporary) : "";
-  const text = theme.fg(active ? "accent" : "text", active ? theme.bold(label) : label);
-  const gap = " ".repeat(width - visibleWidth(label + detail + key));
-  const row = text + (detail ? theme.fg("muted", detail) : "") + gap + theme.fg(active ? "accent" : "dim", key);
-  // Pi's custom-message surface shares the accent hue in both built-in themes.
-  return active ? theme.bg("customMessageBg", row) : row;
-}
-
-function summaryHeading(info: ReturnType<DraftRequestOptions["model"]>, width: number, theme: Theme, focused: boolean): string {
+function heading(info: ReturnType<DraftRequestOptions["model"]>, width: number, theme: Theme, focused: boolean): string {
   const title = truncateToWidth("● Refine", width, "…");
-  const name = info.selected ? sanitizeTerminalText(info.name).replaceAll("\n", " ") : "No optimizer model";
-  const room = width - visibleWidth(title) - 2;
-  const thinking = info.thinking === undefined ? "" : ` · ${info.thinking}`;
-  const model = visibleWidth(name + thinking) <= room
-    ? theme.fg("muted", name) + theme.fg("dim", thinking)
-    : theme.fg("muted", truncateToWidth(name, room, "…"));
+  const name = info.selected ? singleLine(info.name) : "No optimizer model";
+  const room = Math.max(0, width - visibleWidth(title) - 2);
+  const level = info.thinking === undefined ? "" : ` · ${info.thinking}`;
+  const thinking = room - visibleWidth(level) >= 10 ? level : "";
+  const model = theme.fg("muted", truncateToWidth(name, room - visibleWidth(thinking), "…")) + theme.fg("dim", thinking);
   return theme.fg(focused ? "accent" : "muted", theme.bold(title))
     + " ".repeat(width - visibleWidth(title + model)) + model;
 }
 
-function summaryHints(width: number, theme: Theme): string {
-  const workspace = WORKSPACE.join(" ");
-  const text = [`↑↓ Move · Enter Select · Esc Cancel · ${workspace}`, `↑↓ · Enter · Esc · ${workspace}`, "↑↓ · Enter · Esc", "Enter Esc", "Esc"]
-    .find((hint) => visibleWidth(hint) <= width) ?? "";
-  return text ? theme.fg("dim", text) : "";
+function statusRow(label: string, value: string, key: string, width: number, theme: Theme): string {
+  const labelWidth = width >= 24 ? 14 : visibleWidth(label) + 1;
+  if (width <= labelWidth + 2) return theme.fg("muted", truncateToWidth(label, width, "…"));
+  const text = theme.fg(value ? "text" : "dim", truncateToWidth(value || "None", width - labelWidth - 2, "…"));
+  return theme.fg("muted", label.padEnd(labelWidth)) + text
+    + " ".repeat(width - labelWidth - visibleWidth(text) - 1) + theme.fg("dim", key);
 }
 
-function actionHints(primary: KeyHint, rest: KeyHint[], width: number, theme: Theme, focused: boolean): string {
-  return fittingHints([
-    focused ? theme.fg("accent", theme.bold(primary.filter(Boolean).join(" "))) : formatKeyHint(primary, theme),
-    ...rest.map(hint => formatKeyHint(hint, theme)),
-  ], width, theme.fg("muted", width < 19 ? " " : " · "));
-}
-
-function checklistHints(width: number, theme: Theme, focused: boolean, modelSelected: boolean, showDefaults: boolean): string {
-  const full = width >= 52;
-  const compact = width >= 33;
-  const primary: KeyHint = full ? (modelSelected ? REFINE : CHOOSE_MODEL)
-    : ["↵", compact ? (modelSelected ? "Refine" : "Choose") : ""];
-  const secondary: KeyHint[] = width >= 68 ? [READ, HELP] : [["o", ""], ["?", ""]];
-  return actionHints(primary, [full ? BACK : ["Esc", ""], full ? TOGGLE : ["Space", ""], compact ? MODEL : ["m", ""],
-    ...secondary, ["t/v", ""], SEARCH, ...(showDefaults ? [DEFAULTS] : [])], width, theme, focused);
+function draftFooter(width: number, rows: number, theme: Theme, focused: boolean): string[] {
+  const accent = (text: string) => theme.fg(focused ? "accent" : "muted", theme.bold(text));
+  const toggle = formatKeyHint(TOGGLE, theme);
+  if (width < 27 && rows >= 4 && width >= 12) return [accent(REFINE.join(" ")), toggle];
+  const primary = width >= 27 ? accent(REFINE.join(" ")) : accent(width >= 16 ? "↵ Refine" : "↵");
+  const space = width >= 27 ? toggle : formatKeyHint(["Space", ""], theme);
+  const separator = theme.fg("muted", width < 27 ? " " : " · ");
+  const twoRows = rows >= 9 && width >= 27;
+  const render = (first: string[], rest: KeyHint[]) => fittingHints([...first, ...rest.map(hint => formatKeyHint(hint, theme))], width, separator);
+  if (!twoRows) return [render([primary, space], [width >= 43 ? CANCEL : ["Esc", ""], MODEL, WORKSPACE, HELP])];
+  return [
+    render([primary, space], [MODEL]),
+    render([], [CANCEL, WORKSPACE, HELP, SAVED_REQUIREMENTS]),
+  ];
 }
 
 export function mountDraftRequest({ initial, repository, tui, theme, keys, placement, model, chooseModel, skill, chooseSkill, openWorkspace, maxChars, submit, cancel }: DraftRequestOptions):
@@ -130,41 +95,41 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
   let temporaryEditor: PromptInput | undefined;
   let requirements = "";
   let requirementsLines: { width: number; lines: string[] } | undefined;
-  let requirementsViewport = 1;
+  let documentViewport = 1;
   let error: string | undefined;
   let focused = false;
-  let view: DraftView = "summary";
-  let menuIndex = 0;
-  let helpScroll = 0;
-  let helpEnd = 0;
+  let view: DraftView = "main";
+  let helpParent: "main" | "saved" = "main";
+  let scroll = 0;
+  let scrollEnd = 0;
   let edge = 0;
   let leftInset = 0;
   const redraw = () => tui.requestRender();
   const clicks = new PreferenceClicks();
-  const picker = new InlinePreferences(repository, () => ({ selected, save: (next) => { selected = next; error = undefined; return undefined; } }),
-    theme, keys, redraw, { manage: false, simple: true });
-  const defaults = new PreferenceDefaultsView(repository, () => picker.preferenceLibrary, (library) => picker.setLibrary(library), () => picker.loading, redraw);
-  picker.setTarget(0, true);
+  const picker = new InlinePreferences(repository, (id) => ({
+    selected, save: (next) => { selected = next; error = undefined; return undefined; },
+    include: id === NOTES ? isNote : isSavedRequirement,
+    title: id === NOTES ? "Result Notes" : "Saved requirements",
+  }), theme, keys, redraw, { manage: false, simple: true });
+  const initialLoad = picker.setTarget(NOTES, true);
+  let pendingToggles = 0;
+  let submitAfterLoad = false;
+  let disposed = false;
+  const listing = () => view === "main" || view === "saved";
   const showView = (next: DraftView) => {
     view = next;
+    if (listing()) picker.setTarget(next === "saved" ? SAVED : NOTES, true);
     clicks.clear();
-    picker.focused = focused && view === "preferences";
+    picker.focused = focused && listing();
     if (temporaryEditor) temporaryEditor.editor.focused = focused && view === "temporary";
     redraw();
   };
-  const switchDefaults = () => {
-    if (!defaults.supported || defaults.saving) return;
-    if (view === "defaults") { showView("preferences"); return; }
-    const entry = picker.highlightedEntry;
-    defaults.open(entry && preferenceKey(entry));
-    showView("defaults");
-  };
   const openModel = () => { error = undefined; chooseModel(); };
+  const draftBodyRows = () => 6 + Math.min(6, picker.preferredHeight(NOTES, 4)) + Number(!!error);
   const confirm = () => {
-    if (model().selected) error = submit(selected, temporaryInstruction, view === "preferences");
+    if (model().selected) error = submit(selected, temporaryInstruction, draftBodyRows());
     else openModel();
   };
-  const runAction = { refine: confirm, preferences: () => showView("preferences"), model: openModel };
 
   const renderFrame = (width: number, rows: number, lines: string[], cap: number) => {
     const { borderAccent, borderMuted, customMessageBg } = theme.colors;
@@ -173,194 +138,171 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
       { border: (line) => theme.style(line, { fg: border }) });
     return leftInset ? frame.map((line) => " ".repeat(leftInset) + line) : frame;
   };
-
-  const renderSummary = (width: number, rows: number, info: ReturnType<DraftRequestOptions["model"]>) => {
-    const cap = quickDraftHeight(width, rows, placement, !!error);
+  const warning = (cols: number) => error ? theme.fg("warning", truncateToWidth(singleLine(error), cols, "…")) : "";
+  const renderMain = (width: number, rows: number) => {
+    const cap = quickDraftHeight(width, rows, placement, draftBodyRows());
     const viewport = workspaceViewport(width, rows, placement, cap);
     edge = Number(viewport.framed);
     const padding = viewport.width >= 24 ? 1 : 0;
     const cols = viewport.width - padding * 2;
+    const footer = draftFooter(cols, viewport.rows, theme, focused);
+    // Reserve a note row and the actions before spending rows on summaries or separators.
+    const spare = viewport.rows - footer.length - 1;
+    const showWarning = !!error && spare > 0;
+    const summaryRoom = spare - Number(showWarning);
+    const savedCount = selected.filter(isSavedRequirement).length;
+    const requirementSummary = [savedCount ? `${savedCount} saved` : "", singleLine(temporaryInstruction)].filter(Boolean).join(" · ");
     const { borderMuted, customMessageBg } = theme.colors;
-    const actions = info.selected ? DRAFT_ACTIONS : SETUP_ACTIONS;
-    const warning = error && theme.fg("warning", truncateToWidth(sanitizeTerminalText(error).replaceAll("\n", " "), cols, "…"));
-    const footer = viewport.rows >= 2 ? summaryHints(cols, theme) : "";
-    const available = viewport.rows - Number(!!footer) - Number(!!warning);
-    const header = available > 1 && available !== DRAFT_ACTIONS.length;
-    const showSkill = !!chooseSkill && available > Number(header) + actions.length;
-    const divider = available >= 5 && (!showSkill || available > Number(header) + actions.length + 1);
-    const blank = !showSkill && available >= 6;
-    const menuRows = available - Number(header) - Number(divider) - Number(blank) - Number(showSkill);
-    const visibleActions = menuRows >= actions.length ? actions : menuRows > 0 ? [actions[menuIndex]!] : [];
-    const body = [
-      ...(header ? [summaryHeading(info, cols, theme, focused)] : []),
-      ...(blank ? [""] : []),
-      ...visibleActions.map((action, row) => {
-        if (action.id === "preferences") clicks.add(padding, Number(header) + Number(blank) + row, cols, () => {
-          menuIndex = actions.indexOf(PREFERENCES_ACTION);
-          runAction.preferences();
-        });
-        return actionRow(action, selected, cols, theme, focused && actions[menuIndex] === action, !!temporaryInstruction.trim());
-      }),
-      ...Array<string>(Math.max(0, menuRows - visibleActions.length)).fill(""),
-      ...(showSkill ? [skillEntry(skill?.(), cols, theme)] : []),
-      ...(warning ? [warning] : []),
-      ...(divider ? [theme.style("─".repeat(cols), { fg: mixColors(borderMuted, customMessageBg, .45) })] : []),
-      ...(footer ? [footer] : []),
+    const prefix = [
+      ...(summaryRoom >= 1 ? [heading(model(), cols, theme, focused)] : []),
+      ...(summaryRoom >= 7 ? [theme.style("─".repeat(cols), { fg: mixColors(borderMuted, customMessageBg, .45) })] : []),
+      ...(summaryRoom >= 3 ? [statusRow("Skill", singleLine(skill() ?? ""), SKILL[0], cols, theme)] : []),
+      ...(summaryRoom >= 2 ? [statusRow("Requirements", requirementSummary, TEMPORARY[0], cols, theme)] : []),
+      ...(showWarning ? [warning(cols)] : []),
     ];
-    return renderFrame(width, rows, body.map((line) => " ".repeat(padding) + line), cap);
+    const listHeight = viewport.rows - prefix.length - footer.length;
+    const list = picker.render(cols, listHeight, !error, false, (key, row) => {
+      clicks.add(padding, prefix.length + row, cols, () => picker.toggleRow(key));
+    });
+    return renderFrame(width, rows, [...prefix, ...list, ...Array<string>(Math.max(0, listHeight - list.length)).fill(""), ...footer]
+      .map(line => " ".repeat(padding) + line), cap);
   };
+
+  function handleInput(data: string): void {
+    if (disposed || isKeyRelease(data)) return;
+    const key = parseKey(data);
+    const back = keys.matches(data, "tui.select.cancel");
+    const enter = keys.matches(data, "tui.input.submit");
+    clicks.clear();
+    if (view === "temporary" && temporaryEditor) {
+      if (back) {
+        error = undefined;
+        showView("main");
+        temporaryEditor = undefined;
+      } else if (key === "ctrl+s") {
+        const text = temporaryEditor.editor.getExpandedText();
+        const limit = maxChars();
+        if (composeRevision(selected, text).length > limit) error = `Editing requirements exceed ${limit} characters.`;
+        else {
+          temporaryInstruction = text;
+          error = undefined;
+          showView("main");
+          temporaryEditor = undefined;
+        }
+      } else temporaryEditor.handleInput(data);
+    } else if (view === "requirements" || view === "help") {
+      if (back || (view === "help" && key === "?")) showView(view === "help" ? helpParent : "main");
+      else if (key === "home") scroll = 0;
+      else if (key === "end") scroll = scrollEnd;
+      else if (key === "up" || key === "down" || key === "pageUp" || key === "pageDown") {
+        const delta = key === "up" ? -1 : key === "down" ? 1 : (key === "pageUp" ? -1 : 1) * documentViewport;
+        scroll = Math.max(0, Math.min(scrollEnd, scroll + delta));
+      }
+    } else if (picker.hints !== "select") picker.handleInput(data);
+    else if (back || key === "q") {
+      if (view === "saved") showView("main");
+      else cancel();
+    } else if (enter) {
+      if (!isKeyRepeat(data)) {
+        if (view === "main" && pendingToggles > 0) submitAfterLoad = true;
+        else confirm();
+      }
+    } else if (view === "main" && key === "space" && picker.loading && initialLoad) {
+      // A Space arriving with the open shortcut still applies to the first ranked note.
+      pendingToggles++;
+      if (pendingToggles === 1) void initialLoad.then(() => {
+        if (disposed || view !== "main" || picker.hints !== "select") {
+          pendingToggles = 0;
+          submitAfterLoad = false;
+          return;
+        }
+        for (let count = pendingToggles; count > 0; count--) picker.handleInput(" ");
+        pendingToggles = 0;
+        if (submitAfterLoad && focused) confirm();
+        submitAfterLoad = false;
+        redraw();
+      });
+    } else if (key === "?") {
+      scroll = 0;
+      helpParent = view === "saved" ? "saved" : "main";
+      showView("help");
+    } else if (view === "main" && key === TEMPORARY[0]) {
+      temporaryEditor = makePromptInput(tui, theme);
+      temporaryEditor.editor.setText(temporaryInstruction);
+      error = undefined;
+      showView("temporary");
+    } else if (view === "main" && key === REVIEW[0]) {
+      requirements = requirementsDocument(selected, temporaryInstruction);
+      requirementsLines = undefined;
+      scroll = 0;
+      showView("requirements");
+    } else if (view === "main" && key === SAVED_REQUIREMENTS[0]) showView("saved");
+    else if (view === "main" && key === WORKSPACE[0]) openWorkspace();
+    else if (view === "main" && key === SKILL[0] && !isKeyRepeat(data)) chooseSkill();
+    else if (key === MODEL[0]) openModel();
+    else if (key !== "tab" && key !== "shift+tab") picker.handleInput(data);
+    redraw();
+  }
+
   return {
     get focused() { return focused; },
     set focused(value: boolean) {
       focused = value;
-      picker.focused = value && view === "preferences";
+      picker.focused = value && listing();
       if (temporaryEditor) temporaryEditor.editor.focused = value && view === "temporary";
     },
-    returnsToEditor: () => view === "summary",
+    returnsToEditor: () => view === "main" && picker.hints === "select",
     invalidate: () => { clicks.clear(); picker.invalidate(); temporaryEditor?.editor.invalidate(); },
-    dispose: () => { clicks.clear(); picker.dispose(); defaults.dispose(); },
+    dispose: () => { disposed = true; clicks.clear(); picker.dispose(); },
     handleMouse: (event) => focused ? clicks.handle({ ...event, x: event.x - leftInset - edge, y: event.y - edge }) : undefined,
-    handleInput(data) {
-      if (isKeyRelease(data)) return;
-      const key = parseKey(data);
-      const back = keys.matches(data, "tui.select.cancel");
-      clicks.clear();
-      if (view === "defaults") {
-        if (key === "left" || back) switchDefaults();
-        else { defaults.handleInput(data, keys); redraw(); }
-        return;
-      }
-      if (view === "temporary" && temporaryEditor) {
-        if (back) {
-          error = undefined;
-          showView("preferences");
-          temporaryEditor = undefined;
-        } else if (key === "ctrl+s") {
-          const text = temporaryEditor.editor.getExpandedText();
-          const limit = maxChars();
-          if (composeRevision(selected, text).length > limit) {
-            error = `Editing requirements exceed ${limit} characters.`;
-          } else {
-            temporaryInstruction = text;
-            error = undefined;
-            showView("preferences");
-            temporaryEditor = undefined;
-          }
-        } else temporaryEditor.handleInput(data);
-      } else if (view === "requirements") {
-        if (back) showView("preferences");
-        else if (key === "home") helpScroll = 0;
-        else if (key === "end") helpScroll = helpEnd;
-        else if (key === "up" || key === "down" || key === "pageUp" || key === "pageDown") {
-          const delta = key === "up" ? -1 : key === "down" ? 1 : (key === "pageUp" ? -1 : 1) * requirementsViewport;
-          helpScroll = Math.max(0, Math.min(helpEnd, helpScroll + delta));
-        }
-      } else if (view === "help") {
-        if (back || key === "?") showView("preferences");
-        else if (key === "up") helpScroll = Math.max(0, helpScroll - 1);
-        else if (key === "down") helpScroll = Math.min(helpEnd, helpScroll + 1);
-      } else if (view === "summary") {
-        const actions = model().selected ? DRAFT_ACTIONS : SETUP_ACTIONS;
-        if (back || key === "q") cancel();
-        else if (key === WORKSPACE[0]) openWorkspace();
-        else if (key === "s" && chooseSkill && !isKeyRepeat(data)) chooseSkill();
-        else if (key === "down") menuIndex = Math.min(menuIndex + 1, actions.length - 1);
-        else if (key === "up") menuIndex = Math.max(menuIndex - 1, 0);
-        else {
-          const action = keys.matches(data, "tui.input.submit")
-            ? (!isKeyRepeat(data) ? actions[menuIndex] : undefined)
-            : actions.find((item) => item.key === key);
-          if (action) runAction[action.id]();
-        }
-      } else if (picker.hints === "select" && key === TEMPORARY[0]) {
-        temporaryEditor = makePromptInput(tui, theme);
-        temporaryEditor.editor.setText(temporaryInstruction);
-        error = undefined;
-        showView("temporary");
-      } else if (picker.hints === "select" && key === REVIEW[0]) {
-        requirements = requirementsDocument(selected, temporaryInstruction);
-        requirementsLines = undefined;
-        helpScroll = 0;
-        showView("requirements");
-      } else if (picker.hints === "select" && key === "s" && chooseSkill && !isKeyRepeat(data)) chooseSkill();
-      else if (picker.hints === "select" && key === MODEL_ACTION.key) runAction.model();
-      else if (picker.hints === "select" && key === "right" && defaults.supported) switchDefaults();
-      else if (picker.hints === "select" && key === "?") {
-        helpScroll = 0;
-        showView("help");
-      } else if (!isKeyRepeat(data) || !keys.matches(data, "tui.input.submit")) {
-        const action = picker.handleInput(data);
-        if (action === "back") showView("summary");
-        else if (action === "submit") confirm();
-      }
-      redraw();
-    },
+    handleInput,
     render(availableWidth) {
       clicks.clear();
       const width = Math.min(availableWidth, DRAFT_PANEL_WIDTH);
       leftInset = placement === "overlay" ? Math.floor((availableWidth - width) / 2) : 0;
       const { rows } = tui.terminal;
-      const modelInfo = model();
-      if (view === "summary") return renderSummary(width, rows, modelInfo);
+      const mode = picker.hints;
+      if (view === "main" && mode === "select") return renderMain(width, rows);
+
       const cap = quickPanelHeight(rows);
       edge = Number(workspaceViewport(width, rows, placement, cap).framed);
       const layout = workspaceLayout(width, rows, placement, cap);
       const cols = layout.innerWidth;
-      const mode = picker.hints;
       const brand = theme.fg(focused ? "accent" : "muted", theme.bold("● Refine")) + theme.fg("muted", " ·");
-      const page = view === "temporary" ? "This run · editing requirements" : view === "requirements" ? "Full requirements"
-        : view === "help" ? "Help" : mode === "read" ? "Read preference" : LIST_TAB;
-      const heading = defaults.supported && (view === "defaults" || (view === "preferences" && mode !== "read"))
-        ? preferenceHeading(layout, theme, brand, LIST_TAB, view === "defaults", clicks, switchDefaults, "start")
-        : brand + theme.fg("text", ` ${page}`);
-      const runHint = modelInfo.selected ? REFINE : CHOOSE_MODEL;
-      const hints = view === "temporary" ? fittingKeyHints([["Esc", "Cancel"], [cols < 30 ? "^S" : "Ctrl+S", "Save"],
-        [cols < 40 ? "↵" : "Enter", "Newline"]], cols, theme) : view === "defaults" ? defaults.hints(cols, theme) : view === "preferences" && mode === "select"
-        ? checklistHints(cols, theme, focused, modelInfo.selected, defaults.supported)
-        : fittingKeyHints(view === "preferences" && mode === "search" ? [BACK, ["Enter", "Results"]]
+      const page = view === "temporary" ? "Temporary requirements" : view === "requirements" ? "Full requirements"
+        : view === "help" ? "Help" : mode === "read" ? (view === "saved" ? "Read requirement" : "Read result note")
+        : mode === "search" ? "Search" : "This draft";
+      const hints = view === "temporary" ? fittingKeyHints([CANCEL, [cols < 30 ? "^S" : "Ctrl+S", "Save"],
+        [cols < 40 ? "↵" : "Enter", "Newline"]], cols, theme) : view === "saved" && mode === "select"
+        ? fittingKeyHints([REFINE, BACK, TOGGLE, HELP], cols, theme)
+        : fittingKeyHints(listing() && mode === "search" ? [BACK, ["Enter", "Results"]]
           : [["Esc", cols < 8 ? "" : "Back"], ["↑↓", "Scroll"]], cols, theme);
-      const chrome = panelHeader(layout, [heading], [], hints);
+      const chrome = panelHeader(layout, [brand + theme.fg("text", ` ${page}`)], [], hints);
       const { bodyHeight, inset, headerHeight, separatorHeight, topSeparatorHeight } = chrome.layout;
-      const y = topSeparatorHeight + headerHeight + separatorHeight;
-      const warning = error && theme.fg("warning", truncateToWidth(sanitizeTerminalText(error).replaceAll("\n", " "), cols, "…"));
       let body: readonly string[];
       if (view === "temporary" && temporaryEditor) {
-        body = [...(warning && bodyHeight > 1 ? [warning] : []),
-          ...temporaryEditor.render(cols, bodyHeight - Number(!!warning && bodyHeight > 1))];
-      } else if (view === "requirements") {
-        if (requirementsLines?.width !== cols) {
+        const showWarning = !!error && bodyHeight > 1;
+        body = [...(showWarning ? [warning(cols)] : []), ...temporaryEditor.render(cols, bodyHeight - Number(showWarning))];
+      } else if (view === "requirements" || view === "help") {
+        if (view === "requirements" && requirementsLines?.width !== cols) {
           requirementsLines = { width: cols, lines: requirements.split("\n").flatMap((line) =>
             wrapTextWithAnsi(sanitizeTerminalText(line), Math.min(cols, READING_WIDTH))) };
         }
-        requirementsViewport = bodyHeight;
-        helpEnd = Math.max(0, requirementsLines.lines.length - bodyHeight);
-        helpScroll = Math.min(helpScroll, helpEnd);
-        body = requirementsLines.lines.slice(helpScroll, helpScroll + bodyHeight);
-      } else if (view === "defaults") body = defaults.render(cols, bodyHeight, theme, clicks, inset, y);
-      else if (view === "help") {
-        const lines = keyHelpSections([{ title: "This draft", hints: [runHint, MODEL, TOGGLE, BACK, TEMPORARY, REVIEW, READ, SEARCH,
-          ...(chooseSkill ? [["s", "Skill"] as const] : []), ["↑↓", "Move"], ["c", "Clear selection"],
-          ...(defaults.supported ? [DEFAULTS] : [])] }], Math.min(cols, READING_WIDTH), theme);
-        helpEnd = Math.max(0, lines.length - bodyHeight);
-        helpScroll = Math.min(helpScroll, helpEnd);
-        body = lines.slice(helpScroll, helpScroll + bodyHeight);
+        const lines = view === "requirements" ? requirementsLines!.lines : keyHelpSections([{
+          title: "", hints: helpParent === "main"
+            ? [REFINE, TOGGLE, ["↑↓", "Move between notes"], SKILL, MODEL, TEMPORARY, WORKSPACE, SAVED_REQUIREMENTS, REVIEW, READ, SEARCH, CLEAR, CANCEL]
+            : [TOGGLE, ["↑↓", "Move between requirements"], READ, SEARCH, CLEAR, BACK],
+        }], Math.min(cols, READING_WIDTH), theme);
+        documentViewport = bodyHeight;
+        scrollEnd = Math.max(0, lines.length - bodyHeight);
+        scroll = Math.min(scroll, scrollEnd);
+        body = lines.slice(scroll, scroll + bodyHeight);
       } else if (mode === "read") body = picker.render(Math.min(cols, READING_WIDTH), bodyHeight, false, false);
       else {
-        const modelLabel = cols >= 18 ? theme.fg("muted", "Model  ") : "";
-        const prefix = bodyHeight > (warning ? 2 : 1)
-          ? [modelLabel + modelValue(modelInfo.name, modelInfo.thinking, cols - visibleWidth(modelLabel), theme)] : [];
-        if (warning) prefix.push(warning);
-        else if (bodyHeight >= 8) {
-          const editingHints = fittingKeyHints([["t", temporaryInstruction.trim() ? "Edit temporary requirements" : "Temporary requirements"],
-            ["v", "Review"]], cols, theme);
-          prefix.push(editingHints);
-        }
-        if (chooseSkill && mode === "select" && bodyHeight - prefix.length >= 3) prefix.push(skillEntry(skill?.(), cols, theme));
-        const listHeight = bodyHeight - prefix.length;
-        const list = picker.render(cols, listHeight, !error, false, (key, row) => {
-          clicks.add(inset, y + prefix.length + row, cols, () => { picker.toggleRow(key); error = undefined; });
-        });
-        body = [...prefix, ...list];
+        const showWarning = !!error && bodyHeight > 1;
+        const y = topSeparatorHeight + headerHeight + separatorHeight + Number(showWarning);
+        body = [...(showWarning ? [warning(cols)] : []), ...picker.render(cols, bodyHeight - Number(showWarning), !error, false,
+          (key, row) => clicks.add(inset, y + row, cols, () => picker.toggleRow(key)))];
       }
       return renderFrame(width, rows, chrome.render(body, (line) => theme.fg("borderMuted", line)), cap);
     },

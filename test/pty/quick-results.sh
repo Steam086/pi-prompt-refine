@@ -44,7 +44,7 @@ launch 0
 key -l 'Short fixture'
 wait_for 'Short fixture'
 key C-\\
-wait_for 'Refine draft'
+wait_for 'Enter Refine'
 key Enter
 wait_for 'Review the scheduling design and explain the main trade-offs.'
 wait_for 'a Accept result'
@@ -57,7 +57,7 @@ launch 1
 key -l 'Long fixture · Result notes fixture'
 wait_for 'Long fixture · Result notes fixture'
 key C-\\
-wait_for 'Refine draft'
+wait_for 'Enter Refine'
 key Enter
 wait_for 'Notes below'
 height=$(reader_height)

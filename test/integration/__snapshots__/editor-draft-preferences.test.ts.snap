@@ -1,55 +1,18 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Preferences for the editor's current draft > keeps the dock frame across selection, reading, Defaults, and resize (regular, dark) > Draft summary and Preferences at 100×30 1`] = `
+exports[`Preferences for the editor's current draft > scrolls the notes and preserves focus through resize (regular, dark) > Quick notes at 120×36 1`] = `
 "╭──────────────────────────────────────────────────────────────────────────╮
 │ ● Refine                                                 Fake Chat · off │
-│ ❯ Refine draft                                                     Enter │
-│   Preferences                                                          p │
-│   Change model                                                         m │
-│ s Skill  None selected                                                   │
 │ ──────────────────────────────────────────────────────────────────────── │
-│ ↑↓ Move · Enter Select · Esc Cancel · w Workspace                        │
-╰──────────────────────────────────────────────────────────────────────────╯
-
-╭──────────────────────────────────────────────────────────────────────────╮
-│  ● Refine · This draft    Defaults                                       │
-│  ──────────────────────────────────────────────────────────────────────  │
-│  Model  Fake Chat · off                                                  │
-│  t Temporary requirements · v Review                                     │
-│  s Skill  None selected                                                  │
-│  Preferences · 0 selected                                                │
-│  Search: Clarify Prompt Intent 中文                                      │
-│  › [ ] Clarify Prompt Intent 中文                                        │
-│                                                                          │
-│                                                                          │
-│  Enter Refine · Esc Back · Space Toggle · m Model · o Read · ? Help      │
-╰──────────────────────────────────────────────────────────────────────────╯
-
-╭──────────────────────────────────────────────────────────────────────────╮
-│  ● Refine · Read preference                                              │
-│  ──────────────────────────────────────────────────────────────────────  │
-│  Clarify Prompt Intent 中文                                              │
-│  Library entry                                                           │
-│  Bring the goal into focus.                                              │
-│                                                                          │
-│  Instructions                                                            │
-│  Instruction 0: State the main intent. 中文😀                            │
-│  Instruction 1: State the main intent. 中文😀                            │
-│  Instruction 2: State the main intent. 中文😀                            │
-│  Esc Back · ↑↓ Scroll                                                    │
-╰──────────────────────────────────────────────────────────────────────────╯
-
-╭──────────────────────────────────────────────────────────────────────────╮
-│  ● Refine · This draft    Defaults                                       │
-│  ──────────────────────────────────────────────────────────────────────  │
-│    Preference                       Project    Global                    │
-│  › Clarify Prompt Intent 中文      ›Inherit    Off                       │
-│    Domain Terminology               Inherit    Off                       │
-│    Review Points                    Inherit    Off                       │
-│    What Changed                     Inherit    Off                       │
-│                                                                          │
-│                                                                          │
-│  Global entry · Applies to future drafts                                 │
-│  ← Back · Tab Column · Space Change · ↑↓ Browse                          │
+│ Skill         None                                                     s │
+│ Requirements  None                                                     t │
+│ Result Notes · 1 selected                                                │
+│ › [x] Note 1 中文                                                        │
+│   [ ] Note 2 中文                                                        │
+│   [ ] Note 3 中文                                                        │
+│   [ ] Note 4 中文                                                        │
+│   [ ] Note 5 中文                                                        │
+│ Enter Refine · Space Toggle · m Model                                    │
+│ Esc Cancel · w Workspace · ? Help · r Saved requirements                 │
 ╰──────────────────────────────────────────────────────────────────────────╯"
 `;

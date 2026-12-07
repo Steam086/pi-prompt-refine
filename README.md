@@ -4,9 +4,9 @@
 
 Refine your prompt without leaving Pi Coding Agent. The rewrite model uses your current conversation to clarify the draft. You can preview it above the editor, ask for changes, and decide what to send.
 
-![The Refine menu shows the rewrite model and thinking level. Refine turns “fix it and test it” into a request to stabilize the overlay height. The user accepts it and adds “Run the test locally.” in the Pi editor.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
+![An earlier Refine layout shows the rewrite model and thinking level. Refine turns “fix it and test it” into a request to stabilize the overlay height. The user accepts it and adds “Run the test locally.” in the Pi editor.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/workflow.gif)
 
-Press `Ctrl+\` on “fix it and test it”, then press Enter on **Refine draft**. The conversation identifies the overlay height issue and the keybindings to preserve. Press `a` to put the rewrite back in the Pi editor, where you can keep editing before sending.
+Press `Ctrl+\` on “fix it and test it”, then press Enter to refine. The conversation identifies the overlay height issue and the keybindings to preserve. Press `a` to put the rewrite back in the Pi editor, where you can keep editing before sending.
 
 The demos use scripted replies from offline models. The displayed timings are illustrative.
 
@@ -30,9 +30,7 @@ Press `f` in the preview to narrow “review my code” to a performance review.
 
 ### Reusable Preferences
 
-![The This draft Preferences checklist has Minimal Changes and Verify Results selected before the rewrite.](https://raw.githubusercontent.com/Steam086/pi-prompt-refine/main/docs/media/preferences.png)
-
-Open **Preferences** from the Refine menu to combine built-ins with your own saved instructions. For a bug fix, select **Minimal Changes** and **Verify Results** to request a focused fix and relevant checks. Add **Review Points** to see open decisions or **Domain Terminology** for brief definitions. In Quick Preview, open a numbered note to copy it or use it as a draft. Accepting the rewrite leaves the notes out.
+In Quick, use ↑ and ↓ to move through **Result Notes** and Space to toggle a note. Press `r` to pick saved requirements for the current draft. Choose **Review Points** for unresolved decisions or **Domain Terminology** for brief definitions. In Quick Preview, open a numbered note to copy it. Accepting the rewrite alone leaves notes out. If you used the old Task requirements, see the [migration guide](docs/tui-guide.md#migrating-task-requirements).
 
 ### Native Skill Picker
 
@@ -48,7 +46,7 @@ Pick any available rewrite model and keep your main agent's model. Press `m` in 
 
 1. Set a default rewrite model with `/refine model`, or choose a model for one draft in the next steps.
 2. Type a draft in the Pi editor. For example, “Look at the error handling we just discussed. Suggest improvements, but leave the code as it is.”
-3. Press `Ctrl+\` to check the draft’s model and thinking, then press Enter to refine. Press `m` to choose a model, or use ↓ then Enter or `p` to open **Preferences**. The same Refine shortcut reopens a matching run in the current round.
+3. Press `Ctrl+\` to check the draft’s model and thinking, then press Enter to refine. Press `m` to choose a model or Space to toggle the focused Result Note. The same Refine shortcut reopens a matching run in the current round.
 4. In the preview, use `m` then Enter to run the same original with another model, or `v` to expand the result. Press `a` to accept the selected result into the Pi editor. Edit and submit it yourself when you're ready.
 
 ## Shortcuts and commands
@@ -57,7 +55,7 @@ Pick any available rewrite model and keep your main agent's model. Press `m` in 
 
 | Command or key | Action |
 | --- | --- |
-| `Ctrl+\` | Open the draft menu, reopen a matching run in the current round, or open **Prompts** if the editor is blank. |
+| `Ctrl+\` | Open Quick for a new draft, reopen a matching run in the current round, or open **Prompts** if the editor is blank. |
 | `/refine` | Open the workspace without a shortcut. Type `/refine ` for subcommand suggestions. |
 | `/refine settings` | Open Refine settings. Change editor bindings under **Interface → Keyboard shortcuts**. |
 | `/refine optimize <text>` | Request a rewrite of the supplied text directly. |

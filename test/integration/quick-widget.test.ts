@@ -88,7 +88,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.sent).toEqual([]);
   });
 
-  it.each(["draft", "next run"] as const)("keeps quick %s preferences steady while filtering, switching tabs, and reading", async kind => {
+  it.each(["draft", "next run"] as const)("keeps quick %s requirements steady while filtering and reading", async kind => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const store = new PreferenceStore(h.agentDir, h.context.cwd);
     const long = "Long instruction line.\n".repeat(50) + "End of custom instructions.";
@@ -110,8 +110,8 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     }
     const view = kind === "draft" ? shortcut(h, "ctrl+\\")(h.context) : openQuickRun(h);
     if (kind === "next run") await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
-    else expect(screen()).toContain("Preferences");
-    input("p");
+    else expect(screen()).toContain("Result Notes");
+    input(kind === "draft" ? "r" : "p");
     await vi.waitFor(() => expect(screen()).toContain("Dock choice A"));
     expect(lines()).toHaveLength(16);
 
@@ -133,11 +133,13 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(screen()).toContain("Dock choice A");
     expect(screen()).toContain("Dock choice B");
     expect(screen()).not.toContain("End of custom instructions.");
-    input("\x1b[C");
-    expect(screen()).toContain("Inherit");
-    expect(lines()).toHaveLength(compact);
-    input("\x1b[D");
-    expect(lines()).toHaveLength(compact);
+    if (kind === "next run") {
+      input("\x1b[C");
+      expect(screen()).toContain("Inherit");
+      expect(lines()).toHaveLength(compact);
+      input("\x1b[D");
+      expect(lines()).toHaveLength(compact);
+    }
     expect(screen()).toContain("Search: Dock choice");
     input("\x1b[H");
     input(" ");
@@ -145,13 +147,13 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(lines()).toHaveLength(compact);
     input("\x1b[B");
     expect(lines()).toHaveLength(compact);
-    input("v");
-    expect(lines()).toHaveLength(compact);
     if (kind === "draft") {
+      input("\x1b"); input("v");
+      expect(lines()).toHaveLength(compact);
       expect(screen()).toContain("Full requirements");
       input("\x1b[F");
       expect(screen()).toContain("End of custom instructions.");
-      input("\x1b");
+      input("\x1b"); input("r");
       expect(screen()).toContain("Search: Dock choice");
     }
 
@@ -167,7 +169,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     tui.renderNow();
     expect(lines().length).toBeLessThanOrEqual(5);
     input("\x1b");
-    if (kind === "draft") expect(screen()).toContain("Preferences · Dock choice A");
+    if (kind === "draft") expect(screen()).toContain("Enter Refine");
     else expect(screen()).toContain("Refine");
     input("\x1b");
     await view;
@@ -176,22 +178,19 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.sent).toEqual([]);
   });
 
-  it.each([false, true])("keeps the submitting frame through the first run (checklist=%s)", async checklist => {
+  it("keeps the draft frame through the first run", async () => {
     const h = await makeHarness({ widgetHost: true, renderer: { mode, theme: "dark" } });
     const { input, terminal, tui } = h.renderer!;
     const result = deferred<ReturnType<typeof refinement>>();
     h.complete.mockReturnValueOnce(result.promise);
     const lines = () => h.widgetLines(terminal.columns).map(stripTerminalSequences);
     const view = shortcut(h, "ctrl+\\")(h.context);
-    expect(lines()).toHaveLength(9);
-    if (checklist) {
-      input("p");
-      await vi.waitFor(() => expect(lines().join("\n")).toContain("Domain Terminology"));
-      expect(lines()).toHaveLength(16);
-    }
+    await vi.waitFor(() => expect(lines().join("\n")).toContain("Domain Terminology"));
+    const draftHeight = lines().length;
+    expect(draftHeight).toBeLessThan(16);
     input("\r");
     await vi.waitFor(() => expect(lines().join("\n")).toContain("Refining"));
-    expect(lines()).toHaveLength(checklist ? 16 : 9);
+    expect(lines()).toHaveLength(draftHeight);
     result.resolve(refinement("First result"));
     await vi.waitFor(() => expect(lines().join("\n")).toContain("First result"));
     expect(lines()).toHaveLength(16);
@@ -330,15 +329,16 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
       tui.renderNow();
       return (tui.mode === "fullscreen" ? tui.getScreenLines() : tui.captureRenderState().previousLines).map(stripTerminalSequences).join("\n");
     };
-    input("p");
-    await vi.waitFor(() => expect(lines().join("\n")).toContain("Domain Terminology"));
+    input("r");
+    await vi.waitFor(() => expect(lines().join("\n")).toContain("Captured wording"));
     input("/"); input("Captured wording"); input("\r"); input(" "); input("\x1b");
-    expect(lines().join("\n")).toContain("Preferences · Captured wording");
-    input("\x1b[A"); input("\r");
+    expect(lines().join("\n")).toMatch(/Requirements +1 saved/);
+    const height = lines().length;
+    input("\r");
     await vi.waitFor(() => expect(lines().join("\n")).toContain("Preferences: Captured wording"));
     await store.save("global", { name: "Renamed wording", body: "A later version." }, pref);
     expect(lines().join("\n")).toContain("w Workspace");
-    expect(lines()).toHaveLength(9);
+    expect(lines()).toHaveLength(height);
     const anchor = tui.getFocusedComponent();
     input("w");
     expect(screen()).toMatch(/Prompts +Settings/);
@@ -349,7 +349,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     input("\x1b"); input("\x1b"); input("\x1b");
     expect(tui.getFocusedComponent()).toBe(anchor);
     expect(lines().join("\n")).toContain("Preferences: Captured wording");
-    expect(lines()).toHaveLength(9);
+    expect(lines()).toHaveLength(height);
     expect(h.complete.mock.calls[0]?.[2].signal?.aborted).toBe(false);
 
     input("w");

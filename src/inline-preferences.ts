@@ -13,6 +13,8 @@ import { preferenceListGrouping, preferenceRankingWarning, rankPreferenceChoices
 export interface InlinePreferenceTarget {
   selected: SelectedPreference[];
   save?(selected: SelectedPreference[]): string | undefined;
+  include?(entry: RevisionPreference): boolean;
+  title?: string;
 }
 interface Document { text: string; scroll: number; renderedScroll?: number; width?: number; lines?: string[] }
 interface Position { search: Input; searching: boolean; key?: string; index: number; top: number; direction?: number; reading?: boolean; document?: Document }
@@ -38,7 +40,7 @@ export class InlinePreferences {
     if (position) { if (value) position.document = value; position.reading = !!value; }
   }
   private viewport = 1;
-  private cache?: { selected: SelectedPreference[]; query: string; library: PreferenceLibrary; entries: RevisionPreference[] };
+  private cache?: { selected: SelectedPreference[]; include?: InlinePreferenceTarget["include"]; query: string; library: PreferenceLibrary; entries: RevisionPreference[] };
   private previewCache?: { width: number; body: string; description: string; bodyLines: string[]; descriptionLines: string[] };
 
   constructor(private readonly repository: PreferenceRepository,
@@ -48,11 +50,9 @@ export class InlinePreferences {
 
   available(id: number): boolean { return !this.disposed && !!this.target(id)?.save; }
   /** Unfiltered preview demand; no I/O, target/focus changes or selection movement. */
-  preferredHeight(id: number): number {
-    if (!this.loaded) return 7;
-    const selected = this.target(id)?.selected ?? [];
-    const entries = [...this.library.entries, ...selected.filter((entry) =>
-      !this.library.entries.some((source) => preferenceKey(source) === preferenceKey(entry)))];
+  preferredHeight(id: number, pendingHeight = 7): number {
+    if (!this.loaded) return pendingHeight;
+    const entries = this.candidates(this.target(id));
     const groups = preferenceListGrouping(entries, this.library.usage, !!this.options.simple);
     const warningRows = Number(!!(Object.keys(this.library.errors).length || this.rankingWarning));
     return Math.min(7, 1 + warningRows + Math.max(1, entries.length + groups.count));
@@ -62,13 +62,13 @@ export class InlinePreferences {
   get highlightedEntry(): RevisionPreference | undefined {
     const position = this.id === undefined ? undefined : this.positions.get(this.id);
     const target = this.id === undefined ? undefined : this.target(this.id);
-    return position && target && this.highlighted(target.selected, position);
+    return position && target && this.highlighted(target, position);
   }
   set focused(value: boolean) { this.hostFocused = value; this.updateFocus(); }
   private updateFocus(): void {
     for (const [id, position] of this.positions) position.search.focused = this.hostFocused && this.active && id === this.id && position.searching && !this.document;
   }
-  setTarget(id: number | undefined, active: boolean): void {
+  setTarget(id: number | undefined, active: boolean): Promise<void> | undefined {
     if (this.disposed) return;
     if (id !== this.id) this.notice = "";
     this.id = id; this.active = active;
@@ -77,7 +77,7 @@ export class InlinePreferences {
       this.positions.set(id, { search: new Input({ prompt: "Search: " }), searching: false, index: 0, top: 0 });
     }
     this.updateFocus();
-    if (id !== undefined && !this.loaded && !this.progress.active) void this.refresh();
+    if (id !== undefined && !this.loaded && !this.progress.active) return this.refresh();
   }
   dispose(): void {
     this.disposed = true; this.focused = false; this.epoch++;
@@ -117,21 +117,27 @@ export class InlinePreferences {
       }
     }
   }
-  private entries(selected: SelectedPreference[], position: Position): RevisionPreference[] {
-    const query = position.search.getValue();
-    // One bounded value snapshot: controller reads are detached, not stable references.
-    if (this.cache && this.cache.query === query && this.cache.library === this.library && isDeepStrictEqual(this.cache.selected, selected)) return this.cache.entries;
+  private candidates(target?: InlinePreferenceTarget): RevisionPreference[] {
+    const selected = target?.selected ?? [];
     const libraryEntries = this.library.entries;
     const keys = new Set(libraryEntries.map(preferenceKey));
     const snapshots = new Map(selected.map((entry) => [preferenceKey(entry), entry]));
     const candidates = [...libraryEntries.map((entry) => snapshots.get(preferenceKey(entry)) ?? entry),
       ...selected.filter((entry) => !keys.has(preferenceKey(entry)))];
-    const entries = rankPreferenceChoices(searchPreferences(candidates, query), this.library.usage);
-    this.cache = { selected: structuredClone(selected), query, library: this.library, entries };
+    return target?.include ? candidates.filter(target.include) : candidates;
+  }
+  private entries(target: InlinePreferenceTarget, position: Position): RevisionPreference[] {
+    const { selected, include } = target;
+    const query = position.search.getValue();
+    // One bounded value snapshot: controller reads are detached, not stable references.
+    if (this.cache && this.cache.query === query && this.cache.include === include && this.cache.library === this.library && isDeepStrictEqual(this.cache.selected, selected)) return this.cache.entries;
+    const entries = rankPreferenceChoices(searchPreferences(this.candidates(target), query), this.library.usage);
+    this.cache = { selected: structuredClone(selected), include, query, library: this.library, entries };
     return entries;
   }
-  private highlighted(selected: SelectedPreference[], position: Position): RevisionPreference | undefined {
-    const entries = this.entries(selected, position);
+  private highlighted(target: InlinePreferenceTarget, position: Position): RevisionPreference | undefined {
+    const entries = this.entries(target, position);
+    if (!this.loaded && target.include) return undefined;
     const index = entries.findIndex((entry) => preferenceKey(entry) === position.key);
     position.index = index >= 0 ? index : Math.max(0, Math.min(position.index, entries.length - 1));
     const entry = entries[position.index];
@@ -175,7 +181,7 @@ export class InlinePreferences {
     const position = this.positions.get(this.id);
     const target = this.target(this.id);
     if (!position || !target?.save) return;
-    const entries = this.entries(target.selected, position);
+    const entries = this.entries(target, position);
     const index = entries.findIndex((item) => preferenceKey(item) === key);
     const entry = entries[index];
     if (!entry) return;
@@ -206,12 +212,12 @@ export class InlinePreferences {
     else if (key === "p" && this.options.manage !== false) return "manage";
     else if (this.keys.matches(data, "tui.input.submit")) return "submit";
     else if (key === "/") position.searching = true;
-    else if (key === "c") this.notice = target.save([]) ?? "";
+    else if (key === "c") this.notice = target.save(target.include ? target.selected.filter((entry) => !target.include!(entry)) : []) ?? "";
     else {
-      const entry = this.highlighted(target.selected, position);
-      const entries = this.entries(target.selected, position);
+      const entry = this.highlighted(target, position);
+      const entries = this.entries(target, position);
       const delta = key === "up" ? -1 : key === "down" ? 1 : key === "pageup" ? -this.viewport : key === "pagedown" ? this.viewport : 0;
-      if (delta || key === "home" || key === "end") {
+      if ((this.loaded || !target.include) && (delta || key === "home" || key === "end")) {
         position.direction = key === "home" ? -1 : key === "end" ? 1 : Math.sign(delta);
         position.index = key === "home" ? 0 : key === "end" ? Math.max(0, entries.length - 1)
           : (key === "up" || key === "down") && entries.length ? (position.index + delta + entries.length) % entries.length
@@ -249,7 +255,7 @@ export class InlinePreferences {
   renderDescription(width: number, height: number, showName = true): string[] {
     if (this.disposed || !this.active || width < 1 || height < (showName ? 2 : 1) || this.id === undefined) return [];
     const target = this.target(this.id), position = this.positions.get(this.id);
-    const entry = target && position && this.highlighted(target.selected, position);
+    const entry = target && position && this.highlighted(target, position);
     if (!entry?.metadata?.description) return [];
     const heading = showName ? [truncateToWidth(this.theme.fg("text", this.theme.bold(sanitizeTerminalText(entry.name))), width, "…")] : [];
     const lines = wrapTextWithAnsi(sanitizeTerminalText(entry.metadata.kind === "result" ? RESULT_NOTE_HINT : entry.metadata.description), width);
@@ -262,7 +268,7 @@ export class InlinePreferences {
   renderPreview(width: number, height: number): string[] {
     if (this.disposed || !this.active || width < 1 || height < 1 || this.id === undefined) return [];
     const target = this.target(this.id), position = this.positions.get(this.id);
-    const entry = target && position && this.highlighted(target.selected, position);
+    const entry = target && position && this.highlighted(target, position);
     if (!entry) return [];
     const description = entry.metadata?.kind === "result" ? RESULT_NOTE_HINT + " " + entry.metadata.description : entry.metadata?.description ?? "";
     if (!this.previewCache || this.previewCache.width !== width || this.previewCache.body !== entry.body || this.previewCache.description !== description) {
@@ -301,11 +307,12 @@ export class InlinePreferences {
     const clean = sanitizeTerminalText;
     const muted = (text: string) => this.theme.fg("muted", clean(text));
     const { simple } = this.options;
-    const heading = simple ? muted("Preferences · ")
+    const heading = simple ? muted(`${target.title ?? "Preferences"} · `)
       : this.theme.fg("text", this.theme.bold(`${this.active ? "› " : ""}Preferences`)) + muted(" · ");
     const initialLoad = !this.loaded && this.progress.active;
     const showLoading = this.loaded ? this.progress.visible : initialLoad && target.selected.length > 0;
-    const selectionCount = truncateToWidth(heading + muted(`${target.selected.length} selected${showLoading ? " · Loading…" : ""}`), width, "…");
+    const selectedCount = target.include ? target.selected.filter(target.include).length : target.selected.length;
+    const selectionCount = truncateToWidth(heading + muted(`${selectedCount} selected${showLoading ? " · Loading…" : ""}`), width, "…");
     const result = simple && (height === 1 || this.document) ? [] : [selectionCount];
     const errors = [...new Set(Object.values(this.library.errors))];
     const warning = showWarning
@@ -325,10 +332,10 @@ export class InlinePreferences {
         this.theme.fg("text", clean(position.search.getValue()).replace(/\n/g, " "));
       result.push(truncateToWidth(line, width, "…"));
     }
-    const entry = this.highlighted(target.selected, position);
-    const entries = this.entries(target.selected, position);
+    const entry = this.highlighted(target, position);
+    const entries = this.entries(target, position);
     if (!entry) {
-      if (result.length < height) result.push(muted(initialLoad ? "Loading preferences…" : position.search.getValue() ? "No matches · / Search" : errors.length ? "Selected snapshots remain available." : this.options.manage === false ? "No preferences available." : "No preferences · p More"));
+      if (result.length < height) result.push(muted(initialLoad ? "Loading preferences…" : position.search.getValue() ? "No matches · / Search" : target.title ? `No ${target.title.toLowerCase()} available.` : errors.length ? "Selected snapshots remain available." : this.options.manage === false ? "No preferences available." : "No preferences · p More"));
       return result;
     }
     const available = height - result.length;
