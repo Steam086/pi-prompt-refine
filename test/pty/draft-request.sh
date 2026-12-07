@@ -57,7 +57,8 @@ key -l "$original"
 key C-\\
 wait_for '› [ ] Domain Terminology'
 wait_for 'Offline writer · medium · m Model'
-wait_for 't · r Saved requirements'
+wait_for 's Select'
+wait_for 't Edit · r Saved'
 wait_for 'Enter Refine · Space Toggle · ↑↓ Move'
 wait_for 'Esc Cancel · w Workspace · ? Help'
 if screen | rg -q 'Enter Select|p Preferences'; then exit 1; fi

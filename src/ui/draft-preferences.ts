@@ -71,18 +71,14 @@ function heading(info: ReturnType<DraftRequestOptions["model"]>, width: number, 
     + " ".repeat(width - visibleWidth(title + model)) + model;
 }
 
-function statusRow(label: string, value: string, key: string, width: number, theme: Theme, secondary?: KeyHint): string {
+function statusRow(label: string, value: string, primary: KeyHint, width: number, theme: Theme, secondary?: KeyHint): string {
   const labelWidth = width >= 24 ? 14 : visibleWidth(label) + 1;
   const room = width - labelWidth - 1;
   if (room <= 1) return theme.fg("muted", truncateToWidth(label, width, "…"));
-  let hints = theme.fg("dim", key);
-  if (secondary) {
-    const separator = theme.fg("dim", " · ");
-    const full = separator + formatKeyHint(secondary, theme);
-    const compact = separator + theme.fg("dim", secondary[0]);
-    const hintRoom = room - visibleWidth(hints) - Math.min(12, visibleWidth(value || "None"));
-    hints += visibleWidth(full) <= hintRoom ? full : visibleWidth(compact) <= hintRoom ? compact : "";
-  }
+  const full = formatKeyHint(primary, theme) + (secondary ? theme.fg("dim", " · ") + formatKeyHint(secondary, theme) : "");
+  const compact = theme.fg("dim", secondary ? `${primary[0]} · ${secondary[0]}` : primary[0]);
+  const hintRoom = room - Math.min(12, visibleWidth(value || "None"));
+  const hints = visibleWidth(full) <= hintRoom ? full : visibleWidth(compact) <= hintRoom ? compact : theme.fg("dim", primary[0]);
   const text = theme.fg(value ? "text" : "dim", truncateToWidth(value || "None", room - visibleWidth(hints), "…"));
   return theme.fg("muted", label.padEnd(labelWidth)) + text
     + " ".repeat(width - labelWidth - visibleWidth(text + hints)) + hints;
@@ -172,8 +168,8 @@ export function mountDraftRequest({ initial, repository, tui, theme, keys, place
     const prefix = [
       ...(summaryRoom >= 1 ? [heading(model(), cols, theme, focused)] : []),
       ...divider,
-      ...(summaryRoom >= 3 ? [statusRow("Skill", singleLine(skill() ?? ""), SKILL[0], cols, theme)] : []),
-      ...(summaryRoom >= 2 ? [statusRow("Requirements", requirementSummary, TEMPORARY[0], cols, theme, SAVED_REQUIREMENTS)] : []),
+      ...(summaryRoom >= 3 ? [statusRow("Skill", singleLine(skill() ?? ""), [SKILL[0], "Select"], cols, theme)] : []),
+      ...(summaryRoom >= 2 ? [statusRow("Requirements", requirementSummary, [TEMPORARY[0], "Edit"], cols, theme, [SAVED_REQUIREMENTS[0], "Saved"])] : []),
       ...(summaryRoom >= 6 ? [""] : []),
       ...(showWarning ? [warning(cols)] : []),
     ];

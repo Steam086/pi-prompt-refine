@@ -23,11 +23,11 @@ describe("Preferences for the editor's current draft", () => {
     expect(h.editorHintLines()).toEqual([]);
     expect(h.complete).not.toHaveBeenCalled();
     const view = direct(h.context);
-    const screen = () => h.panelLines().join("\n");
+    const screen = () => h.panelLines().map(stripTerminalSequences).join("\n");
     await vi.waitFor(() => expect(screen()).toContain("› [ ] Domain Terminology"));
     expect(screen()).toMatch(/● Refine +Fake Chat · off · m Model/);
-    expect(screen()).toMatch(/Skill +None +s/);
-    expect(screen()).toMatch(/Requirements +None +t · r Saved requirements/);
+    expect(screen()).toMatch(/Skill +None +s Select +│/);
+    expect(screen()).toMatch(/Requirements +None +t Edit · r Saved +│/);
     expect(screen()).toContain("Enter Refine · Space Toggle · ↑↓ Move");
     expect(screen()).toContain("Esc Cancel · w Workspace · ? Help");
     expect(screen()).not.toMatch(/Enter Select|Refine draft|Defaults|\[x\]/);
@@ -62,7 +62,7 @@ describe("Preferences for the editor's current draft", () => {
     expect(screen()).not.toContain("Cancel this text");
     expect(h.complete).not.toHaveBeenCalled();
     press(esc);
-    expect(screen()).toMatch(/Requirements +Tighten the wording\..*… +t · r +│/);
+    expect(screen()).toMatch(/Requirements +Tighten.*… +t Edit · r Saved +│/);
     expect(screen()).toContain("› [x] What Changed");
     press(enter);
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(1));
@@ -167,7 +167,7 @@ describe("Preferences for the editor's current draft", () => {
         const dividers = inside.filter((_, i) => /^─+$/u.test(body[i]!));
         if (rows >= 30) {
           const notes = body.findIndex(line => line.startsWith("Result Notes"));
-          expect(body.slice(notes - 2, notes)).toEqual([expect.stringMatching(/^Requirements .*t · r Saved requirements$/), ""]);
+          expect(body.slice(notes - 2, notes)).toEqual([expect.stringMatching(/^Requirements .*t Edit · r Saved$/), ""]);
           expect(dividers).toEqual([inside[1], inside.at(-3)]);
           expect(dividers[1]).toBe(dividers[0]);
         } else expect(dividers).toHaveLength(0);
@@ -242,13 +242,13 @@ describe("Preferences for the editor's current draft", () => {
       const header = plain.find(line => line.includes("● Refine"));
       expect(requirements).toMatch(/Requirements +保留.*… +t/);
       expect(header).toContain("…");
-      if (width >= 75) {
-        expect(requirements).toContain("t · r Saved requirements");
-        expect(header).toMatch(/模型 .*… · medium · m Model/);
-      } else if (width >= 36) {
+      if (width >= 47) {
+        expect(requirements).toMatch(/t Edit · r Saved\s*(?:│)?$/u);
+        if (width >= 75) expect(header).toMatch(/模型 .*… · medium · m Model/);
+        else expect(header).toMatch(/ · m(?: Model)?\s*(?:│)?$/u);
+      } else if (width === 36) {
         expect(requirements).toMatch(/t · r\s*(?:│)?$/u);
-        expect(header).toMatch(/ · m(?: Model)?\s*(?:│)?$/u);
-        if (width === 36) expect(header).not.toContain("m Model");
+        expect(header).toMatch(/ · m\s*$/u);
       } else {
         expect(requirements).toMatch(/t\s*$/u);
         expect(header).not.toContain(" · m");
