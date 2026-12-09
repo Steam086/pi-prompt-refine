@@ -6,7 +6,7 @@ import { selectTaskOriginal, taskGroups, type TaskDisplayRecord } from "./histor
 import { runId, taskId } from "./app/operation-contract.js";
 import type { HistoryStorageStatus } from "./history-store.js";
 import { compactFocusHeading, fittingHints, focusHeading, panelConfirmation, panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
-import { confirmationKeyHints, fittingKeyHints, passiveHeaderHints, type KeyHint } from "./key-hints.js";
+import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, confirmationKeyHints, fittingKeyHints, hintSeparator, passiveHeaderHints, type KeyHint } from "./key-hints.js";
 import { sanitizeTerminalText } from "./presentation.js";
 import { selectionRange } from "./selection-window.js";
 import type { InlinePreferences } from "./inline-preferences.js";
@@ -668,7 +668,7 @@ export class TaskPanel {
     const highlight = (line: string) => active
       ? this.theme.bg("selectedBg", line + " ".repeat(Math.max(0, leftWidth - visibleWidth(line)))) : line;
     if (row.original) {
-      const status = record.status === "unsent" ? `○ Unsent ·${record.input.preferences?.length ? ` P:${record.input.preferences.length} ·` : ""}` : "▾";
+      const status = record.status === "unsent" ? `◦ Unsent ·${record.input.preferences?.length ? ` P:${record.input.preferences.length} ·` : ""}` : "▾";
       const prefix = `${marker}${inset}${status} `;
       const draft = sanitizeTerminalText(record.input.draft).replace(/\s+/g, " ").trim() || "Empty prompt";
       const room = Math.max(0, leftWidth - visibleWidth(prefix));
@@ -789,11 +789,11 @@ export class TaskPanel {
       ? (actionWidth >= 24 ? "Back to draft" : "Back") : this.actions.returnToQuick ? "Back" : "Close"];
     // Reading the original does not change the action target. Name the result
     // explicitly here, even when the selected result itself is off screen.
-    const editorHint = other && run ? layout.innerWidth < 42 ? `#${run.id}` : `#${run.id} to editor`
-      : this.inspecting ? layout.innerWidth < 60 ? "Editor" : this.original ? "Result to editor" : "To editor"
-      : "Editor only";
+    const editorHint = other && run ? layout.innerWidth < 42 ? `#${run.id}` : `Accept #${run.id}`
+      : this.inspecting ? layout.innerWidth < 60 ? "Accept" : this.original ? "Accept result" : "Accept"
+      : "Accept";
     const editorAction: KeyHint = ["a", editorHint];
-    const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [key === "Enter" ? "↵" : key, label]);
+    const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [compactKey(key, true), label]);
     const hasPromptRows = !!editorDraft || prompts > 0 || (earlierCount > 0 && this.earlierExpanded);
     const split = hasPromptRows && !this.inspecting && !this.retainedEarlier && actionWidth >= 72 && (!editorDraft || layout.bodyHeight >= 2);
     const showEmpty = passiveHints && !editorDraft && !prompts && (split || !this.reading);
@@ -820,16 +820,17 @@ export class TaskPanel {
       const compactBack: KeyHint = actionWidth < 9 || stop && actionWidth < 36 || showEmpty && !newDraftInBody && actionWidth < 16
         ? ["Esc", ""] : back;
       const compactPrimary: KeyHint[] = showEmpty && !newDraftInBody && actionWidth < 16 && this.actions.editOriginal
-        ? [["n", actionWidth < 11 ? "" : "New"], ...compact(primary.filter(([key]) => key !== "n"))] : compact(primary);
+        ? [["n", actionWidth < 11 ? "" : "New"], ...compact(primary.filter(([key]) => key !== "n"))]
+        : compact(primary).map(([key, label]) => stop && actionWidth < 36 && key === "↵" ? [key, ""] : [key, label]);
       const draftFocus: KeyHint = ["Tab", this.reading ? "Select" : "Read"];
       const tabsHint: KeyHint = ["←→", "Tabs"];
       footer = editorDraftFocused && actionWidth < 54
         ? fittingKeyHints([["Esc", actionWidth >= 23 ? "Back" : ""],
           ["↵", actionWidth >= 40 ? action : actionWidth >= 14 ? "Continue" : ""], ["Tab", actionWidth >= 34 ? draftFocus[1] : ""],
-          ...arrows, ...create, ["?", "Help"], tabsHint, ...preferences, ...storage], actionWidth, this.theme, actionWidth < 30 ? " " : " · ")
+          ...arrows, ...create, ["?", "Help"], tabsHint, ...preferences, ...storage], actionWidth, this.theme, hintSeparator(actionWidth < COMPACT_SEPARATOR_WIDTH))
         : passiveHeaderHints(
           [back, ...primary, ...(editorDraftFocused ? [draftFocus] : []), ...create, ["?", "Help"], ...focus, ...arrows, ...usageHint, ...preferences, ...storage, tabsHint],
-          [compactBack, ...compactPrimary, ...create, ["?", "Help"],
+          [compactBack, ...compactPrimary, ...create, ["?", actionWidth < 40 && compactPrimary.filter(([, label]) => label).length >= 2 ? "" : "Help"],
             ["←→", actionWidth < 34 ? "" : "Tabs"], ...focus, ...arrows, ...usageHint, ...preferences, ...storage], actionWidth, this.theme);
     } else {
       const primary: KeyHint[] = !selected ? [["n", "New"]] : [
@@ -850,7 +851,7 @@ export class TaskPanel {
       if (this.inspecting && selected && run?.candidate) {
         secondary.push(["e", "Edit result"], ...(!restored ? [["f", "Revise"] as const] : []));
       }
-      const actions = actionWidth < 60 ? compact(primary) : primary;
+      const actions = actionWidth < COMPACT_HINT_WIDTH ? compact(primary) : primary;
       const readingAction: KeyHint[] = other
         ? [["Tab", actionWidth < 64 ? "Switch" : "Switch target"]]
         : previewDetails ? [["o", this.original ? "Result" : actionWidth < 60 ? "Ref" : "Reference"]] : [];
@@ -860,17 +861,18 @@ export class TaskPanel {
         : [...readingAction, ...(this.inspecting && run?.candidate && selected!.records.some(record => record.id !== run.id && record.candidate)
           ? [["c", "Compare"] as const] : [])];
       const narrow = actionWidth < 34 && !!run?.candidate && this.inspecting;
+      const compactInspect = !other && actionWidth < 48;
       const core: KeyHint[] = other
         ? [narrow ? ["Esc", ""] : back, editorAction, ...(narrow ? [["Tab", ""] as const] : view), ...usageHint]
         : narrow ? [["Esc", ""], editorAction, ...(previewDetails ? [["o", ""] as const] : [])]
-        : [back, ...actions.slice(0, 1), ...view, ...usageHint];
+        : [back, ...actions.slice(0, 1), ...view, ...(compactInspect ? [] : usageHint)];
       const help: KeyHint = ["?", actionWidth < 56 && this.inspecting ? "" : "Help"];
       const remaining = actions.filter(([key]) => !core.some(([shown]) => key === shown));
       const contextual = restored && this.inspecting ? remaining.filter(([key]) => key === "i") : [];
       const scroll: KeyHint[] = this.inspecting ? [["↑↓", previewDetails && this.original ? "Scroll reference" : "Scroll result"]] : [];
       if (other) secondary.unshift(["c", "Next comparison"]);
-      footer = fittingKeyHints([...core, ...contextual, help, ...scroll, ...secondary, ...remaining.filter((hint) => !contextual.includes(hint))],
-        actionWidth, this.theme, actionWidth < 60 ? " " : " · ");
+      footer = fittingKeyHints([...core, ...contextual, help, ...(compactInspect ? usageHint : []), ...scroll, ...secondary, ...remaining.filter((hint) => !contextual.includes(hint))],
+        actionWidth, this.theme, hintSeparator(actionWidth < COMPACT_SEPARATOR_WIDTH));
     }
     const title = this.inspecting ? (other ? "Compare results" : "Prompt details") : "Refine";
     const feedback = this.notice ? this.theme.fg(this.noticeColor, sanitizeTerminalText(this.notice)) : "";

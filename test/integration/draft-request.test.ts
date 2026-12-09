@@ -43,7 +43,7 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   const view = open(h, "alt+r");
   expect([...h.shortcuts.keys()]).toEqual(["alt+r"]);
   expect(frame(h)).toContain("Fake Chat · low");
-  expect(frame(h)).toContain("Result Notes");
+  expect(frame(h)).toContain("Result notes");
   await vi.waitFor(() => expect(frame(h)).toContain("[ ] Review Points"));
   press("/", "Review Points", enter, " ");
   const checked = frame(h);
@@ -69,7 +69,7 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   expect(frame(h)).toMatch(/Prompt list.*│.*Original prompt/);
   expect(frame(h)).toMatch(/Check the cache.* · In Pi editor/);
   expect(frame(h)).toContain(`│ ${draft}`);
-  expect(frame(h)).toContain("Esc Back to draft · Enter Continue draft · Tab Read · n New draft");
+  expect(frame(h)).toContain("Enter Continue draft · Tab Read · n New draft · p Preferences · b Storage · Esc Back to draft");
   expect(frame(h)).not.toMatch(/No current prompts\.|Unsent/);
   press(enter);
   expect(frame(h)).toBe(stagedMenu);
@@ -100,7 +100,7 @@ it("uses the configured Refine key to stage model and Preferences, without creat
   h.setEditorText("Another draft");
   const another = open(h, "alt+r");
   expect(frame(h)).toContain("Fake Chat · low");
-  expect(frame(h)).toContain("Result Notes");
+  expect(frame(h)).toContain("Result notes");
   press("w");
   expect(frame(h)).toContain("1 prompt · 1 run");
   expect(frame(h)).toContain("Another draft · In Pi editor");

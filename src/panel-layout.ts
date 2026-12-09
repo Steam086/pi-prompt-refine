@@ -32,6 +32,13 @@ export type PanelLayoutProvider = (width: number) => PanelLayout;
 export const WORKSPACE_PAGES = ["Prompts", "Settings"] as const;
 export type WorkspacePage = typeof WORKSPACE_PAGES[number];
 
+export function childTitle(parent: string, title: string, maxWidth: number, theme: Pick<Theme, "fg" | "bold">): string {
+  const prefix = `${parent} · `;
+  return visibleWidth(prefix + title) <= maxWidth
+    ? theme.fg("muted", prefix) + theme.fg("text", theme.bold(title))
+    : theme.fg("text", theme.bold(title));
+}
+
 export function focusLabel(theme: Theme, width: number, label: string, active: boolean): string {
   const text = stripVTControlCharacters(truncateToWidth(active ? `› ${label}` : label, width, width > 2 ? "…" : ""));
   return active ? theme.bg("selectedBg", theme.fg("text", theme.bold(text))) : theme.fg("muted", text);

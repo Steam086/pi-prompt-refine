@@ -118,15 +118,15 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
       const highlightedModel = (key = list?.getSelectedItem()?.value): Model<Api> | undefined =>
         available.find((candidate) => displayModel(modelRef(candidate)) === key);
       const statusFor = (model: Model<Api> | undefined): string => {
-        if (!model) return "Thinking level: no model selected";
+        if (!model) return "Thinking: no model selected";
         const levels = getSupportedThinkingLevels(model);
-        if (levels.length === 1 && levels[0] === "off") return "Thinking level: not supported by this model";
+        if (levels.length === 1 && levels[0] === "off") return "Thinking: not supported by this model";
         const override = thinkingOverride(model);
         const level = effectiveThinkingLevel(model, override, sessionThinking);
-        if (draft) return `Thinking level: ${level}`;
+        if (draft) return `Thinking: ${level}`;
         const source = !thinkingEdits.has(modelKey(model)) && (remembered(model) ?? savedThinking[modelKey(model)]) !== undefined
           ? "Last used for this model" : thinkingSource(override, sessionThinking);
-        return `Thinking level: ${level} · ${source}`;
+        return `Thinking: ${level} · ${source}`;
       };
       const rebuild = () => {
         const previous = list?.getSelectedItem()?.value;
@@ -163,7 +163,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
               const runs = retained.filter((record) => displayModel(record.input.model) === item.value);
               const running = runs.find((record) => record.status === "generating" || record.status === "queued");
               const latest = running ?? runs.at(-1);
-              const status = latest ? ({ generating: "Running", queued: "Queued", generated: "Done", error: "Failed", cancelled: "Cancelled", interrupted: "Interrupted", unsent: "Unsent" })[latest.status] : "";
+              const status = latest ? ({ generating: "Refining", queued: "Queued", generated: "Ready", error: "Failed", cancelled: "Cancelled", interrupted: "Interrupted", unsent: "Unsent" })[latest.status] : "";
               const favorite = favorites.some((model) => displayModel(model) === item.value);
               return { ...item, runStatus: status, priorityLabel: recent.includes(item.value) ? "Recent" : favorite ? "Favorite" : undefined };
             }),

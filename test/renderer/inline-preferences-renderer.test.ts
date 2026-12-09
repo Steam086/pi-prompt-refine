@@ -55,7 +55,7 @@ describe.each(["regular", "fullscreen"] as const)("inline preference rendering (
       tui.start(); render(); await Promise.resolve();
       const initial = render();
       const plain = initial.map(stripVTControlCharacters);
-      const selectedAt = plain.findIndex((line) => line.includes("○ Unsent · Current 中文😀"));
+      const selectedAt = plain.findIndex((line) => line.includes("◦ Unsent · Current 中文😀"));
       expect(initial[selectedAt]).toContain(theme.getBgAnsi("selectedBg"));
       expect(plain.find((line) => line.includes("Prompt list"))?.split(" │ ")[1]).toContain("Original prompt");
       expect(initial.join("\n")).toContain(theme.fg("muted", sanitizeTerminalText(entries[0]!.metadata!.description!)));

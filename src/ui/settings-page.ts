@@ -4,7 +4,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout, type PanelLayoutProvider } from "../panel-layout.js";
 import { discardKeyHints, passiveHeaderHints, type KeyHint } from "../key-hints.js";
 import type { PromptInput } from "../prompt-input.js";
-import { sanitizeTerminalText } from "../presentation.js";
+import { formatCount, sanitizeTerminalText } from "../presentation.js";
 import { DEFAULT_CONFIG, QUICK_PREVIEW_NOTES, type QuickPreviewNotes } from "../config.js";
 import { NUMBER_SETTINGS, numberSettingValue, parseNumberSettingValue, settingsDirty, type ContextSettings, type NumberSettingSpec, type SettingsResult } from "../settings.js";
 import { DelayedProgress } from "./delayed-progress.js";
@@ -219,7 +219,7 @@ export class SettingsPage {
     } else if (enter || key === "ctrl+s") {
       const value = parseNumberSettingValue(input.editor.getExpandedText(), spec);
       if (value === undefined) {
-        editor.error = `Enter ${spec.min}–${spec.max} ${spec.unit}${spec.scale === 1 ? " (whole numbers)" : ""}.`;
+        editor.error = `Enter ${formatCount(spec.min)}–${formatCount(spec.max)} ${spec.unit}${spec.scale === 1 ? " (whole numbers)" : ""}.`;
         editor.preset = undefined;
         this.focused = this.hasFocus;
       } else {
@@ -431,20 +431,20 @@ export class SettingsPage {
     let focusStart = 0;
     let focusEnd = 0;
     let focusedDetail = "";
-    type SettingRow = { index: number; label: string; value: string; note: string; affordance: string; disabled: boolean;
+    type SettingRow = { index: number; label: string; value: string; note: string; disabled: boolean;
       detail?: string; shortLabel?: string; shortValue?: string };
     const entries: (SettingRow | string)[] = [];
-    const add = (index: number, label: string, value: string, note: string, affordance = "", disabled = false,
+    const add = (index: number, label: string, value: string, note: string, disabled = false,
       options: Pick<SettingRow, "detail" | "shortLabel" | "shortValue"> = {}) => {
-      entries.push({ index, label, value: sanitizeTerminalText(value).replaceAll("\n", " "), note, affordance, disabled, ...options });
+      entries.push({ index, label, value: sanitizeTerminalText(value).replaceAll("\n", " "), note, disabled, ...options });
     };
     const enabled = this.selected.enabled ?? this.settingsContextEnabled;
     const addContext = () => {
       const checkbox = (on: boolean) => on ? "[x] On" : "[ ] Off";
       // Inactive children remain editable; their choices take effect when project context is on.
       const projectValue = (value: string, on: boolean) => !enabled && on ? `${value} · inactive` : value;
-      const projectCheckbox = (on: boolean) => !enabled && on ? "On · inactive" : checkbox(on);
-      add(6, "Project context", checkbox(enabled), "Rules, skills and directories", "", false, {
+      const projectCheckbox = (on: boolean) => !enabled && on ? "[x] On · inactive" : checkbox(on);
+      add(6, "Project context", checkbox(enabled), "Rules, skills and directories", false, {
         detail: enabled ? "Controls whether Pi rules, skill metadata and directory listings can go to the optimizer. Does not control conversation history."
           : "No project context is sent to the optimizer. Child settings are kept but not applied. Conversation history is unaffected.",
       });
@@ -452,28 +452,28 @@ export class SettingsPage {
       const ruleValue = mode === "first" && !enabled ? "First only" : instructionLabels[mode];
       const ruleDetail = enabled || mode === "off" ? instructionDescriptions[mode]
         : "Project context is off: no Pi-loaded rules (e.g. AGENTS.md) go to the optimizer.";
-      add(0, "Project instructions", projectValue(ruleValue, mode !== "off"), "AGENTS.md and Pi rules", "›", false, {
+      add(0, "Project instructions", projectValue(ruleValue, mode !== "off"), "AGENTS.md and Pi rules", false, {
         shortLabel: "Rules", shortValue: mode === "first" && enabled ? (innerWidth < 20 ? "First" : "First only") : undefined,
         detail: `${ruleDetail} Main agent unchanged.`,
       });
-      add(1, "Directory tree", projectCheckbox(this.selected.tree), "Default tree without history", "", false, {
+      add(1, "Directory tree", projectCheckbox(this.selected.tree), "Default tree without history", false, {
         shortLabel: "Tree", detail: "Sends the default directory tree to the optimizer only if no history is included. @directory references are separate.",
       });
-      add(2, "Skill metadata", projectCheckbox(this.selected.skills), "Skill names and descriptions", "", false, {
+      add(2, "Skill metadata", projectCheckbox(this.selected.skills), "Skill names and descriptions", false, {
         shortLabel: "Skills", detail: "Includes names and descriptions only; does not run skills.",
       });
       const references = this.selected.referencedDirectories ?? DEFAULT_CONFIG.projectContext.referencedDirectories.enabled;
-      add(7, "Directory references", projectCheckbox(references), "Names from @directory refs", "", false, {
+      add(7, "Directory references", projectCheckbox(references), "Names from @directory refs", false, {
         shortLabel: "Dir refs", detail: "Sends names from @directory references, not file contents. Separate from the default tree.",
       });
     };
     const addOptimizer = () => {
       if (!optimizer) return;
-      add(3, "Default model", optimizer.model, "", "›", false, { shortLabel: "Model",
+      add(3, "Default model", optimizer.model, "", false, { shortLabel: "Model",
         detail: optimizer.model === "Not configured" ? "Choose a model. Refine does not use the main agent's model." : "" });
-      add(4, "Thinking", optimizer.thinking, "", optimizer.thinkingEnabled ? "›" : "", !optimizer.thinkingEnabled,
+      add(4, "Thinking", optimizer.thinking, "", !optimizer.thinkingEnabled,
         { detail: optimizer.thinkingDetail });
-      if (this.actions.editSystemPrompt) add(5, "Optimization prompt", optimizer.prompt ?? "", "Applies next round", "›", false, {
+      if (this.actions.editSystemPrompt) add(5, "Optimization prompt", optimizer.prompt || "Built-in", "Applies next round", false, {
         shortLabel: "Prompt", detail: "Refine's rewrite policy, not the main agent's prompt. Applies next round.",
       });
     };
@@ -484,37 +484,37 @@ export class SettingsPage {
       else if (section.label === "Optimizer") addOptimizer();
       for (const index of section.rows) {
         if (index === shortcutsRow) {
-          add(index, "Keyboard shortcuts", "", "", "›", false, { detail: "Change Refine shortcuts for the Pi editor." });
+          add(index, "Keyboard shortcuts", "Configure", "", false, { shortValue: "Edit", detail: "Change Refine shortcuts for the Pi editor." });
           continue;
         }
         if (index === workspaceSizeRow) {
-          add(index, "Workspace size", this.selected.workspaceSize === "compact" ? "Compact" : "Max", "After reopening Refine", "›", false,
+          add(index, "Workspace size", this.selected.workspaceSize === "compact" ? "Compact" : "Max", "After reopening Refine", false,
             { detail: "Compact uses a smaller workspace window. Reopen Refine after saving. Quick preview is unchanged." });
           continue;
         }
         if (index === quickPreviewNotesRow) {
           const mode = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;
-          add(index, "Quick preview notes", quickPreviewNotesLabels[mode], "Next quick preview opening", "›", false,
+          add(index, "Quick preview notes", quickPreviewNotesLabels[mode], "Next quick preview opening", false,
             { shortLabel: "Quick notes", detail: "Applies next time Quick Preview opens. Hidden in Compact keeps note shortcuts available. Expanded opens results in the taller reader." });
           continue;
         }
         if (index === generateSessionTitleRow) {
           const enabled = this.selected.generateSessionTitle ?? DEFAULT_CONFIG.generateSessionTitle;
-          add(index, "Generate session title", enabled ? "On" : "Off", "Unnamed sessions only", "", false,
+          add(index, "Generate session title", enabled ? "On" : "Off", "Unnamed sessions only", false,
             { shortLabel: "Session title", detail: "Preview a title from the same rewrite. Applied on acceptance only if the session is still unnamed." });
           continue;
         }
         if (index === desktopNotificationsRow) {
-          add(index, "Desktop notifications", this.selected.desktopNotifications ? "On" : "Off", "Rewrite completion only", "", false,
+          add(index, "Desktop notifications", this.selected.desktopNotifications ? "On" : "Off", "Rewrite completion only", false,
             { shortLabel: "Notifications", detail: "Uses OSC 777 to notify on rewrite completion only." });
           continue;
         }
         const spec = NUMBER_SETTINGS[index];
         if (!spec) continue;
         const value = numberSettingValue(this.selected, spec.field) / spec.scale;
-        add(index, spec.label, value === 0 ? "Off" : `${value} ${spec.unit}`, spec.summary ?? "", "›", false, {
+        add(index, spec.label, value === 0 ? "Off" : `${formatCount(value)} ${spec.unit}`, spec.summary ?? "", false, {
           detail: spec.description, shortLabel: spec.shortLabel,
-          shortValue: value !== 0 && spec.shortUnit !== undefined ? `${value}${spec.shortUnit}` : undefined,
+          shortValue: value !== 0 && spec.shortUnit !== undefined ? `${formatCount(value)}${spec.shortUnit}` : undefined,
         });
       }
     }
@@ -522,7 +522,7 @@ export class SettingsPage {
     const tableWidth = Math.min(innerWidth, 108);
     const labelWidth = Math.max(...settings.map(({ label }) => visibleWidth(label)));
     const valueRoom = tableWidth - labelWidth - 4;
-    const widestValue = Math.max(...settings.map(({ value, affordance }) => visibleWidth(value) + (affordance ? 2 : 0)));
+    const widestValue = Math.max(...settings.map(({ value }) => visibleWidth(value)));
     // Leave room for whole descriptions when possible; model IDs never dictate the table width.
     const valueWidth = valueRoom >= 44 ? Math.min(widestValue, 34, valueRoom - 24) : valueRoom;
     const noteRoom = valueRoom - valueWidth - 2;
@@ -530,21 +530,19 @@ export class SettingsPage {
     const pad = (value: string, width: number) => " ".repeat(Math.max(0, width - visibleWidth(value)));
     for (const entry of entries) {
       if (typeof entry === "string") { rows.push(entry); continue; }
-      const { index, label, value, note, affordance, disabled, detail, shortLabel, shortValue = value } = entry;
+      const { index, label, value, note, disabled, detail, shortLabel, shortValue = value } = entry;
       const active = index === this.cursor;
-      const suffix = affordance && tableWidth >= 20 ? ` ${affordance}` : "";
-      const suffixWidth = visibleWidth(suffix);
       let shownLabel = label;
       let shownValue = value;
       let gap = "";
       let description = "";
       if (valueRoom >= 19) {
         gap = pad(label, labelWidth) + "  ";
-        const showNote = note && visibleWidth(note) <= noteRoom && visibleWidth(value) + suffixWidth <= valueWidth;
-        shownValue = clip(value, (showNote ? valueWidth : valueRoom) - suffixWidth);
-        if (showNote) description = pad(shownValue + suffix, valueWidth) + "  " + theme.fg("muted", note);
+        const showNote = note && visibleWidth(note) <= noteRoom && visibleWidth(value) <= valueWidth;
+        shownValue = clip(value, showNote ? valueWidth : valueRoom);
+        if (showNote) description = pad(shownValue, valueWidth) + "  " + theme.fg("muted", note);
       } else {
-        const available = Math.max(0, tableWidth - 2 - suffixWidth);
+        const available = Math.max(0, tableWidth - 2);
         const fits = (name: string, val: string) => visibleWidth(name) + (val ? 2 + visibleWidth(val) : 0) <= available;
         if (!fits(label, value)) {
           if (fits(label, shortValue)) shownValue = shortValue;
@@ -566,7 +564,7 @@ export class SettingsPage {
       const marker = active ? theme.fg("accent", tableWidth < 2 ? "›" : "› ") : "  ".slice(0, tableWidth);
       const name = theme.fg(disabled ? "dim" : "text", active ? theme.bold(shownLabel) : shownLabel);
       const current = shownValue ? theme.fg(disabled ? "dim" : active ? "accent" : "muted", shownValue) : "";
-      const row = marker + name + gap + current + (suffix ? theme.fg("muted", suffix) : "") + description;
+      const row = marker + name + gap + current + description;
       if (active) {
         focusStart = rows.length;
         focusedDetail = [shownValue !== value ? value : "", detail ?? note].filter(Boolean).join("\n");

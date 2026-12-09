@@ -296,8 +296,8 @@ describe("three-action preference library", () => {
     expect(heading).toBeGreaterThan(0);
     expect(lines[heading - 1]).toMatch(/Search:.*│ Concise 中文/);
     expect(lines[heading + 1]!.split("│")[0]!.trim()).toBe("Unclassified");
-    expect(lines.at(-1)?.trim()).toBe("Esc Back · ? Keys · Space Toggle · Enter Read · / Search");
-    expect(lines.slice(0, -1).join("\n")).not.toMatch(/Esc Back|\? Keys|Space Toggle|Enter Read|\/ Search/);
+    expect(lines.at(-1)?.trim()).toBe("Space Toggle · Enter Read · / Search · Esc Back · ? Help");
+    expect(lines.slice(0, -1).join("\n")).not.toMatch(/Esc Back|\? Help|Space Toggle|Enter Read|\/ Search/);
     for (const removed of ["Show all selected", "Refresh library", "Save highlighted", "Current actual", "Preview after", "Edit selected for", "Clear search"]) {
       expect(text(f.panel)).not.toContain(removed);
     }
@@ -306,7 +306,7 @@ describe("three-action preference library", () => {
       f.panel.handleInput(key);
       const searching = text(f.panel).split("\n");
       expect(searching[heading + 1]!.split("│")[0]!.trim()).toBe("Unclassified");
-      expect(searching.at(-1)?.trim()).toBe("Esc Back · Enter Browse");
+      expect(searching.at(-1)?.trim()).toBe("Enter Browse · Esc Back");
       expect(f.panel.render(100).join("\n")).toContain(CURSOR_MARKER);
       f.panel.handleInput(key);
       expect(highlightedRow(f.panel)).toContain(a.name);
@@ -347,7 +347,7 @@ describe("three-action preference library", () => {
     expect(text(f.panel)).toContain(b.name);
     f.terminal.rows = 8;
     expect(text(f.panel, 20)).toContain("Delete entry?");
-    expect(text(f.panel, 20)).toMatch(/Esc .*y Delete/);
+    expect(text(f.panel, 20)).toMatch(/y Delete.*Esc/);
     f.terminal.rows = 40;
     f.panel.handleInput("n");
     f.panel.handleInput(enter); expect(text(f.panel)).toContain(b.body);

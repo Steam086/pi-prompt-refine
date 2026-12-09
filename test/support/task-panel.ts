@@ -11,7 +11,7 @@ export function selectedTreeRow(lines: string[], theme: Theme): string | undefin
   const divider = theme.fg("muted", " │ ");
   return lines.find(line => {
     const left = line.split(divider)[0]!;
-    return left.includes(theme.getBgAnsi("selectedBg")) && /(?:[├└]─|[▾▸]|○ Unsent) /.test(stripVTControlCharacters(left));
+    return left.includes(theme.getBgAnsi("selectedBg")) && /(?:[├└]─|[▾▸]|◦ Unsent) /.test(stripVTControlCharacters(left));
   });
 }
 

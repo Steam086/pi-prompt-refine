@@ -85,7 +85,7 @@ describe("original and checklist geometry", () => {
         expect(frame.every((line) => visibleWidth(line) <= width!)).toBe(true);
         const inner = panelLayout(width!, rows!).innerWidth;
         expect(frame.join("\n")).toContain(formatKeyHint(["Esc", inner < 13 ? "" : "Back"], theme));
-        expect(frame.join("\n")).toContain(formatKeyHint([inner < 29 ? "↵" : "Enter", inner < 14 ? "Start" : "Optimize"], theme));
+        expect(frame.join("\n")).toContain(formatKeyHint([inner < 40 ? "↵" : "Enter", inner < 14 ? "Start" : "Optimize"], theme));
       }
       expect(run).not.toHaveBeenCalled();
     } finally { picker.dispose(); }

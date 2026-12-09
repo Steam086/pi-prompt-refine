@@ -47,7 +47,8 @@ describe("short and narrow feedback", () => {
     expect(text(100)).toContain("Background not saved");
     size.rows = 8;
     expect(text(40)).toContain("Background not saved");
-    expect(text(40)).toContain("? Help");
+    expect(text(40)).toContain("a Accept");
+    expect(text(40)).toContain("?");
     panel.handleInput("?");
     let all = "";
     for (let i = 0; i < 40; i++) {
@@ -71,7 +72,7 @@ describe("short and narrow feedback", () => {
     panel.handleInput("\r");
     for (const width of [20, 40, 80, 100]) {
       const output = text(width);
-      const destination = width <= 40 ? "Editor" : "To editor";
+      const destination = "Accept";
       expect(output).toContain(`a ${destination}`);
       if (width > 20) {
         expect(output).toContain("?");
@@ -95,12 +96,12 @@ describe("short and narrow feedback", () => {
     expect(position.selectedId).toBe(1);
     panel.handleInput("\x1b");
     size.rows = 8;
-    expect(text(40)).toContain("a Editor");
+    expect(text(40)).toContain("a Accept");
     expect(text(40)).toContain("?"); expect(text(40)).not.toContain("Enter Inspect");
     panel.handleInput("o");
     size.rows = 24;
     expect(text(20)).toContain("Original prompt");
-    expect(text(20)).toContain("a Editor");
+    expect(text(20)).toContain("a Accept");
     panel.handleInput("a"); expect(actions.accept).toHaveBeenCalledWith(1);
   });
 

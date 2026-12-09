@@ -111,8 +111,8 @@ describe("prompt tree and inspection", () => {
     const { panel, text } = create(name, false, [revised]);
     panel.handleInput("\r");
     const output = text(100);
-    expect(output).toContain("model-2 · ✓ Revised");
-    expect(output).toContain("openai-codex · Thinking xhigh · 23s");
+    expect(output).toContain("#2 · model-2");
+    expect(output).toContain("✓ Revised · openai-codex · Thinking xhigh · 23s");
     const columns = output.split("\n").filter((line) => line.includes(" │ "));
     const left = columns.map((line) => line.split(" │ ")[0]!).join("\n");
     const right = columns.map((line) => line.split(" │ ")[1]!).join("\n");
@@ -162,13 +162,14 @@ describe("prompt tree and inspection", () => {
       expect(output).toContain(muted(label));
     }
     expect(output).toContain(theme.fg("borderMuted", "─".repeat(panelLayout(100, size.rows).innerWidth)));
-    expect(output).toContain(theme.fg("text", "模型😀�[1m") + muted(" · ") + theme.fg("success", "✓ Revised"));
+    expect(output).toContain(theme.fg("success", "✓ Revised") + muted(" · ") + muted("openai-codex · Thinking xhigh") + muted(" · ") + muted("23s"));
+    expect(stripVTControlCharacters(output).split("✓ Revised")[1]).not.toContain("模型😀");
     expect(output).not.toContain(theme.bold("23s"));
     for (const label of ["Result **literal**�[1m", revised.input.draft, revised.input.revision.instruction]) {
       expect(output).toContain(theme.fg("text", label));
       expect(output).not.toContain(theme.bold(label));
     }
-    for (const [key, label] of [["o", "Reference"], ["u", "Usage"], ["a", "To editor"]] as const) {
+    for (const [key, label] of [["o", "Reference"], ["u", "Usage"], ["a", "Accept"]] as const) {
       expect(output).toContain(heading(key));
       expect(output).toContain(muted(label));
       expect(output).not.toContain(theme.bold(label));
@@ -405,7 +406,7 @@ describe("prompt tree and inspection", () => {
     second.input.revision = { instruction: "Reference unique to run #2", previousCandidate: "Result 1" };
     const { panel, text, actions, position, records } = create("dark", false, [first, second]);
     panel.handleInput("\r"); panel.handleInput("c"); panel.handleInput("\t");
-    expect(text()).toContain("a #2 to editor");
+    expect(text()).toContain("a Accept #2");
     panel.handleInput("u");
     expect(text()).toContain("Usage · #2");
     expect(text()).toMatch(/Input \(total\)\s+200/);

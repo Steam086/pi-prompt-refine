@@ -1,10 +1,22 @@
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { fittingHints } from "./panel-layout.js";
 import { sanitizeTerminalText } from "./presentation.js";
 
 export type KeyHint = readonly [key: string, label: string];
 type HintTheme = Pick<Theme, "fg" | "bold">;
+export const COMPACT_HINT_WIDTH = 40;
+export const COMPACT_SEPARATOR_WIDTH = 30;
+export type HintRole = "primary" | "action" | "navigation" | "back" | "help";
+
+export function compactKey(key: string, compact: boolean): string {
+  if (!compact) return key;
+  switch (key) {
+    case "Enter": return "↵";
+    case "Ctrl+S": return "^S";
+    case "Ctrl+X": return "^X";
+    default: return key;
+  }
+}
 
 /** Format a binding for display only; literal input and stored key IDs keep their original spelling. */
 export function formatBindingKey(key: string): string {
@@ -26,15 +38,67 @@ export function formatKeyHint([key, label]: KeyHint, theme: HintTheme, keyWidth 
   return prefix + gap + (label ? theme.fg("muted", label) : "");
 }
 
+const NAVIGATION_KEY = /^(?:↑↓|←→|→)(?:\s|\/|$)|^(?:PgUp|PgDn|PageUp|PageDown|Home|End)(?:\b|\/|$)/u;
+const ROLE_RANK: Record<HintRole, number> = { primary: 0, action: 1, navigation: 2, back: 3, help: 4 };
+
+/** Display rank in Pi's order: primary, actions, navigation, the way back, then help. */
+export function keyHintRank(key: string, role?: HintRole): number {
+  if (role !== undefined) return ROLE_RANK[role];
+  if (key === "?") return 4;
+  if (key === "Esc" || key.endsWith("/Esc") || key === "←") return 3;
+  return NAVIGATION_KEY.test(key) ? 2 : 1;
+}
+
+export function orderKeyHints<T>(hints: readonly T[], keyOf: (hint: T) => string,
+  roleOf?: (hint: T) => HintRole | undefined): T[] {
+  return hints.map((hint, index) => ({ hint, index, rank: keyHintRank(keyOf(hint), roleOf?.(hint)) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index).map(({ hint }) => hint);
+}
+
+export interface StyledKeyHint { key: string; text: string; role?: HintRole }
+
+/** Choose hints in priority order, then display the survivors in Pi's order. */
+export function fittingStyledHints(hints: readonly StyledKeyHint[], width: number, separator: string): string {
+  const separatorWidth = visibleWidth(separator);
+  const chosen: StyledKeyHint[] = [];
+  let used = 0;
+  for (const hint of hints) {
+    const next = used + (chosen.length ? separatorWidth : 0) + visibleWidth(hint.text);
+    if (next <= width) { chosen.push(hint); used = next; }
+  }
+  return orderKeyHints(chosen, ({ key }) => key, ({ role }) => role).map(({ text }) => text).join(separator);
+}
+
+/** A single space between compact hints reads as one phrase, so compact rows use two. */
+export function hintSeparator(compact: boolean): string {
+  return compact ? "  " : " · ";
+}
+
+export interface FooterHint { key: string; label: string; shortLabel?: string; role?: HintRole }
+
+export function footerKeyHints(hints: readonly FooterHint[], width: number, theme: HintTheme,
+  compact = width < COMPACT_HINT_WIDTH): string {
+  return fittingStyledHints(hints.map(({ key, label, shortLabel, role }) => ({
+    key,
+    text: formatKeyHint([compactKey(key, compact), compact && shortLabel !== undefined ? shortLabel : label], theme),
+    role,
+  })), width, theme.fg("muted", hintSeparator(width < COMPACT_SEPARATOR_WIDTH)));
+}
+
 export function fittingKeyHints(hints: KeyHint[], width: number, theme: HintTheme, separator = " · "): string {
-  return fittingHints(hints.map((hint) => formatKeyHint(hint, theme)), width, theme.fg("muted", separator));
+  const gap = separator === " " ? "  " : separator;
+  return fittingStyledHints(hints.map((hint) => ({ key: hint[0], text: formatKeyHint(hint, theme) })), width, theme.fg("muted", gap));
 }
 
 export function confirmationKeyHints(cancel: KeyHint, confirm: KeyHint, width: number, theme: HintTheme): string {
-  const full = fittingKeyHints([cancel, confirm], Infinity, theme);
+  const full = fittingKeyHints([confirm, cancel], Infinity, theme);
   if (visibleWidth(full) <= width) return full;
-  const short = fittingKeyHints([["Esc", ""], confirm], Infinity, theme, " ");
-  return visibleWidth(short) <= width ? short : fittingKeyHints([["Esc", ""], [confirm[0], ""]], width, theme, " ");
+  const short = fittingKeyHints([confirm, ["Esc", ""]], Infinity, theme, "  ");
+  if (visibleWidth(short) <= width) return short;
+  const tight = fittingKeyHints([[confirm[0], ""], ["Esc", ""]], Infinity, theme, "  ");
+  if (visibleWidth(tight) <= width) return tight;
+  return fittingStyledHints(([[confirm[0], ""], ["Esc", ""]] as const).map((hint) => ({ key: hint[0], text: formatKeyHint(hint, theme) })),
+    width, theme.fg("muted", " "));
 }
 
 export function discardKeyHints(width: number, theme: HintTheme): string {
@@ -42,7 +106,7 @@ export function discardKeyHints(width: number, theme: HintTheme): string {
 }
 
 export function passiveHeaderHints(hints: KeyHint[], compact: KeyHint[], width: number, theme: HintTheme): string {
-  return fittingKeyHints(width >= 40 ? hints : compact, width, theme, width < 30 ? " " : " · ");
+  return fittingKeyHints(width >= COMPACT_HINT_WIDTH ? hints : compact, width, theme, hintSeparator(width < COMPACT_SEPARATOR_WIDTH));
 }
 
 export interface KeyHelpSection { title: string; hints: readonly KeyHint[] }

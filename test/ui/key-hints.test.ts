@@ -1,7 +1,7 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
-import { confirmationKeyHints, fittingKeyHints, formatBindingKey, formatKeyHint, keyHelpSections, keyHintGrid, passiveHeaderHints, type KeyHint } from "../../src/key-hints.js";
+import { confirmationKeyHints, compactKey, fittingKeyHints, footerKeyHints, formatBindingKey, formatKeyHint, hintSeparator, keyHelpSections, keyHintGrid, keyHintRank, orderKeyHints, passiveHeaderHints, type KeyHint } from "../../src/key-hints.js";
 
 const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
 const hints: KeyHint[] = [["r", "Refine"], ["m", "Model"], ["x", "Cancel"]];
@@ -40,9 +40,9 @@ describe("fixed-column key hints", () => {
     const pairs: KeyHint[] = [["Esc", "Back"], ["Enter", "Optimize"], ["Tab", "Preferences"]];
     const compact: KeyHint[] = [["Esc", "Back"], ["↵", "Optimize"], ["Tab", "Preferences"]];
     const wide = passiveHeaderHints(pairs, compact, 60, styled);
-    expect(stripVTControlCharacters(wide)).toBe("Esc Back · Enter Optimize · Tab Preferences");
+    expect(stripVTControlCharacters(wide)).toBe("Enter Optimize · Tab Preferences · Esc Back");
     expect(wide).toContain("\x1b[1m");
-    expect(stripVTControlCharacters(passiveHeaderHints(pairs, compact, 20, styled))).toBe("Esc Back ↵ Optimize");
+    expect(stripVTControlCharacters(passiveHeaderHints(pairs, compact, 20, styled))).toBe("↵ Optimize  Esc Back");
     expect(passiveHeaderHints(pairs, compact, 0, styled)).toBe("");
   });
 
@@ -53,8 +53,36 @@ describe("fixed-column key hints", () => {
     for (const width of [5, 8, 12, 20, 30]) {
       const line = confirmationKeyHints(cancel, confirm, width, styled);
       expect(visibleWidth(line)).toBeLessThanOrEqual(width);
-      expect(stripVTControlCharacters(line)).toMatch(/^Esc.*y/);
+      expect(stripVTControlCharacters(line)).toMatch(/^y.*Esc/);
     }
+    expect(stripVTControlCharacters(confirmationKeyHints(["Esc", "Back"], ["y", "Delete"], 5, styled))).toBe("y Esc");
+  });
+
+  it("ranks Unicode navigation arrows, compacts keys, and builds Pi-ordered footers", () => {
+    for (const key of ["↑↓", "←→", "→", "↑↓ / PgUp / PgDn", "PgUp/PgDn", "Home/End"]) {
+      expect(keyHintRank(key), key).toBe(2);
+    }
+    expect(keyHintRank("Esc")).toBe(3);
+    expect(keyHintRank("v/Esc")).toBe(3);
+    expect(keyHintRank("←")).toBe(3);
+    expect(keyHintRank("?")).toBe(4);
+    expect(orderKeyHints(["?", "Esc", "←→", "a", "→"], (key) => key)).toEqual(["a", "←→", "→", "Esc", "?"]);
+    expect(compactKey("Enter", true)).toBe("↵");
+    expect(compactKey("Ctrl+S", true)).toBe("^S");
+    expect(compactKey("Ctrl+X", true)).toBe("^X");
+    expect(compactKey("Enter", false)).toBe("Enter");
+    expect(hintSeparator(true)).toBe("  ");
+    expect(hintSeparator(false)).toBe(" · ");
+    const footer = [
+      { key: "Enter", label: "Refine", role: "primary" as const },
+      { key: "Ctrl+S", label: "Save", role: "action" as const },
+      { key: "Esc", label: "Back", role: "back" as const },
+      { key: "↑↓", label: "Move", shortLabel: "", role: "navigation" as const },
+      { key: "?", label: "Help", shortLabel: "", role: "help" as const },
+    ];
+    expect(stripVTControlCharacters(footerKeyHints(footer, 60, theme))).toBe("Enter Refine · Ctrl+S Save · ↑↓ Move · Esc Back · ? Help");
+    expect(stripVTControlCharacters(footerKeyHints(footer, 39, theme))).toBe("↵ Refine · ^S Save · ↑↓ · Esc Back · ?");
+    expect(stripVTControlCharacters(footerKeyHints(footer, 29, theme))).toBe("↵ Refine  ^S Save  Esc Back");
   });
 
   it("wraps whole cells at fixed tab stops when resized", () => {

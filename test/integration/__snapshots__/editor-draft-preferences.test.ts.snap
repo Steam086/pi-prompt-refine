@@ -1,20 +1,20 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`Preferences for the editor's current draft > scrolls the notes and preserves focus through resize (regular, dark) > Quick notes at 120×36 1`] = `
-"╭──────────────────────────────────────────────────────────────────────────╮
-│ ● Refine                                       Fake Chat · off · m Model │
-│ ──────────────────────────────────────────────────────────────────────── │
-│ Skill         None                                              s Select │
-│ Requirements  None                                      t Edit · r Saved │
-│                                                                          │
-│ Result Notes · 1 selected                                                │
-│ › [x] Note 1 中文                                                        │
-│   [ ] Note 2 中文                                                        │
-│   [ ] Note 3 中文                                                        │
-│   [ ] Note 4 中文                                                        │
-│   [ ] Note 5 中文                                                        │
-│ ──────────────────────────────────────────────────────────────────────── │
-│ Enter Refine · Space Toggle · ↑↓ Move                                    │
-│ Esc Cancel · w Workspace · ? Help                                        │
-╰──────────────────────────────────────────────────────────────────────────╯"
+"╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  ▪ Refine                                                                                 Fake Chat · off · m Model  │
+│  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────  │
+│  Skill         None                                                                                        s Select  │
+│  Requirements  None                                                                                t Edit · r Saved  │
+│                                                                                                                      │
+│  Result notes · 1 selected                                                                                           │
+│  › [x] Note 1 中文                                                                                                   │
+│    [ ] Note 2 中文                                                                                                   │
+│    [ ] Note 3 中文                                                                                                   │
+│    [ ] Note 4 中文                                                                                                   │
+│    [ ] Note 5 中文                                                                                                   │
+│  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────  │
+│  Enter Refine · Space Toggle · ↑↓ Move                                                                               │
+│  w Workspace · Esc Cancel · ? Help                                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯"
 `;

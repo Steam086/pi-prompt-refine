@@ -40,7 +40,7 @@ capture() {
 no_run() { ! grep -Eq '^fixture stream$|^user message_start$' "$box/events"; }
 pick_results() {
   key s
-  wait_for 'Skill Picker'
+  wait_for 'Skill picker'
   key -l 'verify-results'
   wait_for '1 match'
 }
@@ -60,7 +60,7 @@ wait_for '# Verify results'
 key Escape
 wait_for '1 match'
 key C-s
-wait_for 'Apply Skill to editor?'
+wait_for 'Apply skill to editor?'
 wait_for 'y Apply'
 key Enter
 wait_for 'y Apply'

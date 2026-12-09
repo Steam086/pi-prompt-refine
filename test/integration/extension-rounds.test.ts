@@ -34,7 +34,7 @@ describe("multi-model preview and Prompts", () => {
     expect(call[0]).toBe(b);
     expect(call[1].systemPrompt).toBe(firstInput.systemPrompt);
     expect(call[1].messages[0].content).toEqual(firstInput.messages[0].content);
-    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("✓ Done"));
+    await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("✓ Ready"));
     expect(harness.panelLines().join("\n")).not.toContain("Refine model:");
     const savedAfter = JSON.parse(await readFile(join(harness.agentDir, "prompt-refine.json"), "utf8"));
     expect(savedAfter).toEqual(JSON.parse(savedBefore));
@@ -63,13 +63,13 @@ describe("multi-model preview and Prompts", () => {
     expect(harness.panelLines().join("\n")).toContain("Prompt details");
     if (surface === "comparison") {
       harness.panelInput("c"); harness.panelInput("\t");
-      expect(harness.panelLines(100).join("\n")).toContain("a #1 to editor");
+      expect(harness.panelLines(100).join("\n")).toContain("a Accept #1");
     } else {
       harness.panelInput("o");
       const reference = harness.panelLines(24).join("\n");
       expect(reference).toContain("Draft A");
       expect(reference).not.toContain("Second candidate");
-      expect(reference).toContain("a Editor");
+      expect(reference).toContain("a Accept");
     }
     harness.panelInput("s");
     expect(harness.editorWrites).toEqual([]);
@@ -130,7 +130,7 @@ describe("round workspace integration", () => {
     expect(h.panelLines(100).join("\n")).toMatch(/│ Draft B edited\s/);
     expect(h.complete).toHaveBeenCalledTimes(1);
     h.panelInput("\r");
-    expect(h.panelLines(100).join("\n")).toMatch(/│ fake-chat +\S+ Running/);
+    expect(h.panelLines(100).join("\n")).toMatch(/│ fake-chat +\S+ Refining/);
     await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(2);
     expect(JSON.parse((h.complete.mock.calls[1] as any[])[1].messages[0].content[0].text).draft).toBe("Draft B edited 中文😀");
@@ -188,7 +188,7 @@ describe("round workspace integration", () => {
     expect(h.complete).toHaveBeenCalledTimes(1);
     h.panelInput("w");
     expect(h.panelLines(100).join("\n")).toContain("Result  · fake-chat");
-    expect(h.panelLines(100).join("\n")).toContain("○ Unsent · Saved draft");
+    expect(h.panelLines(100).join("\n")).toContain("◦ Unsent · Saved draft");
     h.panelInput("q"); h.panelInput("q"); await view;
   });
 
@@ -296,7 +296,7 @@ describe("round workspace integration", () => {
     harness.panelInput("m"); await flushPromises(); harness.panelInput("\x1b"); await flushPromises();
     expect(harness.complete).toHaveBeenCalledTimes(1);
     harness.panelInput("m"); await flushPromises();
-    expect(harness.panelLines().join("\n")).toContain("Running");
+    expect(harness.panelLines().join("\n")).toContain("Refining");
     harness.panelInput("\r"); await flushPromises();
     expect(harness.complete).toHaveBeenCalledTimes(1);
     expect(harness.notifications.at(-1)).toContain("already running");
@@ -465,7 +465,7 @@ describe("round workspace integration", () => {
     harness.holdPanel();
     const view = harness.command("", harness.context);
     harness.panelInput("\x1b[B");
-    expect(harness.panelLines().join("\n")).toMatch(/│ fake-chat +\S+ Running/);
+    expect(harness.panelLines().join("\n")).toMatch(/│ fake-chat +\S+ Refining/);
     harness.panelInput("m");
     await flushPromises();
     await writeFile(join(harness.agentDir, "src", "later.ts"), "not read");

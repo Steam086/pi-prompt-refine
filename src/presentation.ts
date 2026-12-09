@@ -5,6 +5,11 @@ import type { ControllerState } from "./request-types.js";
 /** Keep prose readable on wide terminals; widths are terminal columns, not characters. */
 export const READING_WIDTH = 100;
 export type PresentationTheme = Pick<Theme, "fg" | "bold">;
+const groupedCount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
+
+export function formatCount(value: number): string {
+  return groupedCount.format(value);
+}
 
 export function sanitizeTerminalText(text: string): string {
   return sanitizeCopiedText(text).replace(/\t/g, "    ");
@@ -30,7 +35,7 @@ export function resultHeading(options: SummaryOptions, theme: PresentationTheme,
   const label = state.phase === "generating" ? options.queued ? "Queued" : `${spinner} Refining · ${time}`
     : state.phase === "error" ? `! Failed · ${time}`
       : state.phase === "idle" ? "Refine"
-        : `✓ Done · ${time}`;
+        : `✓ Ready · ${time}`;
   const color = state.phase === "error" ? "error" : state.phase === "ready" ? "success" : "accent";
   const warning = state.budget && (state.budget.status !== "ok" || state.budget.message) ? theme.fg("warning", " ⚠") : "";
   return theme.fg(color, theme.bold(label)) + warning;

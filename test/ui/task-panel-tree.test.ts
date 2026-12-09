@@ -77,7 +77,7 @@ describe("prompt tree and inspection", () => {
     expect(f.position.selectedId).toBe(15);
   });
 
-  it.each(["dark", "light"])("emphasizes selection independently of reading focus and Done status (%s)", (name) => {
+  it.each(["dark", "light"])("emphasizes selection independently of reading focus and Ready status (%s)", (name) => {
     for (const original of [true, false]) {
       const f = create(name);
       f.records[0]!.input.draft = "Original 中文😀\x1b[2J";
@@ -100,8 +100,8 @@ describe("prompt tree and inspection", () => {
           value.includes(original ? "Original 中文😀" : "模型😀"))).toBe(true);
         if (!original) {
           expect(cell).toContain(f.theme.fg("muted", "└─ "));
-          expect(cell).toContain(f.theme.fg("success", "✓ Done"));
-          expect(cell).not.toContain(f.theme.fg("accent", "✓ Done"));
+          expect(cell).toContain(f.theme.fg("success", "✓ Ready"));
+          expect(cell).not.toContain(f.theme.fg("accent", "✓ Ready"));
         }
         // The selected surface spans the entire cell, including ANSI/Unicode
         // content and trailing padding, without swallowing the split divider.
@@ -220,7 +220,7 @@ describe("prompt tree and inspection", () => {
     const plain = cells.map((line) => stripVTControlCharacters(line).slice(workspaceLayout(160, f.size.rows).inset).trimEnd());
     const root = plain.findIndex((line) => line === `  ▾ ${sanitizeTerminalText(records[0]!.input.draft)}`);
     expect(root).toBeGreaterThanOrEqual(0);
-    expect(plain.slice(root - 2, root)).toEqual(["  ○ Unsent · 本项目的原始要求", ""]);
+    expect(plain.slice(root - 2, root)).toEqual(["  ◦ Unsent · 本项目的原始要求", ""]);
     expect(plain[root + 1]).toContain("  ├─ model-2");
     expect(plain[root + 2]).toBe("  │  openai-codex · 23s");
     expect(plain[root + 3]).toContain("  └─ model-1");
@@ -250,18 +250,18 @@ describe("prompt tree and inspection", () => {
     const titles = (width: number) => panel.render(width).map((line) => stripVTControlCharacters(line.split(divider)[0]!))
       .filter((line) => /[├└]─/.test(line));
     expect(titles(160)).toEqual([
-      expect.stringMatching(/├─ 模型😀-luna · xhigh +✓ Done$/),
-      expect.stringMatching(/├─ 模型😀-luna · high +✓ Done$/),
-      expect.stringMatching(/└─ 模型😀-luna +✓ Done$/),
+      expect.stringMatching(/├─ 模型😀-luna · xhigh +✓ Ready$/),
+      expect.stringMatching(/├─ 模型😀-luna · high +✓ Ready$/),
+      expect.stringMatching(/└─ 模型😀-luna +✓ Ready$/),
     ]);
     expect(titles(64)).toEqual([
-      expect.stringMatching(/├─ 模型😀-luna · xhigh · openai-codex +✓ Done$/),
-      expect.stringMatching(/├─ 模型😀-luna · high · openai-codex +✓ Done$/),
-      expect.stringMatching(/└─ 模型😀-luna · other +✓ Done$/),
+      expect.stringMatching(/├─ 模型😀-luna · xhigh · openai-codex +✓ Ready$/),
+      expect.stringMatching(/├─ 模型😀-luna · high · openai-codex +✓ Ready$/),
+      expect.stringMatching(/└─ 模型😀-luna · other +✓ Ready$/),
     ]);
     const narrow = titles(48);
     expect(narrow).toHaveLength(3);
-    expect(narrow.every((line) => !/#\d|high/.test(line) && line.endsWith("✓ Done"))).toBe(true);
+    expect(narrow.every((line) => !/#\d|high/.test(line) && line.endsWith("✓ Ready"))).toBe(true);
     expect(narrow[0]).toContain("模型😀-luna · openai-codex");
     expect(f.position.selectedId).toBe(1);
   });
@@ -341,7 +341,7 @@ describe("prompt tree and inspection", () => {
       expect(row.split(theme.fg("muted", " │ "))[0]).toContain(theme.getFgAnsi("text") + record.input.model.id);
       expect(row).toContain(theme.fg("muted", record.id === 1 ? "└─ " : "├─ "));
     }
-    for (const [color, badge] of [["success", "✓ Done"], ["error", "! Timed out"], ["accent", "◌ Running"], ["muted", "× Cancelled"]] as const) {
+    for (const [color, badge] of [["success", "✓ Ready"], ["error", "! Timed out"], ["accent", "◌ Refining"], ["muted", "× Cancelled"]] as const) {
       expect(lines.join("\n")).toContain(theme.fg(color, badge));
     }
     expect(lines.map(stripVTControlCharacters).filter(line => line.includes("Earlier"))).toEqual([
@@ -419,7 +419,7 @@ describe("prompt tree and inspection", () => {
     expect(f.actions.run).toHaveBeenCalledExactlyOnceWith(draft.id);
     expect(f.position.selectedTaskId).toBe(draft.taskId);
     expect(f.position.scroll).toBe(3);
-    expect(selectedTreeRow(f.panel.render(100), f.theme)).toContain("○ Unsent");
+    expect(selectedTreeRow(f.panel.render(100), f.theme)).toContain("◦ Unsent");
   });
 
   it("orders current and Earlier tasks and runs newest first, keeps archived work last and preserves selection", () => {
@@ -538,14 +538,14 @@ describe("prompt tree and inspection", () => {
     const expanded = render();
     const earlier = tree(expanded).findIndex(line => line.includes("▾ Earlier"));
     expect(earlier).toBeGreaterThanOrEqual(0);
-    expect(tree(expanded)[earlier + 1]).toContain("○ Unsent · 本项目的原始要求");
+    expect(tree(expanded)[earlier + 1]).toContain("◦ Unsent · 本项目的原始要求");
     expect(expanded.join("\n")).not.toContain("May use optimizer quota");
 
     panel.handleInput("\x1b[B");
     const selected = render();
     expect(selected.join("\n")).toContain(f.theme.fg("warning", "May use optimizer quota or incur charges"));
-    expect(tree(selected)[earlier + 1]).toContain("○ Unsent · 本项目的原始要求");
-    expect(selectedTreeRow(selected, f.theme)).toContain("○ Unsent");
+    expect(tree(selected)[earlier + 1]).toContain("◦ Unsent · 本项目的原始要求");
+    expect(selectedTreeRow(selected, f.theme)).toContain("◦ Unsent");
     expect(f.position.selectedTaskId).toBe(archived.taskId);
     panel.handleInput("\x1b[A");
     expect(render()).toEqual(expanded);
@@ -565,7 +565,7 @@ describe("prompt tree and inspection", () => {
       width => workspaceLayout(width, f.size.rows));
     const render = () => stripVTControlCharacters(panel.render(120).join("\n"));
     const initial = render();
-    expect(initial).toMatch(/└─ model-10 · xhigh +✓ Done[^\n]*\n[^\n]*openai-codex · 23s/);
+    expect(initial).toMatch(/└─ model-10 · xhigh +✓ Ready[^\n]*\n[^\n]*openai-codex · 23s/);
     expect(initial).toContain("Draft 9");
     expect(initial).not.toContain("model-9");
     expect(initial).not.toContain("Draft 8");
@@ -590,7 +590,7 @@ describe("prompt tree and inspection", () => {
     archived.status = "generated";
     archived.candidate = record().candidate;
     const settled = render();
-    const taskRow = (frame: string[]) => frame.findIndex((line) => line.includes("○ Unsent"));
+    const taskRow = (frame: string[]) => frame.findIndex((line) => line.includes("◦ Unsent"));
     expect(taskRow(running)).toBeGreaterThan(0);
     expect(taskRow(settled)).toBe(taskRow(running));
     expect(settled[taskRow(settled)]).toBe(running[taskRow(running)]);
@@ -769,7 +769,7 @@ describe("prompt tree and inspection", () => {
     expect(children).toHaveLength(3);
     expect(new Set(children.map(visibleWidth)).size).toBe(1);
     expect(children.some((line) => line.includes("模型😀"))).toBe(true);
-    expect(children.map((line) => line.match(/ +([◌✓] \w+)$/)?.[1])).toEqual(["◌ Running", "✓ Accepted", "✓ Done"]);
+    expect(children.map((line) => line.match(/ +([◌✓] \w+)$/)?.[1])).toEqual(["◌ Refining", "✓ Accepted", "✓ Ready"]);
   });
 
   it("truncates long model names without escaping its own ANSI resets or hiding the status", () => {
@@ -779,7 +779,7 @@ describe("prompt tree and inspection", () => {
     records[0]!.candidate = undefined;
     const output = text(80);
     const child = output.split("\n").find((line) => line.includes("└─"))!;
-    expect(child.split(" │ ")[0]).toContain("Running");
+    expect(child.split(" │ ")[0]).toContain("Refining");
     expect(output).not.toContain("�");
     expect(output).not.toContain("[0m");
   });

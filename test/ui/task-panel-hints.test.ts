@@ -81,7 +81,7 @@ describe("Tasks shortcut hierarchy", () => {
           const end = plain.findIndex((line, index) => index > tab && line.trim().startsWith("─"));
           const hints = frameHints(frame);
           expect(hints).toHaveLength(1);
-          expect(hints.map(strip).join(" ")).toMatch(/Esc:? Close.*(?:Enter|↵) Inspect.*\??:? Help/);
+          expect(hints.map(strip).join(" ")).toMatch(/(?:Enter|↵) Inspect.*Esc:? Close.*(?:\?:? Help|\?)/);
           if (width >= 80) expect(hints.map(strip).join(" ")).toContain(`Tab ${reading ? "Select" : "Read"}`);
           expect(hints.join("\n")).toContain("\x1b[1m");
           expect(plain[tab]!.trim()).toMatch(/^Refine/);
@@ -139,7 +139,7 @@ describe("Tasks shortcut hierarchy", () => {
     for (const usage of [false, true]) for (const status of ["queued", "generating"] as const) {
       const f = create(name, usage, [{ ...record(), status, candidate: undefined }]);
       expect(f.panel.render(100).join("\n")).toContain(formatKeyHint(["x", "Stop"], f.theme));
-      expect(f.text()).not.toContain("a Editor only");
+      expect(f.text()).not.toContain("a Accept");
       expect(f.text()).not.toContain("Refine model:");
       f.size.rows = 8;
       const short = f.text(32);

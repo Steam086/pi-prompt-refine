@@ -2,7 +2,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { HistoryStorageStatus } from "../history-store.js";
 import { fittingHints, panelHeader, type PanelLayout } from "../panel-layout.js";
-import { fittingKeyHints, keyHelpSections, type KeyHint } from "../key-hints.js";
+import { COMPACT_SEPARATOR_WIDTH, fittingKeyHints, hintSeparator, keyHelpSections, type KeyHint } from "../key-hints.js";
 import { READING_WIDTH, sanitizeTerminalText } from "../presentation.js";
 import { truncatedOutputHint } from "../usage.js";
 import { pending, type TaskContent, type TaskRow } from "./task-content.js";
@@ -130,7 +130,8 @@ export function renderTaskDocument(
   }
   const lines = [...content.wrapped(body.join("\n"), width), ...help];
   const footer = fittingKeyHints([["Esc", "Back"], ["↑↓", "Scroll"],
-    ...(page.kind === "usage" && options.audit ? [["p", "Submitted preferences"] as const] : [])], layout.innerWidth, theme);
+    ...(page.kind === "usage" && options.audit ? [["p", "Submitted preferences"] as const] : [])], layout.innerWidth, theme,
+  hintSeparator(layout.innerWidth < COMPACT_SEPARATOR_WIDTH));
   const heading = content.heading(title);
   const last = lines.length;
   const statusWidth = `${last}–${last} / ${last} lines`.length;

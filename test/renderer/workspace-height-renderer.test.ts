@@ -162,7 +162,7 @@ describe.each(["regular", "fullscreen"] as const)("native Refine overlay (%s)", 
         expect(frame()).toContain("model-2");
         expect(position.selectedId).toBe(2);
         const candidate = second.candidate;
-        for (const [status, badge] of [["generating", "Running"], ["error", "Failed"], ["generated", "Done"]] as const) {
+        for (const [status, badge] of [["generating", "Refining"], ["error", "Failed"], ["generated", "Ready"]] as const) {
           second.status = status;
           second.candidate = status === "generated" ? candidate : undefined;
           expect(frame()).toContain(badge);

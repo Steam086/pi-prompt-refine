@@ -60,7 +60,7 @@ wait_for 'Offline writer · medium · m Model'
 wait_for 's Select'
 wait_for 't Edit · r Saved'
 wait_for 'Enter Refine · Space Toggle · ↑↓ Move'
-wait_for 'Esc Cancel · w Workspace · ? Help'
+wait_for 'w Workspace · Esc Cancel · ? Help'
 if screen | rg -q 'Enter Select|p Preferences'; then exit 1; fi
 capture initial-100x30
 resize_draft 76x24

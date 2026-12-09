@@ -142,7 +142,7 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       const earlier = tree.findIndex(line => line.includes("▾ Earlier"));
       expect(tree[earlier + 1]).toContain("▾ 考虑如何合理修复此 bug");
       expect(tree[root - 1]).toBe("");
-      expect(tree[root + 1]).toMatch(/    ├─ 模型😀.* · xhigh +✓ Done$/);
+      expect(tree[root + 1]).toMatch(/    ├─ 模型😀.* · xhigh +✓ Ready$/);
       expect(tree[root + 2]!.trim()).toBe("│  openai-codex · 23s");
       expect(tree[root + 3]).toMatch(/└─ model-1 +✓ Accepted$/);
       expect(tree.join("\n")).not.toMatch(/#\d/);
@@ -156,7 +156,7 @@ describe.each(["regular", "fullscreen"] as const)("task tree rendering (%s)", (m
       expect(selected[active]).toContain(theme.fg("muted", "├─ "));
       expect(selected[active]).not.toContain("›");
       expect(selected[active]).toContain(theme.fg("text", theme.bold("模型😀�[2J")) + theme.fg("muted", " · xhigh"));
-      expect(selected[active]).toContain(theme.fg("success", "✓ Done"));
+      expect(selected[active]).toContain(theme.fg("success", "✓ Ready"));
       expect(selected[active]).toContain(theme.bg("selectedBg", "probe").split("probe")[0]);
       expect(selected[active + 1]).toContain(theme.fg("muted", "openai-codex · 23s"));
       expect(left(selected)[root + 2]?.trimStart()).toBe("│  openai-codex · 23s");

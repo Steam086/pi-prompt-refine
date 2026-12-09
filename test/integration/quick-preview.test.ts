@@ -155,7 +155,7 @@ describe("quick preview transactions", () => {
     expect(screen(h)).toContain("[4] Follow-up JSON");
     expect(screen(h)).toContain("请求示例：");
     expect(screen(h)).toContain('"follow_up": "核对目标 😀"');
-    expect(screen(h)).toMatch(/a Accept result \+ note · v(?:\/Esc)? Result · Enter Copy/);
+    expect(screen(h)).toMatch(/a Accept result \+ note · .*Enter Copy · .*v(?:\/Esc)? Result/);
     copy.mockRejectedValueOnce(new Error("clipboard unavailable"));
     h.panelInput("\r");
     await vi.waitFor(() => expect(h.renderer!.writes).toContain(`\x1b]52;c;${Buffer.from(payload).toString("base64")}\x07`));
@@ -324,18 +324,18 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1c"); await view;
     view = h.command("", h.context);
     const summary = screen(h);
-    expect(summary.match(/[\u2801-\u28ff] Running/g)).toEqual(["⠦ Running"]);
-    expect(summary.match(/◌ Running/g)).toHaveLength(4);
+    expect(summary.match(/[\u2801-\u28ff] Refining/g)).toEqual(["⠦ Refining"]);
+    expect(summary.match(/◌ Refining/g)).toHaveLength(4);
     await tick(1);
-    expect(screen(h)).toBe(summary.replace("⠦ Running", "⠧ Running"));
-    expect(h.panelLines(60).join("\n")).not.toMatch(/[\u2801-\u28ff] Running/);
+    expect(screen(h)).toBe(summary.replace("⠦ Refining", "⠧ Refining"));
+    expect(h.panelLines(60).join("\n")).not.toMatch(/[\u2801-\u28ff] Refining/);
     await tick(0);
 
-    expect(screen(h)).toContain("⠇ Running");
+    expect(screen(h)).toContain("⠇ Refining");
     runs[4]!.resolve(refinement(outcome === "Ready" ? "Final result" : ""));
     await flushPromises();
     await tick(0);
-    expect(screen(h)).not.toMatch(/[\u2801-\u28ff] Running/);
+    expect(screen(h)).not.toMatch(/[\u2801-\u28ff] Refining/);
     expect(screen(h)).toContain(outcome === "Ready" ? "Final result" : "Failed");
     h.panelInput("q"); await view;
   });
@@ -651,7 +651,7 @@ describe("quick preview transactions", () => {
     const workspace = open(h);
     expect(screen(h)).toContain("No prompt to refine yet.");
     h.panelInput("w");
-    expect(screen(h)).toContain("Running");
+    expect(screen(h)).toContain("Refining");
     h.panelInput("\x1b"); h.panelInput("\x1b"); await workspace;
     expect(h.complete.mock.calls[0]![2].signal.aborted).toBe(false);
 
@@ -729,10 +729,10 @@ describe("quick preview transactions", () => {
     const view = open(h);
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledTimes(1));
     h.panelInput("m");
-    await vi.waitFor(() => expect(screen(h)).toContain("Thinking level: low"));
+    await vi.waitFor(() => expect(screen(h)).toContain("Thinking: low"));
     h.panelInput("\x1b[Z");
     h.panelInput("\x1b[Z");
-    expect(screen(h)).toContain("Thinking level: high");
+    expect(screen(h)).toContain("Thinking: high");
     h.panelInput("\r");
     await vi.waitFor(() => expect(screen(h)).not.toContain("Run original with another model"));
     expect(h.complete).toHaveBeenCalledTimes(2);

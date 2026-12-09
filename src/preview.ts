@@ -1,6 +1,6 @@
 import { Markdown, ScrollView, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type MarkdownTheme } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { fittingKeyHints, formatKeyHint, type KeyHint } from "./key-hints.js";
+import { COMPACT_SEPARATOR_WIDTH, fittingKeyHints, formatKeyHint, hintSeparator, type KeyHint } from "./key-hints.js";
 import { panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
 import { formatRunUsage, formatTokenUsage } from "./usage.js";
 import type { ResultNote } from "./revision-preferences.js";
@@ -360,10 +360,10 @@ export class PreviewPanel implements Component {
       : options.accepted
         ? [["r", innerWidth < 30 ? "Refine" : "Refine draft"], ...(options.canRestore ? [["z", "Restore"] as KeyHint] : [])]
         : this.hasActionableCandidate()
-          ? [["a", innerWidth < 26 ? "Editor" : "To editor"], ["e", "Edit"],
+          ? [["a", innerWidth < 13 ? "" : "Accept"], ["e", "Edit"],
             ...(!options.contextUnavailable ? [["f", "Revise"] as KeyHint] : [])]
           : [["r", options.state.phase === "error" ? "Retry" : "Refine"], ["m", "Model"], ["i", "Input"]];
-    const back: KeyHint = ["Esc", innerWidth < 20 && !!primary.length ? "" : "Back"];
+    const back: KeyHint = ["Esc", innerWidth <= 20 && !!primary.length ? "" : "Back"];
     const help: KeyHint = ["?", innerWidth < 25 && primary.length ? "" : this.helpVisible
       ? innerWidth < 44 ? "Hide" : "Hide help" : "Help"];
     const secondary: KeyHint[] = [];
@@ -375,7 +375,7 @@ export class PreviewPanel implements Component {
       if (options.navigation && !options.contextUnavailable) secondary.push(["g", "Same input"]);
     }
     const keys = [back, ...primary.slice(0, 1), help, ...primary.slice(1), ...secondary];
-    const hints = this.referenceOnly ? "" : fittingKeyHints(keys, innerWidth, theme, innerWidth < 30 ? " " : " · ");
+    const hints = this.referenceOnly ? "" : fittingKeyHints(keys, innerWidth, theme, hintSeparator(innerWidth < COMPACT_SEPARATOR_WIDTH));
     // ScrollView owns offsets/clamping. Explicit viewport composition also works in regular
     // mode, where ScrollView.render() alone returns the entire document without clipping.
     const body = this.scroll.render(Math.min(innerWidth, READING_WIDTH));

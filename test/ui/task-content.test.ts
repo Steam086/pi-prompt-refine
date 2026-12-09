@@ -48,7 +48,7 @@ describe("Tasks preview hierarchy", () => {
       `Result · ${run.input.model.id}`, "", ...run.candidate!.text.split("\n"),
     ]);
     expect(renderedRun).not.toContain(theme.bold("23s"));
-    expect(renderedRun).not.toContain(theme.fg("success", "✓ Done"));
+    expect(renderedRun).not.toContain(theme.fg("success", "✓ Ready"));
   });
 
   it.each(["dark", "light"])("uses the same document spacing and palette while running and after completion in %s", (name) => {
@@ -75,7 +75,7 @@ describe("Tasks preview hierarchy", () => {
         expect(lines.slice(start).join("\n")).not.toMatch(/\x1b\[(?:1m|2J)/u);
         expect(lines.map(plain).slice(0, start).join("\n")).not.toContain("─");
         if (current === running) {
-          expect(lines[0]).toContain(theme.fg("accent", "◌ Running"));
+          expect(lines[0]).toContain(theme.fg("accent", "◌ Refining"));
           expect(lines[1]).toContain(theme.fg("muted", "openai-codex · Thinking xhigh"));
           expect(lines[2]).toContain(theme.fg("muted", "23s"));
         }
@@ -166,9 +166,9 @@ describe("TaskContent reading seam", () => {
     const metadata = (frame: string[]) => frame.findIndex((line) => line.includes("test · Thinking"));
     expect(metadata(queued)).toBeGreaterThan(0);
     expect(metadata(running)).toBe(metadata(queued));
-    expect(queued.join("\n")).toContain("… Queued");
-    expect(running.join("\n")).toContain("◌ Running");
-    for (const [frame, badge] of [[queued, "… Queued"], [running, "◌ Running"]] as const) {
+    expect(queued.join("\n")).toContain("▫ Queued");
+    expect(running.join("\n")).toContain("◌ Refining");
+    for (const [frame, badge] of [[queued, "▫ Queued"], [running, "◌ Refining"]] as const) {
       expect(frame[0]).toContain("stub-model");
       expect(frame[0]!.includes(badge)).toBe(width === 40);
       expect(frame.every((line) => visibleWidth(line) <= width)).toBe(true);

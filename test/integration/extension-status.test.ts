@@ -148,7 +148,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(harness.widgetLines().join("\n")).toContain("1 new 12s");
     await panelAction(harness, "q");
-    expect(harness.panelLines().join("\n")).toContain("Done · 12s");
+    expect(harness.panelLines().join("\n")).toContain("Ready · 12s");
     expect(harness.widgetLines()).toEqual([]);
     await panelAction(harness, "a");
     expect(harness.widgetLines()).toEqual([]);

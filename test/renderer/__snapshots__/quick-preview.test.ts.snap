@@ -2,20 +2,20 @@
 
 exports[`dark quick reader > lays out the result and notes vertically and keeps literal Markdown when focusing a note > Focused note 1`] = `
 [
-  "● Refine · Ready                                        model-1 · xhigh · 2s",
+  "▪ Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
   "› [1] Terminology",
   "# Terminology",
   "术语 · terms",
-  "a Accept result + note · v/Esc Result · Enter Copy · 1–2 View note · ? Help",
+  "a Accept result + note · Enter Copy · 1–2 View note · v/Esc Result · ? Help",
 ]
 `;
 
 exports[`dark quick reader > lays out the result and notes vertically and keeps literal Markdown when focusing a note > Result with notes below 1`] = `
 [
-  "● Refine · Ready                                        model-1 · xhigh · 2s",
+  "▪ Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
-  "Refine Result",
+  "Refine result",
   "# Result",
   "Rewrite **literally**",
   "",
@@ -32,20 +32,20 @@ exports[`dark quick reader > lays out the result and notes vertically and keeps 
 
 exports[`light quick reader > lays out the result and notes vertically and keeps literal Markdown when focusing a note > Focused note 1`] = `
 [
-  "● Refine · Ready                                        model-1 · xhigh · 2s",
+  "▪ Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
   "› [1] Terminology",
   "# Terminology",
   "术语 · terms",
-  "a Accept result + note · v/Esc Result · Enter Copy · 1–2 View note · ? Help",
+  "a Accept result + note · Enter Copy · 1–2 View note · v/Esc Result · ? Help",
 ]
 `;
 
 exports[`light quick reader > lays out the result and notes vertically and keeps literal Markdown when focusing a note > Result with notes below 1`] = `
 [
-  "● Refine · Ready                                        model-1 · xhigh · 2s",
+  "▪ Refine · Ready                                        model-1 · xhigh · 2s",
   "────────────────────────────────────────────────────────────────────────────",
-  "Refine Result",
+  "Refine result",
   "# Result",
   "Rewrite **literally**",
   "",

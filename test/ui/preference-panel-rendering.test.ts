@@ -128,7 +128,7 @@ describe("preference rendering and responsiveness", () => {
       expect(lines).toHaveLength(panelLayout(width!, rows!).height);
       expect(lines.every((line) => visibleWidth(line) <= width!)).toBe(true);
       expect(lines.join("\n")).not.toContain("\u001b[2J");
-      if (width! >= 40 && rows! >= 16) expect(lines.at(-1)).toContain(formatKeyHint(["?", "Keys"], f.theme));
+      if (width! >= 40 && rows! >= 16) expect(lines.at(-1)).toContain(formatKeyHint(["?", "Help"], f.theme));
       f.panel.handleInput("\x1b[6~"); f.panel.handleInput("\x1b[5~");
     }
     f.panel.handleInput("\x1b[H");
@@ -149,16 +149,16 @@ describe("preference rendering and responsiveness", () => {
       }
       expect(footer).toContain("\x1b[1m");
     };
-    check(["Enter", "Read"], ["Esc", "Back"], ["Space", "Toggle"], ["?", "Keys"], ["/", "Search"]);
+    check(["Enter", "Read"], ["Esc", "Back"], ["Space", "Toggle"], ["?", "Help"], ["/", "Search"]);
     f.panel.handleInput(enter); check(["↑↓ / PgUp / PgDn", "Scroll"], ["Esc", "Back"]); f.panel.handleInput(esc);
-    f.panel.handleInput("n"); check(["Enter", "Edit"], ["↑↓", "Fields"], ["Esc", "Back"], ["Ctrl+S", "Save"]);
+    f.panel.handleInput("n"); check(["Enter", "Edit"], ["↑↓", "Move"], ["Esc", "Back"], ["Ctrl+S", "Save"]);
     f.panel.handleInput("Name"); f.panel.handleInput(enter);
     f.panel.handleInput(" "); check(["Enter", "Newline"], ["Esc", "Done"]);
     f.panel.handleInput(esc); f.panel.handleInput(down); check(["Enter", "Next option"]);
     f.panel.handleInput(down); check(["Enter", "Next option"]);
     f.panel.handleInput(down); check(["Enter", "Edit"]);
     f.panel.handleInput(down); check(["Enter", "Save"]);
-    expect(text(f.panel, 20).split("\n").at(-1)?.trim()).toBe("Esc · ^S Save");
+    expect(text(f.panel, 20).split("\n").at(-1)?.trim()).toBe("^S Save  ↑↓  Esc");
     f.panel.handleInput(esc); check(["Esc", "Back"], ["Enter", "Read"]);
     f.panel.handleInput("x"); check(["y", "Delete"], ["Esc", "Back"]);
   });
@@ -212,18 +212,19 @@ describe("preference rendering and responsiveness", () => {
         expect(header()).toEqual(initial);
       }
     }
-    f.panel.handleInput("?"); expect(text(f.panel)).toContain("Preferences keys");
+    f.panel.handleInput("?"); expect(text(f.panel)).toContain("Preferences help");
     expect(text(f.panel)).toContain("n / e / x"); f.panel.handleInput(esc);
     f.panel.handleInput("n"); f.panel.handleInput("Draft name"); f.panel.handleInput(enter);
     const shortcuts = () => stripVTControlCharacters(f.panel.render(100).at(-1)!);
-    const shared = shortcuts().split(" · ").slice(0, 3);
+    const fixed = () => { const parts = shortcuts().split(" · "); return [parts[0], parts[2], parts[3]]; };
+    const shared = fixed();
     expect(f.panel.render(100).join("\n")).not.toContain(CURSOR_MARKER);
     for (const key of [" ", "Draft instruction", enter, "Second line", "\x1b[A", "!"]) f.panel.handleInput(key);
     expect(f.panel.render(100).join("\n")).toContain(CURSOR_MARKER);
     expect(highlightedRow(f.panel)).toContain("Instruction");
     f.panel.handleInput(esc);
     for (const key of [down, down]) f.panel.handleInput(key);
-    expect(shortcuts().split(" · ").slice(0, 3)).toEqual(shared);
+    expect(fixed()).toEqual(shared);
     expect(f.panel.render(100).join("\n")).not.toContain(renderFakeCursor(" ").split(" ")[0]);
     const compact = text(f.panel, 40).split("\n");
     const typeRow = compact.findIndex((line) => line.includes("› Type:"));
@@ -363,7 +364,7 @@ describe("preference rendering and responsiveness", () => {
     const f = setup([selectPreference(a)], "Extra".repeat(4000), name); await loaded(f.panel);
     const lines = f.panel.render(100);
     const chars = composeRevision([selectPreference(a)], "Extra".repeat(4000)).length;
-    expect(lines.join("\n")).toContain(f.theme.fg("warning", `⚠ Too long · ${chars}/16000 chars`));
+    expect(lines.join("\n")).toContain(f.theme.fg("warning", `⚠ Too long · ${new Intl.NumberFormat("en-US").format(chars)}/16,000 chars`));
     expect(listRows(f.panel)[0]).toContain(`[x] ${a.name}`);
     f.panel.handleInput(esc); expect(f.close).toHaveBeenCalledExactlyOnceWith();
     expect(f.updateSelection).not.toHaveBeenCalled();

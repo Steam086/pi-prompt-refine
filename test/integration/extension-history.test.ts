@@ -268,7 +268,7 @@ describe("main request deletion shortcut", () => {
     harness.panelInput("d");
     expect(harness.panelLines().join("\n")).toMatch(/Delete run #\d+\?/);
     harness.panelInput("n");
-    expect(harness.panelLines().join("\n")).toContain("Running");
+    expect(harness.panelLines().join("\n")).toContain("Refining");
     harness.panelInput("d");
     harness.panelInput("y");
     await view;

@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatKeyHint } from "../key-hints.js";
 import { compactFocusHeading, focusHeading } from "../panel-layout.js";
-import { READING_WIDTH, resultNoteHint, resultNoteLines, sanitizeTerminalText } from "../presentation.js";
+import { READING_WIDTH, formatCount, resultNoteHint, resultNoteLines, sanitizeTerminalText } from "../presentation.js";
 import { cacheHitRate, formatReferenceCost, totalInputTokens, truncatedOutputHint } from "../usage.js";
 import { runSpinnerFrame, type AnimateRun } from "./run-spinner.js";
 
@@ -12,9 +12,9 @@ export interface TaskRow { record: TaskDisplayRecord; original: boolean; records
 export const pending = (record: TaskDisplayRecord) => record.status === "queued" || record.status === "generating";
 
 const STATUS_BADGES = {
-  unsent: "○ Unsent", queued: "… Queued", generating: "◌ Running", timedOut: "! Timed out", error: "! Failed",
+  unsent: "◦ Unsent", queued: "▫ Queued", generating: "◌ Refining", timedOut: "! Timed out", error: "! Failed",
   cancelled: "× Cancelled", interrupted: "× Interrupted", sent: "✓ Sent to Pi", accepted: "✓ Accepted",
-  edit: "✓ Edited", revise: "✓ Revised", refine: "✓ Done",
+  edit: "✓ Edited", revise: "✓ Revised", refine: "✓ Ready",
 };
 const RUN_BADGE_WIDTH = Math.max(...Object.values(STATUS_BADGES).map(visibleWidth));
 const budgetWarning = (record: TaskDisplayRecord) => record.input.budget && (record.input.budget.status !== "ok" || record.input.budget.message) ? "⚠ " : "";
@@ -61,7 +61,7 @@ export class TaskContent {
   }
   styledBadge(record: TaskDisplayRecord, spinner?: string): string {
     const warning = budgetWarning(record);
-    const badge = spinner ? `${spinner} Running` : this.statusBadge(record);
+    const badge = spinner ? `${spinner} Refining` : this.statusBadge(record);
     return (warning ? this.theme.fg("warning", warning) : "") + this.theme.fg(this.color(record), badge);
   }
   private statusBadge(record: TaskDisplayRecord): string {
@@ -133,7 +133,14 @@ export class TaskContent {
       animation.redraw(record.id);
       status = this.styledBadge(record, runSpinnerFrame());
     }
-    const header = resultPreview ? [this.resultPreviewHeading(row, width, titleText, headingFocused)]
+    const header: string[] = previewDetails && !row.original
+      ? [...this.wrapped([
+        status,
+        this.muted(`${record.input.model.provider} · Thinking ${record.input.thinkingLevel ?? "default"}`),
+        record.elapsedSeconds !== undefined && record.status !== "queued" && record.status !== "unsent"
+          ? this.muted(`${record.elapsedSeconds}s`) : "",
+      ].filter(Boolean).join(this.muted(" · ")), width)]
+      : resultPreview ? [this.resultPreviewHeading(row, width, titleText, headingFocused)]
       : originalHeading
         ? (besideTitle ? [originalHeading + "  " + status] : [originalHeading, status])
         : besideTitle
@@ -146,12 +153,12 @@ export class TaskContent {
     if (row.original && !options.inline && (record.input.preferences?.length || record.status === "unsent" && options.preferences)) {
       header.push(...this.wrapped(this.muted(this.preferenceSummary(record)), width));
     }
-    if (!row.original && !resultPreview) {
+    if (!row.original && !resultPreview && !previewDetails) {
       const elapsed = record.elapsedSeconds;
       const duration = elapsed !== undefined && record.status !== "queued" && record.status !== "unsent"
         ? this.muted(`${elapsed}s`) : "";
       const model = this.muted(`${record.input.model.provider} · Thinking ${record.input.thinkingLevel ?? "default"}`);
-      const revision = !previewDetails && record.kind === "revise" && record.parentId ? this.muted(`Revision of run #${record.parentId}`) : "";
+      const revision = record.kind === "revise" && record.parentId ? this.muted(`Revision of run #${record.parentId}`) : "";
       const lines = [model, duration, revision].filter(Boolean);
       header.push(...this.wrapped(lines.join(options.taskPreview ? "\n" : this.muted(" · ")), width));
     }
@@ -251,7 +258,7 @@ export class TaskContent {
     if (!row.original && record.input.budget) {
       const budget = record.input.budget;
       body.push("", this.heading("Request budget · conservative token estimate"),
-        this.muted(`Input ${budget.inputTokens} + output ${budget.outputTokens} + safety ${budget.safetyTokens} / window ${budget.contextWindow}`));
+        this.muted(`Input ${formatCount(budget.inputTokens)} + output ${formatCount(budget.outputTokens)} + safety ${formatCount(budget.safetyTokens)} / window ${formatCount(budget.contextWindow)}`));
       if (budget.message) body.push(this.theme.fg("warning", sanitizeTerminalText(`⚠ ${budget.message}`)));
     }
     if (!row.original && record.input.contextAudit) {

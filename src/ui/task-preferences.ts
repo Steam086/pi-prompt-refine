@@ -1,7 +1,7 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { panelHeader, type PanelLayout } from "../panel-layout.js";
-import { fittingKeyHints, formatKeyHint, type KeyHint } from "../key-hints.js";
+import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, fittingKeyHints, formatKeyHint, hintSeparator, type KeyHint } from "../key-hints.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import type { InlinePreferences } from "../inline-preferences.js";
 import type { TaskContent, TaskRow } from "./task-content.js";
@@ -27,13 +27,13 @@ export function renderTaskPreferences(
   const width = layout.innerWidth;
   const mode = inline.hints;
   const back: KeyHint = ["Esc", width < 13 ? "" : "Back"];
-  const submit: KeyHint = [width < 29 ? "↵" : "Enter", width < 14 ? "Start" : "Optimize"];
+  const submit: KeyHint = [compactKey("Enter", width < COMPACT_HINT_WIDTH), width < 14 ? "Start" : "Optimize"];
   const primary: KeyHint[] = mode === "select" ? [back, submit]
     : mode === "search" ? [back, ["Enter", "Results"]] : [back, ["↑↓", "Scroll"]];
   const secondary: KeyHint[] = mode === "select"
     ? [["Space", "Toggle"], ["p", "More"], ["Tab", "Tasks"], ["/", "Search"], ["o", "Read"], ["c", "Clear all"]] : [];
   if (expansion) secondary.push(expansion);
-  const separator = width < 26 ? " " : " · ";
+  const separator = hintSeparator(width < COMPACT_SEPARATOR_WIDTH);
   const pairFits = visibleWidth(formatKeyHint(primary[0]!, theme) + separator + formatKeyHint(primary[1]!, theme)) <= width;
   const rankingWarning = mode === "select" ? inline.rankingWarning : "";
   const warning = inline.warning || (pairFits ? rankingWarning : "");

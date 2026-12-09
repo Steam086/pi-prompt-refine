@@ -116,7 +116,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     }
     const view = kind === "draft" ? shortcut(h, "ctrl+\\")(h.context) : openQuickRun(h);
     if (kind === "next run") await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
-    else expect(screen()).toContain("Result Notes");
+    else expect(screen()).toContain("Result notes");
     input(kind === "draft" ? "r" : "p");
     await vi.waitFor(() => expect(screen()).toContain("Dock choice A"));
     expect(lines()).toHaveLength(16);
@@ -348,7 +348,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     const anchor = tui.getFocusedComponent();
     input("w");
     expect(screen()).toMatch(/Prompts +Settings/);
-    expect(screen()).toContain("Running");
+    expect(screen()).toContain("Refining");
     expect(lines()).toEqual([]);
     input("u"); input("p");
     expect(screen()).toContain("Captured wording");

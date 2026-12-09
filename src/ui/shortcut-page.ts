@@ -3,8 +3,8 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { stripVTControlCharacters } from "node:util";
 import { DEFAULT_SHORTCUTS, type ShortcutAction, type ShortcutConfig } from "../config.js";
 import { sanitizeTerminalText } from "../presentation.js";
-import { discardKeyHints, fittingKeyHints, formatBindingKey, type KeyHint } from "../key-hints.js";
-import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
+import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, discardKeyHints, fittingKeyHints, formatBindingKey, hintSeparator, type KeyHint } from "../key-hints.js";
+import { childTitle, panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
 import { selectionWindow } from "../selection-window.js";
 import { bindingActions, bindingLabels, piBindingOwner, shortcutBindingProblem } from "../shortcut-bindings.js";
 import { DelayedProgress } from "./delayed-progress.js";
@@ -133,12 +133,13 @@ export class ShortcutPage {
       : [["Esc", "Back"], ...(dirty ? [["Ctrl+S", "Save"] as const] : []), ["Enter", "Change"], ["↑↓", "Move"],
         ...(this.draft[action] !== null ? [["d", "Disable"] as const] : []),
         ...(this.draft[action] !== DEFAULT_SHORTCUTS[action] ? [["r", "Default"] as const] : [])];
-    const narrow = width < 32;
-    const compact = hints.map(([key, label]): KeyHint => [key === "Ctrl+S" ? "^S" : key === "Enter" ? "↵" : key,
+    const narrow = width < COMPACT_HINT_WIDTH;
+    const compact = hints.map(([key, label]): KeyHint => [compactKey(key, narrow),
       key === "↑↓" || (width < 24 && (key === "Esc" || key === "Enter")) || width < 15 ? "" : label]);
-    const footer = fittingKeyHints(narrow ? compact : hints, width, theme, narrow ? " " : " · ");
-    const chrome = panelHeader(layout, [theme.fg("text", theme.bold("Keyboard shortcuts"))],
-      workspaceTabs(layout, "Settings", theme), footer);
+    const footer = fittingKeyHints(narrow ? compact : hints, width, theme, hintSeparator(width < COMPACT_SEPARATOR_WIDTH));
+    const tabs = workspaceTabs(layout, "Settings", theme);
+    const titleRoom = tabs.length ? width - visibleWidth(tabs[0]!) - 2 : width;
+    const chrome = panelHeader(layout, [childTitle("Settings", "Keyboard shortcuts", titleRoom, theme)], tabs, footer);
 
     const clip = (line: string, room: number) => stripVTControlCharacters(truncateToWidth(line, room, room > 2 ? "…" : ""));
     const names = width < 36 ? compactLabels : bindingLabels;

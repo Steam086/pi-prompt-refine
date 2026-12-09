@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { fittingKeyHints } from "../key-hints.js";
+import { COMPACT_SEPARATOR_WIDTH, fittingKeyHints, hintSeparator, type KeyHint } from "../key-hints.js";
 import { PREFERENCE_SOURCE_LABELS as scopeLabel } from "../preference-row.js";
 import { DelayedProgress } from "./delayed-progress.js";
 import type { PreferenceClicks } from "./preference-navigation.js";
@@ -131,8 +131,11 @@ export class PreferenceDefaultsView {
   }
 
   hints(width: number, theme: Theme): string {
-    return fittingKeyHints(width < 32 ? [["←", ""], ["Space", ""], ["Tab", ""], ["↑↓", ""]]
-      : [["←", "Back"], ["Tab", "Column"], ["Space", "Change"], ["↑↓", "Browse"]], width, theme);
+    const back: KeyHint = width < 24 ? ["←", ""] : width < 32 ? ["←/Esc", ""] : ["←/Esc", "Library"];
+    return fittingKeyHints(width < 32
+      ? [["Space", ""], ["Tab", ""], ["↑↓", ""], back]
+      : [["Space", "Change"], ["Tab", "Column"], ["↑↓", "Move"], back],
+    width, theme, hintSeparator(width < COMPACT_SEPARATOR_WIDTH));
   }
 
   render(width: number, height: number, theme: Theme, clicks: PreferenceClicks, x: number, y: number): string[] {

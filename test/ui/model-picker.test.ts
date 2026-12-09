@@ -36,7 +36,7 @@ describe.each(["dark", "light"])("model picker layout (%s)", (name) => {
         expect(strip(lines.at(-1)!)).toMatch(/^╰─+╯$/);
         expect(output).toContain(theme.fg("text", "中文😀�[2J"));
         expect(output).toContain(formatKeyHint(["Esc", "Cancel"], theme));
-        expect(output).toContain(formatKeyHint(["Enter", "Save"], theme));
+        expect(output).toContain(formatKeyHint([width <= 40 ? "↵" : "Enter", "Save"], theme));
         expect(strip(output)).toMatch(/› 模型 Model 13/);
       }
       if (width >= 80) {
@@ -102,7 +102,7 @@ describe.each(["dark", "light"])("model picker layout (%s)", (name) => {
       const options = picker();
       const render = () => renderFramedModelPicker(options, 100, 30, theme).join("\n");
       const level = theme.fg("text", theme.bold("high"));
-      expect(render()).toContain(theme.fg("muted", "Thinking level: ") + level + theme.fg("muted", " · Last used for this model"));
+      expect(render()).toContain(theme.fg("muted", "Thinking: ") + level + theme.fg("muted", " · Last used for this model"));
       options.fromSettings = true;
       expect(render()).toContain(theme.fg("muted", "Thinking: ") + level);
       options.thinkingStatus = "Thinking level: not supported by this model";

@@ -1,7 +1,7 @@
 import { Input, isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { confirmationKeyHints, discardKeyHints, fittingKeyHints, type KeyHint } from "../key-hints.js";
-import { focusHeading, panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
+import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, confirmationKeyHints, discardKeyHints, fittingKeyHints, hintSeparator, type KeyHint } from "../key-hints.js";
+import { childTitle, focusHeading, panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import type { PromptInput } from "../prompt-input.js";
 import type { SettingsResult } from "../settings.js";
@@ -151,11 +151,14 @@ export class OptimizationPromptPage {
       return panelConfirmation(layout, title, hints, notes.map((line) => theme.fg("muted", line)), border);
     }
     const tabs = workspaceTabs(layout, "Settings", theme);
-    const primary: KeyHint[] = [["Esc", width >= 10 ? "Cancel" : ""], [width >= 34 ? "Ctrl+S" : "^S", "Save"]];
+    const titleRoom = tabs.length ? width - visibleWidth(tabs[0]!) - 2 : width;
+    const headerTitle = childTitle("Settings", heading, titleRoom, theme);
+    const compact = width < COMPACT_HINT_WIDTH;
+    const primary: KeyHint[] = [["Esc", width >= 10 ? "Cancel" : ""], [compactKey("Ctrl+S", compact), "Save"]];
     if (this.name) primary.push(["Tab", this.editingName ? "Requirements" : "Name"]);
-    if (!this.editingName) primary.push(["Enter", "Newline"]);
-    const hints = fittingKeyHints(primary, layout.innerWidth, theme, width < 27 ? " " : " · ");
-    const header = layout.headerHeight === 1 && this.error ? [status] : [title, status];
+    if (!this.editingName) primary.push([compactKey("Enter", compact), "Newline"]);
+    const hints = fittingKeyHints(primary, layout.innerWidth, theme, hintSeparator(width < COMPACT_SEPARATOR_WIDTH));
+    const header = layout.headerHeight === 1 && this.error ? [status] : [headerTitle, status];
     const chrome = panelHeader(layout, header, tabs, hints);
     const height = chrome.layout.bodyHeight;
     const body: string[] = [];

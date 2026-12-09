@@ -55,7 +55,7 @@ describe("result reading panel", () => {
     expect(text).toContain("↑5.6k ↓335 · Cost —");
     expect(text).not.toContain("read 0");
     expect(text).not.toContain("think(out)");
-    for (const hint of ["a To editor", "e Edit", "f Revise", "i Input", "m Model", "Esc Back", "? Help"]) {
+    for (const hint of ["a Accept", "e Edit", "f Revise", "i Input", "m Model", "Esc Back", "? Help"]) {
       expect(text.split(hint)).toHaveLength(2);
       expect(frameHints(lines).join("\n")).toContain(hint);
     }
@@ -79,7 +79,7 @@ describe("result reading panel", () => {
     const text = lines.join("\n");
     for (const hint of ["m Model", "g Same input", "i Input"]) expect(text.split(hint).length).toBeLessThanOrEqual(2);
     expect(text).not.toContain("←/→ Page");
-    expect(frameHints(lines).join("\n")).toContain(width >= 40 ? "Esc Back" : "Esc a Editor");
+    expect(frameHints(lines).join("\n")).toContain(width >= 40 ? "Esc Back" : width === 20 ? "a Accept  Esc  ?" : "a  Esc  ?");
     if (width >= 40) expect(frameHints(lines).join("\n")).toContain("? Help");
   });
 
@@ -265,7 +265,7 @@ describe("result reading panel", () => {
   it("puts the result first and hides the original and secondary actions by default", () => {
     const panel = create();
     const text = panel.render(100).join("\n");
-    expect(text).toContain("✓ Done · 0s");
+    expect(text).toContain("✓ Ready · 0s");
     expect(text).toContain("Refined prompt");
     expect(text).toContain("用户目标");
     expect(text).not.toContain("**用户目标**");
@@ -276,7 +276,7 @@ describe("result reading panel", () => {
     expect(text).not.toContain("Enter won't send");
     expect(text).not.toContain("Accept puts the result in the editor; s sends directly.");
     expect(frameHints(panel.render(100))).toEqual([
-      "  Esc Back · a To editor · ? Help · e Edit · f Revise · i Input · m Model",
+      "  a Accept · e Edit · f Revise · i Input · m Model · Esc Back · ? Help",
     ]);
     expect(text.match(/\bRefine\b/g)).toHaveLength(1);
     panel.toggleOriginal();
@@ -291,7 +291,7 @@ describe("result reading panel", () => {
     expect(text).toContain("✓ Accepted · 0s");
     expect(text).toContain("read-only");
     expect(text).toContain("r Refine draft");
-    expect(text).not.toContain("a To editor");
+    expect(text).not.toContain("a Accept");
     expect(text).not.toContain("e Edit");
     expect(text).not.toContain("f Revise");
     expect(text).not.toContain("s sends directly");
@@ -313,7 +313,7 @@ describe("result reading panel", () => {
     expect(lines.slice(divider + 1, -1).filter((line) => line.trim())).toEqual([lines[emptyRow]]);
     expect(lines[emptyRow]).toBe(" ".repeat(layout.inset + Math.floor((layout.innerWidth - "No result yet.".length) / 2)) + "No result yet.");
     expect(frameHints(lines)).toEqual([
-      "  Esc Back · r Refine · ? Help · m Model · i Input",
+      "  r Refine · m Model · i Input · Esc Back · ? Help",
     ]);
     const text = lines.join("\n");
     expect(text.match(/r Refine/g)).toHaveLength(1);
@@ -331,15 +331,15 @@ describe("result reading panel", () => {
     const lines = panel.render(100);
     const text = lines.join("\n");
     expect(text.match(/\bRefine\b/gi)).toHaveLength(1);
-    expect(frameHeader(lines).join("\n")).toContain(phase === "generating" ? "Refining" : phase === "error" ? "Failed" : "Done");
+    expect(frameHeader(lines).join("\n")).toContain(phase === "generating" ? "Refining" : phase === "error" ? "Failed" : "Ready");
     if (phase === "generating") {
       expect(text).toContain("x Stop");
       expect(text).toContain("q returns to editing; work continues.");
       expect(text).not.toContain("Restart");
     }
     if (phase === "error") expect(text.match(/r Retry/g)).toHaveLength(1);
-    if (phase === "ready") expect(text).toContain("a To editor");
-    else expect(text).not.toContain("a To editor");
+    if (phase === "ready") expect(text).toContain("a Accept");
+    else expect(text).not.toContain("a Accept");
     expect(text).not.toContain("s sends directly");
     expect(text).not.toContain("Enter won't send");
   });
@@ -413,7 +413,7 @@ describe("result reading panel", () => {
     panel.page(1);
     const next = panel.render(80).join("\n");
     expect(next).not.toContain("内容 0\n");
-    expect(next).toContain("a To editor");
+    expect(next).toContain("a Accept");
     expect(next).toContain("Esc Back");
     expect(next).not.toContain("q/Esc");
     expect(next).toContain("e Edit");
@@ -455,7 +455,7 @@ describe("result reading panel", () => {
     expect(theme).toBeDefined();
     const panel = new PreviewPanel(options, theme, () => 40, vi.fn());
     const before = panel.render(100);
-    expect(before.join("\n")).toContain(theme.fg("success", theme.bold("✓ Done · 0s")));
+    expect(before.join("\n")).toContain(theme.fg("success", theme.bold("✓ Ready · 0s")));
     expect(before.join("\n")).toContain(theme.fg("text", theme.bold("Refined prompt")));
     panel.invalidate();
     expect(panel.render(100)).toEqual(before);
@@ -488,7 +488,7 @@ describe("result reading panel", () => {
     const text = panel.render(100).join("\n");
     expect(text).toContain("x Stop");
     expect(text).toContain("Esc Back");
-    for (const action of ["a To editor", "e Edit", "f Revise", "s sends directly"]) {
+    for (const action of ["a Accept", "e Edit", "f Revise", "s sends directly"]) {
       expect(text).not.toContain(action);
     }
   });
@@ -504,7 +504,7 @@ describe("result reading panel", () => {
   it("aligns result actions with navigation using the same column stops as Tasks", () => {
     const panel = create({ navigation: { index: 1, count: 1, label: "#1 refine" } });
     expect(frameHints(panel.render(100)).map((line) => line.trim())).toEqual([
-      "Esc Back · a To editor · ? Help · e Edit · f Revise · i Input · m Model · g Same input",
+      "a Accept · e Edit · f Revise · i Input · m Model · g Same input · Esc Back · ? Help",
     ]);
   });
 
@@ -526,7 +526,7 @@ describe("result reading panel", () => {
           const footer = frameHints(panel.render(width));
           const bottom = stripVTControlCharacters(footer.at(-1)!);
           expect(footer).toHaveLength(1);
-          expect(bottom.trimStart()).toMatch(/^Esc Back/);
+          expect(bottom.trimStart()).toMatch(/^(?:a Accept|x Stop|r Retry|r Refine|Esc Back)/);
           expect(bottom).toContain("Esc Back");
           expect(bottom).toContain(helpVisible ? width === 40 ? "? Hide" : "? Hide help" : "? Help");
           expect(footer.at(-1)).toContain(theme.fg("text", theme.bold("Esc")));
@@ -554,9 +554,9 @@ describe("result reading panel", () => {
 
   it("prioritizes return and the primary action in the single-line footer", () => {
     const panel = create({}, 8);
-    expect(frameHints(panel.render(100)).at(-1)?.trim()).toBe("Esc Back · a To editor · ? Help · e Edit · f Revise · i Input · m Model");
-    expect(frameHints(panel.render(20)).at(-1)?.trim()).toBe("Esc a Editor ?");
-    expect(frameHints(panel.render(12)).at(-1)?.trim()).toBe("Esc a Editor");
+    expect(frameHints(panel.render(100)).at(-1)?.trim()).toBe("a Accept · e Edit · f Revise · i Input · m Model · Esc Back · ? Help");
+    expect(frameHints(panel.render(20)).at(-1)?.trim()).toBe("a Accept  Esc  ?");
+    expect(frameHints(panel.render(12)).at(-1)?.trim()).toBe("a  Esc  ?");
   });
 
   it("bounds state-specific footers and preserves return/help across resize", () => {

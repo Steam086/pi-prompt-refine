@@ -64,7 +64,7 @@ it.each([false, true])("retains keyboard shortcut feedback and hints during a re
     const before = render();
     const feedbackRow = before.findIndex((line) => line.includes("Not saved."));
     expect(feedbackRow).toBeGreaterThan(0);
-    expect(before.at(-1)).toContain("Ctrl+S");
+    expect(stripVTControlCharacters(before.at(-1)!)).toContain("^S Save");
     redraw.mockClear();
     page.input("\x13", false);
     page.input("\x13", false);

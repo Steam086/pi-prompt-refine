@@ -56,7 +56,7 @@ describe.each(["regular", "fullscreen"] as const)("TUI layout regressions (%s)",
     };
     try {
       tui.start();
-      const initial = theme.fg("muted", "Thinking level: ") + theme.fg("text", theme.bold("high"))
+      const initial = theme.fg("muted", "Thinking: ") + theme.fg("text", theme.bold("high"))
         + theme.fg("muted", " · Last used for this model");
       expect(render()).toContain(initial);
       expect(writes.join("")).toContain(initial);
@@ -68,23 +68,23 @@ describe.each(["regular", "fullscreen"] as const)("TUI layout regressions (%s)",
           const lines = strip(output).split("\n");
           expect(lines.filter((line) => line.includes("provider/model-"))).toEqual([expect.stringContaining("provider/model-12")]);
           expect(lines.filter((line) => line.includes("中文😀")).length).toBeGreaterThan(10);
-          expect(lines.findIndex((line) => line.includes("Thinking level:"))).toBeLessThan(lines.findIndex((line) => line.includes("More models")));
+          expect(lines.findIndex((line) => line.includes("Thinking:"))).toBeLessThan(lines.findIndex((line) => line.includes("More models")));
         }
-        expect(output).toContain(formatKeyHint(["Esc", "Cancel"], theme));
-        options.selectedKey = "provider/model-13"; options.thinkingStatus = "Thinking level: medium";
+        expect(output).toContain(formatKeyHint(["Esc", columns === 20 ? "" : "Cancel"], theme));
+        options.selectedKey = "provider/model-13"; options.thinkingStatus = "Thinking: medium";
         output = render();
         if (columns >= 40) expect(strip(output)).toContain("Model 13 中文😀");
         options.selectedKey = "provider/model-12";
       }
       expect(render()).toContain(theme.fg("text", theme.bold(options.title)));
-      expect(render()).toContain(theme.fg("muted", "Thinking level: ") + theme.fg("text", theme.bold("medium")));
+      expect(render()).toContain(theme.fg("muted", "Thinking: ") + theme.fg("text", theme.bold("medium")));
       options.fromSettings = true;
       options.query = "中文😀";
       for (const [columns, rows] of [[100, 40], [40, 12], [32, 9], [160, 45], [100, 40]] as const) {
         Object.assign(terminal, { columns, rows });
         const output = render();
         expect(output).toContain(formatKeyHint(["Esc", "Cancel"], theme));
-        expect(output).toContain(formatKeyHint(["Enter", "Save"], theme));
+        expect(output).toContain(formatKeyHint([columns <= 40 ? "↵" : "Enter", "Save"], theme));
         expect(output).toContain(theme.fg("text", "中文😀"));
         expect(output).toContain(theme.fg("text", theme.bold("Model 12 中文😀")));
         if (rows >= 12) expect(output).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Settings "))));

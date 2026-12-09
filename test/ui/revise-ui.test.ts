@@ -65,7 +65,7 @@ describe("Revise visual hierarchy and feedback", () => {
     w.handleInput("\r"); w.handleInput(esc);
     expect(output(w)).toContain(f.theme.bg("selectedBg", f.theme.fg("text", f.theme.bold("› Preferences: None"))));
     for (const width of [20, 40]) {
-      expect(strip(output(w, width))).toMatch(/Esc Back.*(?:\^S|Ctrl\+S)/);
+      expect(strip(output(w, width))).toMatch(/(?:\^S|Ctrl\+S).*Esc Back/);
     }
     w.handleInput(tab);
     expect(output(w)).toContain(formatKeyHint(["Enter", "Review"], f.theme));
@@ -147,7 +147,7 @@ describe("Revise visual hierarchy and feedback", () => {
     f.record.input.budget = { status: "trimmed", message: "Trimmed", inputTokens: 1, outputTokens: 1, safetyTokens: 1, contextWindow: 4,
       outputLimit: 1, removedMessages: 1, removedProjectParts: [] };
     const panel = new TaskPanel({ records: () => [f.record], appliedId: () => 3, activate: () => true, run() {}, stop() {} }, f.theme, () => 40, getKeybindings(), true);
-    const badge = f.theme.fg("warning", "⚠ ") + f.theme.fg("success", "✓ Done");
+    const badge = f.theme.fg("warning", "⚠ ") + f.theme.fg("success", "✓ Ready");
     expect(panel.render(100).join("\n")).toContain(badge);
     f.record.archivedAt = 1;
     expect(panel.render(100).join("\n")).toContain(badge);

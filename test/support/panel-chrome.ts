@@ -1,7 +1,7 @@
 import { sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters as strip } from "node:util";
 
-const actionKey = "(?:Ctrl\\+S|Esc|Tab|Enter|r|m|a|x|q|o|↵|\\^S|\\?|n)(?::? |(?= *(?:│|$)))";
+const actionKey = "(?:Ctrl\\+[SEX]|Shift\\+Tab|PgUp\\/PgDn|Space|Enter|Esc|Tab|↑↓(?! \\d)|←→|←|→|↵|\\^[SX]|\\?|[abcefimnopqrstuvxy])(?::? |(?= *(?:│|$)))";
 const leadingAction = new RegExp(`^[│ ]*${actionKey}`, "u");
 const sharedAction = new RegExp(` {3,}(?=${actionKey})`, "u");
 

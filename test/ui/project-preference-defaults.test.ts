@@ -42,7 +42,7 @@ describe.each(["dark", "light"])("Defaults view (%s)", (themeName) => {
     expect(f.setProjectDefault).not.toHaveBeenCalled(); expect(f.setGlobalDefault).not.toHaveBeenCalled();
     f.panel.handleInput(right); f.panel.handleInput(right);
     expect(text(f.panel)).toMatch(/Concise 中文 +›Inherit +On/);
-    expect(text(f.panel)).toContain("← Back · Tab Column · Space Change");
+    expect(text(f.panel)).toContain("Space Change · Tab Column · ↑↓ Move · ←/Esc Library");
     expect(text(f.panel)).not.toMatch(/\[[x ]\]|n Add|e Edit|x Delete/);
     f.panel.handleInput(tab); expect(highlightedRow(f.panel)).toMatch(/Concise 中文 +Inherit +›On/);
     f.panel.handleInput(backTab); expect(highlightedRow(f.panel)).toMatch(/Concise 中文 +›Inherit +On/);

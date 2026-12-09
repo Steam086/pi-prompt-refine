@@ -26,7 +26,7 @@ async function pick(h: Harness, query: string) {
   h.panelInput("s"); h.panelInput(query);
   await vi.waitFor(() => expect(frame(h)).toContain("1 match"));
   h.panelInput(enter);
-  expect(frame(h)).not.toContain("Skill Picker");
+  expect(frame(h)).not.toContain("Skill picker");
 }
 
 it.each([false, true])("keeps selection out of rewrite/revise and accepts the full result (note=%s)", async withNote => {
@@ -83,13 +83,14 @@ it.each([false, true])("keeps selection out of rewrite/revise and accepts the fu
   expect(frame(h)).toContain("s Skill  review-later");
   h.panelInput("s"); await vi.waitFor(() => expect(frame(h)).toMatch(/›✓\s+review-later/));
   h.panelInput(clear);
-  expect(frame(h)).toMatch(/Skill +None(?: selected)?/);
+  expect(frame(h)).not.toContain("None selected");
+  expect(frame(h)).toContain("s Skill");
   h.panelInput(esc); await reopened;
   await shortcut(h, "alt+z")(h.context);
   expect(h.getEditor()).toBe(draft);
   h.setEditorText("An independent draft");
   const independent = open(h);
-  expect(frame(h)).toMatch(/Skill +None(?: selected)?/);
+  expect(frame(h)).toMatch(/Skill +None/);
   h.panelInput(esc); await independent;
   await expectCounts(h, [1]);
 });
@@ -102,7 +103,7 @@ it("doesn't overwrite the editor on stale selection, cancellation, or slash conf
   await vi.waitFor(() => expect(frame(h)).toContain("Ready"));
   h.panelInput("s");
   await vi.waitFor(() => expect(frame(h)).toContain("No native skill commands"));
-  h.panelInput(enter); expect(frame(h)).toContain("Skill Picker");
+  h.panelInput(enter); expect(frame(h)).toContain("Skill picker");
   h.panelInput(esc);
   commands.push(await addSkill(h, "verify", "Verify results"));
   await pick(h, "verify");
@@ -116,14 +117,15 @@ it("doesn't overwrite the editor on stale selection, cancellation, or slash conf
   h.panelInput("s"); await vi.waitFor(() => expect(frame(h)).toContain("Verify results"));
   await rm(commands[0]!.sourceInfo.path);
   h.panelInput(tab);
-  expect(frame(h)).toMatch(/Skill Preview[\s\S]*no longer available/);
+  expect(frame(h)).toMatch(/Skill preview[\s\S]*no longer available/);
   h.panelInput(esc); frame(h); h.panelInput(enter);
   expect(frame(h)).toContain("no longer available");
   h.panelInput(esc); frame(h); h.panelInput("a");
   expect(h.notifications.at(-1)).toContain("no longer available");
   expect(h.editorWrites).toEqual([]);
   h.panelInput("s"); await vi.waitFor(() => expect(frame(h)).toContain("No native skill commands"));
-  h.panelInput(clear); expect(frame(h)).toContain("None selected");
+  h.panelInput(clear); expect(frame(h)).not.toContain("None selected");
+  expect(frame(h)).toContain("s Skill");
   h.panelInput("a"); await view;
   expect(h.editorWrites).toEqual(["Refined prompt"]);
   await expect(readFile(usageFile(h))).rejects.toMatchObject({ code: "ENOENT" });
@@ -179,7 +181,7 @@ it.each([[5, "dark"], [70, "light"], [200, "dark"], [200, "light"]] as const)(
     const target = focusedId();
     expect(target).toBe(Math.min(size - 1, 14));
     expect(detailIndex()).toBe(detail);
-    input(tab); await vi.waitFor(() => expect(screen()).toMatch(/Skill Preview[\s\S]*---[\s\S]*name:/));
+    input(tab); await vi.waitFor(() => expect(screen()).toMatch(/Skill preview[\s\S]*---[\s\S]*name:/));
     if (!screen().includes(`## Literal Markdown ${target}`)) input(nextPage);
     expect(screen()).toContain(`## Literal Markdown ${target}`);
     if (!screen().includes("  runNothing()")) input(nextPage);
@@ -198,14 +200,19 @@ it.each([[5, "dark"], [70, "light"], [200, "dark"], [200, "light"]] as const)(
     sizeTo(42, 10);
     expect(rows()).toHaveLength(3);
     expect(focusedId()).toBe(target);
-    expect(screen()).toMatch(/Search:[\s\S]*Enter Select · Esc Back/);
+    expect(screen()).toMatch(/Search:[\s\S]*↵ Select.*Esc Back/);
     input("xyz"); expect(screen()).toContain("No matching skills.");
-    expect(screen()).not.toContain("Enter Select");
+    expect(screen()).not.toContain("Select");
     input("\x15"); input("verify-002");
     expect(screen()).toContain("1 match");
     const narrow = screen().split("\n").find(line => /›\s+verify-002/.test(line));
     expect(narrow).toMatch(/›\s+verify-002-.+….*distinct/);
     expect(narrow).not.toContain("User");
+    for (const narrowWidth of [32, 24]) {
+      sizeTo(narrowWidth, 10);
+      expect(screen()).toContain("Esc");
+      expect(rows().every(r => visibleWidth(r) <= narrowWidth)).toBe(true);
+    }
     sizeTo(100, 30);
     input(esc); expect(screen()).toMatch(/Skill +None/);
     input(esc); await view;
@@ -245,7 +252,7 @@ it.each(["", " \t", 'Check @src/index.ts and @"files/原图.png"\n/tmp/pasted.tx
     expect(h.editorWrites).toEqual([]);
     h.panelInput(esc); frame(h); h.panelInput(apply);
     const confirm = plain(h.panelLines(36));
-    expect(confirm).toContain("Apply Skill to editor?");
+    expect(confirm).toContain("Apply skill to editor?");
     expect(confirm).toContain("/skill:verify");
     expect(confirm).toContain("y Apply");
     h.panelInput(enter);

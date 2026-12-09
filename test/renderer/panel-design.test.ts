@@ -172,6 +172,8 @@ async function exercisePanels(themeName: typeof themes[number], columns: number,
   expect(dock).toBeGreaterThan(refining.y + refining.height - 1);
   expect(editorRow()).toBe(dock);
   expect(refining.height).toBe(compactDraft.height);
+  expect(refining.width).toBe(compactDraft.width);
+  expect(refining.x).toBe(compactDraft.x);
   expect(plainScreen()).toContain("Underlying Pi conversation");
   completion.resolve(refinement(longPrompt));
   await waitFor("Compare the cache paths");

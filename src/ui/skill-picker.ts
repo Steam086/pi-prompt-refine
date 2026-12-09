@@ -3,7 +3,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Input, ScrollView, isKeyRelease, isKeyRepeat, matchesKey, parseKey, sliceByColumn, truncateToWidth, visibleWidth,
   wrapTextWithAnsi, type Component, type Focusable, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
 import { rankSkills, readSkill, type NativeSkill, type createSkillSelections } from "../app/skills.js";
-import { fittingKeyHints, formatKeyHint, type KeyHint } from "../key-hints.js";
+import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, fittingKeyHints, fittingStyledHints, formatKeyHint, hintSeparator, type KeyHint } from "../key-hints.js";
 import { fittingHints, panelConfirmation, panelHeader } from "../panel-layout.js";
 import { READING_WIDTH, sanitizeTerminalText } from "../presentation.js";
 import { frameOnScreen } from "./frame-on-screen.js";
@@ -82,18 +82,20 @@ function searchLine(search: Input, status: string, width: number, theme: Theme):
 
 function pickerActions(width: number, count: number, room: number, theme: Theme, focused: boolean, selected: boolean, preview: boolean): string {
   const compact = width < (selected && !preview ? 34 : 24);
-  const separator = compact ? " " : " · ";
+  const compactKeys = width < COMPACT_HINT_WIDTH;
+  const separator = hintSeparator(width < COMPACT_SEPARATOR_WIDTH);
   const back: KeyHint = ["Esc", preview ? (width >= 17 ? "Back" : "") : !compact && (!selected || width >= 46) ? "Back" : ""];
   if (preview) return fittingKeyHints([back, ["↑↓", "Scroll"], ["PgUp/PgDn", "Page"]], width, theme, separator);
   const canBrowse = count > 0 && room > 0;
-  const select = compact ? (width >= 14 ? "↵ Select" : "↵") : "Enter Select";
-  const clear: KeyHint[] = selected ? [[width >= 58 ? "Ctrl+X" : "^X", width >= 58 ? "Clear skill" : width >= 17 ? "Clear" : ""]] : [];
-  const apply: KeyHint[] = canBrowse ? [[width >= 58 ? "Ctrl+S" : "^S", "Apply"]] : [];
+  const select = compactKeys ? (width >= 14 ? "↵ Select" : "↵") : "Enter Select";
+  const clear: KeyHint[] = selected ? [[compactKey("Ctrl+X", compactKeys), width >= 58 ? "Clear skill" : width >= 17 ? "Clear" : ""]] : [];
+  const apply: KeyHint[] = canBrowse ? [[compactKey("Ctrl+S", compactKeys), "Apply"]] : [];
   const open: KeyHint[] = canBrowse ? [["Tab", width >= (selected ? 70 : 58) ? "Preview" : ""]] : [];
   const navigation: KeyHint[] = canBrowse && count > 1 ? [["↑↓", width >= 49 ? "Move" : ""]] : [];
   if (canBrowse && count > room) navigation.push(["PgUp/PgDn", "Page"]);
-  return fittingHints([...(canBrowse ? [theme.fg(focused ? "accent" : "muted", theme.bold(select))] : []),
-    ...[back, ...apply, ...(width < 58 ? [...clear, ...open] : [...open, ...clear]), ...navigation].map(hint => formatKeyHint(hint, theme))],
+  return fittingStyledHints([...(canBrowse ? [{ key: "Enter", text: theme.fg(focused ? "accent" : "muted", theme.bold(select)), role: "primary" as const }] : []),
+    ...[back, ...apply, ...(width < 58 ? [...clear, ...open] : [...open, ...clear]), ...navigation]
+      .map(hint => ({ key: hint[0], text: formatKeyHint(hint, theme) }))],
   width, theme.fg("muted", separator));
 }
 
@@ -164,7 +166,7 @@ export function mountSkillPicker({ tui, theme, keys, placement, selected, skills
       const base = workspaceLayout(width, rows, placement, budget);
       if (applying) {
         const w = base.innerWidth;
-        const question = w >= 24 ? "Apply Skill to editor?" : "Apply Skill?";
+        const question = w >= 24 ? "Apply skill to editor?" : "Apply skill?";
         const command = wrapTextWithAnsi(singleLine(applying.command), w);
         const confirm: KeyHint = ["y", "Apply"];
         const back: KeyHint = ["Esc", w >= 24 ? "Back" : ""];
@@ -180,8 +182,8 @@ export function mountSkillPicker({ tui, theme, keys, placement, selected, skills
       // At three rows, spend the title row on the focused item instead.
       const layout = !preview && base.height === 3 ? { ...base, headerHeight: 0, bodyHeight: base.bodyHeight + 1 } : base;
       const w = layout.innerWidth;
-      const title = theme.fg(focused ? "accent" : "muted", theme.bold("● Refine")) + theme.fg("muted", " · ")
-        + theme.fg("text", preview ? "Skill Preview" : "Skill Picker");
+      const title = theme.fg(focused ? "accent" : "muted", theme.bold(`${focused ? "▪ " : "  "}Refine`)) + theme.fg("muted", " · ")
+        + theme.fg("text", preview ? "Skill preview" : "Skill picker");
       const bodyHeight = layout.bodyHeight + Math.max(0, layout.headerHeight - 1);
       const detailHeight = w >= 18 && bodyHeight >= 7 ? (bodyHeight >= 9 ? 3 : 2) : 0;
       const notice = actionNotice ?? loadNotice;

@@ -155,7 +155,7 @@ key C-\\
 wait_for 'a Accept'
 capture short
 assert_cursor short 0
-assert_reader_above_editor short 'Review scheduling' '● Refine · ← Run 2/2 → · Ready'
+assert_reader_above_editor short 'Review scheduling' '▪ Refine · ← Run 2/2 → · Ready'
 rg -Fq '←→ Switch' "$out/short.txt"
 rg -Fq 'Esc to return' "$out/short.txt"
 rg -Fq 'm Model' "$out/short.txt"
@@ -184,10 +184,10 @@ key C-s
 wait_for 'Esc Cancel revision'
 capture revising
 assert_reader_above_editor revising 'Review scheduling' 'Revising'
-rg -Fq '● Refine · ← Run 3/3 →' "$out/revising.txt"
+rg -Fq '▪ Refine · ← Run 3/3 →' "$out/revising.txt"
 rg -Fq '←→ Switch' "$out/revising.txt"
 rg -Fq 'Review the scheduling design and explain the main trade-offs.' "$out/revising.txt"
-wait_for '● Refine · ← Run 3/3 → · Ready'
+wait_for '▪ Refine · ← Run 3/3 → · Ready'
 wait_for 'a Accept'
 key p
 wait_for 'Preferences'

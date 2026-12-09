@@ -165,7 +165,7 @@ describe("shared refine workspace", () => {
       expect(stripVTControlCharacters(textOf(optimizer))).toContain(width < 100 ? "› Model" : "› Default model");
       workspace.handleInput("\x1b[A");
       const context = workspace.render(width);
-      expect(stripVTControlCharacters(textOf(context))).toMatch(width === 20 ? /› Chars: 16000/ : /› History characters:? +16000/);
+      expect(stripVTControlCharacters(textOf(context))).toMatch(width === 20 ? /› Chars: 16,000/ : /› History characters:? +16,000/);
       for (const line of [...context, ...optimizer]) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
       if (rows === 40 && width === 100) {
         for (const frame of [context, optimizer]) {

@@ -3,6 +3,7 @@ import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import { formatKeyHint } from "../../src/key-hints.js";
 import { PreviewPanel } from "../../src/preview.js";
+import { formatCount } from "../../src/presentation.js";
 import { NUMBER_SETTINGS, defaultNumberSettingValue, type ContextSettings } from "../../src/settings.js";
 import { workspaceHeight } from "../../src/workspace-overlay.js";
 import { RefineWorkspace } from "../../src/workspace.js";
@@ -138,7 +139,7 @@ describe("Settings budgets and limits", () => {
       expect(f.text()).toContain(`● ${presetLabel(preset)}`);
       f.workspace.handleInput("\r");
       const row = f.workspace.render(100).map(stripVTControlCharacters).find((line) => line.includes(`› ${spec.label}`));
-      expect(row).toContain(preset === 0 ? "Off" : `${preset} ${spec.unit}`);
+      expect(row).toContain(preset === 0 ? "Off" : `${formatCount(preset)} ${spec.unit}`);
     }
     expect(f.actions.saveContext).not.toHaveBeenCalled();
     expect(f.actions.submit).not.toHaveBeenCalled();
@@ -201,7 +202,7 @@ describe("Settings budgets and limits", () => {
     expect(f.text()).toContain("› Value: 32000");
     expect(f.text()).not.toContain("Unsaved settings changes");
     f.workspace.handleInput("\x1b");
-    expect(f.text()).toContain("16000 characters");
+    expect(f.text()).toContain("16,000 characters");
     expect(f.actions.saveContext).not.toHaveBeenCalled();
     expect(f.actions.submit).not.toHaveBeenCalled();
   });
@@ -213,7 +214,7 @@ describe("Settings budgets and limits", () => {
     for (const invalid of ["", "-1", String(spec.max + 1), "NaN", "1e3", "中文😀", "12\n34", ...(spec.scale === 1 ? ["1.5"] : ["1.0001"])]) {
       f.value(invalid);
       f.workspace.handleInput("\r");
-      expect(f.text()).toContain(`Enter ${spec.min}–${spec.max}`);
+      expect(f.text()).toContain(`Enter ${formatCount(spec.min)}–${formatCount(spec.max)}`);
       expect(f.actions.saveContext).not.toHaveBeenCalled();
       f.workspace.handleInput("\x13");
       expect(f.actions.saveContext).not.toHaveBeenCalled();
@@ -244,7 +245,7 @@ describe("Settings budgets and limits", () => {
       if (width >= 20) {
         expect(frame.join("\n")).toContain(formatKeyHint(["Esc", width < 24 ? "" : "Cancel"], f.theme));
         expect(frame.join("\n")).toContain(f.theme.fg("warning", "").split("\x1b[39m")[0]);
-        expect(stripVTControlCharacters(frame.join("\n"))).toContain("Enter 16–65536");
+        expect(stripVTControlCharacters(frame.join("\n"))).toContain("Enter 16–65,536");
       }
       expect(frame.join("\n")).not.toContain("\x1b[31m");
     }
@@ -267,6 +268,7 @@ describe("Settings budgets and limits", () => {
       expect(row(label)).toContain(f.theme.fg("text", label));
       expect(stripVTControlCharacters(row(label))).toContain(" · inactive");
     }
+    expect(stripVTControlCharacters(row("Directory references"))).toMatch(/\[x\] On · inactive/);
     expect(row("History messages")).toContain(f.theme.fg("text", "History messages"));
     expect(stripVTControlCharacters(row("History messages"))).toContain("12 messages");
     const inactive = "Project context is off. Conversation history is unaffected.";

@@ -19,7 +19,7 @@ describe("SettingsPage navigation seam", () => {
         const hints = footer(frame);
         const output = hints.join("\n");
         expect(hints).toHaveLength(count);
-        if (width >= 100) expect(strip(output)).toContain("←→ Tabs · Tab Group");
+        if (width >= 100) expect(strip(output)).toContain("Enter Change · Tab Group · ↑↓ Move · ←→ Tabs · Esc Close");
         const compact = width === 40;
         const combined = [[compact ? "^S" : "Ctrl+S", "Save"], ["Esc", "Close"], ["↑↓", compact ? "" : "Move"]] as const;
         for (const hint of combined) {
@@ -54,7 +54,7 @@ describe("SettingsPage navigation seam", () => {
         const shortcutText = hints.map(strip).join("\n");
         expect(shortcutText).toContain("Esc");
         expect(shortcutText).toMatch(width === 12 ? /\^S/ : /(?:Ctrl\+S|\^S) Save/);
-        if (width >= 100) expect(shortcutText).toContain("Enter Stage · Tab Presets · ↑↓ Browse");
+        if (width >= 100) expect(shortcutText).toContain("Ctrl+S Save value · Enter Stage · Tab Presets · ↑↓ Move · Esc Cancel");
         expect(hints.join("\n")).toContain(theme.bold("Esc"));
         if (width >= 100) expect(hints).toHaveLength(1);
         expect(frame.join("\n")).toContain(CURSOR_MARKER);

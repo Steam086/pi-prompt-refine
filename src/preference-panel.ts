@@ -1,10 +1,10 @@
 import { decodeKittyPrintable, getKeybindings, isKeyRelease, Input, parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { focusHeading, focusLabel, panelConfirmation, panelHeader, panelLayout, type PanelLayout, type PanelLayoutProvider } from "./panel-layout.js";
-import { confirmationKeyHints, fittingKeyHints, keyHelpSections, type KeyHelpSection, type KeyHint } from "./key-hints.js";
+import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, confirmationKeyHints, fittingKeyHints, hintSeparator, keyHelpSections, type KeyHelpSection, type KeyHint } from "./key-hints.js";
 import { makePromptInput, type PromptInput } from "./prompt-input.js";
 import { requirementsDocument } from "./ui/requirements-document.js";
-import { sanitizeTerminalText } from "./presentation.js";
+import { formatCount, sanitizeTerminalText } from "./presentation.js";
 import { selectionWindow } from "./selection-window.js";
 import { PREFERENCE_SOURCE_LABELS, renderPreferenceRow, renderPreferenceSummary } from "./preference-row.js";
 import type { SessionPreferenceChange, SessionPreferenceTarget } from "./app/session-preferences.js";
@@ -785,7 +785,7 @@ export class PreferencePanel {
     let hints: KeyHint[];
     const page = this.page;
     if (page.kind === "read" || page.kind === "help") {
-      title = page.kind === "read" ? page.title : "Preferences keys";
+      title = page.kind === "read" ? page.title : "Preferences help";
       renderBody = (h) => {
         const lines = page.kind === "read" ? this.document(page.document, Math.min(w, 90)) : keyHelpSections(page.sections, w, this.theme);
         this.viewport = h;
@@ -800,19 +800,20 @@ export class PreferencePanel {
       return panelConfirmation(layout, this.theme.fg("warning", this.theme.bold(title)), actions, detail, border);
     } else if (page.kind === "temporary") {
       title = "Temporary requirements";
-      hints = [back, [w < 30 ? "^S" : "Ctrl+S", "Save"], [w < 40 ? "↵" : "Enter", "Newline"]];
+      const compactTemp = w < COMPACT_HINT_WIDTH;
+      hints = [back, [compactKey("Ctrl+S", compactTemp), "Save"], [compactKey("Enter", compactTemp), "Newline"]];
       renderBody = (h) => page.input.render(w, h);
     } else if (page.kind === "form") {
       const form = page.form;
       title = form.kind === "library" ? "Edit library entry" : "Save new preference";
       renderBody = (h) => this.renderForm(form, w, h);
-      const compact = w < 30;
+      const compactForm = w < COMPACT_HINT_WIDTH;
       const editing = form.editing;
-      const action: KeyHint = [w < 46 ? "↵" : "Enter",
-        editing ? form.focus === "instruction" ? compact ? "NL" : "Newline" : "Next"
+      const action: KeyHint = [compactKey("Enter", compactForm),
+        editing ? form.focus === "instruction" ? compactForm ? "NL" : "Newline" : "Next"
           : form.focus === "scope" || form.focus === "type" ? w >= 72 ? "Next option" : "Next" : form.focus === "save" ? "Save" : "Edit"];
-      hints = [["Esc", w < 20 ? "" : editing ? "Done" : "Back"], [w < 30 ? "^S" : "Ctrl+S", w >= 11 ? "Save" : ""],
-        ...(editing ? [] : [["↑↓", w >= 56 ? "Fields" : ""] as const]), action];
+      hints = [["Esc", w < 20 ? "" : editing ? "Done" : "Back"], [compactKey("Ctrl+S", compactForm), w >= 11 ? "Save" : ""],
+        ...(editing ? [] : [["↑↓", w >= 56 ? "Move" : ""] as const]), action];
     } else {
       const entries = this.entries();
       this.index = Math.min(this.index, Math.max(0, entries.length - 1));
@@ -821,14 +822,15 @@ export class PreferencePanel {
         ? audit ? "No adopted preferences" : "No selections" : !this.library.entries.length && !this.selected.length
           ? "Library is empty" : !entries.length ? "No matches" : "";
       const compact = w < 36;
+      const compactKeyHint = w < COMPACT_HINT_WIDTH;
       hints = [compact ? ["Esc", ""] : back];
-      if (searching) hints.push(["Enter", compact ? "" : "Browse"]);
+      if (searching) hints.push([compactKey("Enter", compactKeyHint), compact ? "" : "Browse"]);
       else {
-        hints.push(["?", compact ? "" : "Keys"]);
+        hints.push(["?", compact ? "" : "Help"]);
         if (this.choosingRefinement) hints.push(["t", compact ? "" : "Edit"]);
         if (this.choosingRefinement || audit) hints.push(["v", compact ? "" : "Review"]);
         if (selectable && entries.length) hints.push(["Space", compact ? "" : this.selectedOnly ? "Deselect" : "Toggle"]);
-        if (entries.length) hints.push(quick ? ["o", "Read"] : compact ? ["↵", ""] : ["Enter", "Read"]);
+        if (entries.length) hints.push(quick ? ["o", "Read"] : compact ? ["↵", ""] : [compactKey("Enter", compactKeyHint), "Read"]);
         if (this.canOpenDefaults) hints.push(["→", compact ? "" : "Defaults"]);
         hints.push(["/", compact ? "" : "Search"]);
       }
@@ -905,7 +907,7 @@ export class PreferencePanel {
       else if (selectable && this.selected.length > PREFERENCE_SELECTION_LIMIT) {
         subtitle = `Too many selected · limit ${PREFERENCE_SELECTION_LIMIT}`; subtitleColor = "warning";
       } else if (selectable && this.requirementsChars > this.maxChars) {
-        subtitle = `Too long · ${this.requirementsChars}/${this.maxChars} chars`; subtitleColor = "warning";
+        subtitle = `Too long · ${formatCount(this.requirementsChars)}/${formatCount(this.maxChars)} chars`; subtitleColor = "warning";
       } else if (!this.selectedOnly && this.library.usageError) {
         subtitle = preferenceRankingWarning(this.library); subtitleColor = "warning"; rankingAdvisory = true;
       }
@@ -920,7 +922,7 @@ export class PreferencePanel {
     const feedback = this.theme.fg(subtitleColor, clean(`${severe ? "⚠ " : ""}${subtitle}`));
     let headline = heading(clean(title));
     const bodyRoom = layout.height - layout.topSeparatorHeight - layout.separatorHeight - Number(layout.headerHeight > 0);
-    const actions = page.kind === "list" && severe && !rankingAdvisory && bodyRoom < 3 ? "" : fittingKeyHints(hints, w, this.theme, w < 30 && hints.every(([, label]) => !label) ? " " : " · ");
+    const actions = page.kind === "list" && severe && !rankingAdvisory && bodyRoom < 3 ? "" : fittingKeyHints(hints, w, this.theme, hintSeparator(w < COMPACT_SEPARATOR_WIDTH));
     if (page.kind === "list") headline = libraryHeading(libraryTitle, false);
     const formFeedback = (page.kind === "form" || page.kind === "temporary") && !!subtitle;
     const chrome = panelHeader(layout, [formFeedback && layout.headerHeight === 1 ? feedback : headline,

@@ -3,7 +3,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { PreviewPanel } from "./preview.js";
 import { panelHeader, WORKSPACE_PAGES, type WorkspacePage } from "./panel-layout.js";
 import { quickPanelHeight, workspaceFrame, workspaceLayout, workspaceOverlayWidth, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
-import { fittingKeyHints } from "./key-hints.js";
+import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, fittingKeyHints, hintSeparator } from "./key-hints.js";
 import { makePromptInput, type PromptInput } from "./prompt-input.js";
 import { READING_WIDTH, sanitizeTerminalText } from "./presentation.js";
 import type { AnimateRun } from "./ui/run-spinner.js";
@@ -440,9 +440,12 @@ export class RefineWorkspace implements Component, Focusable {
     const status = theme.fg(this.inputError ? "warning" : "muted", sanitizeTerminalText(this.inputError || (this.inputKind === "original"
       ? "Saves without running" : "Not sent to main agent")));
     const header = [layout.headerHeight === 1 && this.inputError ? status : title, status];
-    const hints = innerWidth < 30
-      ? fittingKeyHints([["Esc", innerWidth >= 20 ? "Back" : ""], ["^S", action], ["↵", "NL"]], innerWidth, theme, " ")
-      : fittingKeyHints([["Esc", "Back"], ["Ctrl+S", action], ["Enter", "Newline"]], innerWidth, theme);
+    const compact = innerWidth < COMPACT_HINT_WIDTH;
+    const hints = fittingKeyHints([
+      ["Esc", compact && innerWidth < 20 ? "" : "Back"],
+      [compactKey("Ctrl+S", compact), action],
+      [compactKey("Enter", compact), compact ? "NL" : "Newline"],
+    ], innerWidth, theme, hintSeparator(innerWidth < COMPACT_SEPARATOR_WIDTH));
     const chrome = panelHeader(layout, header, this.inputError && layout.headerHeight < 2 ? [] : metadata, hints);
     const body = this.activeInput.render(Math.min(innerWidth, READING_WIDTH), chrome.layout.bodyHeight);
     if (this.inputError && !layout.headerHeight) body.unshift(status);

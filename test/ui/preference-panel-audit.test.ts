@@ -203,7 +203,7 @@ describe("selected-only preference audit", () => {
     expect(text(f.panel)).toContain("Search: s");
     expect(text(f.panel)).not.toContain("Search: Search:");
     expect(text(f.panel)).toContain("Selected only ");
-    expect(text(f.panel).split("\n").at(-1)?.trim()).toBe("Esc Back · Enter Browse");
+    expect(text(f.panel).split("\n").at(-1)?.trim()).toBe("Enter Browse · Esc Back");
     f.panel.handleInput(enter); f.panel.handleInput("s"); f.panel.handleInput("n"); f.panel.handleInput("s");
     expect(text(f.panel)).toContain("Name: s");
     f.panel.handleInput(tab); f.panel.handleInput("s");

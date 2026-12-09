@@ -6,19 +6,19 @@ For installation and your first rewrite, start with the [README](../README.md). 
 
 `Ctrl+\` opens Quick for an empty editor or a new draft, and Quick Preview for a matching request in the current round. Use `w` from Quick or `/refine` from Pi to open Workspace for history, comparisons, Preference management, and settings.
 
-With a blank or whitespace-only editor, Quick says there is no prompt to refine. You can still choose a Skill (`s`), saved requirements (`r`), Result Notes (Space on a note), temporary requirements (`t`), and an optimizer model and thinking level (`m`). Enter cannot start a rewrite. Esc keeps your choices in memory and returns to the Pi editor; `q` discards them. You can visit Workspace and press Esc to return to the same Quick panel.
+With a blank or whitespace-only editor, Quick says there is no prompt to refine. You can still choose a Skill (`s`), saved requirements (`r`), Result notes (Space on a note), temporary requirements (`t`), and an optimizer model and thinking level (`m`). Enter cannot start a rewrite. Esc keeps your choices in memory and returns to the Pi editor; `q` discards them. You can visit Workspace and press Esc to return to the same Quick panel.
 
 The choices attach when you open Quick for the next **new** draft. A match opens the existing request unchanged and tells you the choices are still waiting. Once attached, they stay with that draft while Quick is open, including after a failed attempt to start. Closing that draft without submitting discards its choices. Switching sessions or branches, starting a new user round, or cancelling Refine clears the preparation. None of these choices changes defaults.
 
 ## Work with drafts and results
 
-With a new draft in Pi’s editor, press `Ctrl+\` to open Quick. The header shows the optimizer model and thinking level. Use ↑ and ↓ to move through **Result Notes** and Space or a click to toggle a note. The first ranked note starts focused. Press Enter anywhere in the list to refine. Quick keeps the original visible in Pi’s editor, and the first run keeps the draft panel’s height until a result is ready. The same shortcut reopens an existing match in the current round.
+With a new draft in Pi’s editor, press `Ctrl+\` to open Quick. The header shows the optimizer model and thinking level. Use ↑ and ↓ to move through **Result notes** and Space or a click to toggle a note. The first ranked note starts focused. Press Enter anywhere in the list to refine. Quick keeps the original visible in Pi’s editor, and the first run keeps the draft panel’s height until a result is ready. The same shortcut reopens an existing match in the current round.
 
 Press `w` to browse **Prompts** before submitting. The draft appears first as **In Pi editor** without creating an Unsent entry. Tab focuses the original for reading. Select **Enter Continue draft** or press Esc from the list to return to Quick with the same choices and note focus. Use `n` to create a separate draft.
 
 Press `t` to edit **Temporary requirements** for this rewrite. Enter inserts a newline and Ctrl+S saves the text to the draft. Esc discards the edit. Press `v` in Quick to review the combined requirements, notes and selection sources.
 
-**Refine Result** comes first, with numbered **Result notes** below it. Scroll down to read them in order. Press `1`–`4` to focus one of the first four notes, or use `Tab` / `Shift+Tab` to move between the result and any note. In a focused note, `v` or `Esc` restores the result’s previous position. On Result, `v Expand` opens the taller reader; `v` or `Esc` collapses it without losing your place. `Esc` on the compact Result closes the reader.
+**Refine result** comes first, with numbered **Result notes** below it. Scroll down to read them in order. Press `1`–`4` to focus one of the first four notes, or use `Tab` / `Shift+Tab` to move between the result and any note. In a focused note, `v` or `Esc` restores the result’s previous position. On Result, `v Expand` opens the taller reader; `v` or `Esc` collapses it without losing your place. `Esc` on the compact Result closes the reader.
 
 Use `↑` / `↓`, `PageUp` / `PageDown`, or `Home` / `End` to browse the selected document. The line range counts rows after wrapping at the current width. The result and each focused note remember their own place; a new run starts at the top. Press `Enter` on a note to copy the full note without the result. If the system clipboard is unavailable, copying depends on your terminal’s clipboard support.
 
@@ -61,7 +61,7 @@ An accepted result still in the editor reopens for reading. Use `n` in a task’
 
 ## Use a Pi Skill
 
-Press `s` in Quick (with or without a draft) or while reading **Result** to open **Skill Picker**. Type to search names and descriptions. Use ↑/↓ or PageUp/PageDown to move, `Tab` to preview the original Markdown, and `Esc` to return to the same search. `Enter` selects the highlighted skill, `Ctrl+X` clears a selected skill, and `Esc` closes the picker without changing your choice. Moving the highlight does not select a skill. Preview reads the file locally without executing it.
+Press `s` in Quick (with or without a draft) or while reading **Result** to open **Skill picker**. Type to search names and descriptions. Use ↑/↓ or PageUp/PageDown to move, `Tab` to preview the original Markdown, and `Esc` to return to the same search. `Enter` selects the highlighted skill, `Ctrl+X` clears a selected skill, and `Esc` closes the picker without changing your choice. Moving the highlight does not select a skill. Preview reads the file locally without executing it.
 
 **Refine + Skill.** A skill choice belongs to the draft and follows its runs and revisions. You can change it after a rewrite, including while reading a focused note. The choice, command prefix, and preview text do not enter the rewrite request. Refine’s existing project-context settings for Pi skill metadata are unchanged.
 

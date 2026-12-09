@@ -2,9 +2,9 @@ import { stripVTControlCharacters } from "node:util";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi, type SelectItem } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { sanitizeTerminalText } from "./presentation.js";
-import { panelHeader, panelLayout, workspaceTabs, type PanelLayout } from "./panel-layout.js";
+import { fittingHints, panelHeader, panelLayout, workspaceTabs, type PanelLayout } from "./panel-layout.js";
 import { workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
-import { fittingKeyHints, formatKeyHint, type KeyHint } from "./key-hints.js";
+import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, fittingKeyHints, formatKeyHint, hintSeparator, type KeyHint } from "./key-hints.js";
 import { selectionWindow } from "./selection-window.js";
 
 export interface ModelChoice extends SelectItem {
@@ -86,13 +86,12 @@ export interface ModelPickerOptions {
   position?: ModelPickerPosition;
 }
 
-function formatThinkingStatus(status: string, width: number, theme: Theme, compact: boolean): string {
+function formatThinkingStatus(status: string, width: number, theme: Theme): string {
   const text = singleLine(status);
-  const match = /^Thinking level: (\S+)(?= · |$)/.exec(text);
-  if (!match) return theme.fg("muted", clip(compact ? text.replace(/^Thinking level: /, "Thinking: ") : text, width));
+  const match = /^Thinking(?: level)?: (\S+)(?= · |$)/.exec(text);
+  if (!match) return theme.fg("muted", clip(text.replace(/^Thinking level: /, "Thinking: "), width));
   const level = match[1]!;
-  const label = !compact && visibleWidth(`Thinking level: ${level}`) <= width ? "Thinking level: "
-    : visibleWidth(`Thinking: ${level}`) <= width ? "Thinking: " : "";
+  const label = visibleWidth(`Thinking: ${level}`) <= width ? "Thinking: " : "";
   const value = (label ? theme.fg("muted", label) : "") + theme.fg("text", theme.bold(clip(level, width)));
   const room = width - visibleWidth(value);
   const note = text.slice(match[0].length);
@@ -126,7 +125,8 @@ function focusedModelDetails(item: ModelChoice, width: number, listWidth: number
   if (inlineHint) lines[0] += inlineHint;
   if (paged && height > 1) {
     while (lines.length < pageSize) lines.push("");
-    const indicator = fittingKeyHints([["PgUp/PgDn", ""], ["", `${page + 1}/${pages}`]], width, theme);
+    const indicator = fittingHints([formatKeyHint(["PgUp/PgDn", ""], theme), theme.fg("muted", `${page + 1}/${pages}`)],
+      width, theme.fg("muted", " · "));
     lines.push(indicator);
   }
   return lines;
@@ -139,17 +139,17 @@ export function renderModelPicker(options: ModelPickerOptions, width: number, ro
   const w = layout.innerWidth;
   const fromSettings = options.fromSettings;
   const selected = options.items.find((item) => item.value === options.selectedKey) ?? options.items[0];
-  const compact = w < (fromSettings ? 24 : 30);
-  const separator = w < 19 ? " " : " · ";
+  const compact = w < COMPACT_HINT_WIDTH;
+  const separator = hintSeparator(w < COMPACT_SEPARATOR_WIDTH);
   const keys: KeyHint[] = [["Esc", w >= 16 ? (options.forDraft ? "Back" : "Cancel") : ""]];
   if (selected) {
-    keys.push([compact ? "↵" : "Enter", options.run ? "Run" : fromSettings ? "Save" : options.forDraft ? "Select" : compact ? "Use" : "Confirm"]);
+    keys.push([compactKey("Enter", compact), options.run ? "Run" : fromSettings ? "Save" : options.forDraft ? "Select" : compact ? "Use" : "Confirm"]);
     if (compact && visibleWidth(keys[0]!.join(" ") + separator + keys[1]!.join(" ")) > w) {
       keys[0] = ["Esc", ""];
       if (w < 12) keys[1] = ["↵", ""];
     }
     if (options.thinkingKeys && options.forDraft) keys.push([options.thinkingKeys, "Thinking"]);
-    keys.push(["↑↓", options.forDraft ? "Move" : "Select"]);
+    keys.push(["↑↓", "Move"]);
     if (options.thinkingKeys && !options.forDraft) keys.push([options.thinkingKeys, "Thinking"]);
   }
   const hints = fittingKeyHints(keys, w, theme, separator);
@@ -169,7 +169,7 @@ export function renderModelPicker(options: ModelPickerOptions, width: number, ro
   const search = contentHeight >= ((options.query || !selected) && !duplicateName ? 2 : 3) && w > 8 ? [theme.fg("muted", "Search: ") + theme.fg(options.query ? "text" : "muted",
     clip(singleLine(options.query || "Type to filter"), w - 8))] : [];
   const thinking = selected && contentHeight - search.length >= (options.forDraft ? 2 : 3)
-    ? [formatThinkingStatus(options.thinkingStatus, w, theme, !!fromSettings || !!options.forDraft || w < 23)] : [];
+    ? [formatThinkingStatus(options.thinkingStatus, w, theme)] : [];
   const room = contentHeight - search.length - thinking.length;
   // With duplicate names, the ID is the only unambiguous action target in a one-row viewport.
   const idOnly = room === 1 && duplicateName;

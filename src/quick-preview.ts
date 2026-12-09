@@ -1,7 +1,7 @@
 import { ScrollView, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { TaskDisplayRecord } from "./history.js";
-import { fittingKeyHints, formatBindingKey, formatKeyHint, type KeyHint } from "./key-hints.js";
+import { fittingKeyHints, formatBindingKey, formatKeyHint, orderKeyHints, type KeyHint } from "./key-hints.js";
 import { fittingHints, panelHeader } from "./panel-layout.js";
 import { READING_WIDTH, resultNoteLabel, sanitizeTerminalText } from "./presentation.js";
 import type { ResultNote } from "./revision-preferences.js";
@@ -124,7 +124,8 @@ function quickFooter(hints: KeyHint[], width: number, theme: Theme, focused: boo
   if (sharedBack && labeledBack && room >= backAlias.length + 1) {
     shown.set(backKey, formatKeyHint(["v/Esc", backLabel], theme));
   }
-  return { text: hints.map(([key]) => shown.get(key)).filter(Boolean).join(theme.fg("muted", HINT_SEPARATOR)),
+  return { text: orderKeyHints(hints.map(([key]) => key).filter((key) => shown.has(key)),
+    (key) => key === backKey ? "Esc" : key, (key) => key === "a" ? "primary" : undefined).map((key) => shown.get(key)).join(theme.fg("muted", HINT_SEPARATOR)),
     acceptShown: shown.has("a"), copyShown: note && shown.has("Enter") };
 }
 
@@ -298,7 +299,7 @@ export class QuickReader {
     const moreNotes: KeyHint[] = notes.length > QUICK_NOTE_KEYS.length ? [["Tab", "More notes"]] : [];
     resultHints.push(...moreNotes);
     const skillHint: KeyHint[] = skill ? [["s", "Skill"]] : [];
-    const skillRow = skill && !question && !this.help && bodyHeight >= 3 ? skillEntry(skill.name, inner, theme) : "";
+    const skillRow = skill?.name && !question && !this.help && bodyHeight >= 3 ? skillEntry(skill.name, inner, theme) : "";
     const noteHints: KeyHint[] = [
       ...(availableNote ? [["a", "Accept result + note"] as const] : []),
       ["v", "Result"], ...(availableNote ? [["Enter", "Copy"] as const] : []),
@@ -347,7 +348,7 @@ export class QuickReader {
     const selected = note ? this.noteIndex! + 1 : 0;
     const noteHeading = note ? quickNoteHeading(note, selected) : "";
     const compactNoteHeading = note && !headingRow ? `Note ${selected}` : "";
-    const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(`${this.focused ? "● " : "  "}Refine`));
+    const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(`${this.focused ? "▪ " : "  "}Refine`));
     const status = progress ? (progressInBody ? "" : progressLine) : question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
       record.status === "generated" ? "success" : record.status === "error" ? "error" : "muted", labels[record.status]);
     const arrow = (key: string) => theme.fg("text", theme.bold(key));
@@ -398,7 +399,7 @@ export class QuickReader {
       ...(progressInBody ? [theme.fg(generating ? "text" : "muted", progressLine)] : []),
       ...(submitted ? [theme.fg("muted", submitted)] : []),
       ...(skillRow ? [skillRow] : []),
-      ...(headingRow ? [documentHeading(noteHeading || "Refine Result", range && (visibleWidth(range) + 7 <= inner
+      ...(headingRow ? [documentHeading(noteHeading || "Refine result", range && (visibleWidth(range) + 7 <= inner
         ? `${range.replace("/", " / ")} lines` : range), inner, theme, !!note && this.focused)] : []),
       ...visible.map(({ text, kind, boldPrefix }) => kind === "section" ? theme.fg("muted", theme.bold(text))
         : theme.fg(kind === "warning" ? "warning" : color, boldPrefix ? theme.bold(text.slice(0, boldPrefix)) + text.slice(boldPrefix) : text)),

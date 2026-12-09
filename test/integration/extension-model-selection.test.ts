@@ -118,7 +118,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
       await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Run original with another model"));
       harness.panelInput("other-provider");
       if (adjust) harness.panelInput("\x1b[Z"); // low -> medium
-      expect(harness.panelLines().join("\n")).toContain(`Thinking level: ${level}`);
+      expect(harness.panelLines().join("\n")).toContain(`Thinking: ${level}`);
       if (remembered) expect(harness.panelLines().join("\n")).toContain("Last used for this model");
       harness.panelInput("\r");
       await vi.waitFor(() => expect(harness.panelLines().join("\n")).not.toContain("Run original with another model"));
@@ -151,15 +151,15 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const before = await readFile(path, "utf8");
     harness.holdPanel();
     const picker = harness.command("model", harness.context);
-    expect(harness.panelLines().join("\n")).toContain("Thinking level: low");
+    expect(harness.panelLines().join("\n")).toContain("Thinking: low");
     harness.panelInput("\x1b[Z");
-    expect(harness.panelLines().join("\n")).toContain("Thinking level: medium");
+    expect(harness.panelLines().join("\n")).toContain("Thinking: medium");
     harness.panelInput("\x1b[B");
-    expect(harness.panelLines().join("\n")).toContain("Thinking level: high");
+    expect(harness.panelLines().join("\n")).toContain("Thinking: high");
     harness.panelInput("\x1b[A");
-    expect(harness.panelLines().join("\n")).toContain("Thinking level: medium");
+    expect(harness.panelLines().join("\n")).toContain("Thinking: medium");
     for (const key of "other") harness.panelInput(key);
-    expect(harness.panelLines().join("\n")).toContain("Thinking level: high");
+    expect(harness.panelLines().join("\n")).toContain("Thinking: high");
     harness.panelInput("\x1b");
     await picker;
     expect(await readFile(path, "utf8")).toBe(before);
@@ -226,7 +226,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const harness = await makeHarness({ reasoning, config: { modelThinkingLevels: { "fake-provider/fake-chat": "max" } } });
     harness.holdPanel();
     const picker = harness.command("model", harness.context);
-    expect(harness.panelLines().join("\n")).toContain(reasoning ? "Thinking level: high" : "not supported by this model");
+    expect(harness.panelLines().join("\n")).toContain(reasoning ? "Thinking: high" : "not supported by this model");
     harness.panelInput("\r");
     await picker;
     expect(JSON.parse(await readFile(join(harness.agentDir, "prompt-refine.json"), "utf8")).modelThinkingLevels["fake-provider/fake-chat"]).toBe(reasoning ? "high" : "off");
@@ -251,7 +251,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect((harness.complete.mock.calls[1] as any[])[2].reasoning).toBe("medium");
     harness.panelInput("m");
     await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Run original with another model"));
-    expect(harness.panelLines().join("\n")).toContain("Thinking level: medium");
+    expect(harness.panelLines().join("\n")).toContain("Thinking: medium");
     harness.panelInput("\x1b");
     await vi.waitFor(() => expect(harness.panelLines().join("\n")).not.toContain("Run original with another model"));
     harness.panelInput("q");
@@ -521,7 +521,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.panelInput("\r");
     await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Optimizer model"));
     const picker = () => stripVTControlCharacters(harness.panelLines(120).join("\n"));
-    expect(picker()).toMatch(/Prompts +Settings[\s\S]*Esc Cancel.*Enter Save/);
+    expect(picker()).toMatch(/Prompts +Settings[\s\S]*Enter Save.*Esc Cancel/);
     expect(picker()).toContain("Thinking: medium");
     harness.panelInput("\x1b[Z");
     expect(picker()).toContain("Thinking: high");
@@ -617,7 +617,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
       expect(lines).toHaveLength(workspaceHeight(rows));
       expect(lines.every((line) => visibleWidth(line) <= width)).toBe(true);
       if (width >= 40 && rows >= 12) expect(lines.join("\n")).toContain("Model 0 中文😀");
-      if (width >= 100 && rows >= 24) expect(lines.join("\n")).toContain("Thinking level:");
+      if (width >= 100 && rows >= 24) expect(lines.join("\n")).toContain("Thinking:");
     }
     harness.resize(24);
     const content = () => stripVTControlCharacters(harness.panelLines(40).join("\n"));
@@ -641,7 +641,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     await harness.command("model", harness.context);
     expect(harness.panelLines().join("\n")).toContain("Optimizer model");
     expect(harness.panelLines().join("\n")).toContain("Optimizer only · Main session unchanged");
-    expect(harness.panelLines().join("\n")).toContain("Enter Confirm · ↑↓ Select");
+    expect(harness.panelLines().join("\n")).toContain("Enter Confirm · Shift+Tab Thinking · ↑↓ Move · Esc Cancel");
     expect(harness.panelLines().join("\n")).toContain("Shift+Tab Thinking");
     for (const { width, lines } of harness.renderedWidths) {
       for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(width);

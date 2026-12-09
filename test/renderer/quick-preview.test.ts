@@ -36,7 +36,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const render = (width = 80) => reader.render(width, 40, run, { current: 1, total: 2 }, false, 2, theme);
     const compact = render();
     const footer = compact.at(-2)!;
-    expect(inside(footer)).toBe("a Accept result · f Revise · v Expand · Esc Close · ? Help · ←→ Switch");
+    expect(inside(footer)).toBe("a Accept result · f Revise · v Expand · ←→ Switch · Esc Close · ? Help");
     expect(footer).toContain(theme.fg("accent", `${theme.bold("a")} Accept result`));
     expect(footer).toContain(theme.fg("text", `${theme.bold("v")} Expand`));
     for (const hint of [["f", "Revise"], ["Esc", "Close"], ["?", "Help"], ["←→", "Switch"]] as const) {
@@ -49,7 +49,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     reader.expanded = true;
     const expanded = render().map(strip);
     expect(expanded[1]).toContain("Refine · ← Run 1/2 → · Ready");
-    expect(expanded.at(-2)).toMatch(/a Accept result · f Revise · (?:v\/)?Esc Collapse · \? Help/);
+    expect(expanded.at(-2)).toMatch(/a Accept result · f Revise · m Model · ←→ Switch · (?:v\/)?Esc Collapse · \? Help/);
     expect(expanded.at(-2)).not.toContain("Esc Close");
     reader.help = true;
     const expandedHelp = render().map(strip).join("\n");
@@ -79,7 +79,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       return [...body, inside(frame.at(-2)!)];
     };
     const withoutNotes = render();
-    expect(withoutNotes.slice(3, 6).map(inside)).toEqual(["Refine Result", "# Result", "Rewrite **literally**"]);
+    expect(withoutNotes.slice(3, 6).map(inside)).toEqual(["Refine result", "# Result", "Rewrite **literally**"]);
     expect(withoutNotes.map(inside)).not.toContain("Result notes");
     run.candidate!.additional = [{ name: "Terminology", text: "# Terminology\n术语 · terms" },
       { name: "English Reference", text: "English prompt" }];
@@ -136,7 +136,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const render = (width = 80, rows = 40) => reader.render(width, rows, run, undefined, false, 2, theme).map(inside);
     const result = render();
     expect(result[1]).toContain("Notes below");
-    expect(result[3]).toMatch(/^Refine Result +1–10 \/ 74 lines$/);
+    expect(result[3]).toMatch(/^Refine result +1–10 \/ 74 lines$/);
     reader.scroll("down");
     const scrolled = render();
     expect(scrolled[4]).toBe("Prompt line 2");
@@ -242,8 +242,8 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const active = render(80);
     const activeNarrow = render(40);
     expect(active[0]).toContain(theme.getFgAnsi("borderAccent"));
-    expect(activeNarrow[0]).toContain(theme.fg("accent", theme.bold("● Refine")));
-    expect(active[1]).toContain(theme.fg("accent", theme.bold("● Refine")));
+    expect(activeNarrow[0]).toContain(theme.fg("accent", theme.bold("▪ Refine")));
+    expect(active[1]).toContain(theme.fg("accent", theme.bold("▪ Refine")));
 
     reader.focused = false;
     const inactive = render(80);
@@ -252,8 +252,8 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(inactive.at(-2)).toContain(formatKeyHint(["a", "Accept result"], theme));
     expect(inactiveNarrow[0]).toContain(theme.fg("muted", theme.bold("  Refine")));
     expect(inactive.join("\n")).toContain(theme.fg("muted", run.candidate!.text.split("\n")[0]!));
-    expect(inactive.map(strip)).toEqual(active.map(line => strip(line).replace("● Refine", "  Refine")));
-    expect(inactiveNarrow.map(strip)).toEqual(activeNarrow.map(line => strip(line).replace("● Refine", "  Refine")));
+    expect(inactive.map(strip)).toEqual(active.map(line => strip(line).replace("▪ Refine", "  Refine")));
+    expect(inactiveNarrow.map(strip)).toEqual(activeNarrow.map(line => strip(line).replace("▪ Refine", "  Refine")));
   });
 
   it("right aligns safe muted run metadata and keeps status and navigation at narrow widths", () => {
@@ -264,12 +264,12 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const render = (width: number) => new QuickReader().render(width, 40, run, { current: 2, total: 2 }, true, 2, theme);
     const wide = render(100);
     expect(wide.every(line => !line.includes("\n") && !line.includes("\x1b[2J") && visibleWidth(line) <= 100)).toBe(true);
-    expect(strip(wide[1]!)).toMatch(/^│  ● Refine · ← Run 2\/2 → · Ready · Editor changed +优化器 模型�\[2J · xhigh · 2s {2}│$/);
-    expect(inside(wide[3]!)).toMatch(/^Refine Result +1–10 \/ \d+ lines$/);
+    expect(strip(wide[1]!)).toMatch(/^│  ▪ Refine · ← Run 2\/2 → · Ready · Editor changed +优化器 模型�\[2J · xhigh · 2s {2}│$/);
+    expect(inside(wide[3]!)).toMatch(/^Refine result +1–10 \/ \d+ lines$/);
     expect(wide[1]).toContain(theme.fg("muted", "优化器 模型�[2J · xhigh · 2s"));
     expect(strip(render(76)[1]!)).toMatch(/Editor changed +优化器 模型�\[2J · 2s {2}│$/);
     const narrow = inside(render(47)[0]!);
-    expect(narrow).toBe("● Refine · ← Run 2/2 → · Ready · Changed");
+    expect(narrow).toBe("▪ Refine · ← Run 2/2 → · Ready · Changed");
     expect(narrow).not.toContain("优化器");
     expect(strip(render(10)[0]!)).toContain("Refine");
     run.input.model.id = "很长的模型名称".repeat(20);
@@ -293,7 +293,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
       const running = render(width, pending);
       const finished = render(width);
       const titleRow = framed ? 1 : 0;
-      const prefix = "● Refine · ← Run 2/2 →";
+      const prefix = "▪ Refine · ← Run 2/2 →";
       expect(inside(running[titleRow]!).startsWith(prefix)).toBe(true);
       expect(inside(finished[titleRow]!).startsWith(prefix + " · Ready")).toBe(true);
       expect(finished[titleRow]).toContain(navigation);
@@ -305,7 +305,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const position = { current: 100, total: 100 };
     const running = render(37, pending, position).map(strip);
     const finished = render(37, ready, position).map(strip);
-    expect(finished[0]).toContain("● Refine · Ready");
+    expect(finished[0]).toContain("▪ Refine · Ready");
     for (const lines of [running, finished]) {
       expect(lines[0]).not.toMatch(/Run|←|→/);
       expect(lines.at(-1)).toContain("←→ Switch");
@@ -318,9 +318,9 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const ready = record(2);
     const pending = { ...ready, status: "generating" as const, candidate: undefined };
     const header = (run = ready) => inside(reader.render(80, 18, run, { current: 2, total: 2 }, false, 2, theme)[1]!);
-    expect(header(pending)).toMatch(/^● Refine · ← Run 2\/2 → /);
+    expect(header(pending)).toMatch(/^▪ Refine · ← Run 2\/2 → /);
     reader.expanded = true;
-    expect(header()).toMatch(/^● Refine · ← Run 2\/2 → · Ready /);
+    expect(header()).toMatch(/^▪ Refine · ← Run 2\/2 → · Ready /);
   });
 
   it("shows a recorded off level and omits the level for unsent drafts or runs without one", () => {
@@ -346,9 +346,9 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(refining).toHaveLength(16);
     expect(queued[3]).toMatch(/^│  Queued +│$/);
     expect(refining[1]).toBe(queued[1]);
-    expect(refining[1]).toMatch(/^│  ● Refine +model-1 · xhigh · 0s {2}│$/);
+    expect(refining[1]).toMatch(/^│  ▪ Refine +model-1 · xhigh · 0s {2}│$/);
     expect(refining[3]).toMatch(/^│  [\u2801-\u28ff] Refining +│$/);
-    expect(refining.at(-2)).toContain("Esc Cancel · w Workspace · ? Help");
+    expect(refining.at(-2)).toContain("w Workspace · m Model · Esc Cancel · ? Help");
     expect(refining.at(-2)).not.toMatch(/x Cancel|Esc Close/);
     reader.help = true;
     const help = render(pending);
@@ -361,7 +361,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(unsent[3]).toContain(ready.input.draft);
     expect(unsent.at(-2)).toContain("Enter Start");
     expect(inside(failed[3]!)).toBe("Model request timed out.");
-    expect(failed.at(-2)).toContain("r Retry · Esc Close");
+    expect(failed.at(-2)).toContain("r Retry · m Model · w Workspace · Esc Close · ? Help");
     for (const lines of [queued, help, result, failed, unsent]) {
       expect(lines).toHaveLength(16);
       expect(lines[0]).toBe(refining[0]);
@@ -396,10 +396,10 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(large).toHaveLength(9);
     expect(large[3]).toContain("Refining");
     expect(large[4]).toBe("Preferences: Clear�[2J 🐙 intent · +2");
-    expect(large.at(-2)).toMatch(/Esc Cancel · ←→ Switch · w Workspace .*m Model/);
+    expect(large.at(-2)).toMatch(/w Workspace · m Model · ←→ Switch · Esc Cancel/);
     const narrow = render(pending, 24);
     expect(narrow).toContain("Prefs: 3");
-    expect(narrow.at(-1)).toBe("Esc Cancel · w");
+    expect(narrow.at(-1)).toBe("w · Esc Cancel");
     const revised = { ...pending, input: { ...pending.input, revision: { instruction: "Correct it", previousCandidate: "Earlier result" },
       revisionPreferences: [pref("Keep examples", "revision")] } };
     const revision = render(revised);
@@ -410,7 +410,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const short = render(revised, 40, 11);
     expect(short[1]).toContain("Revising");
     expect(short[2]).toBe("Earlier result");
-    expect(short.at(-1)).toMatch(/Esc Cancel revision.* · w/);
+    expect(short.at(-1)).toMatch(/w · ←→ Switch · Esc Cancel revision/);
   });
 
   it("animates generating without changing layout or treating status as focus", () => {
@@ -473,7 +473,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(long).toHaveLength(budget);
     if (cols >= 48) {
       const inset = " ".repeat(2 + Math.max(0, Math.floor((cols - 2 - 160) / 2)));
-      expect(short[1]!.startsWith("│" + inset + "● Refine")).toBe(true);
+      expect(short[1]!.startsWith("│" + inset + "▪ Refine")).toBe(true);
       expect(short[2]!.trim()).toMatch(/^│ +─+ +│$/);
       const content = short.map(inside);
       expect(content).toContain("Short.");

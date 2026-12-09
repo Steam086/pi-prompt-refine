@@ -62,7 +62,7 @@ describe("project defaults through the extension", () => {
     h.panelInput("n"); h.panelInput("Existing draft"); h.panelInput("\x13");
     const output = () => h.panelLines(100).join("\n");
     h.panelInput("p"); await vi.waitFor(() => expect(output()).not.toContain("Working…"));
-    expect(output()).toContain("Space Toggle · Enter Read · → Defaults");
+    expect(output()).toContain("Space Toggle · Enter Read · / Search · → Defaults");
     await cycleProject(h, entry.name, "On");
     expect(output()).toMatch(/\[ \] Default 中文😀 +(?:Project|Global)/);
     expect((await store.load()).projectOverrides).toEqual([{ key: preferenceKey(entry), enabled: true }]);
@@ -107,7 +107,7 @@ describe("project defaults through the extension", () => {
     h.panelInput("r"); expect(output()).toMatch(/\[x\] Inherited item +(?:Project|Global)/);
     h.panelInput(" "); findPreference(h, manual.name);
     h.resize(10);
-    expect(output(24)).toMatch(/Esc[\s\S]*Space.*→/);
+    expect(output(24)).toMatch(/Space[\s\S]*→.*Esc/);
     h.panelInput(" ");
     expect(output(24)).toContain("1 selected"); expect(output(24)).toContain("[x]");
     h.resize(40);

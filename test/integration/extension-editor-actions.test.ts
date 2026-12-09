@@ -338,7 +338,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const result = harness.command("view", harness.context);
     harness.panelInput("s");
     expect(harness.editorWrites).toEqual([]);
-    expect(harness.panelLines().join("\n")).toContain("a To editor");
+    expect(harness.panelLines().join("\n")).toContain("a Accept");
     harness.panelInput("a"); await result;
     expect(harness.getEditor()).toBe("Refined prompt");
     expect(harness.context.ui.confirm).not.toHaveBeenCalled();
