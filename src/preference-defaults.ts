@@ -1,6 +1,7 @@
 import { rename } from "node:fs/promises";
 import { isRetiredBuiltinPreferenceKey, parsePreferenceKey, PREFERENCE_SELECTION_LIMIT, type PreferenceScope } from "./revision-preferences.js";
 import { readPreferenceText, withPreferenceFileLock, writePreferenceTemp } from "./preference-files.js";
+import { t } from "./i18n/index.js";
 
 const MAX_BYTES = 16_384;
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -35,7 +36,7 @@ export class PreferenceDefaultsFile {
   }
 
   async set(key: string, enabled: boolean | undefined): Promise<void> {
-    if (!this.validKey(key) || isRetiredBuiltinPreferenceKey(key)) throw new Error("Invalid preference identity for this scope.");
+    if (!this.validKey(key) || isRetiredBuiltinPreferenceKey(key)) throw new Error(t("Invalid preference identity for this scope."));
     const path = this.path;
     await withPreferenceFileLock(path, async (temp) => {
       const defaults = await this.load();
@@ -46,6 +47,6 @@ export class PreferenceDefaultsFile {
         : { version: 2, overrides: [...defaults].map(([key, enabled]) => ({ key, enabled })) };
       await writePreferenceTemp(temp, JSON.stringify(data, null, 2) + "\n");
       await rename(temp, path);
-    }, { label: "Defaults" });
+    }, { label: t("Defaults") });
   }
 }

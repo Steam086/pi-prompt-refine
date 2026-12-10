@@ -3,6 +3,7 @@ import type { TokenUsage } from "../usage.js";
 import type { Availability, FailureCode, RunDetail, RunSummary, TaskDetail, TaskSummary, UsageDto } from "./api.js";
 
 import { taskId, runId } from "./operation-contract.js";
+import { t } from "../i18n/index.js";
 
 const action = (reason?: FailureCode): Availability => reason ? { enabled: false, reason } : { enabled: true };
 export function taskSummary(records: readonly RefineRecord[], version: number, modelUnavailable?: FailureCode): TaskSummary {

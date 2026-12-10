@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 /** Bounded, lazy JSON encoding for detached application DTOs. No whole encoded copy. */
 export const OUTPUT_BYTES = 36 * 1024; // Divisible by 3: all non-final base64 chunks concatenate safely.
 
@@ -8,12 +9,12 @@ export function retainedBytes(value: unknown, limit: number): number {
     bytes += 32;
     if (typeof item === "string") bytes += item.length * 2;
     else if (item && typeof item === "object") {
-      if (seen.has(item)) throw new Error("Non-JSON response");
+      if (seen.has(item)) throw new Error(t("Non-JSON response"));
       seen.add(item);
       for (const [key, child] of Object.entries(item)) { bytes += key.length * 2 + 16; visit(child); }
       seen.delete(item);
     }
-    if (bytes > limit) throw new Error("Response capacity reached");
+    if (bytes > limit) throw new Error(t("Response capacity reached"));
   }
   visit(value); return bytes;
 }

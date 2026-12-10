@@ -1,4 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
+import { t } from "../i18n/index.js";
 import { parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { fittingKeyHints } from "../key-hints.js";
@@ -12,7 +13,7 @@ import { preferenceDefaultState, preferenceGroupOrder, preferenceKey,
 const scopes = ["project", "global"] as const;
 const NAME_WIDTH = 34;
 const cellWidths = { project: 11, global: 10 };
-const valueLabel = (value: boolean | undefined) => value === undefined ? "Inherit" : value ? "On" : "Off";
+const valueLabel = (value: boolean | undefined) => value === undefined ? t("Inherit") : value ? "On": t("Off");
 
 export class PreferenceDefaultsView {
   private preferredScope: PreferenceScope;
@@ -48,7 +49,7 @@ export class PreferenceDefaultsView {
     const saved = new Set([...(library.globalDefaults ?? []), ...(library.projectOverrides ?? []).map(({ key }) => key)]);
     const missing = [...saved].filter((key) => !available.has(key)).map((key) => {
       const [scope, id] = key.split(":") as [RevisionPreference["scope"], string];
-      return { scope, id, name: `Unavailable default · ${id}`, body: "", version: 1 };
+      return { scope, id, name: t("Unavailable default · {id}", { id }), body: "", version: 1 };
     });
     return this.cached = { library, entries: [...entries.sort((a, b) => preferenceGroupOrder(a) - preferenceGroupOrder(b)), ...missing], available };
   }
@@ -96,7 +97,7 @@ export class PreferenceDefaultsView {
       this.updateLibrary(library);
       this.feedback = { text: `${scopeLabel[scope]} default saved: ${this.value(entry, scope).label}`, color: "muted" };
     } catch (error) {
-      if (!this.disposed) this.feedback = { text: `${scopeLabel[scope]} default not saved: ${error instanceof Error ? error.message : "Could not access preference library."}`, color: "error" };
+      if (!this.disposed) this.feedback = { text: `${scopeLabel[scope]} default not saved: ${error instanceof Error ? error.message : t("Could not access preference library.")}`, color: "error" };
     } finally {
       this.progress.stop();
       if (!this.disposed) this.redraw();
@@ -141,11 +142,11 @@ export class PreferenceDefaultsView {
     this.highlight(entries);
     const errors = Object.values(library.errors);
     const warning = this.feedback?.color === "error" ? this.feedback.text : errors.length ? errors.join(" · ") : "";
-    const feedback = this.progress.visible ? theme.fg("muted", "Saving default…")
+    const feedback = this.progress.visible ? theme.fg("muted", t("Saving default…"))
       : warning ? theme.fg("error", width < 3 ? "⚠" : `⚠ ${sanitizeTerminalText(warning)}`)
       : this.feedback ? theme.fg(this.feedback.color, this.feedback.text)
       : entries[this.index] ? theme.fg("muted", `${scopeLabel[entries[this.index]!.scope]} entry · Applies to future drafts`) : "";
-    if (!entries.length) return [truncateToWidth(feedback || theme.fg("muted", this.loading() ? "Loading preferences…" : "No defaults to manage."), width, "…")];
+    if (!entries.length) return [truncateToWidth(feedback || theme.fg("muted", this.loading() ? t("Loading preferences…") : t("No defaults to manage.")), width, "…")];
 
     if (height === 1 && warning) return [truncateToWidth(feedback, width, "…")];
     const focused = this.focusedScope(entries[this.index]!);

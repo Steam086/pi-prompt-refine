@@ -4,6 +4,7 @@ import type { RefineController } from "../controller.js";
 import type { CandidateToken } from "../request-types.js";
 import type { Notify, NotifyIfSameSession } from "./contracts.js";
 import { prepareSkillWrite, type createSkillSelections } from "./skills.js";
+import { t } from "../i18n/index.js";
 
 interface EditorActionsDependencies {
   controller: Pick<RefineController,
@@ -33,7 +34,7 @@ export function createEditorActions({ controller, skills, readConfig, useContext
     const accepted = controller.acceptCandidate(token, currentDraft, confirmed, text => ctx.ui.setEditorText(format(text)),
       { noteIndex, readEditor: () => ctx.ui.getEditorText() });
     if (accepted && skill) void skills.recordAcceptance(skill).catch(() => {
-      notifyIfSameSession(token.sessionId, "Prompt accepted, but the skill acceptance count could not be saved.");
+      notifyIfSameSession(token.sessionId, t("Prompt accepted, but the skill acceptance count could not be saved."));
     });
     return accepted;
   }
@@ -56,21 +57,21 @@ export function createEditorActions({ controller, skills, readConfig, useContext
       void confirmCurrentDraft(ctx, currentDraft, "Draft changed").then((confirmed) => {
         if (!confirmed) return;
         if (!controller.isCandidateCurrent(token) || ctx.ui.getEditorText() !== currentDraft) {
-          notifyIfSameSession(token.sessionId, "Draft, candidate or session changed. Editor unchanged.");
+          notifyIfSameSession(token.sessionId, t("Draft, candidate or session changed. Editor unchanged."));
           return;
         }
         const applied = acceptIntoEditor(ctx, token, currentDraft, true);
         if (applied) {
-          notify(ctx, "Accepted into editor, not sent. Shortcut views; r refines again.", "info");
+          notify(ctx, t("Accepted into editor, not sent. Shortcut views; r refines again."), "info");
         }
-      }).catch(() => notifyIfSameSession(token.sessionId, "Confirmation incomplete. Editor unchanged."));
+      }).catch(() => notifyIfSameSession(token.sessionId, t("Confirmation incomplete. Editor unchanged.")));
       return;
     }
     confirmedOverwrite = true;
     if (!controller.isCandidateCurrent(token) || ctx.ui.getEditorText() !== currentDraft) return;
     const applied = acceptIntoEditor(ctx, token, currentDraft, confirmedOverwrite);
     if (applied) {
-      notify(ctx, "Accepted into editor, not sent. Shortcut views; r refines again.", "info");
+      notify(ctx, t("Accepted into editor, not sent. Shortcut views; r refines again."), "info");
     }
   }
 
@@ -78,34 +79,34 @@ export function createEditorActions({ controller, skills, readConfig, useContext
     if (!controller.isCandidateCurrent(token)) return;
     const candidate = controller.getCandidate();
     if (!candidate) return;
-    const edited = await ctx.ui.editor("Edit candidate (cancel keeps original)", candidate.text);
+    const edited = await ctx.ui.editor(t("Edit candidate (cancel keeps original)"), candidate.text);
     if (edited === undefined) return;
     if (!controller.isCandidateCurrent(token)) {
-      notifyIfSameSession(token.sessionId, "Candidate or session changed. Edits not applied.");
+      notifyIfSameSession(token.sessionId, t("Candidate or session changed. Edits not applied."));
       return;
     }
     const { maxDraftChars, maxOutputTokens } = readConfig();
     if (edited.length > Math.max(maxDraftChars, maxOutputTokens * 32)) {
-      notify(ctx, "Edit too long. Candidate unchanged.", "warning");
+      notify(ctx, t("Edit too long. Candidate unchanged."), "warning");
       return;
     }
     if (!controller.updateCandidate(token, edited)) {
-      notify(ctx, "Empty edit or stale candidate. Candidate unchanged.", "warning");
+      notify(ctx, t("Empty edit or stale candidate. Candidate unchanged."), "warning");
       return;
     }
-    notify(ctx, "Candidate updated. Editor unchanged.", "info");
+    notify(ctx, t("Candidate updated. Editor unchanged."), "info");
   }
 
   async function restoreDraft(ctx: ExtensionContext): Promise<void> {
     useContext(ctx);
     if (ctx.mode !== "tui") {
-      notify(ctx, "Restore requires TUI mode.", "warning");
+      notify(ctx, t("Restore requires TUI mode."), "warning");
       return;
     }
     const token = controller.getRestoreToken();
     const snapshot = controller.getRestore();
     if (!token || !snapshot) {
-      notify(ctx, "Nothing to restore.", "info");
+      notify(ctx, t("Nothing to restore."), "info");
       return;
     }
     const currentDraft = ctx.ui.getEditorText();
@@ -114,14 +115,14 @@ export function createEditorActions({ controller, skills, readConfig, useContext
       const confirmed = await confirmCurrentDraft(ctx, currentDraft, "Editor changed since acceptance");
       if (!confirmed) return;
       if (!controller.isRestoreCurrent(token) || ctx.ui.getEditorText() !== currentDraft) {
-        notifyIfSameSession(token.sessionId, "Draft or session changed. Restore cancelled.");
+        notifyIfSameSession(token.sessionId, t("Draft or session changed. Restore cancelled."));
         return;
       }
       confirmedOverwrite = true;
     }
     if (!controller.isRestoreCurrent(token) || ctx.ui.getEditorText() !== currentDraft) return;
     if (controller.restoreDraft(token, currentDraft, confirmedOverwrite, (text) => ctx.ui.setEditorText(text))) {
-      notify(ctx, "Draft restored, not sent.", "info");
+      notify(ctx, t("Draft restored, not sent."), "info");
     }
   }
 

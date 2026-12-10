@@ -9,6 +9,7 @@ import { createOperationLedger } from "./idempotency.js";
 import { createApplicationEvents } from "./events.js";
 import { runDetail, runSummary, taskDetail, taskSummary } from "./queries.js";
 import { binding as validBinding, identity, localId, mutationMeta, parseMutation, parseQuery, runId, taskId } from "./operation-contract.js";
+import { t } from "../i18n/index.js";
 
 type Controller = Pick<RefineController, "getSessionId" | "getRoundId" | "getHistory" | "getState" | "getRecord" |
   "getTaskVersion" | "getRunVersion" | "getRunElapsed" | "createDraft" | "capture" | "updateDraft" | "removeDraft" | "runOriginal" |
@@ -173,7 +174,7 @@ export function createApplication(deps: {
       });
     },
     subscribe(value, listener) {
-      if (guard(value)) throw new Error("Binding is stale");
+      if (guard(value)) throw new Error(t("Binding is stale"));
       const captured = { ...value };
       const off = events.subscribe((revision) => {
         try { listener(immutable({ binding: { ...(current ?? { ...captured, lifecycleEpoch }) }, revision })); }

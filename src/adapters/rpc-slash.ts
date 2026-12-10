@@ -1,15 +1,16 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { t } from "../i18n/index.js";
 import type { ApplicationApi, Binding, Receipt, Reply, RunDetail } from "../app/api.js";
 import { STATUS_KEY } from "../app/contracts.js";
 
-const usage = "Usage: /refine optimize <draft>. The result opens automatically when ready.";
+const usage = t("Usage: /refine optimize <draft>. The result opens automatically when ready.");
 const scope = (binding: Binding) => `${binding.runtimeId}.${binding.lifecycleEpoch}`;
 const resultArgs = /^result\s+(run-[1-9][0-9]{0,14})@([a-f0-9-]{36}\.[1-9][0-9]*)\s*$/i;
 const resultCommand = (binding: Binding, runId: string) => `/refine result ${runId}@${scope(binding)}`;
 const rewriteReceipt = {
-  started: "Refine started a background rewrite.",
-  queued: "Refine queued a background rewrite.",
-  duplicate: "Refine already has a rewrite run for this draft.",
+  started: t("Refine started a background rewrite."),
+  queued: t("Refine queued a background rewrite."),
+  duplicate: t("Refine already has a rewrite run for this draft."),
 };
 
 interface Presentation {
@@ -24,12 +25,12 @@ interface Presentation {
 
 function statusMessage(run: RunDetail): string {
   switch (run.status) {
-    case "queued": return "Background rewrite still queued.";
-    case "generating": return "Background rewrite still running.";
-    case "cancelled": return "Cancelled.";
-    case "interrupted": return "Interrupted.";
-    case "error": return run.diagnostic ?? "Failed to produce a candidate.";
-    case "generated": return "No candidate.";
+    case "queued": return t("Background rewrite still queued.");
+    case "generating": return t("Background rewrite still running.");
+    case "cancelled": return t("Cancelled.");
+    case "interrupted": return t("Interrupted.");
+    case "error": return run.diagnostic ?? t("Failed to produce a candidate.");
+    case "generated": return t("No candidate.");
   }
 }
 
@@ -73,10 +74,10 @@ export function createRpcSlash(deps: {
       watch.pending.delete(id);
       if (run?.status === "generated" && run.text !== undefined) {
         watch.ready.add(id);
-        finished.push(`Ready: ${resultCommand(watch.binding, id)}`);
+        finished.push(t("Ready: {command}", { command: resultCommand(watch.binding, id) }));
       } else if (run) {
         finished.push(`${id} · ${statusMessage(run)}`);
-        watch.ctx.ui.notify(`Refine ${id}@${scope(watch.binding)}: ${statusMessage(run)}`, "warning");
+        watch.ctx.ui.notify(t("Refine {id}@{scope}: {status}", { id, scope: scope(watch.binding), status: statusMessage(run) }), "warning");
       }
     }
     if (finished.length) watch.feedback = finished.join(" · ");
@@ -85,11 +86,11 @@ export function createRpcSlash(deps: {
       watch.unsubscribe = undefined;
     }
     const parts: string[] = [];
-    if (running) parts.push(running === 1 ? "Rewriting in background" : `${running} rewrites in progress`);
+    if (running) parts.push(running === 1 ? t("Rewriting in background") : t("{count} rewrites in progress", { count: running }));
     if (queued) parts.push(`${queued} queued`);
-    if (running || queued) parts.push("Results open automatically");
+    if (running || queued) parts.push(t("Results open automatically"));
     if (watch.feedback) parts.push(watch.feedback);
-    const status = parts.length ? `Refine · ${parts.join(" · ")}` : undefined;
+    const status = parts.length ? t("Refine · {parts}", { parts: parts.join(" · ") }) : undefined;
     if (status !== watch.status) {
       watch.status = status;
       watch.ctx.ui.setStatus(STATUS_KEY, status);
@@ -106,7 +107,7 @@ export function createRpcSlash(deps: {
       try { watch.unsubscribe = api.subscribe(binding, refreshTracking); }
       catch {
         watch.pending.delete(runId);
-        ctx.ui.notify(`Refine could not track this run. To reopen it, use /refine result ${runId}@${scope(binding)}`, "warning");
+        ctx.ui.notify(t("Refine could not track this run. To reopen it, use /refine result {id}@{scope}", { id: runId, scope: scope(binding) }), "warning");
         return;
       }
     }
@@ -139,9 +140,9 @@ export function createRpcSlash(deps: {
   async function openEditor(ctx: ExtensionContext, binding: Binding, runId: string, text: string) {
     previewOpen = true;
     try {
-      await ctx.ui.editor(`Rewrite result · ${runId} · Select all to copy · Submit closes without sending`, text);
+      await ctx.ui.editor(t("Rewrite result · {id} · Select all to copy · Submit closes without sending", { id: runId }), text);
     } catch {
-      if (api.isCurrentBinding(binding)) ctx.ui.notify("Refine: the host could not open the result editor.", "warning");
+      if (api.isCurrentBinding(binding)) ctx.ui.notify(t("Refine: the host could not open the result editor."), "warning");
     } finally {
       previewOpen = false;
       schedulePreview();
@@ -149,15 +150,15 @@ export function createRpcSlash(deps: {
   }
 
   async function showResult(ctx: ExtensionContext, binding: Binding, runId: string, id: string) {
-    if (!api.isCurrentBinding(binding)) { ctx.ui.notify("Refine result ID has expired.", "warning"); return; }
+    if (!api.isCurrentBinding(binding)) { ctx.ui.notify(t("Refine result ID has expired."), "warning"); return; }
     const run = queryRun(binding, runId);
-    if (!run) { ctx.ui.notify(`Unknown Refine result: ${id}.`, "warning"); return; }
+    if (!run) { ctx.ui.notify(t("Unknown Refine result: {id}.", { id }), "warning"); return; }
     if (run.status !== "generated" || run.text === undefined) {
-      ctx.ui.notify(`Refine ${id}: ${statusMessage(run)}`, "warning");
+      ctx.ui.notify(t("Refine {id}: {status}", { id, status: statusMessage(run) }), "warning");
       return;
     }
     if (!canOpen(ctx)) {
-      ctx.ui.notify(`Refine: retry /refine result ${id} after the current turn or dialog closes.`, "warning");
+      ctx.ui.notify(t("Refine: retry /refine result {id} after the current turn or dialog closes.", { id }), "warning");
       return;
     }
     if (!api.isCurrentBinding(binding)) return;
@@ -183,16 +184,16 @@ export function createRpcSlash(deps: {
       if (!text?.trim() && !result) { ctx.ui.notify(usage, "warning"); return; }
       const binding = deps.currentBinding();
       if (!binding || binding.sessionId !== ctx.sessionManager.getSessionId()) {
-        ctx.ui.notify("Refine is not ready in this session.", "warning");
+        ctx.ui.notify(t("Refine is not ready in this session."), "warning");
         return;
       }
       if (result) {
-        if (result[2] !== scope(binding)) { ctx.ui.notify("Refine result ID has expired.", "warning"); return; }
+        if (result[2] !== scope(binding)) { ctx.ui.notify(t("Refine result ID has expired."), "warning"); return; }
         await showResult(ctx, binding, result[1]!, `${result[1]}@${result[2]}`);
         return;
       }
       const receipt = deps.optimize(binding, text!, ctx);
-      if (receipt.kind !== "ok") { ctx.ui.notify(`Refine rejected: ${receipt.code}.`, "warning"); return; }
+      if (receipt.kind !== "ok") { ctx.ui.notify(t("Refine rejected: {code}.", { code: receipt.code }), "warning"); return; }
       const { value } = receipt;
       if (value.outcome !== "started" && value.outcome !== "queued" && value.outcome !== "duplicate") return;
       const message = rewriteReceipt[value.outcome];

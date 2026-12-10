@@ -1,3 +1,4 @@
+import { t } from "./i18n/index.js";
 /** Recognize only a small set of direct, whole-reference editing requests.
  * Questions, negations and requests to change UI elements are not authorization
  * to discard the pasted source. Unknown wording deliberately fails closed. */

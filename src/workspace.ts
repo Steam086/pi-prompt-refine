@@ -1,4 +1,5 @@
 import { isKeyRelease, isKeyRepeat, matchesKey, parseKey, visibleWidth, type Component, type Focusable, type KeybindingsManager, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { t } from "./i18n/index.js";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { PreviewPanel } from "./preview.js";
 import { panelHeader, WORKSPACE_PAGES, type WorkspacePage } from "./panel-layout.js";
@@ -153,7 +154,7 @@ export class RefineWorkspace implements Component, Focusable {
   openRevision(id?: number, excerpt?: string): void {
     const target = this.actions.revision?.(id);
     if (!target) {
-      const notice = "Open an available result to revise.";
+      const notice = t("Open an available result to revise.");
       this.panel.setNotice(notice); this.taskPanel?.setNotice(notice);
       this.tui.requestRender();
       return;
@@ -184,7 +185,7 @@ export class RefineWorkspace implements Component, Focusable {
     if (!options || this.preferencePanel) return;
     const target = this.actions.draftPreferences ? this.actions.draftPreferences(id, original, submitted) : { selected: [] };
     if (!target) {
-      this.taskPanel?.setNotice("Preferences target changed; reopen Preferences.", "warning");
+      this.taskPanel?.setNotice(t("Preferences target changed; reopen Preferences."), "warning");
       return;
     }
     const save = submitted ? undefined : target.save;
@@ -314,7 +315,7 @@ export class RefineWorkspace implements Component, Focusable {
         if (isKeyRepeat(data)) return true;
         const text = this.activeInput.editor.getExpandedText();
         const error = this.inputKind === "original"
-          ? (this.originalTarget ? this.originalTarget.save(text) : "Original prompt changed; reopen the editor.")
+          ? (this.originalTarget ? this.originalTarget.save(text) : t("Original prompt changed; reopen the editor."))
           : this.actions.submit(text);
         this.inputError = error ?? "";
         if (!error) {
@@ -375,7 +376,7 @@ export class RefineWorkspace implements Component, Focusable {
         this.openDraftPreferences(this.actions.displayedRecordId?.());
         return true;
       }
-      this.panel.setNotice("Press f to revise, then Tab to Preferences and press Enter.");
+      this.panel.setNotice(t("Press f to revise, then Tab to Preferences and press Enter."));
       this.tui.requestRender();
       return true;
     }
@@ -430,16 +431,16 @@ export class RefineWorkspace implements Component, Focusable {
     const { theme } = this;
     if (this.mode !== "input") return [];
     const cursor = this.activeInput.editor.getCursor();
-    const action = this.inputKind === "original" ? "Save" : this.actions.inputCaptureOnly?.() ? "Add unsent" : "Refine";
-    const title = theme.fg("text", theme.bold(this.inputKind === "original" ? "Edit original prompt" : "Input"));
-    const position = theme.fg("muted", `Ln ${cursor.line + 1}`);
+    const action = this.inputKind === "original" ? t("Save") : this.actions.inputCaptureOnly?.() ? t("Add unsent") : t("Refine");
+    const title = theme.fg("text", theme.bold(this.inputKind === "original" ? t("Edit original prompt") : t("Input")));
+    const position = theme.fg("muted", t("Ln {line}", { line: cursor.line + 1 }));
     const metadata = visibleWidth(title) + visibleWidth(position) + 2 <= innerWidth ? [position] : [];
     const status = theme.fg(this.inputError ? "warning" : "muted", sanitizeTerminalText(this.inputError || (this.inputKind === "original"
-      ? "Saves without running" : "Not sent to main agent")));
+      ? t("Saves without running") : t("Not sent to main agent"))));
     const header = [layout.headerHeight === 1 && this.inputError ? status : title, status];
     const hints = innerWidth < 30
-      ? fittingKeyHints([["Esc", innerWidth >= 20 ? "Back" : ""], ["^S", action], ["↵", "NL"]], innerWidth, theme, " ")
-      : fittingKeyHints([["Esc", "Back"], ["Ctrl+S", action], ["Enter", "Newline"]], innerWidth, theme);
+      ? fittingKeyHints([["Esc", innerWidth >= 20 ? t("Back") : ""], ["^S", action], ["↵", t("NL")]], innerWidth, theme, " ")
+      : fittingKeyHints([["Esc", t("Back")], ["Ctrl+S", action], ["Enter", t("Newline")]], innerWidth, theme);
     const chrome = panelHeader(layout, header, this.inputError && layout.headerHeight < 2 ? [] : metadata, hints);
     const body = this.activeInput.render(Math.min(innerWidth, READING_WIDTH), chrome.layout.bodyHeight);
     if (this.inputError && !layout.headerHeight) body.unshift(status);

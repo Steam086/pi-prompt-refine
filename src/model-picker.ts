@@ -1,4 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
+import { t } from "./i18n/index.js";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi, type SelectItem } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { sanitizeTerminalText } from "./presentation.js";
@@ -26,8 +27,8 @@ const singleLine = (text: string) => sanitizeTerminalText(text).replaceAll("\n",
 const clip = (text: string, width: number) => stripVTControlCharacters(truncateToWidth(text, width, "…"));
 
 function modelBadges(item: ModelChoice, mixedThinking: boolean): string[] {
-  return [item.current ? "Current" : "", item.usedInTask ? "This task" : "", item.runStatus, item.priorityLabel,
-    mixedThinking && !item.thinkingCapable ? "No thinking" : ""].filter((label): label is string => !!label);
+  return [item.current ? t("Current") : "", item.usedInTask ? t("This task") : "", item.runStatus, item.priorityLabel,
+    mixedThinking && !item.thinkingCapable ? t("No thinking") : ""].filter((label): label is string => !!label);
 }
 
 function rowBadges(item: ModelChoice, mixedThinking: boolean, width: number): string[] {
@@ -44,7 +45,7 @@ export function renderModelChoices(
   items: ModelChoice[], selectedKey: string | undefined, width: number, height: number, theme: Theme, position?: ModelPickerPosition,
 ): string[] {
   if (width < 1 || height < 1) return [];
-  if (!items.length) return [theme.fg("muted", clip("No matching models", width))];
+  if (!items.length) return [theme.fg("muted", clip(t("No matching models"), width))];
   const selected = Math.max(0, items.findIndex((item) => item.value === selectedKey));
   const group = (index: number) => items[index]!.provider;
   const start = position?.listStart ?? Math.max(0, selected - Math.floor(height / 2));
@@ -68,7 +69,7 @@ export function renderModelChoices(
       + theme.fg("text", active ? theme.bold(label) : label) + (metadata ? theme.fg("muted", metadata) : "");
     return active ? theme.bg("selectedBg", row + " ".repeat(Math.max(0, width - visibleWidth(row)))) : row;
   });
-  if (scroll) lines.push(theme.fg("muted", clip(`  ${selected + 1}/${items.length} · More models`, width)));
+  if (scroll) lines.push(theme.fg("muted", clip(t("  {current}/{total} · More models", { current: selected + 1, total: items.length }), width)));
   return lines;
 }
 
@@ -89,10 +90,9 @@ export interface ModelPickerOptions {
 function formatThinkingStatus(status: string, width: number, theme: Theme, compact: boolean): string {
   const text = singleLine(status);
   const match = /^Thinking level: (\S+)(?= · |$)/.exec(text);
-  if (!match) return theme.fg("muted", clip(compact ? text.replace(/^Thinking level: /, "Thinking: ") : text, width));
+  if (!match) return theme.fg("muted", clip(compact ? text.replace(/^Thinking level: /, t("Thinking: ")) : text, width));
   const level = match[1]!;
-  const label = !compact && visibleWidth(`Thinking level: ${level}`) <= width ? "Thinking level: "
-    : visibleWidth(`Thinking: ${level}`) <= width ? "Thinking: " : "";
+  const label = !compact && visibleWidth(`Thinking level: ${level}`) <= width ? t("Thinking level: ") : visibleWidth(`Thinking: ${level}`) <= width ? t("Thinking: ") : "";
   const value = (label ? theme.fg("muted", label) : "") + theme.fg("text", theme.bold(clip(level, width)));
   const room = width - visibleWidth(value);
   const note = text.slice(match[0].length);
@@ -100,9 +100,9 @@ function formatThinkingStatus(status: string, width: number, theme: Theme, compa
 }
 
 function optimizerCost(width: number, theme: Theme): string {
-  const text = ["May use optimizer quota or incur charges.", "Quota or charges may apply", "May incur charges", "Cost may apply"]
+  const text = [t("May use optimizer quota or incur charges."), t("Quota or charges may apply"), t("May incur charges"), t("Cost may apply")]
     .find((line) => visibleWidth(line) <= width);
-  return theme.fg("muted", clip(text ?? "Cost may apply", width));
+  return theme.fg("muted", clip(text ?? t("Cost may apply"), width));
 }
 
 function focusedModelDetails(item: ModelChoice, width: number, listWidth: number, height: number, theme: Theme,
@@ -141,33 +141,33 @@ export function renderModelPicker(options: ModelPickerOptions, width: number, ro
   const selected = options.items.find((item) => item.value === options.selectedKey) ?? options.items[0];
   const compact = w < (fromSettings ? 24 : 30);
   const separator = w < 19 ? " " : " · ";
-  const keys: KeyHint[] = [["Esc", w >= 16 ? (options.forDraft ? "Back" : "Cancel") : ""]];
+  const keys: KeyHint[] = [["Esc", w >= 16 ? (options.forDraft ? t("Back") : t("Cancel")) : ""]];
   if (selected) {
     keys.push([compact ? "↵" : "Enter", options.run ? "Run" : fromSettings ? "Save" : options.forDraft ? "Select" : compact ? "Use" : "Confirm"]);
     if (compact && visibleWidth(keys[0]!.join(" ") + separator + keys[1]!.join(" ")) > w) {
       keys[0] = ["Esc", ""];
       if (w < 12) keys[1] = ["↵", ""];
     }
-    if (options.thinkingKeys && options.forDraft) keys.push([options.thinkingKeys, "Thinking"]);
-    keys.push(["↑↓", options.forDraft ? "Move" : "Select"]);
+    if (options.thinkingKeys && options.forDraft) keys.push([options.thinkingKeys, t("Thinking")]);
+    keys.push(["↑↓", options.forDraft ? t("Move") : t("Select")]);
     if (options.thinkingKeys && !options.forDraft) keys.push([options.thinkingKeys, "Thinking"]);
   }
   const hints = fittingKeyHints(keys, w, theme, separator);
   const tabs = fromSettings ? workspaceTabs(layout, "Settings", theme) : [];
   const title = singleLine(options.title);
-  const subtitle = singleLine(fromSettings ? "Saves only optimizer settings" : options.subtitle);
+  const subtitle = singleLine(fromSettings ? t("Saves only optimizer settings") : options.subtitle);
   const inlineCost = selected && !options.forDraft && w >= 23 && layout.headerHeight === 1 && layout.bodyHeight <= 2;
-  const scope = options.forDraft && w >= visibleWidth("Optimizer model · This draft") ? theme.fg("muted", " · This draft") : "";
-  const heading = theme.fg("text", theme.bold(inlineCost ? "Model" : visibleWidth(title) <= w ? title : "Optimizer model")) + scope;
+  const scope = options.forDraft && w >= visibleWidth(t("Optimizer model · This draft")) ? theme.fg("muted", t(" · This draft")) : "";
+  const heading = theme.fg("text", theme.bold(inlineCost ? t("Model") : visibleWidth(title) <= w ? title : t("Optimizer model"))) + scope;
   const chrome = panelHeader(layout, [heading + (inlineCost ? "  " + optimizerCost(w - 7, theme) : ""),
     !options.forDraft && visibleWidth(subtitle) <= w ? theme.fg("muted", subtitle) : ""], tabs, hints);
   const h = chrome.layout.bodyHeight;
   const cost = selected && !inlineCost && h >= 2 && !options.forDraft ? [optimizerCost(w, theme)] : [];
-  const draftNote = options.forDraft && h >= 3 ? [theme.fg("muted", clip("Applies to this run only.", w))] : [];
+  const draftNote = options.forDraft && h >= 3 ? [theme.fg("muted", clip(t("Applies to this run only."), w))] : [];
   const duplicateName = selected && options.items.some(item => item.value !== selected.value && item.label === selected.label);
   const contentHeight = h - cost.length - draftNote.length;
-  const search = contentHeight >= ((options.query || !selected) && !duplicateName ? 2 : 3) && w > 8 ? [theme.fg("muted", "Search: ") + theme.fg(options.query ? "text" : "muted",
-    clip(singleLine(options.query || "Type to filter"), w - 8))] : [];
+  const search = contentHeight >= ((options.query || !selected) && !duplicateName ? 2 : 3) && w > 8 ? [theme.fg("muted", t("Search: ")) + theme.fg(options.query ? "text" : "muted",
+    clip(singleLine(options.query || t("Type to filter")), w - 8))] : [];
   const thinking = selected && contentHeight - search.length >= (options.forDraft ? 2 : 3)
     ? [formatThinkingStatus(options.thinkingStatus, w, theme, !!fromSettings || !!options.forDraft || w < 23)] : [];
   const room = contentHeight - search.length - thinking.length;

@@ -11,6 +11,7 @@ import { readRunUsage } from "../usage.js";
 import { displayModel, resolveAvailableModel, type ModelRegistryLookup } from "./model-utils.js";
 import { directoryJobKeys, type createContextJobs } from "./context-jobs.js";
 import { finalResponseText, isTransportError } from "./provider-response.js";
+import { t } from "../i18n/index.js";
 
 type CompletionContext = { sessionManager: Pick<ExtensionContext["sessionManager"], "getSessionId">;
   modelRegistry: ModelRegistryLookup & Pick<ExtensionContext["modelRegistry"], "isUsingOAuth" | "streamSimple"> };
@@ -34,7 +35,7 @@ export function createCompletion<Context extends CompletionContext>({ readConfig
   return async (request: RefineRequest, signal: AbortSignal): Promise<RefineCompletion> => {
     const ctx = getContext();
     if (!ctx || ctx.sessionManager.getSessionId() !== request.sessionId || getSessionId() !== request.sessionId) {
-      throw new Error("Execution context unavailable or stale");
+      throw new Error(t("Execution context unavailable or stale"));
     }
     const selection = resolveAvailableModel(ctx.modelRegistry, request.model);
     if (selection.kind !== "available") {
@@ -69,18 +70,18 @@ export function createCompletion<Context extends CompletionContext>({ readConfig
       ]);
       const tree: TreeSnapshot = { text: [base.text, references.text].filter(Boolean).join("\n\n"),
         warnings: [...new Set([...base.warnings, ...references.warnings])], referencedDirectoryCount: references.referencedDirectoryCount };
-      if (signal.aborted) throw new Error("Context collection cancelled");
+      if (signal.aborted) throw new Error(t("Context collection cancelled"));
       const assembled = assembleProjectContext(request.project.snapshot, tree, projectConfig);
       projectText = assembled.text;
       const sources = [...references.directorySources ?? []];
-      if (base.text) sources.push({ name: "Working directory tree", status: base.warnings.length ? "excerpted" : "complete" });
+      if (base.text) sources.push({ name: t("Working directory tree"), status: base.warnings.length ? "excerpted" : "complete" });
       diagnostics = { warnings: assembled.warnings, referencedDirectoryCount: assembled.includesTree ? tree.referencedDirectoryCount ?? 0 : 0,
         directories: { sources, included: assembled.includesTree } };
       reportProject(ctx, request, assembled.warnings, diagnostics.referencedDirectoryCount);
     }
 
     const preparedInput = request.preparedInput ?? buildRefineInput(request.draft, request.history, projectText, request.revision, request.editingInstruction, request.preferences, request.temporaryInstruction);
-    if (signal.aborted) throw new Error("Request cancelled");
+    if (signal.aborted) throw new Error(t("Request cancelled"));
     capturePreparedInput(request.requestId, request.generation, preparedInput, diagnostics);
     const generateTitle = canNameSession(ctx);
     const systemPrompt = generateTitle ? appendSessionTitleRule(request.systemPrompt) : request.systemPrompt;
@@ -91,7 +92,7 @@ export function createCompletion<Context extends CompletionContext>({ readConfig
       notify(ctx, `⚠ Refine #${request.recordId}: ${budget.report.message}`, "warning");
     }
     if (blocked) return { text: "", stopReason: "budget" };
-    if (signal.aborted) throw new Error("Request cancelled");
+    if (signal.aborted) throw new Error(t("Request cancelled"));
     const userMessage: UserMessage = {
       role: "user",
       content: [{ type: "text", text: budget.input }],

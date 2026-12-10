@@ -13,6 +13,7 @@ import { RESTORED_CONTEXT_HINT, type ModelPickerPresenter, type Notify, type Not
 import type { createRequestFlows } from "./request-flows.js";
 
 import { sameModel, modelRef, displayModel, effectiveThinkingLevel, resolveAvailableModel, thinkingSource } from "./model-utils.js";
+import { t } from "../i18n/index.js";
 export { sameModel, modelRef, displayModel, effectiveThinkingLevel, thinkingSource } from "./model-utils.js";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -71,7 +72,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
     }, { overlay: true, overlayOptions: REFINE_OVERLAY_OPTIONS })): Promise<void> {
     useContext(ctx);
     if (ctx.mode !== "tui") {
-      notify(ctx, "Optimizer model selection is only available in TUI mode.", "warning");
+      notify(ctx, t("Optimizer model selection is only available in TUI mode."), "warning");
       return;
     }
 
@@ -95,7 +96,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
       return rank(a) - rank(b);
     });
     if (available.length === 0) {
-      notify(ctx, "No authorized text-generation models are available. Configure a model and authentication in Pi first.", "warning");
+      notify(ctx, t("No authorized text-generation models are available. Configure a model and authentication in Pi first."), "warning");
       return;
     }
 
@@ -118,14 +119,14 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
       const highlightedModel = (key = list?.getSelectedItem()?.value): Model<Api> | undefined =>
         available.find((candidate) => displayModel(modelRef(candidate)) === key);
       const statusFor = (model: Model<Api> | undefined): string => {
-        if (!model) return "Thinking level: no model selected";
+        if (!model) return t("Thinking level: no model selected");
         const levels = getSupportedThinkingLevels(model);
         if (levels.length === 1 && levels[0] === "off") return "Thinking level: not supported by this model";
         const override = thinkingOverride(model);
         const level = effectiveThinkingLevel(model, override, sessionThinking);
         if (draft) return `Thinking level: ${level}`;
         const source = !thinkingEdits.has(modelKey(model)) && (remembered(model) ?? savedThinking[modelKey(model)]) !== undefined
-          ? "Last used for this model" : thinkingSource(override, sessionThinking);
+          ? t("Last used for this model") : thinkingSource(override, sessionThinking);
         return `Thinking level: ${level} · ${source}`;
       };
       const rebuild = () => {
@@ -163,13 +164,13 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
               const runs = retained.filter((record) => displayModel(record.input.model) === item.value);
               const running = runs.find((record) => record.status === "generating" || record.status === "queued");
               const latest = running ?? runs.at(-1);
-              const status = latest ? ({ generating: "Running", queued: "Queued", generated: "Done", error: "Failed", cancelled: "Cancelled", interrupted: "Interrupted", unsent: "Unsent" })[latest.status] : "";
+              const status = latest ? ({ generating: t("Running"), queued: t("Queued"), generated: t("Done"), error: t("Failed"), cancelled: t("Cancelled"), interrupted: t("Interrupted"), unsent: t("Unsent") })[latest.status] : "";
               const favorite = favorites.some((model) => displayModel(model) === item.value);
               return { ...item, runStatus: status, priorityLabel: recent.includes(item.value) ? "Recent" : favorite ? "Favorite" : undefined };
             }),
             selectedKey: list.getSelectedItem()?.value,
-            title: source ? "Run original with another model" : "Optimizer model",
-            subtitle: source ? "Same original and conversation context · Default model unchanged" : "Optimizer only · Main session unchanged",
+            title: source ? t("Run original with another model") : t("Optimizer model"),
+            subtitle: source ? t("Same original and conversation context · Default model unchanged") : t("Optimizer only · Main session unchanged"),
             query, fromSettings, forDraft: !!draft, thinkingStatus: statusFor(model),
             thinkingKeys: canCycleThinking ? cycleThinkingKeys : "", run: !!source, position,
           }, width, tui.terminal.rows, theme, placement, this.focused);
@@ -228,7 +229,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
     const selectedModel = available.find((candidate) => displayModel(modelRef(candidate)) === selection.modelKey);
     const lookup = selectedModel && resolveAvailableModel(ctx.modelRegistry, selectedModel);
     if (lookup?.kind !== "available") {
-      notify(ctx, "The selected model is no longer available; reopen the model picker.", "warning");
+      notify(ctx, t("The selected model is no longer available; reopen the model picker."), "warning");
       return;
     }
     const { model } = lookup;
@@ -254,13 +255,13 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
             Object.assign(position, { selectedId: result.recordId, selectedTaskId: undefined, scroll: 0 });
             taskPositions.set(startSessionId, position);
           }
-          notify(ctx, "This model is already running for the original prompt.", "info");
+          notify(ctx, t("This model is already running for the original prompt."), "info");
         }
       } else notify(ctx, `Request not started (${result.kind}); existing work kept.`, "warning");
       return;
     }
     if (optimizerVersion() !== sourceVersion) {
-      notify(ctx, "Optimizer settings changed; reopen the model picker.", "warning");
+      notify(ctx, t("Optimizer settings changed; reopen the model picker."), "warning");
       return;
     }
     const firstSelection = !controller.getModel();
@@ -292,7 +293,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
   async function cycleModel(ctx: ExtensionContext): Promise<void> {
     useContext(ctx);
     if (ctx.mode !== "tui") {
-      notify(ctx, "Favorite model cycling is only available in TUI mode.", "warning");
+      notify(ctx, t("Favorite model cycling is only available in TUI mode."), "warning");
       return;
     }
     const available = new Set(registeredModels(ctx).map(modelKey));

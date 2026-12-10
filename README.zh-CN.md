@@ -69,6 +69,9 @@ pi install npm:pi-prompt-refine
 - **隐私。** 改写服务商会收到草稿、已提交的编辑要求和启用的上下文，默认包含选取的近期对话。[了解数据范围和上下文设置。](https://github.com/Steam086/pi-prompt-refine/blob/main/docs/configuration.md#预算与上下文开关)
 - **本地历史。** 如果 Pi 会话有对应文件，Refine 默认会在其旁边保存已提交的草稿、改写结果和编辑要求。[查看保存范围和清理方法。](https://github.com/Steam086/pi-prompt-refine/blob/main/docs/usage.md#记录范围与用量)
 
+## 界面语言
+
+界面默认英文，现有配置的行为完全不变。在 `prompt-refine.json` 中加入 `"locale": "zh-CN"` 并重新加载 Pi，即可使用简体中文界面。字典未覆盖的条目会回落英文；发送给优化器的提示词仍使用你自己的语言。字典文件是 `src/i18n/zh-CN.ts`。
 ## 详细文档
 
 - [使用说明](https://github.com/Steam086/pi-prompt-refine/blob/main/docs/usage.md)

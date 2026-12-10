@@ -14,6 +14,7 @@ import { TaskContent, pending, type TaskPane, type TaskRow as Row } from "./ui/t
 import { renderTaskDocument, type TaskDocument } from "./ui/task-documents.js";
 import type { AnimateRun } from "./ui/run-spinner.js";
 import { renderInactivePreferences, renderTaskPreferences } from "./ui/task-preferences.js";
+import { t } from "./i18n/index.js";
 
 interface EditorDraft {
   text: string;
@@ -293,10 +294,10 @@ export class TaskPanel {
     return !!row?.original && row.record.status === "unsent" && !row.record.input.contextUnavailable && !this.retainedEarlier;
   }
   private refineModelLabel(width: number): string {
-    const model = sanitizeTerminalText(this.actions.launchModel?.() ?? "selected model").replace(/\n/g, " ");
+    const model = sanitizeTerminalText(this.actions.launchModel?.() ?? t("selected model")).replace(/\n/g, " ");
     const id = model.slice(model.indexOf("/") + 1) || model;
     // Preserve the qualified identity first, then the full ID before truncating anything.
-    const choices = [["Refine model: ", model], ["Model: ", model], ["Model: ", id], ["", id]] as const;
+    const choices = [[t("Refine model: "), model], [t("Model: "), model], [t("Model: "), id], ["", id]] as const;
     const [label, name] = choices.find(([label, name]) => visibleWidth(label + name) <= width)
       ?? ["", stripVTControlCharacters(truncateToWidth(id, width, "…"))];
     return (label ? this.theme.fg("muted", label) : "") + this.theme.fg("text", name);
@@ -335,7 +336,7 @@ export class TaskPanel {
         const removed = this.actions.deleteRecords?.(target.ids);
         this.openList();
         this.content.invalidate();
-        this.setNotice(removed ? "Deleted" : "Request changed; deletion cancelled", removed ? "muted" : "warning");
+        this.setNotice(removed ? t("Deleted") : t("Request changed; deletion cancelled"), removed ? "muted" : "warning");
       } else if (key === "n" || key === "q" || refineKey || this.keys.matches(data, "tui.select.cancel")) {
         this.deletion = undefined;
       }
@@ -368,7 +369,7 @@ export class TaskPanel {
     this.actions.inlinePreferences?.setTarget(inline ? inlineRow!.record.id : undefined, this.preferenceFocus);
     if (this.preferenceFocus && !inline) {
       this.preferenceFocus = false; this.reading = false;
-      this.setNotice("Original changed or already started; no selection applied.", "warning");
+      this.setNotice(t("Original changed or already started; no selection applied."), "warning");
       return true;
     }
     if (inline && !this.preferenceFocus && (key === "tab" || key === "shift+tab")) {
@@ -405,13 +406,13 @@ export class TaskPanel {
     if (key === "d") {
       if (row && this.actions.deleteRecords) this.deletion = {
         ids: (row.original ? row.records : [row.record]).map((record) => record.id),
-        label: row.original ? `original prompt and all ${row.records.length} request(s)` : `run #${row.record.id}`,
+        label: row.original ? t("original prompt and all {count} request(s)", { count: row.records.length }) : t("run #{id}", { id: row.record.id }),
       };
-      else this.notice = "Select an original or request to delete";
+      else this.notice = t("Select an original or request to delete");
       return true;
     }
     if (row?.record.input.contextUnavailable && ["m", "g", "f"].includes(key ?? "")) {
-      this.notice = "Background not saved · Press i to copy into current round";
+      this.notice = t("Background not saved · Press i to copy into current round");
       return true;
     }
     if (key === "tab") {
@@ -432,32 +433,32 @@ export class TaskPanel {
     }
     if (key === "n") {
       if (!this.inspecting) this.actions.editOriginal?.();
-      else this.notice = "Return to the list to create a new original (n).";
+      else this.notice = t("Return to the list to create a new original (n).");
       return true;
     }
     if (key === "i") {
       if (row) this.actions.editOriginal?.(row.record.id);
-      else this.notice = "No original selected · Press n to create one";
+      else this.notice = t("No original selected · Press n to create one");
       return true;
     }
     if (key === "m") {
       if (row) this.actions.chooseModel?.(row.record.id);
-      else this.notice = "Select an original or request first";
+      else this.notice = t("Select an original or request first");
       return true;
     }
     if (key === "x") {
       if (row && !row.original && pending(row.record)) this.actions.stop(row.record.id);
-      else this.notice = "Select a queued or running request to stop";
+      else this.notice = t("Select a queued or running request to stop");
       return true;
     }
     if (key === "a") {
       if (row && !row.original && row.record.candidate) this.actions.accept?.(row.record.id);
-      else this.notice = "Select a request with a result to accept";
+      else this.notice = t("Select a request with a result to accept");
       return true;
     }
     if (this.inspecting && key === "c") {
       const peers = row?.records.filter((record) => record.id !== row.record.id && record.candidate) ?? [];
-      if (!peers.length || row?.original) this.notice = "No other result for this original to compare";
+      if (!peers.length || row?.original) this.notice = t("No other result for this original to compare");
       const index = peers.findIndex((record) => record.id === this.compareId);
       this.compareId = row && !row.original && row.record.candidate ? peers[index + 1]?.id : undefined;
       this.singlePane = false; this.original = false;
@@ -465,7 +466,7 @@ export class TaskPanel {
     }
     if (this.inspecting && key === "o") {
       if (!row || row.original || !row.record.candidate) {
-        this.notice = "No result/reference pair for this item";
+        this.notice = t("No result/reference pair for this item");
         return true;
       }
       if (this.compareId !== undefined) this.document = { kind: "reference", row, scroll: 0 };
@@ -478,23 +479,23 @@ export class TaskPanel {
     }
     if (key === "p") {
       if (this.canOpenPreferences(row)) this.actions.preferences!(row?.record.id, row?.original);
-      else this.notice = row && row.record.status !== "unsent" ? "Submitted preferences · Press u for Usage" : "Preferences unavailable";
+      else this.notice = row && row.record.status !== "unsent" ? t("Submitted preferences · Press u for Usage") : t("Preferences unavailable");
       return true;
     }
     if (key === "g") {
-      this.notice = "Press m to run the original with a model";
+      this.notice = t("Press m to run the original with a model");
       return true;
     }
     if (key === "f") {
       if (row && !row.original && row.record.candidate && this.actions.revise) {
         this.inspecting = true; this.reading = true; this.original = false;
         this.actions.revise(row.record.id);
-      } else this.notice = "Select a request with a result and saved background to revise";
+      } else this.notice = t("Select a request with a result and saved background to revise");
       return true;
     }
     if (this.inspecting && key === "e") {
       if (row && !row.original && row.record.candidate && this.actions.activate(row.record.id)) return false;
-      this.notice = "Select an available result to edit";
+      this.notice = t("Select an available result to edit");
       return true;
     }
     const page = this.reading || this.inspecting || this.retainedEarlier ? this.viewport : this.listCapacity ?? 1;
@@ -522,7 +523,7 @@ export class TaskPanel {
     // Main actions never leak to a different, previously applied result.
     if (["e", "c", "o", "s", "[", "]", "d", "z", "r", "?", "v"].includes(key ?? "")) {
       this.notice = key === "e" ? "Press i to edit the original, or Enter then e to edit the result"
-        : "Action unavailable here · Inspect the selected request with Enter";
+        : t("Action unavailable here · Inspect the selected request with Enter");
       return true;
     }
     return false;
@@ -709,18 +710,18 @@ export class TaskPanel {
     const firstLine = text.trimStart().split(/\r?\n/, 1)[0]!;
     const excerpt = sanitizeTerminalText(firstLine).replace(/\s+/g, " ").trim();
     const marker = width < 4 ? "" : active && showCursor ? this.theme.fg("accent", this.theme.bold("›")) + " " : "  ";
-    const label = width >= 25 ? " · In Pi editor" : width >= 18 ? " · Pi editor" : width >= 9 ? " · Pi" : "";
+    const label = width >= 25 ? " · In Pi editor": width >= 18 ? " · Pi editor": width >= 9 ? " · Pi edit": "";
     const title = truncateToWidth(excerpt, width - visibleWidth(marker + label), "…");
     const line = marker + this.theme.fg("text", active ? this.theme.bold(title) : title) + this.content.muted(label);
     return active ? this.theme.bg("selectedBg", line + " ".repeat(width - visibleWidth(line))) : line;
   }
   private renderEmptyBody(width: number, height: number, showNewDraft: boolean, center = false): readonly string[] {
-    const title = wrapTextWithAnsi("No current prompts.", width).map(line => this.theme.fg("text", line));
+    const title = wrapTextWithAnsi(t("No current prompts."), width).map(line => this.theme.fg("text", line));
     const body = [...title];
     if (showNewDraft) {
       const action = this.theme.fg("accent", this.theme.bold("n") + (width >= 11 ? " New draft" : width >= 5 ? " New" : ""));
       if (center) {
-        const guide = wrapTextWithAnsi("Refine a prompt or create a new draft.", width);
+        const guide = wrapTextWithAnsi(t("Refine a prompt or create a new draft."), width);
         if (height >= title.length + guide.length + 3) body.push("", ...guide.map(line => this.content.muted(line)), "");
       }
       if (height <= title.length) body.length = 0;
@@ -757,8 +758,8 @@ export class TaskPanel {
     const layout = this.layout(width);
     if (this.document) return this.renderDocument(width);
     if (this.deletion) {
-      const title = this.theme.fg("warning", this.theme.bold(`Delete ${this.deletion.label}?`));
-      const hints = confirmationKeyHints(["Esc", "Cancel"], ["y", "Delete"], layout.innerWidth, this.theme);
+      const title = this.theme.fg("warning", this.theme.bold(t("Delete {label}?", { label: this.deletion.label })));
+      const hints = confirmationKeyHints(["Esc", t("Cancel")], ["y", t("Delete")], layout.innerWidth, this.theme);
       const details = this.content.wrapped("Running requests will be stopped. Queued requests and saved Refine history will be removed.",
         Math.min(layout.innerWidth, 56));
       return panelConfirmation(layout, title, hints, details, (text) => this.theme.fg("borderMuted", text));
@@ -777,19 +778,17 @@ export class TaskPanel {
     const previewDetails = this.inspecting && !other && !!selected && !selected.original && !!selected.record.candidate;
     const passiveHints = !this.inspecting && !this.retainedEarlier && !this.referenceOnly;
     const earlierFocused = this.selectionKey() === EARLIER && earlierCount > 0;
-    const action = editorDraftFocused ? "Continue draft"
-      : earlierFocused ? this.earlierExpanded ? "Collapse" : "Expand" : this.canOptimize(selected) ? "Optimize" : "Inspect";
+    const action = editorDraftFocused ? t("Continue draft") : earlierFocused ? this.earlierExpanded ? t("Collapse") : "Expand": this.canOptimize(selected) ? t("Optimize") : t("Inspect");
     const restored = selected?.record.input.contextUnavailable;
     const run = selected && !selected.original ? selected.record : undefined;
     const stop = run && pending(run);
     const actionWidth = layout.innerWidth;
-    const back: KeyHint = ["Esc", !passiveHints ? "Back" : editorDraft
-      ? (actionWidth >= 24 ? "Back to draft" : "Back") : "Close"];
+    const back: KeyHint = ["Esc", !passiveHints ? t("Back") : editorDraft
+      ? (actionWidth >= 24 ? t("Back to draft") : t("Back")) : t("Close")];
     // Reading the original does not change the action target. Name the result
     // explicitly here, even when the selected result itself is off screen.
-    const editorHint = other && run ? layout.innerWidth < 42 ? `#${run.id}` : `#${run.id} to editor`
-      : this.inspecting ? layout.innerWidth < 60 ? "Editor" : this.original ? "Result to editor" : "To editor"
-      : "Editor only";
+    const editorHint = other && run ? layout.innerWidth < 42 ? `#${run.id}` : t("#{id} to editor", { id: run.id })
+      : this.inspecting ? layout.innerWidth < 60 ? t("Editor") : this.original ? t("Result to editor") : "To editor": t("Editor only");
     const editorAction: KeyHint = ["a", editorHint];
     const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [key === "Enter" ? "↵" : key, label]);
     const hasPromptRows = !!editorDraft || prompts > 0 || (earlierCount > 0 && this.earlierExpanded);
@@ -808,10 +807,10 @@ export class TaskPanel {
       const preferences: KeyHint[] = !inline && (selected || this.actions.sessionPreferences) && this.canOpenPreferences(selected)
         ? [["p", "Preferences"]] : this.actions.sessionPreferences ? [["P", "Preferences"]] : [];
       const storage: KeyHint[] = this.actions.historyStorage ? [["b", "Storage"]] : [];
-      const focus: KeyHint[] = inline ? [["Tab", "Preferences"], ["o", this.reading ? "Select".padEnd(13) : "Read original"]]
-        : selected ? [["Tab", this.reading ? "Select" : "Read  "]] : [];
-      const scrollLabel = actionWidth < 86 ? "Scroll" : run?.candidate ? "Scroll result" : "Scroll preview";
-      const selectLabel = (actionWidth < 86 ? "Select" : "Select prompt").padEnd(scrollLabel.length);
+      const focus: KeyHint[] = inline ? [["Tab", t("Preferences")], ["o", this.reading ? t("Select").padEnd(13) : t("Read original")]]
+        : selected ? [["Tab", this.reading ? t("Select") : t("Read  ")]] : [];
+      const scrollLabel = actionWidth < 86 ? t("Scroll") : run?.candidate ? t("Scroll result") : t("Scroll preview");
+      const selectLabel = (actionWidth < 86 ? t("Select") : t("Select prompt")).padEnd(scrollLabel.length);
       const arrows: KeyHint[] = selected || editorDraft && (rows.length > 1 || this.reading)
         ? [["↑↓", this.reading ? scrollLabel : selectLabel]] : [];
       const create: KeyHint[] = editorDraft && this.actions.editOriginal ? [newDraft] : [];
@@ -819,10 +818,10 @@ export class TaskPanel {
         ? ["Esc", ""] : back;
       const compactPrimary: KeyHint[] = showEmpty && !newDraftInBody && actionWidth < 16 && this.actions.editOriginal
         ? [["n", actionWidth < 11 ? "" : "New"], ...compact(primary.filter(([key]) => key !== "n"))] : compact(primary);
-      const draftFocus: KeyHint = ["Tab", this.reading ? "Select" : "Read"];
-      const tabsHint: KeyHint = ["←→", "Tabs"];
+      const draftFocus: KeyHint = ["Tab", this.reading ? t("Select") : t("Read")];
+      const tabsHint: KeyHint = ["←→", t("Tabs")];
       footer = editorDraftFocused && actionWidth < 54
-        ? fittingKeyHints([["Esc", actionWidth >= 23 ? "Back" : ""],
+        ? fittingKeyHints([["Esc", actionWidth >= 23 ? t("Back") : ""],
           ["↵", actionWidth >= 40 ? action : actionWidth >= 14 ? "Continue" : ""], ["Tab", actionWidth >= 34 ? draftFocus[1] : ""],
           ...arrows, ...create, ["?", "Help"], tabsHint, ...preferences, ...storage], actionWidth, this.theme, actionWidth < 30 ? " " : " · ")
         : passiveHeaderHints(
@@ -850,30 +849,30 @@ export class TaskPanel {
       }
       const actions = actionWidth < 60 ? compact(primary) : primary;
       const readingAction: KeyHint[] = other
-        ? [["Tab", actionWidth < 64 ? "Switch" : "Switch target"]]
-        : previewDetails ? [["o", this.original ? "Result" : actionWidth < 60 ? "Ref" : "Reference"]] : [];
+        ? [["Tab", actionWidth < 64 ? t("Switch") : t("Switch target")]]
+        : previewDetails ? [["o", this.original ? t("Result") : actionWidth < 60 ? t("Ref") : t("Reference")]] : [];
       const view: KeyHint[] = other
-        ? [...readingAction, ...(!this.singlePane ? [["v", actionWidth < 60 ? "Copy view" : "Single pane"] as const] : []),
-          ["o", "Reference"]]
+        ? [...readingAction, ...(!this.singlePane ? [["v", actionWidth < 60 ? t("Copy view") : t("Single pane")] as const] : []),
+          ["o", t("Reference")]]
         : [...readingAction, ...(this.inspecting && run?.candidate && selected!.records.some(record => record.id !== run.id && record.candidate)
-          ? [["c", "Compare"] as const] : [])];
+          ? [["c", t("Compare")] as const] : [])];
       const narrow = actionWidth < 34 && !!run?.candidate && this.inspecting;
       const core: KeyHint[] = other
         ? [narrow ? ["Esc", ""] : back, editorAction, ...(narrow ? [["Tab", ""] as const] : view), ...usageHint]
         : narrow ? [["Esc", ""], editorAction, ...(previewDetails ? [["o", ""] as const] : [])]
         : [back, ...actions.slice(0, 1), ...view, ...usageHint];
-      const help: KeyHint = ["?", actionWidth < 56 && this.inspecting ? "" : "Help"];
+      const help: KeyHint = ["?", actionWidth < 56 && this.inspecting ? "" : t("Help")];
       const remaining = actions.filter(([key]) => !core.some(([shown]) => key === shown));
       const contextual = restored && this.inspecting ? remaining.filter(([key]) => key === "i") : [];
-      const scroll: KeyHint[] = this.inspecting ? [["↑↓", previewDetails && this.original ? "Scroll reference" : "Scroll result"]] : [];
-      if (other) secondary.unshift(["c", "Next comparison"]);
+      const scroll: KeyHint[] = this.inspecting ? [["↑↓", previewDetails && this.original ? t("Scroll reference") : t("Scroll result")]] : [];
+      if (other) secondary.unshift(["c", t("Next comparison")]);
       footer = fittingKeyHints([...core, ...contextual, help, ...scroll, ...secondary, ...remaining.filter((hint) => !contextual.includes(hint))],
         actionWidth, this.theme, actionWidth < 60 ? " " : " · ");
     }
-    const title = this.inspecting ? (other ? "Compare results" : "Prompt details") : "Refine";
+    const title = this.inspecting ? (other ? t("Compare results") : t("Prompt details")) : t("Refine");
     const feedback = this.notice ? this.theme.fg(this.noticeColor, sanitizeTerminalText(this.notice)) : "";
-    const earlier = this.retainedEarlier ? this.content.muted(layout.innerWidth >= 40 ? "Earlier · kept open" : "Earlier")
-      : this.inspecting && selected?.record.archivedAt !== undefined ? this.content.muted("Earlier") : "";
+    const earlier = this.retainedEarlier ? this.content.muted(layout.innerWidth >= 40 ? t("Earlier · kept open") : t("Earlier"))
+      : this.inspecting && selected?.record.archivedAt !== undefined ? this.content.muted(t("Earlier")) : "";
     const inspectionSubtitle = this.inspecting && run && !other
       ? truncateToWidth(this.theme.fg("text", sanitizeTerminalText(`#${run.id} · ${run.input.model.id}`)), layout.innerWidth, "…") : "";
     const separator = this.content.muted(" · ");
@@ -883,7 +882,7 @@ export class TaskPanel {
     const counts = prompts && (selected || editorDraftFocused) ? this.content.muted(`${prompts} prompt${prompts === 1 ? "" : "s"} · ${runs} run${runs === 1 ? "" : "s"}`) : "";
     const browseStatus = fittingHints([model, preference, counts].filter(Boolean), layout.innerWidth, separator);
     const identity = this.retainedEarlier && run ? this.theme.fg("text", `#${run.id} ${sanitizeTerminalText(run.input.model.id)}`) : "";
-    const status = this.referenceOnly ? this.content.muted("Read-only reference") : this.notice ? feedback
+    const status = this.referenceOnly ? this.content.muted(t("Read-only reference")) : this.notice ? feedback
       : fittingHints([earlier, identity || (this.inspecting ? inspectionSubtitle : browseStatus)].filter(Boolean), layout.innerWidth, separator);
     const header = [this.content.heading(title), status];
     const banners: string[] = [];
@@ -953,7 +952,7 @@ export class TaskPanel {
         : editorDraft && editorDraftFocused && showSummary
           ? this.editorDraftPane(editorDraft.text, rightWidth, height, split ? origin(leftWidth + 3) : bodyOrigin)
           : showSummary && !split ? this.renderEmptyBody(rightWidth, height, newDraftInBody, !earlierCount) : [];
-      const listHeading = split ? compactFocusHeading(this.theme, leftWidth, "Prompt list", !this.reading && !this.referenceOnly) : "";
+      const listHeading = split ? compactFocusHeading(this.theme, leftWidth, t("Prompt list"), !this.reading && !this.referenceOnly) : "";
       body = Array.from({ length: height }, (_, i) => {
         if (!split) return (showSummary ? right : list)[i] ?? "";
         const line = i === 0 ? listHeading : list[i - 1] ?? "";

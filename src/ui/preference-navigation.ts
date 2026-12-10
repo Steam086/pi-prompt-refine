@@ -1,4 +1,5 @@
 import { truncateToWidth, visibleWidth, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import { t } from "../i18n/index.js";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { PanelLayout } from "../panel-layout.js";
 
@@ -48,7 +49,7 @@ export function preferenceHeading(layout: PanelLayout, theme: Theme, title: stri
   const tabWidth = preferenceTabWidth(primary);
   const { innerWidth: width } = layout;
   if (!layout.headerHeight || width < tabWidth + (align === "start" ? visibleWidth(title) + 1 : 0)) {
-    return align === "end" ? defaults ? theme.fg("text", theme.bold("Defaults")) : title
+    return align === "end" ? defaults ? theme.fg("text", theme.bold(t("Defaults"))) : title
       : title + theme.fg("text", defaults ? " Defaults" : ` ${primary}`);
   }
   const active = Number(defaults);

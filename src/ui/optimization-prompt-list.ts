@@ -1,4 +1,5 @@
 import { isKeyRelease, parseKey, truncateToWidth, visibleWidth, type KeybindingsManager } from "@earendil-works/pi-tui";
+import { t } from "../i18n/index.js";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { validOptimizationPromptName, type OptimizationPromptPreset } from "../config.js";
 import { confirmationKeyHints, fittingKeyHints, type KeyHint } from "../key-hints.js";
@@ -35,8 +36,8 @@ export class OptimizationPromptList {
   ) {
     const hasCustom = library.systemPrompt !== undefined;
     this.entries = [
-      { name: null, label: "Built-in", edit: hasCustom ? undefined : target },
-      ...(hasCustom ? [{ name: undefined, label: "Custom (legacy)", edit: target }] : []),
+      { name: null, label: t("Built-in"), edit: hasCustom ? undefined : target },
+      ...(hasCustom ? [{ name: undefined, label: t("Custom (legacy)"), edit: target }] : []),
       ...(library.optimizationPrompts ?? []).map((preset) => ({ name: preset.name, label: preset.name, edit: this.presetTarget(preset) })),
     ];
     this.active = this.entries.find((entry) => entry.name === library.activeOptimizationPrompt) ?? this.entries[0]!;
@@ -55,9 +56,8 @@ export class OptimizationPromptList {
     return {
       name: preset?.name ?? "",
       text: preset?.instructions ?? "",
-      validateName: (name) => !validOptimizationPromptName(name) ? "Enter a one-line name."
-        : this.library.optimizationPrompts?.some((entry) => entry.name === name && entry.name !== preset?.name)
-          ? "A prompt with that name already exists." : undefined,
+      validateName: (name) => !validOptimizationPromptName(name) ? t("Enter a one-line name.") : this.library.optimizationPrompts?.some((entry) => entry.name === name && entry.name !== preset?.name)
+          ? t("A prompt with that name already exists.") : undefined,
       save: (instructions, name = "") => this.library.savePreset(preset?.name, { name, instructions }),
     };
   }
@@ -100,7 +100,7 @@ export class OptimizationPromptList {
     this.progress.start();
     let result: SettingsResult;
     try { result = await this.library.select(entry.name); }
-    catch { result = { message: "Not persisted · Could not switch optimization prompt.", persisted: false }; }
+    catch { result = { message: t("Not persisted · Could not switch optimization prompt."), persisted: false }; }
     this.progress.stop();
     if (!this.disposed) {
       this.close(result);
@@ -115,18 +115,18 @@ export class OptimizationPromptList {
     const border = (line: string) => theme.fg("borderMuted", line);
     const entry = this.entries[this.cursor]!;
     if (this.confirming) {
-      const title = this.progress.visible ? "Switching prompt…" : width >= 27 ? "Switch optimization prompt?" : "Switch prompt?";
-      const hints = confirmationKeyHints(["Esc", "Back"], ["y", "Use"], width, theme);
+      const title = this.progress.visible ? t("Switching prompt…") : width >= 27 ? t("Switch optimization prompt?") : t("Switch prompt?");
+      const hints = confirmationKeyHints(["Esc", t("Back")], ["y", t("Use")], width, theme);
       return panelConfirmation(layout, theme.fg("text", theme.bold(title)), hints,
         [theme.fg("muted", truncateToWidth(sanitizeTerminalText(entry.label), width))], border);
     }
-    const primary: KeyHint[] = [["Esc", "Back"], ["n", "Add"]];
-    if (entry !== this.active) primary.push(["Enter", "Use"]);
+    const primary: KeyHint[] = [["Esc", t("Back")], ["n", t("Add")]];
+    if (entry !== this.active) primary.push(["Enter", t("Use")]);
     if (entry.edit) primary.push(["e", "Edit"]);
-    primary.push(["↑↓", "Move"]);
+    primary.push(["↑↓", t("Move")]);
     const hints = fittingKeyHints(primary, width, theme, width < 28 ? " " : " · ");
-    const chrome = panelHeader(layout, [theme.fg("text", theme.bold("Optimization prompt")),
-      theme.fg("muted", "Refine only · Applies next round")], workspaceTabs(layout, "Settings", theme), hints);
+    const chrome = panelHeader(layout, [theme.fg("text", theme.bold(t("Optimization prompt"))),
+      theme.fg("muted", t("Refine only · Applies next round"))], workspaceTabs(layout, "Settings", theme), hints);
     const window = selectionWindow(this.entries.length, this.cursor, chrome.layout.bodyHeight, this.start, undefined, 0, this.direction);
     this.start = window.start;
     const body = this.entries.slice(window.start, window.end).map((item) => {

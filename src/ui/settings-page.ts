@@ -12,22 +12,23 @@ import { renderNumberSetting, type NumberSettingDraft } from "./number-setting-v
 import { OptimizationPromptPage, type OptimizationPromptTarget } from "./optimization-prompt-page.js";
 import { OptimizationPromptList } from "./optimization-prompt-list.js";
 import { ShortcutPage, type ShortcutSettings } from "./shortcut-page.js";
+import { t } from "../i18n/index.js";
 
 const shortcutsRow = 14;
 const desktopNotificationsRow = 15;
 const generateSessionTitleRow = 16;
 const workspaceSizeRow = 17;
 const instructionModes = ["first", "always", "off"] as const;
-const instructionLabels = { first: "First request only", always: "Always", off: "Off" };
+const instructionLabels = { first: t("First request only"), always: t("Always"), off: t("Off") };
 const instructionDescriptions = {
-  first: "Pi rules (e.g. AGENTS.md): optimizer's first request per task, not Revise.",
-  always: "Pi-loaded rules (e.g. AGENTS.md) may go to the optimizer, even in Revise.",
-  off: "No Pi-loaded rules (e.g. AGENTS.md) are sent to the optimizer.",
+  first: t("Pi rules (e.g. AGENTS.md): optimizer's first request per task, not Revise."),
+  always: t("Pi-loaded rules (e.g. AGENTS.md) may go to the optimizer, even in Revise."),
+  off: t("No Pi-loaded rules (e.g. AGENTS.md) are sent to the optimizer."),
 };
 
 const quickPreviewNotesRow = 13;
 const quickPreviewNotesLabels: Record<QuickPreviewNotes, string> = {
-  hidden: "Hidden in Compact", compact: "Below result", expanded: "Expanded",
+  hidden: t("Hidden in Compact"), compact: t("Below result"), expanded: t("Expanded"),
 };
 
 export interface SettingsOptimizer { model: string; thinking: string; thinkingEnabled: boolean; thinkingDetail?: string; prompt?: string }
@@ -164,7 +165,7 @@ export class SettingsPage {
       }
     } catch {
       if (!this.disposed) {
-        this.settingsNotice = "Could not save settings. Retry with Ctrl+S.";
+        this.settingsNotice = t("Could not save settings. Retry with Ctrl+S.");
         this.settingsFailed = true;
       }
     } finally {
@@ -218,7 +219,7 @@ export class SettingsPage {
     } else if (enter || key === "ctrl+s") {
       const value = parseNumberSettingValue(input.editor.getExpandedText(), spec);
       if (value === undefined) {
-        editor.error = `Enter ${spec.min}–${spec.max} ${spec.unit}${spec.scale === 1 ? " (whole numbers)" : ""}.`;
+        editor.error = t("Enter {min}–{max} {unit}{note}.", { min: spec.min, max: spec.max, unit: spec.unit, note: spec.scale === 1 ? " (whole numbers)": "" });
         editor.preset = undefined;
         this.focused = this.hasFocus;
       } else {
@@ -254,9 +255,9 @@ export class SettingsPage {
   private renderDiscard(width: number): string[] {
     const layout = this.layout(width);
     const theme = this.theme;
-    const title = theme.fg("text", theme.bold(layout.innerWidth >= 26 ? "Discard unsaved settings?" : "Discard changes?"));
+    const title = theme.fg("text", theme.bold(layout.innerWidth >= 26 ? t("Discard unsaved settings?") : t("Discard changes?")));
     const hints = discardKeyHints(layout.innerWidth, theme);
-    const details = wrapTextWithAnsi("Discarding closes the workspace.", Math.min(layout.innerWidth, 56));
+    const details = wrapTextWithAnsi(t("Discarding closes the workspace."), Math.min(layout.innerWidth, 56));
     return panelConfirmation(layout, title, hints, details.map((line) => theme.fg("muted", line)), (text) => theme.fg("borderMuted", text));
   }
 
@@ -290,7 +291,7 @@ export class SettingsPage {
       this.settingsFailed = !result.persisted;
     } catch {
       if (!this.disposed) {
-        this.settingsNotice = "Could not save thinking level.";
+        this.settingsNotice = t("Could not save thinking level.");
         this.settingsFailed = true;
       }
     } finally {
@@ -401,28 +402,27 @@ export class SettingsPage {
       return cached.lines;
     }
     const dirty = settingsDirty(this.selected, this.original);
-    const message = sanitizeTerminalText(saving ? "Saving..." : this.settingsNotice);
+    const message = sanitizeTerminalText(saving ? t("Saving...") : this.settingsNotice);
     const notice = [message && theme.fg(!saving && this.settingsFailed ? "warning" : "muted", message),
-      dirty && theme.fg("warning", "Unsaved settings changes")].filter(Boolean).join(theme.fg("muted", " · "));
+      dirty && theme.fg("warning", t("Unsaved settings changes"))].filter(Boolean).join(theme.fg("muted", " · "));
     const optimizer = this.settingsOptimizer;
     const groups = this.settingsGroups;
     const group = groups[this.settingsGroup]!.label;
-    const action = this.cursor === 4 ? (optimizer?.thinkingEnabled ? "Cycle" : undefined)
-      : this.cursor === shortcutsRow ? "Edit" : this.cursor === 3 ? "Choose" : this.cursor === 5 || NUMBER_SETTINGS[this.cursor] ? "Edit"
-      : this.cursor === 0 || this.cursor === quickPreviewNotesRow || this.cursor === workspaceSizeRow ? "Change" : "Toggle";
+    const action = this.cursor === 4 ? (optimizer?.thinkingEnabled ? t("Cycle") : undefined)
+      : this.cursor === shortcutsRow ? t("Edit") : this.cursor === 3 ? t("Choose") : this.cursor === 5 || NUMBER_SETTINGS[this.cursor] ? t("Edit") : this.cursor === 0 || this.cursor === quickPreviewNotesRow || this.cursor === workspaceSizeRow ? t("Change") : t("Toggle");
     const enterHint = (key: string, keyOnly = false): KeyHint[] => action ? [[key, keyOnly ? "" : action]] : [];
     // Saving has a fixed key and an explicit scope, independent of row focus.
-    const close: KeyHint = ["Esc", dirty ? "Discard…" : "Close"];
-    const compactClose: KeyHint = ["Esc", innerWidth < (dirty ? 19 : 17) ? "" : dirty ? "Discard" : "Close"];
-    const groupHints: KeyHint[] = groups.length > 1 ? [["Tab", "Group"]] : [];
+    const close: KeyHint = ["Esc", dirty ? t("Discard…") : t("Close")];
+    const compactClose: KeyHint = ["Esc", innerWidth < (dirty ? 19 : 17) ? "" : dirty ? t("Discard") : t("Close")];
+    const groupHints: KeyHint[] = groups.length > 1 ? [["Tab", t("Group")]] : [];
     const { tabs, footer } = this.hintLayout(layout,
-      [close, ["Ctrl+S", "Save"], ["↑↓", "Move"], ...enterHint("Enter"),
-        ["←→", "Tabs"], ...groupHints],
-      [compactClose, ["^S", innerWidth >= 11 ? "Save" : ""], ["↑↓", ""], ...enterHint("↵", innerWidth < 28),
-        ["←→", innerWidth >= 35 ? "Tabs" : ""], ...groupHints]);
-    const timing = group === "Context" && this.cursor !== 12 ? "Context changes take effect next round" : "";
+      [close, ["Ctrl+S", t("Save")], ["↑↓", t("Move")], ...enterHint("Enter"),
+        ["←→", t("Tabs")], ...groupHints],
+      [compactClose, ["^S", innerWidth >= 11 ? t("Save") : ""], ["↑↓", ""], ...enterHint("↵", innerWidth < 28),
+        ["←→", innerWidth >= 35 ? t("Tabs") : ""], ...groupHints]);
+    const timing = group === "Context" && this.cursor !== 12 ? t("Context changes take effect next round") : "";
     const status = notice || theme.fg("muted", timing);
-    const header = [layout.headerHeight === 1 && notice ? status : theme.fg("text", theme.bold("Settings")), status];
+    const header = [layout.headerHeight === 1 && notice ? status : theme.fg("text", theme.bold(t("Settings"))), status];
     const chrome = panelHeader(layout, header, layout.headerHeight === 1 && notice ? [] : tabs, footer);
     const contentHeight = chrome.layout.bodyHeight;
     const rows: string[] = [];
@@ -441,76 +441,76 @@ export class SettingsPage {
       const checkbox = (on: boolean) => on ? "[x] On" : "[ ] Off";
       // Inactive children remain editable; their choices take effect when project context is on.
       const projectValue = (value: string, on: boolean) => !enabled && on ? `${value} · inactive` : value;
-      const projectCheckbox = (on: boolean) => !enabled && on ? "On · inactive" : checkbox(on);
-      add(6, "Project context", checkbox(enabled), "Rules, skills and directories", "", false, {
+      const projectCheckbox = (on: boolean) => !enabled && on ? t("On · inactive") : checkbox(on);
+      add(6, t("Project context"), checkbox(enabled), t("Rules, skills and directories"), "", false, {
         detail: enabled ? "Controls whether Pi rules, skill metadata and directory listings can go to the optimizer. Does not control conversation history."
           : "No project context is sent to the optimizer. Child settings are kept but not applied. Conversation history is unaffected.",
       });
       const mode = this.selected.instructions;
-      const ruleValue = mode === "first" && !enabled ? "First only" : instructionLabels[mode];
+      const ruleValue = mode === "first" && !enabled ? t("First only") : instructionLabels[mode];
       const ruleDetail = enabled || mode === "off" ? instructionDescriptions[mode]
-        : "Project context is off: no Pi-loaded rules (e.g. AGENTS.md) go to the optimizer.";
-      add(0, "Project instructions", projectValue(ruleValue, mode !== "off"), "AGENTS.md and Pi rules", "›", false, {
-        shortLabel: "Rules", shortValue: mode === "first" && enabled ? (innerWidth < 20 ? "First" : "First only") : undefined,
+        : t("Project context is off: no Pi-loaded rules (e.g. AGENTS.md) go to the optimizer.");
+      add(0, t("Project instructions"), projectValue(ruleValue, mode !== "off"), t("AGENTS.md and Pi rules"), "›", false, {
+        shortLabel: t("Rules"), shortValue: mode === "first" && enabled ? (innerWidth < 20 ? t("First") : t("First only")) : undefined,
         detail: `${ruleDetail} Main agent unchanged.`,
       });
-      add(1, "Directory tree", projectCheckbox(this.selected.tree), "Default tree without history", "", false, {
-        shortLabel: "Tree", detail: "Sends the default directory tree to the optimizer only if no history is included. @directory references are separate.",
+      add(1, t("Directory tree"), projectCheckbox(this.selected.tree), t("Default tree without history"), "", false, {
+        shortLabel: t("Tree"), detail: t("Sends the default directory tree to the optimizer only if no history is included. @directory references are separate."),
       });
-      add(2, "Skill metadata", projectCheckbox(this.selected.skills), "Skill names and descriptions", "", false, {
-        shortLabel: "Skills", detail: "Includes names and descriptions only; does not run skills.",
+      add(2, t("Skill metadata"), projectCheckbox(this.selected.skills), t("Skill names and descriptions"), "", false, {
+        shortLabel: t("Skills"), detail: t("Includes names and descriptions only; does not run skills."),
       });
       const references = this.selected.referencedDirectories ?? DEFAULT_CONFIG.projectContext.referencedDirectories.enabled;
-      add(7, "Directory references", projectCheckbox(references), "Names from @directory refs", "", false, {
-        shortLabel: "Dir refs", detail: "Sends names from @directory references, not file contents. Separate from the default tree.",
+      add(7, t("Directory references"), projectCheckbox(references), t("Names from @directory refs"), "", false, {
+        shortLabel: t("Dir refs"), detail: t("Sends names from @directory references, not file contents. Separate from the default tree."),
       });
     };
     const addOptimizer = () => {
       if (!optimizer) return;
-      add(3, "Default model", optimizer.model, "", "›", false, { shortLabel: "Model",
-        detail: optimizer.model === "Not configured" ? "Choose a model. Refine does not use the main agent's model." : "" });
-      add(4, "Thinking", optimizer.thinking, "", optimizer.thinkingEnabled ? "›" : "", !optimizer.thinkingEnabled,
+      add(3, t("Default model"), optimizer.model === "Not configured" ? t("Not configured") : optimizer.model, "", "›", false, { shortLabel: t("Model"),
+        detail: optimizer.model === "Not configured" ? t("Choose a model. Refine does not use the main agent's model.") : "" });
+      add(4, t("Thinking"), optimizer.thinking, "", optimizer.thinkingEnabled ? "›" : "", !optimizer.thinkingEnabled,
         { detail: optimizer.thinkingDetail });
-      if (this.actions.editSystemPrompt) add(5, "Optimization prompt", optimizer.prompt ?? "", "Applies next round", "›", false, {
-        shortLabel: "Prompt", detail: "Refine's rewrite policy, not the main agent's prompt. Applies next round.",
+      if (this.actions.editSystemPrompt) add(5, t("Optimization prompt"), optimizer.prompt ?? "", t("Applies next round"), "›", false, {
+        shortLabel: t("Prompt"), detail: t("Refine's rewrite policy, not the main agent's prompt. Applies next round."),
       });
     };
     for (const section of groups) {
       if (entries.length) entries.push("");
-      if (groups.length > 1) entries.push(theme.fg("text", theme.bold(section.label)));
+      if (groups.length > 1) entries.push(theme.fg("text", theme.bold(t(section.label))));
       if (section.label === "Context") addContext();
       else if (section.label === "Optimizer") addOptimizer();
       for (const index of section.rows) {
         if (index === shortcutsRow) {
-          add(index, "Keyboard shortcuts", "", "", "›", false, { detail: "Change Refine shortcuts for the Pi editor." });
+          add(index, t("Keyboard shortcuts"), "", "", "›", false, { detail: t("Change Refine shortcuts for the Pi editor.") });
           continue;
         }
         if (index === workspaceSizeRow) {
-          add(index, "Workspace size", this.selected.workspaceSize === "compact" ? "Compact" : "Max", "After reopening Refine", "›", false,
-            { detail: "Compact uses a smaller workspace window. Reopen Refine after saving. Quick preview is unchanged." });
+          add(index, "Workspace size", this.selected.workspaceSize === "compact" ? t("Compact") : t("Max"), t("After reopening Refine"), "›", false,
+            { detail: t("Compact uses a smaller workspace window. Reopen Refine after saving. Quick preview is unchanged.") });
           continue;
         }
         if (index === quickPreviewNotesRow) {
           const mode = this.selected.quickPreviewNotes ?? DEFAULT_CONFIG.quickPreviewNotes;
-          add(index, "Quick preview notes", quickPreviewNotesLabels[mode], "Next quick preview opening", "›", false,
-            { shortLabel: "Quick notes", detail: "Applies next time Quick Preview opens. Hidden in Compact keeps note shortcuts available. Expanded opens results in the taller reader." });
+          add(index, t("Quick preview notes"), quickPreviewNotesLabels[mode], t("Next quick preview opening"), "›", false,
+            { shortLabel: t("Quick notes"), detail: t("Applies next time Quick Preview opens. Hidden in Compact keeps note shortcuts available. Expanded opens results in the taller reader.") });
           continue;
         }
         if (index === generateSessionTitleRow) {
           const enabled = this.selected.generateSessionTitle ?? DEFAULT_CONFIG.generateSessionTitle;
-          add(index, "Generate session title", enabled ? "On" : "Off", "Unnamed sessions only", "", false,
-            { shortLabel: "Session title", detail: "Preview a title from the same rewrite. Applied on acceptance only if the session is still unnamed." });
+          add(index, t("Generate session title"), enabled ? "On": t("Off"), t("Unnamed sessions only"), "", false,
+            { shortLabel: t("Session title"), detail: t("Preview a title from the same rewrite. Applied on acceptance only if the session is still unnamed.") });
           continue;
         }
         if (index === desktopNotificationsRow) {
-          add(index, "Desktop notifications", this.selected.desktopNotifications ? "On" : "Off", "Rewrite completion only", "", false,
-            { shortLabel: "Notifications", detail: "Uses OSC 777 to notify on rewrite completion only." });
+          add(index, t("Desktop notifications"), this.selected.desktopNotifications ? "On": t("Off"), t("Rewrite completion only"), "", false,
+            { shortLabel: t("Notifications"), detail: t("Uses OSC 777 to notify on rewrite completion only.") });
           continue;
         }
         const spec = NUMBER_SETTINGS[index];
         if (!spec) continue;
         const value = numberSettingValue(this.selected, spec.field) / spec.scale;
-        add(index, spec.label, value === 0 ? "Off" : `${value} ${spec.unit}`, spec.summary ?? "", "›", false, {
+        add(index, spec.label, value === 0 ? t("Off") : `${value} ${spec.unit}`, spec.summary ?? "", "›", false, {
           detail: spec.description, shortLabel: spec.shortLabel,
           shortValue: value !== 0 && spec.shortUnit !== undefined ? `${value}${spec.shortUnit}` : undefined,
         });
@@ -572,9 +572,9 @@ export class SettingsPage {
       rows.push(active ? theme.bg("selectedBg", row + pad(row, tableWidth)) : row);
       if (active) focusEnd = rows.length;
     }
-    const contextOff = "Project context is off. Conversation history is unaffected.";
+    const contextOff = t("Project context is off. Conversation history is unaffected.");
     const contextNotice = !enabled && group === "Context" && contentHeight >= 4 && tableWidth >= 23
-      ? [theme.fg("muted", visibleWidth(contextOff) <= tableWidth ? contextOff : "Project context is off.")] : [];
+      ? [theme.fg("muted", visibleWidth(contextOff) <= tableWidth ? contextOff : t("Project context is off."))] : [];
     const listAndDetailsHeight = contentHeight - contextNotice.length;
     const details = focusedDetail ? wrapTextWithAnsi(sanitizeTerminalText(focusedDetail), tableWidth) : [];
     const usualDetailHeight = listAndDetailsHeight >= 12 ? 2 : listAndDetailsHeight >= 3 ? 1 : 0;

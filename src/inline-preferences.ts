@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { t } from "./i18n/index.js";
 import { Input, parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { sanitizeTerminalText } from "./presentation.js";
@@ -74,7 +75,7 @@ export class InlinePreferences {
     this.id = id; this.active = active;
     if (id !== undefined && !this.positions.has(id)) {
       if (this.positions.size >= 100) this.positions.delete(this.positions.keys().next().value!);
-      this.positions.set(id, { search: new Input({ prompt: "Search: " }), searching: false, index: 0, top: 0 });
+      this.positions.set(id, { search: new Input({ prompt: t("Search: ") }), searching: false, index: 0, top: 0 });
     }
     this.updateFocus();
     if (id !== undefined && !this.loaded && !this.progress.active) return this.refresh();
@@ -109,7 +110,7 @@ export class InlinePreferences {
       this.setLibrary(library);
     } catch (error) {
       if (this.disposed || epoch !== this.epoch) return;
-      const message = error instanceof Error ? error.message : "Could not load preference library.";
+      const message = error instanceof Error ? error.message : t("Could not load preference library.");
       this.setLibrary({ entries: [], errors: { project: message, global: message } });
     } finally {
       if (!this.disposed && epoch === this.epoch) {
@@ -146,9 +147,9 @@ export class InlinePreferences {
   }
   private snapshotWarning(entry: SelectedPreference): string | undefined {
     if (!this.loaded) return undefined;
-    if (this.library.errors[entry.scope]) return "Library unavailable; selected snapshot retained.";
+    if (this.library.errors[entry.scope]) return t("Library unavailable; selected snapshot retained.");
     const source = this.library.entries.find((item) => preferenceKey(item) === preferenceKey(entry));
-    if (!source) return "Source deleted; selected snapshot retained.";
+    if (!source) return t("Source deleted; selected snapshot retained.");
     if (source.version !== entry.version || source.body !== entry.sourceBody || source.name !== entry.name || JSON.stringify(source.metadata) !== JSON.stringify(entry.metadata)) {
       return "Source changed; selected snapshot retained. Deselect and reselect to use the current entry.";
     }
@@ -160,8 +161,8 @@ export class InlinePreferences {
     const existing = selected.some((item) => preferenceKey(item) === key);
     if (!existing && this.progress.active) return;
     this.notice = "";
-    if (!existing && selected.some((item) => preferenceContentKey(item) === preferenceContentKey(entry))) this.notice = "Same requirements already selected.";
-    else if (!existing && selected.length >= PREFERENCE_SELECTION_LIMIT) this.notice = `Select at most ${PREFERENCE_SELECTION_LIMIT} preferences.`;
+    if (!existing && selected.some((item) => preferenceContentKey(item) === preferenceContentKey(entry))) this.notice = t("Same requirements already selected.");
+    else if (!existing && selected.length >= PREFERENCE_SELECTION_LIMIT) this.notice = t("Select at most {limit} preferences.", { limit: PREFERENCE_SELECTION_LIMIT });
     else {
       const next = existing ? selected.filter((item) => preferenceKey(item) !== key) : [...selected, selectPreference(entry)];
       this.notice = target.save?.(structuredClone(next)) ?? "";
@@ -195,7 +196,7 @@ export class InlinePreferences {
     if (this.disposed) return "back";
     const position = this.id === undefined ? undefined : this.positions.get(this.id);
     const target = this.id === undefined ? undefined : this.target(this.id);
-    if (!position || !target?.save) { this.notice = "Original changed or already started; no selection applied."; return "back"; }
+    if (!position || !target?.save) { this.notice = t("Original changed or already started; no selection applied."); return "back"; }
     const key = parseKey(data)?.toLowerCase();
     const cancel = this.keys.matches(data, "tui.select.cancel") || refineKey;
     if (this.document) {
@@ -229,13 +230,13 @@ export class InlinePreferences {
         if (this.progress.active && !local) return;
         const warning = !this.progress.active && local ? this.snapshotWarning(local) : undefined;
         const description = this.options.simple && entry.metadata?.description;
-        const header = [entry.name, ...(warning ? [warning] : []), local ? "Selected snapshot" : "Library entry",
+        const header = [entry.name, ...(warning ? [warning] : []), local ? t("Selected snapshot") : t("Library entry"),
           ...(description && description !== entry.name && description !== entry.body ? [description] : [])];
         const parts = [header.join(this.options.simple ? "\n" : "\n\n"),
           ...(entry.metadata?.kind === "result" ? [RESULT_NOTE_HINT] : []),
-          this.options.simple ? `Instructions\n${(local ?? entry).body}` : (local ?? entry).body];
+          this.options.simple ? `${t("Instructions")}\n${(local ?? entry).body}` : (local ?? entry).body];
         const source = this.library.entries.find((item) => preferenceKey(item) === preferenceKey(entry));
-        if (local && warning && source) parts.push("Current library entry", source.body);
+        if (local && warning && source) parts.push(t("Current library entry"), source.body);
         const text = parts.join("\n\n");
         this.document = position.document?.text === text ? position.document : { text, scroll: 0 };
       }
@@ -248,7 +249,7 @@ export class InlinePreferences {
   }
   get warning(): string {
     const errors = [...new Set(Object.values(this.library.errors))];
-    return this.notice || (errors.length ? `Library unavailable: ${errors.join(" · ")}` : "");
+    return this.notice || (errors.length ? t("Library unavailable: {errors}", { errors: errors.join(" · ") }) : "");
   }
   get rankingWarning(): string { return preferenceRankingWarning(this.library); }
   /** Read-only summary of the highlighted choice, independent of checked selections. */
@@ -328,14 +329,14 @@ export class InlinePreferences {
       return [...result, ...doc.lines.slice(offset, offset + this.viewport)].slice(0, height);
     }
     if ((position.searching || position.search.getValue()) && result.length < height) {
-      const line = position.search.focused ? position.search.render(width)[0]! : muted("Search: ") +
+      const line = position.search.focused ? position.search.render(width)[0]! : muted(t("Search: ")) +
         this.theme.fg("text", clean(position.search.getValue()).replace(/\n/g, " "));
       result.push(truncateToWidth(line, width, "…"));
     }
     const entry = this.highlighted(target, position);
     const entries = this.entries(target, position);
     if (!entry) {
-      if (result.length < height) result.push(muted(initialLoad ? "Loading preferences…" : position.search.getValue() ? "No matches · / Search" : target.title ? `No ${target.title.toLowerCase()} available.` : errors.length ? "Selected snapshots remain available." : this.options.manage === false ? "No preferences available." : "No preferences · p More"));
+      if (result.length < height) result.push(muted(initialLoad ? t("Loading preferences…") : position.search.getValue() ? t("No matches · / Search") : target.title ? t("No {target} available.", { target: target.title.toLowerCase() }) : errors.length ? t("Selected snapshots remain available.") : this.options.manage === false ? t("No preferences available.") : t("No preferences · p More")));
       return result;
     }
     const available = height - result.length;

@@ -1,6 +1,7 @@
 import { clampThinkingLevel, type Api, type Model, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ModelRef } from "../config.js";
+import { t } from "../i18n/index.js";
 
 export type ModelRegistryLookup = Pick<ExtensionContext["modelRegistry"], "find" | "getAvailable">;
 

@@ -1,4 +1,5 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import { t } from "../i18n/index.js";
 import { stripTerminalSequences, type TUI, type TuiMainScreen } from "@earendil-works/pi-tui";
 
 type FocusAwareTui = TUI & Partial<Pick<TuiMainScreen, "getFocusedComponent">>;
@@ -20,7 +21,7 @@ export function muteInactiveEditor(tui: FocusAwareTui, theme: Theme, showReturnH
     return lines.map((line, index) => {
       const plain = stripTerminalSequences(line);
       if (!/^─+$/.test(plain)) return theme.fg("muted", plain);
-      const hint = " Esc to return ";
+      const hint = t(" Esc to return ");
       if (index !== 0 || plain.length < hint.length + 2 || !showReturnHint?.()) return theme.fg("borderMuted", plain);
       return theme.fg("borderMuted", plain.slice(0, -hint.length - 1)) + theme.fg("muted", hint) + theme.fg("borderMuted", "─");
     });

@@ -15,6 +15,7 @@ import type { TuiOperations } from "../adapters/tui-operations.js";
 import type { createRequestFlows } from "./request-flows.js";
 import type { createEditorActions } from "./editor-actions.js";
 import type { NativeSkill } from "./skills.js";
+import { t } from "../i18n/index.js";
 
 export type QuickSelection = { kind: "task"; id: number; remembered: Map<number, number> };
 interface QuickMount {
@@ -108,9 +109,9 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       const copied = await copyToClipboard(text).then(() => true, () => false);
       if (!currentSession()) return;
       if (!copied) tui.terminal.write(`\x1b]52;c;${Buffer.from(text, "utf8").toString("base64")}\x07`);
-      ctx.ui.notify(copied ? "Result note copied." : "Clipboard request sent to the terminal.", "info");
+      ctx.ui.notify(copied ? t("Result note copied.") : t("Clipboard request sent to the terminal."), "info");
     } catch {
-      if (currentSession()) ctx.ui.notify("Could not copy the result note. Press a to accept the result with this note.", "warning");
+      if (currentSession()) ctx.ui.notify(t("Could not copy the result note. Press a to accept the result with this note."), "warning");
     } finally { copyingNote = false; }
   };
   const canPickSkill = (target: TaskDisplayRecord) => target.status === "generated" || target.status === "unsent";
@@ -189,7 +190,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         if (action === "replace") accept(id, text, noteIndex);
         else {
           if (editorChanged(target, text) && operations.create(text).kind !== "captured") {
-            ctx.ui.notify("Could not protect the current draft. Editor unchanged.", "warning"); return true;
+            ctx.ui.notify(t("Could not protect the current draft. Editor unchanged."), "warning"); return true;
           }
           if (text) ctx.ui.setEditorText("");
           close();
@@ -235,7 +236,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       } else if (key === "a" && target.candidate && frame?.accept && !isKeyRepeat(data) && visibleFrame(id)) {
         const text = ctx.ui.getEditorText();
         if (editorChanged(target, text)) {
-          ask(id, { action: "replace", text: "Replace editor? The current text differs from the original prompt." }, text, noteIndex);
+          ask(id, { action: "replace", text: t("Replace editor? The current text differs from the original prompt.") }, text, noteIndex);
         } else accept(id, text, noteIndex);
       } else if (key === "s" && canPickSkill(target) && !isKeyRepeat(data)) {
         frame = undefined;
@@ -265,7 +266,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       else if (reader.expanded || isQuickRunning(target)) return true;
       else if (key === "n") {
         const text = ctx.ui.getEditorText();
-        ask(id, { action: "new", text: editorChanged(target, text) ? "Start a new draft? The editor contains unsaved text." : "Start a new draft?" }, text);
+        ask(id, { action: "new", text: editorChanged(target, text) ? t("Start a new draft? The editor contains unsaved text.") : t("Start a new draft?") }, text);
       } else if (key === "p" && (target.candidate || target.status === "unsent")) {
         workspace.openDraftPreferences(id, target.status === "unsent");
         if (workspace.inQuickChild()) page = "preferences";

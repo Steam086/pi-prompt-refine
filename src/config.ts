@@ -1,4 +1,5 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { isLocale, t, type Locale } from "./i18n/index.js";
 import { dirname, join } from "node:path";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { KeyId } from "@earendil-works/pi-tui";
@@ -60,6 +61,8 @@ export interface RefineConfig {
   shortcuts: ShortcutConfig;
   quickPreviewNotes: QuickPreviewNotes;
   workspaceSize: WorkspaceSize;
+  /** TUI copy language. English stays the default so existing behavior never changes. */
+  locale: Locale;
   generateSessionTitle: boolean;
   desktopNotifications: boolean;
   timeoutMs: number;
@@ -101,6 +104,7 @@ export interface ContextSettings {
   maxDraftChars?: number;
   quickPreviewNotes?: QuickPreviewNotes;
   workspaceSize?: WorkspaceSize;
+  locale?: Locale;
   generateSessionTitle?: boolean;
   desktopNotifications?: boolean;
 }
@@ -127,6 +131,7 @@ export const DEFAULT_CONFIG: RefineConfig = {
   shortcuts: { ...DEFAULT_SHORTCUTS },
   quickPreviewNotes: "compact",
   workspaceSize: "max",
+  locale: "en",
   generateSessionTitle: true,
   desktopNotifications: false,
   timeoutMs: 60_000,
@@ -205,8 +210,8 @@ export function canonicalShortcut(value: string): string | undefined {
 }
 
 export function globalShortcutProblem(canonical: string): string | undefined {
-  if (canonical === "ctrl+s") return "Ctrl+S is used to save in Refine.";
-  if (canonical === "ctrl+i") return "Ctrl+I conflicts with Tab in Pi's editor. Choose another shortcut.";
+  if (canonical === "ctrl+s") return t("Ctrl+S is used to save in Refine.");
+  if (canonical === "ctrl+i") return t("Ctrl+I conflicts with Tab in Pi's editor. Choose another shortcut.");
 }
 
 function isLegacyDefaultShortcuts(value: unknown): boolean {
@@ -221,7 +226,7 @@ function isLegacyDefaultShortcuts(value: unknown): boolean {
 function validateShortcuts(value: unknown, warnings: string[]): ShortcutConfig {
   const shortcuts: ShortcutConfig = { ...DEFAULT_SHORTCUTS };
   if (value !== undefined && !isRecord(value)) {
-    warnings.push("shortcuts must be an object; using the default shortcuts.");
+    warnings.push(t("shortcuts must be an object; using the default shortcuts."));
     return shortcuts;
   }
 
@@ -235,18 +240,18 @@ function validateShortcuts(value: unknown, warnings: string[]): ShortcutConfig {
     }
     const canonical = typeof proposed === "string" ? canonicalShortcut(proposed) : undefined;
     if (!canonical) {
-      warnings.push(`Shortcut ${action} is invalid; using the default value.`);
+      warnings.push(t("Shortcut {action} is invalid; using the default value.", { action }));
       continue;
     }
     const problem = globalShortcutProblem(canonical);
     if (problem) {
-      warnings.push(`Shortcut ${action}: ${problem} Update prompt-refine.json and run /reload.`);
+      warnings.push(t("Shortcut {action}: {problem} Update prompt-refine.json and run /reload.", { action, problem }));
       shortcuts[action] = null;
       rejected.push(action);
       continue;
     }
     if (/(^|\+)f\d+$/.test(canonical)) {
-      warnings.push(`Shortcut ${action} cannot use function keys; using the default value.`);
+      warnings.push(t("Shortcut {action} cannot use function keys; using the default value.", { action }));
       continue;
     }
     shortcuts[action] = proposed as KeyId;
@@ -259,7 +264,7 @@ function validateShortcuts(value: unknown, warnings: string[]): ShortcutConfig {
     if (!canonical) continue;
     const previous = owners.get(canonical);
     if (previous) {
-      warnings.push(`Shortcuts ${previous} and ${action} conflict; all shortcuts were reset to their defaults.`);
+      warnings.push(t("Shortcuts {previous} and {action} conflict; all shortcuts were reset to their defaults.", { previous, action }));
       return { ...DEFAULT_SHORTCUTS };
     }
     owners.set(canonical, action);
@@ -291,7 +296,7 @@ function booleanOption(value: unknown, fallback: boolean, label: string, warning
 function parseProjectContext(value: unknown, warnings: string[]): ProjectContextConfig {
   const config = structuredClone(DEFAULT_CONFIG.projectContext);
   if (value === undefined) return config;
-  if (!isRecord(value)) { warnings.push("projectContext must be an object; using the default configuration."); return config; }
+  if (!isRecord(value)) { warnings.push(t("projectContext must be an object; using the default configuration.")); return config; }
   config.enabled = booleanOption(value.enabled, config.enabled, "projectContext.enabled", warnings);
   for (const key of ["instructionsOnFollowUp", "instructionsEnabled", "skillsEnabled"] as const) {
     config[key] = booleanOption(value[key], config[key], `projectContext.${key}`, warnings);
@@ -300,7 +305,7 @@ function parseProjectContext(value: unknown, warnings: string[]): ProjectContext
     config[key] = boundedInteger(value[key], config[key], 512, 100_000, `projectContext.${key}`, warnings);
   }
   if (value.referencedDirectories !== undefined && !isRecord(value.referencedDirectories)) {
-    warnings.push("projectContext.referencedDirectories must be an object; using defaults.");
+    warnings.push(t("projectContext.referencedDirectories must be an object; using defaults."));
   }
   if (isRecord(value.referencedDirectories)) {
     const refs = value.referencedDirectories;
@@ -327,32 +332,32 @@ function parseProjectContext(value: unknown, warnings: string[]): ProjectContext
 function parseOptimizationPrompts(value: Record<string, unknown>, config: RefineConfig, warnings: string[]): void {
   if (value.systemPrompt !== undefined) {
     if (typeof value.systemPrompt === "string" && value.systemPrompt.trim()) config.systemPrompt = value.systemPrompt;
-    else warnings.push("systemPrompt must be a non-empty string; using the built-in prompt if no preset is active.");
+    else warnings.push(t("systemPrompt must be a non-empty string; using the built-in prompt if no preset is active."));
   }
   if (Array.isArray(value.optimizationPrompts)) {
     const names = new Set<string>();
     config.optimizationPrompts = value.optimizationPrompts.flatMap((entry: unknown, index: number) => {
       const name = isRecord(entry) && typeof entry.name === "string" ? entry.name.trim() : "";
       if (!validOptimizationPromptName(name) || !isRecord(entry) || typeof entry.instructions !== "string" || !entry.instructions.trim()) {
-        warnings.push(`optimizationPrompts[${index}] must have a one-line name and non-empty instructions; ignoring this entry.`);
+        warnings.push(t("optimizationPrompts[{index}] must have a one-line name and non-empty instructions; ignoring this entry.", { index }));
         return [];
       }
       if (names.has(name)) {
-        warnings.push(`optimizationPrompts[${index}] has a duplicate name; keeping its first occurrence.`);
+        warnings.push(t("optimizationPrompts[{index}] has a duplicate name; keeping its first occurrence.", { index }));
         return [];
       }
       names.add(name);
       return [{ name, instructions: entry.instructions }];
     });
   } else if (value.optimizationPrompts !== undefined) {
-    warnings.push("optimizationPrompts must be an array; ignoring this value.");
+    warnings.push(t("optimizationPrompts must be an array; ignoring this value."));
   }
   const active = value.activeOptimizationPrompt;
   if (active === null) config.activeOptimizationPrompt = null;
   else if (typeof active === "string" && config.optimizationPrompts?.some((entry) => entry.name === active.trim())) {
     config.activeOptimizationPrompt = active.trim();
   } else if (active !== undefined) {
-    warnings.push("activeOptimizationPrompt must be a saved prompt name or null; using the custom or built-in prompt.");
+    warnings.push(t("activeOptimizationPrompt must be a saved prompt name or null; using the custom or built-in prompt."));
   }
 }
 
@@ -368,10 +373,12 @@ export function parseConfig(value: unknown): LoadedConfig {
     const requested = value.quickPreviewNotes === "intent-preview" ? "compact" : value.quickPreviewNotes;
     const mode = QUICK_PREVIEW_NOTES.find(mode => mode === requested);
     if (mode) config.quickPreviewNotes = mode;
-    else warnings.push("quickPreviewNotes must be hidden, compact, or expanded; using the default value.");
+    else warnings.push(t("quickPreviewNotes must be hidden, compact, or expanded; using the default value."));
   }
   if (value.workspaceSize === "max" || value.workspaceSize === "compact") config.workspaceSize = value.workspaceSize;
-  else if (value.workspaceSize !== undefined) warnings.push("workspaceSize must be max or compact; using the default value.");
+  else if (value.workspaceSize !== undefined) warnings.push(t("workspaceSize must be max or compact; using the default value."));
+  if (isLocale(value.locale)) config.locale = value.locale;
+  else if (value.locale !== undefined) warnings.push(t("locale must be en or zh-CN; using the default value."));
   config.generateSessionTitle = booleanOption(value.generateSessionTitle, config.generateSessionTitle, "generateSessionTitle", warnings);
   config.desktopNotifications = booleanOption(value.desktopNotifications, config.desktopNotifications, "desktopNotifications", warnings);
   config.historyPersistence = booleanOption(value.historyPersistence, config.historyPersistence, "historyPersistence", warnings);
@@ -385,7 +392,7 @@ export function parseConfig(value: unknown): LoadedConfig {
     if (typeof value.thinkingLevel === "string" && THINKING_LEVELS.includes(value.thinkingLevel as ModelThinkingLevel)) {
       config.thinkingLevel = value.thinkingLevel as ModelThinkingLevel;
     } else {
-      warnings.push("thinkingLevel must be off, minimal, low, medium, high, xhigh, or max; inheriting the session level.");
+      warnings.push(t("thinkingLevel must be off, minimal, low, medium, high, xhigh, or max; inheriting the session level."));
     }
   }
 
@@ -396,9 +403,9 @@ export function parseConfig(value: unknown): LoadedConfig {
         const ref = modelRef({ provider: key.slice(0, separator), id: key.slice(separator + 1) });
         if (separator > 0 && ref && modelKey(ref) === key && typeof level === "string" && THINKING_LEVELS.includes(level as ModelThinkingLevel)) {
           config.modelThinkingLevels[key] = level as ModelThinkingLevel;
-        } else warnings.push(`modelThinkingLevels contains an invalid entry: ${key}; ignoring it.`);
+        } else warnings.push(t("modelThinkingLevels contains an invalid entry: {key}; ignoring it.", { key }));
       }
-    } else warnings.push("modelThinkingLevels must be an object; ignoring it.");
+    } else warnings.push(t("modelThinkingLevels must be an object; ignoring it."));
   }
 
   if (Array.isArray(value.favorites)) {
@@ -406,19 +413,19 @@ export function parseConfig(value: unknown): LoadedConfig {
     config.favorites = value.favorites.flatMap((item) => {
       const favorite = modelRef(item);
       if (!favorite) {
-        warnings.push("Favorites contain an invalid model entry; ignoring it.");
+        warnings.push(t("Favorites contain an invalid model entry; ignoring it."));
         return [];
       }
       const key = `${favorite.provider}/${favorite.id}`;
       if (favoriteKeys.has(key)) {
-        warnings.push(`Favorite model ${key} is duplicated; keeping its first occurrence.`);
+        warnings.push(t("Favorite model {key} is duplicated; keeping its first occurrence.", { key }));
         return [];
       }
       favoriteKeys.add(key);
       return [favorite];
     }).slice(0, 100);
   } else if (value.favorites !== undefined) {
-    warnings.push("favorites must be an array; using an empty favorites list.");
+    warnings.push(t("favorites must be an array; using an empty favorites list."));
   }
 
   const shortcutsMigrated = isLegacyDefaultShortcuts(value.shortcuts);
@@ -428,7 +435,7 @@ export function parseConfig(value: unknown): LoadedConfig {
   config.maxOutputTokens = boundedInteger(value.maxOutputTokens, DEFAULT_CONFIG.maxOutputTokens, 16, 65_536, "maxOutputTokens", warnings);
 
   if (value.context !== undefined && !isRecord(value.context)) {
-    warnings.push("context must be an object; using the default context budget.");
+    warnings.push(t("context must be an object; using the default context budget."));
   } else if (isRecord(value.context)) {
     config.context.maxMessages = boundedInteger(value.context.maxMessages, DEFAULT_CONFIG.context.maxMessages, 0, 50, "context.maxMessages", warnings);
     config.context.maxChars = boundedInteger(value.context.maxChars, DEFAULT_CONFIG.context.maxChars, 0, 100_000, "context.maxChars", warnings);
@@ -449,7 +456,7 @@ export async function loadConfig(filePath: string): Promise<LoadedConfig> {
     if (isRecord(error) && error.code === "ENOENT") {
       return { config: structuredClone(DEFAULT_CONFIG), warnings: [] };
     }
-    return { config: structuredClone(DEFAULT_CONFIG), warnings: ["Failed to read configuration; using the default configuration."] };
+    return { config: structuredClone(DEFAULT_CONFIG), warnings: [t("Failed to read configuration; using the default configuration.")] };
   }
 }
 

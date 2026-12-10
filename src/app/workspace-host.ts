@@ -26,6 +26,7 @@ import type { createModelSelection, ModelPickerTarget } from "./model-selection.
 import type { createRequestFlows } from "./request-flows.js";
 import type { createWorkspaceActions } from "./workspace-actions.js";
 import { STATUS_KEY, type ModelSelection, type Notify, type NotifyCurrent, type PreviewAction, type WorkspaceSelection } from "./contracts.js";
+import { t } from "../i18n/index.js";
 
 function errorStatus(state: ControllerState): string {
   switch (state.error) {
@@ -36,7 +37,7 @@ function errorStatus(state: ControllerState): string {
     case "truncated": return `Refine: ${truncatedOutputHint(state.usage)}`;
     case "tool-call": return "Refine: unexpected tool call. Retry.";
     case "invalid-output": return "Refine: invalid output. Retry.";
-    default: return "Refine: request failed. Check model/network.";
+    default: return t("Refine: request failed. Check model/network.");
   }
 }
 
@@ -91,7 +92,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
   async function showPreviewContent(ctx: ExtensionContext, initialPage?: InitialPage, resultView = false, quickEntry?: QuickEntry): Promise<void> {
     useContext(ctx);
     if (ctx.mode !== "tui") {
-      notify(ctx, "Preview requires TUI mode.", "warning");
+      notify(ctx, t("Preview requires TUI mode."), "warning");
       return;
     }
     if (closePreview) return; // One user-opened panel; never stack dialogs on repeated shortcuts.
@@ -190,7 +191,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             syncFocus();
             tui.requestRender();
           })).catch(() => {
-            if (!closed) notify(ctx, "Could not select optimizer model; existing work kept.", "error");
+            if (!closed) notify(ctx, t("Could not select optimizer model; existing work kept."), "error");
           }).finally(() => {
             choosingModel = false;
             modelPicker = undefined;
@@ -232,7 +233,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         });
         const workspace = new RefineWorkspace(panel, tui, theme, keybindings, actions, (text) => {
           void copyToClipboard(text).catch(() => {
-            if (!closed) notify(ctx, "Could not copy the selected text.", "warning");
+            if (!closed) notify(ctx, t("Could not copy the selected text."), "warning");
           });
         }, panelPlacement);
         const syncFocus = () => {
@@ -289,7 +290,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             const available = registeredModels(ctx);
             const model = available.find(model => sameModel(model, ref));
             return model && available.some(other => !sameModel(other, ref) && other.name === model.name)
-              ? modelKey(ref) : model?.name ?? (ref.id || "Not selected");
+              ? modelKey(ref) : model?.name ?? (ref.id || t("Not selected"));
           };
           let name = modelName(input.model);
           let stagedSkill: { skill?: NativeSkill } | undefined;
@@ -312,7 +313,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             } }),
             submit: (selected, temporaryInstruction, draftBodyRows) => {
               if (!current() || ctx.ui.getEditorText() !== draft) {
-                return "The draft or conversation changed. Close and reopen Refine.";
+                return t("The draft or conversation changed. Close and reopen Refine.");
               }
               const match = quickTarget(controller.getTaskDisplayRecords(), controller.getRoundId(), draft,
                 position.selectedId, remembered, position.selectedTaskId);
