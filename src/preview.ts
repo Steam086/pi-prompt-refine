@@ -6,6 +6,7 @@ import { formatRunUsage, formatTokenUsage } from "./usage.js";
 import type { ResultNote } from "./revision-preferences.js";
 import { resultNoteHint, resultNoteLines, resultHeading, sanitizeTerminalText, READING_WIDTH, type SummaryOptions } from "./presentation.js";
 import { runSpinnerFrame, type AnimateRun } from "./ui/run-spinner.js";
+import { t } from "./i18n/index.js";
 
 export interface PreviewOptions extends SummaryOptions {
   additional?: ResultNote[];
@@ -210,31 +211,31 @@ export class PreviewPanel implements Component {
       lines.push("");
     }
     if (this.helpVisible) {
-      lines.push(theme.fg("text", theme.bold("Help · Keyboard reference")), "");
-      if (options.accepted) paragraph("Read-only snapshot. Edit or send from the main editor.");
+      lines.push(theme.fg("text", theme.bold(t("Help · Keyboard reference"))), "");
+      if (options.accepted) paragraph(t("Read-only snapshot. Edit or send from the main editor."));
       const helpLine = (...items: KeyHint[]) => lines.push(...wrapTextWithAnsi(items.map((hint) => formatKeyHint(hint, theme)).join(" · "), width));
       if (this.hasActionableCandidate()) {
         helpLine(["a", "Accept into Pi editor"], ["e", "Edit candidate (no model call)"]);
         if (!options.contextUnavailable) helpLine(["f", "Revise current result with new instructions (model call)"]);
-        if (!options.contextUnavailable) paragraph("Inside Revise: Tab to Preferences or full requirements", "muted");
+        if (!options.contextUnavailable) paragraph(t("Inside Revise: Tab to Preferences or full requirements"), "muted");
       }
-      helpLine(["x/d", "Stop request / discard result (not just close)"]);
+      helpLine(["x/d", t("Stop request / discard result (not just close)")]);
       helpLine(["z", "Restore draft before acceptance"]);
       lines.push("", theme.fg("muted", "Refine & navigate"));
       helpLine(["r", "Refine current draft in this round (model call)"]);
       if (!options.contextUnavailable) helpLine(["g", "Generate from the same frozen input (model call)"]);
       helpLine(["m", "Model"], ["c", "Cycle task models + favorites"]);
-      helpLine(["[ / ]", "Previous / next candidate for this model"]);
-      helpLine(["←/→", "Page: Preview / Usage / Settings"]);
-      paragraph("Requests can run in parallel. Select a run in Prompts to inspect its result.", "muted");
+      helpLine(["[ / ]", t("Previous / next candidate for this model")]);
+      helpLine(["←/→", t("Page: Preview / Usage / Settings")]);
+      paragraph(t("Requests can run in parallel. Select a run in Prompts to inspect its result."), "muted");
       helpLine(["o", "Original"], ["v", "Formatted/source"]);
-      helpLine(["↑↓", "Scroll"], ["PgUp/PgDn", "Page"]);
+      helpLine(["↑↓", t("Scroll")], ["PgUp/PgDn", t("Page")]);
       helpLine(["i", "Input"], ["↑↓", "Settings rows"], ["Tab", "Settings groups"]);
-      helpLine(["Esc", "Back"], ["?", "Hide help"]);
+      helpLine(["Esc", t("Back")], ["?", t("Hide help")]);
       for (const line of this.shortcutHelp) paragraph(line, "muted");
-      if (!options.canRestore) paragraph("Nothing to restore.", "muted");
+      if (!options.canRestore) paragraph(t("Nothing to restore."), "muted");
       const model = options.state.model;
-      paragraph(model ? `Model: ${model.provider}/${model.id}` : "No model", "muted");
+      paragraph(model ? t("Model: {model}", { model: `${model.provider}/${model.id}` }) : t("No model"), "muted");
       paragraph(options.contextLabel, "muted");
       lines.push("");
     }
@@ -244,24 +245,23 @@ export class PreviewPanel implements Component {
         lines.push("");
       }
       if (options.state.phase === "error") {
-        paragraph(`Request failed; previous result kept. ${options.errorLabel ?? "Use g to generate again, or f to revise."}`, "error");
+        paragraph(t("Request failed; previous result kept. {hint}", { hint: options.errorLabel ?? t("Use g to generate again, or f to revise.") }), "error");
         lines.push("");
       }
       if (options.accepted) {
         paragraph(options.accepted.editorChanged
-          ? "Editor changed; this snapshot excludes later edits."
-          : "In editor. Viewing makes no model call or draft changes.", options.accepted.editorChanged ? "warning" : "muted");
+          ? t("Editor changed; this snapshot excludes later edits.") : t("In editor. Viewing makes no model call or draft changes."), options.accepted.editorChanged ? "warning" : "muted");
         lines.push("");
       } else if (options.draftChanged) {
-        paragraph("Editor changed; candidate uses the original draft.", "warning");
+        paragraph(t("Editor changed; candidate uses the original draft."), "warning");
         lines.push("");
       }
       if (!options.accepted && options.sessionTitle) {
-        paragraph(`Title on accept: ${options.sessionTitle}`, "muted");
+        paragraph(t("Title on accept: {title}", { title: options.sessionTitle }), "muted");
         lines.push("");
       }
       const revised = options.revisionInstruction !== undefined;
-      const title = options.accepted ? `Accepted prompt · read-only${revised ? " · revised" : ""}` : revised ? "Revised prompt" : "Refined prompt";
+      const title = options.accepted ? t("Accepted prompt · read-only{suffix}", { suffix: revised ? " · revised": "" }) : revised ? t("Revised prompt") : t("Refined prompt");
       lines.push(theme.fg("text", theme.bold(`${title}${this.sourceVisible ? " · source" : ""}`)) + resultNoteHint(options.additional, theme), "");
       lines.push(...this.document.render(width));
       for (const line of resultNoteLines(options.additional, theme)) lines.push(...wrapTextWithAnsi(line, width));
@@ -270,7 +270,7 @@ export class PreviewPanel implements Component {
       if ((this.originalVisible || revised) && options.draft !== undefined) {
         this.originalLine = lines.length;
         lines.push("", theme.fg("borderMuted", "─".repeat(width)), "");
-        paragraph("Original draft · at request time", "muted");
+        paragraph(t("Original draft · at request time"), "muted");
         lines.push("");
         // Keep the comparison literal and legible, rather than dimming its body.
         lines.push(...this.draftDocument.render(width));
@@ -282,26 +282,25 @@ export class PreviewPanel implements Component {
         lines.push("", theme.fg("text", theme.bold("Revision instruction")), "", ...this.revisionDocument.render(width));
         lines.push("", theme.fg("text", theme.bold("Before revision")), "");
         if (options.previousCandidate) lines.push(...this.previousDocument.render(width));
-        else paragraph("Before-revision text was not retained in this record.", "muted");
+        else paragraph(t("Before-revision text was not retained in this record."), "muted");
       }
     } else if (options.state.phase === "generating" || options.state.phase === "error") {
       if (options.state.phase === "error") {
-        paragraph(options.errorLabel ?? "Request failed. Retry.", "error");
-        paragraph("Draft unchanged.", "muted");
+        paragraph(options.errorLabel ?? t("Request failed. Retry."), "error");
+        paragraph(t("Draft unchanged."), "muted");
         lines.push("");
       } else if (width >= 60) {
-        paragraph("q returns to editing; work continues.", "muted");
+        paragraph(t("q returns to editing; work continues."), "muted");
         lines.push("");
       }
       if (options.draftChanged) {
         paragraph(width >= 60
-          ? "Main editor differs; this request excludes its current edits."
-          : "Editor differs; source below.", "warning");
+          ? t("Main editor differs; this request excludes its current edits.") : t("Editor differs; source below."), "warning");
       }
       if (options.draft !== undefined) {
         // Literal request snapshot, not a live editor preview or Markdown interpretation.
         // The existing bounded ScrollView exposes every line without growing the panel.
-        const title = options.revisionInstruction !== undefined ? "Original task" : "Submitted original";
+        const title = options.revisionInstruction !== undefined ? t("Original task") : t("Submitted original");
         lines.push(theme.fg("text", theme.bold(width >= 40 ? `${title} · ${options.draft.length} chars` : title)));
         lines.push(...this.draftDocument.render(width));
         if (options.editingInstruction) lines.push("", theme.fg("text", theme.bold("Initial editing instruction")), ...this.editingDocument.render(width));
@@ -312,9 +311,9 @@ export class PreviewPanel implements Component {
       }
     } else {
       const needsModel = this.isEmptyState() && !options.state.model;
-      paragraph(needsModel ? "No model selected" : options.navigation ? "No candidate for this model." : "No result yet.", "muted");
-      if (options.navigation) paragraph("g generates from the same frozen input; r reads the current editor.", "muted");
-      if (needsModel) paragraph("Choose one with m or /refine model.", "muted");
+      paragraph(needsModel ? t("No model selected") : options.navigation ? t("No candidate for this model.") : t("No result yet."), "muted");
+      if (options.navigation) paragraph(t("g generates from the same frozen input; r reads the current editor."), "muted");
+      if (needsModel) paragraph(t("Choose one with m or /refine model."), "muted");
     }
     const bounded = lines.map((line) => truncateToWidth(line, width, ""));
     this.cachedBody = { width, lines: bounded };
@@ -332,19 +331,19 @@ export class PreviewPanel implements Component {
     const heading = options.accepted
       ? theme.fg("success", theme.bold(`✓ Accepted · ${options.elapsedSeconds}s`))
       : options.state.phase === "idle" ? "" : resultHeading(options, theme, generating ? runSpinnerFrame() : undefined);
-    const header = [theme.fg("text", theme.bold("Refine"))];
+    const header = [theme.fg("text", theme.bold(t("Refine")))];
     const model = options.state.model;
     // Keep model/thinking in the same place for idle, requests and saved candidates.
     const metadata = sanitizeTerminalText([
-      model ? `${model.provider}/${model.id}` : "No model",
+      model ? `${model.provider}/${model.id}` : t("No model"),
       ...(model && options.thinkingLevel ? [options.thinkingLevel] : []),
       ...(options.state.phase === "generating" || options.state.phase === "error" ? [options.contextLabel] : []),
     ].join(" · "));
     const position = options.navigation;
     const record = position ? theme.fg("muted", sanitizeTerminalText(`${position.index}/${position.count} · ${position.label}`)) : "";
     const editorChanged = !this.referenceOnly && (options.draftChanged || options.accepted?.editorChanged)
-      ? theme.fg("warning", "Editor changed") : "";
-    const notice = this.referenceOnly ? theme.fg("muted", "Read-only reference")
+      ? theme.fg("warning", t("Editor changed")) : "";
+    const notice = this.referenceOnly ? theme.fg("muted", t("Read-only reference"))
       : options.notice ? theme.fg("muted", sanitizeTerminalText(options.notice)) : "";
     const separator = theme.fg("muted", " · ");
     const status = (scroll = "") => [editorChanged, pendingRun ? heading : notice || heading, pendingRun ? notice : "", scroll,
@@ -363,9 +362,9 @@ export class PreviewPanel implements Component {
           ? [["a", innerWidth < 26 ? "Editor" : "To editor"], ["e", "Edit"],
             ...(!options.contextUnavailable ? [["f", "Revise"] as KeyHint] : [])]
           : [["r", options.state.phase === "error" ? "Retry" : "Refine"], ["m", "Model"], ["i", "Input"]];
-    const back: KeyHint = ["Esc", innerWidth < 20 && !!primary.length ? "" : "Back"];
+    const back: KeyHint = ["Esc", innerWidth < 20 && !!primary.length ? "" : t("Back")];
     const help: KeyHint = ["?", innerWidth < 25 && primary.length ? "" : this.helpVisible
-      ? innerWidth < 44 ? "Hide" : "Hide help" : "Help"];
+      ? innerWidth < 44 ? t("Hide") : "Hide help": t("Help")];
     const secondary: KeyHint[] = [];
     const expansion = this.canExpand() && this.expansionHint?.();
     if (expansion) secondary.push(expansion);

@@ -6,6 +6,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { fuzzyMatch } from "@earendil-works/pi-tui";
 import type { TaskDisplayRecord } from "../history.js";
 import { SelectionUsageFile } from "../selection-usage.js";
+import { t } from "../i18n/index.js";
 
 export interface NativeSkill {
   key: string;
@@ -56,7 +57,7 @@ export function rankSkills(skills: readonly NativeSkill[], query: string, usage:
 }
 
 export async function readSkill(skill: NativeSkill): Promise<string> {
-  if (!skill.path) throw new Error("Pi did not provide a local skill file for preview.");
+  if (!skill.path) throw new Error(t("Pi did not provide a local skill file for preview."));
   const file = await open(skill.path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     if (!(await file.stat()).isFile()) throw new Error(UNAVAILABLE);

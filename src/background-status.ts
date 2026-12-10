@@ -1,4 +1,5 @@
 import type { RefineRecord } from "./history.js";
+import { t } from "./i18n/index.js";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { formatKeyHint } from "./key-hints.js";
 import { READING_WIDTH, sanitizeTerminalText, type PresentationTheme } from "./presentation.js";
@@ -56,9 +57,9 @@ export function renderBackgroundStatus(status: BackgroundSummary, width: number,
   if (width < 1) return [];
   const available = neutral ? width : Math.min(width, READING_WIDTH);
   const separator = theme.fg("muted", " · ");
-  const brand = theme.fg("text", theme.bold("Refine"));
+  const brand = theme.fg("text", theme.bold(t("Refine")));
   const key = sanitizeTerminalText(status.openHint).replace(/\n/g, " ").trim();
-  const open = formatKeyHint([key, neutral ? "Refine · /refine Tasks" : "Open"], theme);
+  const open = formatKeyHint([key, neutral ? t("Refine · /refine Tasks") : t("Open")], theme);
   const entries = ([
     { count: status.running, label: "running", compact: "run", color: "text", priority: 4 },
     { count: status.queued, label: "queued", compact: "queue", color: "muted", priority: 1 },

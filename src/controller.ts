@@ -1,4 +1,5 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
+import { t } from "./i18n/index.js";
 import type { ModelRef } from "./config.js";
 import type { BudgetReport } from "./budget.js";
 import { RefineHistory, type RefineRecord, type TaskDisplayRecord, type TaskPreferences } from "./history.js";
@@ -146,7 +147,7 @@ export class RefineController {
     const records = this.modelCandidates();
     const record = records.find((item) => item.id === (this.candidate ?? this.viewedAccepted)?.recordId);
     return { index: record ? records.indexOf(record) + 1 : 0, count: records.length,
-      label: record ? `#${record.id} ${record.kind}${record.archivedAt !== undefined ? " · Earlier context" : ""}` : "No candidate for this model" };
+      label: record ? `#${record.id} ${record.kind}${record.archivedAt !== undefined ? " · Earlier context": ""}` : t("No candidate for this model") };
   }
   private modelCandidates(): RefineRecord[] {
     const model = (this.candidate ?? this.viewedAccepted)?.model ?? this.currentModel;
@@ -328,7 +329,7 @@ export class RefineController {
       record.input.editingInstruction !== expected.input.editingInstruction ||
       record.input.temporaryInstruction !== expected.input.temporaryInstruction ||
       JSON.stringify(record.input.preferences) !== JSON.stringify(expected.input.preferences)) {
-      return "Original/session changed or already started. Cancel and reopen Preferences.";
+      return t("Original/session changed or already started. Cancel and reopen Preferences.");
     }
     const selection = this.validatePreferences(selected, temporaryInstruction);
     if (typeof selection === "string") return selection;
@@ -362,10 +363,10 @@ export class RefineController {
   }
   private validatePreferences(selected: readonly SelectedPreference[], temporaryInstruction: string): TaskPreferences | string {
     if (selected.length > PREFERENCE_SELECTION_LIMIT || new Set(selected.map(preferenceKey)).size !== selected.length ||
-      selected.some((entry) => preferenceValidation(entry))) return "Invalid preference selection; no selection applied.";
+      selected.some((entry) => preferenceValidation(entry))) return t("Invalid preference selection; no selection applied.");
     selected = uniquePreferences(selected);
     const instruction = composeRevision(selected, temporaryInstruction);
-    if (instruction.length > this.options.maxDraftChars) return `Editing requirements exceed ${this.options.maxDraftChars} characters; reduce the selection.`;
+    if (instruction.length > this.options.maxDraftChars) return t("Editing requirements exceed {limit} characters; reduce the selection.", { limit: this.options.maxDraftChars });
     return { selected, instruction, temporaryInstruction: temporaryInstruction.trim() ? temporaryInstruction : undefined };
   }
   private withNextRunPreferences(taskId: number, input: RefineRequestInput): RefineRequestInput {

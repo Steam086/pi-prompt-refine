@@ -1,4 +1,5 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { t } from "../i18n/index.js";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { panelHeader, type PanelLayout } from "../panel-layout.js";
 import { fittingKeyHints, formatKeyHint, type KeyHint } from "../key-hints.js";
@@ -26,19 +27,19 @@ export function renderTaskPreferences(
 ): string[] {
   const width = layout.innerWidth;
   const mode = inline.hints;
-  const back: KeyHint = ["Esc", width < 13 ? "" : "Back"];
+  const back: KeyHint = ["Esc", width < 13 ? "" : t("Back")];
   const submit: KeyHint = [width < 29 ? "↵" : "Enter", width < 14 ? "Start" : "Optimize"];
   const primary: KeyHint[] = mode === "select" ? [back, submit]
-    : mode === "search" ? [back, ["Enter", "Results"]] : [back, ["↑↓", "Scroll"]];
+    : mode === "search" ? [back, ["Enter", t("Results")]] : [back, ["↑↓", t("Scroll")]];
   const secondary: KeyHint[] = mode === "select"
-    ? [["Space", "Toggle"], ["p", "More"], ["Tab", "Tasks"], ["/", "Search"], ["o", "Read"], ["c", "Clear all"]] : [];
+    ? [["Space", t("Toggle")], ["p", t("More")], ["Tab", t("Tasks")], ["/", t("Search")], ["o", t("Read")], ["c", t("Clear all")]] : [];
   if (expansion) secondary.push(expansion);
   const separator = width < 26 ? " " : " · ";
   const pairFits = visibleWidth(formatKeyHint(primary[0]!, theme) + separator + formatKeyHint(primary[1]!, theme)) <= width;
   const rankingWarning = mode === "select" ? inline.rankingWarning : "";
   const warning = inline.warning || (pairFits ? rankingWarning : "");
   const showInlineWarning = layout.headerHeight === 0 || !!(rankingWarning && !warning);
-  const header = [content.heading("Choose preferences"), mode === "search" ? content.muted("Search") : mode === "read" ? content.muted("Read-only") : ""];
+  const header = [content.heading(t("Choose preferences")), mode === "search" ? content.muted(t("Search")) : mode === "read" ? content.muted(t("Read-only")) : ""];
   const footer = fittingKeyHints([...primary, ...secondary], width, theme, separator);
   if (mode === "select" && !pairFits && layout.headerHeight > 0) {
     header[layout.headerHeight - 1] = formatKeyHint(submit, theme);
@@ -68,10 +69,10 @@ export function renderTaskPreferences(
     const original = originalHeight ? renderOriginal(rightWidth, originalHeight) : [];
     const preview = inline.renderPreview(rightWidth, Math.max(0, height - feedbackHeight - original.length - (original.length ? 1 : 0) - 1));
     const selected = row.record.input.preferences ?? [];
-    const feedback = [content.muted(`Selected · ${selected.length}`)];
+    const feedback = [content.muted(t("Selected · {count}", { count: selected.length }))];
     const room = Math.min(feedbackHeight, height - original.length - (original.length ? 1 : 0)
       - preview.length - (preview.length ? 1 : 0)) - feedback.length;
-    if (!selected.length && room > 0) feedback.push(content.muted("None yet"));
+    if (!selected.length && room > 0) feedback.push(content.muted(t("None yet")));
     else if (room > 0) {
       // Keep newly appended selections visible without changing composition order.
       const count = Math.min(selected.length, Math.max(0, room - (selected.length > room ? 1 : 0)));
@@ -88,7 +89,7 @@ export function renderTaskPreferences(
   } else {
     // Reading uses the full width. Narrow selection prioritizes choices over references.
     const summary = mode !== "read" && height >= 8
-      ? [truncateToWidth(content.muted("Original: ") + theme.fg("text", sanitizeTerminalText(row.record.input.draft).replace(/\s+/gu, " ")), width, "…")] : [];
+      ? [truncateToWidth(content.muted(t("Original: ")) + theme.fg("text", sanitizeTerminalText(row.record.input.draft).replace(/\s+/gu, " ")), width, "…")] : [];
     body = [...summary, ...inline.render(width, height - summary.length, showInlineWarning)];
   }
   if (banner) body.unshift(banner);

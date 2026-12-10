@@ -2,6 +2,7 @@ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { stripVTControlCharacters } from "node:util";
 import { READING_WIDTH } from "./presentation.js";
+import { t } from "./i18n/index.js";
 
 /** Shared frame geometry. Explicit heights remain bounded by the terminal. */
 export function panelLayout(width: number, rows: number, requestedHeight = Math.min(24, Math.max(12, Math.round(rows * 0.65)))) {
@@ -56,7 +57,7 @@ export function compactFocusHeading(theme: Theme, width: number, label: string, 
 
 /** Persistent page identity, unchanged when a child focus suspends page navigation. */
 export function workspaceTabs(layout: PanelLayout, active: WorkspacePage, theme: Pick<Theme, "fg" | "bg" | "bold">): string[] {
-  return panelTabs(layout, [...WORKSPACE_PAGES], WORKSPACE_PAGES.indexOf(active), theme);
+  return panelTabs(layout, WORKSPACE_PAGES.map((page) => t(page)), WORKSPACE_PAGES.indexOf(active), theme);
 }
 
 /** One row of tabs with a flat selection surface and quiet inactive labels. */

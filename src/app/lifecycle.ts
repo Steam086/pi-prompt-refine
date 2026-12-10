@@ -5,6 +5,7 @@ import type { Candidate } from "../request-types.js";
 import { HistoryStore, historyPath, type HistoryStorageStatus } from "../history-store.js";
 import type { PreferenceRepository } from "../revision-preferences.js";
 import type { Notify } from "./contracts.js";
+import { t } from "../i18n/index.js";
 
 interface LifecycleDependencies {
   controller: Pick<RefineController,
@@ -45,7 +46,7 @@ export function createLifecycle({ controller, readConfig, loaded, getUiContext, 
       setSessionName(candidate.title);
       namedSessions.add(candidate.sessionId);
     } catch {
-      notify(ctx, "Prompt accepted, but session naming failed. Existing name kept.", "warning");
+      notify(ctx, t("Prompt accepted, but session naming failed. Existing name kept."), "warning");
     }
   }
 
@@ -63,11 +64,11 @@ export function createLifecycle({ controller, readConfig, loaded, getUiContext, 
   }
   async function clearHistory(ctx: ExtensionContext): Promise<void> {
     const file = ctx.sessionManager.getSessionFile();
-    if (!file) { notify(ctx, "This session has no saved history file.", "info"); return; }
-    if (!ctx.hasUI) { notify(ctx, "Clearing history requires confirmation in interactive mode.", "warning"); return; }
+    if (!file) { notify(ctx, t("This session has no saved history file."), "info"); return; }
+    if (!ctx.hasUI) { notify(ctx, t("Clearing history requires confirmation in interactive mode."), "warning"); return; }
     const sessionId = ctx.sessionManager.getSessionId();
     const epoch = historyEpoch;
-    if (!await ctx.ui.confirm("Clear saved Refine history?", "Delete this session's Refine sidecar only. In-memory records stay visible; saving pauses until reload. Pi conversation is unchanged.")) return;
+    if (!await ctx.ui.confirm(t("Clear saved Refine history?"), "Delete this session's Refine sidecar only. In-memory records stay visible; saving pauses until reload. Pi conversation is unchanged.")) return;
     if (epoch !== historyEpoch || sessionId !== controller.getSessionId()) return;
     historyStore ??= new HistoryStore(historyPath(file), sessionId, (message) => notify(ctx, message, "warning"), () => {
       if (sessionId === controller.getSessionId()) refreshPreview();

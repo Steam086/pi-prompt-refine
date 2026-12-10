@@ -1,4 +1,5 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
+import { t } from "../i18n/index.js";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { selectedOptimizationPrompt, type ConfigReader, type OptimizationPromptConfig } from "../config.js";
 import { buildRefineSystemPrompt, selectHistory, type RevisionInput, type HistorySnapshot } from "../context.js";
@@ -30,8 +31,8 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
   let projectWarnings: string[] = [];
   function contextLabel(source?: RefineRequestInput): string {
     const snapshot = source?.history ?? historySnapshot;
-    if (!snapshot) return "Context: not captured";
-    if (source?.budget?.status === "blocked") return "⚠ Budget blocked · no model request";
+    if (!snapshot) return t("Context: not captured");
+    if (source?.budget?.status === "blocked") return t("⚠ Budget blocked · no model request");
     if (source?.budget?.status === "trimmed") {
       return `⚠ Budget reduced · ${snapshot.messageCount - source.budget.removedMessages} msgs · input est. ${source.budget.inputTokens} tokens`;
     }
@@ -39,18 +40,17 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     const warnings = source ? source.projectDiagnostics?.warnings ?? source.project?.snapshot.warnings ?? [] : projectWarnings;
     const warning = warnings.length ? `⚠${warnings.length} · ` : "";
     const history = !snapshot.messageCount
-      ? (project ? "No history" : "Draft only")
-      : `${snapshot.messageCount} msgs · ${snapshot.characterCount} char · ${snapshot.latestAssistantIncluded ? "assistant" : "no assistant"}${snapshot.truncated ? " · trimmed" : ""}`;
+      ? (project ? t("No history") : t("Draft only"))
+      : t("{messages} msgs · {chars} char · {assistant}{trimmed}", { messages: snapshot.messageCount, chars: snapshot.characterCount, assistant: snapshot.latestAssistantIncluded ? t("assistant") : t("no assistant"), trimmed: snapshot.truncated ? " · trimmed": "" });
     const completeness = snapshot.status === "disabled_by_policy"
-      ? " · history off"
-      : `${snapshot.omittedMessageCount ? ` · ${snapshot.omittedMessageCount} omitted` : ""}${snapshot.excerptedMessageCount ? ` · ${snapshot.excerptedMessageCount} excerpted` : ""}`;
+      ? " · history off": `${snapshot.omittedMessageCount ? ` · ${snapshot.omittedMessageCount} omitted` : ""}${snapshot.excerptedMessageCount ? ` · ${snapshot.excerptedMessageCount} excerpted` : ""}`;
     return `${warning}${history}${completeness}${project ? ` · ${project}` : ""}`;
   }
 
   function checkOptimization(ctx: ExtensionContext, draft: string, selected = controller.getModel()): { model: Model<Api> } | { error: string } {
     const { maxDraftChars } = readConfig();
-    if (!draft.trim()) return { error: "The editor is empty; no refinement request was sent." };
-    if (draft.length > maxDraftChars) return { error: `The draft exceeds ${maxDraftChars} characters; no request was sent, and the existing result was kept.` };
+    if (!draft.trim()) return { error: t("The editor is empty; no refinement request was sent.") };
+    if (draft.length > maxDraftChars) return { error: t("The draft exceeds {limit} characters; no request was sent, and the existing result was kept.", { limit: maxDraftChars }) };
     if (!selected) return { error: "No optimizer model is configured; use /refine model to select a text-generation model first." };
     const selection = resolveAvailableModel(ctx.modelRegistry, selected);
     if (selection.kind !== "available") {
@@ -85,7 +85,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     mode: "run" | "capture" = "run"): TriggerResult | undefined {
     useContext(ctx);
     if (ctx.mode !== "tui") {
-      notify(ctx, "Background prompt refinement is only available in TUI mode; no model request was sent.", "warning");
+      notify(ctx, t("Background prompt refinement is only available in TUI mode; no model request was sent."), "warning");
       return;
     }
     const draft = suppliedDraft ?? ctx.ui.getEditorText();
@@ -115,15 +115,14 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
       ({ historySnapshot, projectLabel, projectWarnings } = previousContext);
     }
     if (result.kind === "empty") notify(ctx, "The editor is empty; no refinement request was sent.", "info");
-    else if (result.kind === "too-long") notify(ctx, tooMany ? `Select at most ${PREFERENCE_SELECTION_LIMIT} preferences before optimizing; no request was sent.`
+    else if (result.kind === "too-long") notify(ctx, tooMany ? t("Select at most {limit} preferences before optimizing; no request was sent.", { limit: PREFERENCE_SELECTION_LIMIT })
       : `The draft or editing requirements exceed ${maxDraftChars} characters; no request was sent. Reduce the text or selection and try again.`, "warning");
     else if (result.kind === "duplicate" || result.kind === "ready") {
-      void showPreview(ctx).catch(() => notifyCurrent("Could not open the refinement panel; the main draft was not changed.", "warning"));
+      void showPreview(ctx).catch(() => notifyCurrent(t("Could not open the refinement panel; the main draft was not changed."), "warning"));
     }
-    else if (result.kind === "busy") notify(ctx, "The 100-entry journal is full. Existing work kept.", "warning");
+    else if (result.kind === "busy") notify(ctx, t("The 100-entry journal is full. Existing work kept."), "warning");
     if (result.kind === "captured" && defaultsTooLong) {
-      const scope = input.preferences?.every((entry) => entry.selectionSource === "project-default") ? "Project defaults"
-        : input.preferences?.every((entry) => entry.selectionSource === "global-default") ? "Global defaults" : "Initial preferences";
+      const scope = input.preferences?.every((entry) => entry.selectionSource === "project-default") ? t("Project defaults") : input.preferences?.every((entry) => entry.selectionSource === "global-default") ? t("Global defaults") : t("Initial preferences");
       notify(ctx, `${scope} exceed ${maxDraftChars} characters. Reduce the selection or use c to clear all in Preferences before optimizing.`, "warning");
     }
     return result;
@@ -141,52 +140,52 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
   function startDraftRequest(ctx: ExtensionContext, input: RefineRequestInput, choice: RunModel | undefined,
     selected: readonly SelectedPreference[], temporaryInstruction: string): { id: number } | { error: string } {
     const model = choice?.model ?? input.model;
-    if (!model.id) return { error: "No optimizer model selected. Press m to choose one." };
+    if (!model.id) return { error: t("No optimizer model selected. Press m to choose one.") };
     const check = checkOptimization(ctx, input.draft, model);
     if ("error" in check) return check;
     const { maxDraftChars } = readConfig();
-    if (selected.length > PREFERENCE_SELECTION_LIMIT) return { error: `Select at most ${PREFERENCE_SELECTION_LIMIT} preferences.` };
+    if (selected.length > PREFERENCE_SELECTION_LIMIT) return { error: t("Select at most {limit} preferences.", { limit: PREFERENCE_SELECTION_LIMIT }) };
     const instruction = composeRevision(selected, temporaryInstruction);
-    if (instruction.length > maxDraftChars) return { error: `Editing requirements exceed ${maxDraftChars} characters; reduce the selection.` };
+    if (instruction.length > maxDraftChars) return { error: t("Editing requirements exceed {limit} characters; reduce the selection.", { limit: maxDraftChars }) };
     setCompletionContext(ctx);
     const result = controller.startNewOriginal({ ...input, model: modelRef(check.model),
       thinkingLevel: effectiveThinkingLevel(check.model, choice?.thinking, ctx.thinkingLevel),
       preferences: selected.length ? [...selected] : undefined, editingInstruction: instruction || undefined,
       temporaryInstruction: temporaryInstruction.trim() ? temporaryInstruction : undefined });
     return result.kind === "started" ? { id: result.recordId }
-      : { error: `Request not started (${result.kind}). Draft unchanged.` };
+      : { error: t("Request not started ({kind}). Draft unchanged.", { kind: result.kind }) };
   }
 
   function generateSameInput(ctx: ExtensionContext): void {
     useContext(ctx);
     const input = controller.getTaskInput();
     if (!input) {
-      notify(ctx, "No frozen input is available. Use r to refine the current editor first.", "info");
+      notify(ctx, t("No frozen input is available. Use r to refine the current editor first."), "info");
       return;
     }
     if (input.contextUnavailable) { notify(ctx, RESTORED_CONTEXT_HINT, "info"); return; }
     if (input.sessionId !== ctx.sessionManager.getSessionId()) {
-      notify(ctx, "The session branch changed; use r to capture a new input.", "warning");
+      notify(ctx, t("The session branch changed; use r to capture a new input."), "warning");
       return;
     }
     const check = checkOptimization(ctx, input.draft);
     if ("error" in check) { notify(ctx, check.error, "warning"); return; }
     setCompletionContext(ctx);
     historySnapshot = input.history;
-    projectLabel = "Frozen input";
+    projectLabel = t("Frozen input");
     projectWarnings = [];
     const result = controller.trigger({ ...input, model: modelRef(check.model),
       thinkingLevel: effectiveThinkingLevel(check.model, readConfig().thinkingLevel, ctx.thinkingLevel),
     }, { force: true, sameTask: true });
-    if (result.kind !== "started") notify(ctx, "Same-input generation was not started; current results kept.", "warning");
+    if (result.kind !== "started") notify(ctx, t("Same-input generation was not started; current results kept."), "warning");
   }
 
   function reviseCandidate(ctx: ExtensionContext, token: CandidateToken, instruction: string,
     selected: readonly SelectedPreference[], resultNotes?: RevisionInput["resultNotes"]): string | number {
     const { maxDraftChars, projectContext, thinkingLevel } = readConfig();
     if (!controller.isCandidateCurrent(token)) return "The result changed. Reopen Revise for the current result.";
-    if (!instruction.trim()) return "Enter revision instructions; the current result is unchanged.";
-    if (instruction.length > maxDraftChars) return `Revision instructions exceed ${maxDraftChars} characters; the current result is unchanged.`;
+    if (!instruction.trim()) return t("Enter revision instructions; the current result is unchanged.");
+    if (instruction.length > maxDraftChars) return t("Revision instructions exceed {limit} characters; the current result is unchanged.", { limit: maxDraftChars });
     const source = controller.getCandidate()!;
     if (source.contextUnavailable) return RESTORED_CONTEXT_HINT;
     const check = checkOptimization(ctx, source.draft, source.model);
@@ -216,7 +215,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     }, { force: true, revisionToken: token });
     if (result.kind !== "started") {
       ({ historySnapshot, projectLabel, projectWarnings } = previousContext);
-      return "Could not revise this result. Reopen Revise; the current draft was not changed.";
+      return t("Could not revise this result. Reopen Revise; the current draft was not changed.");
     }
     return result.recordId;
   }

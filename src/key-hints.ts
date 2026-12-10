@@ -2,6 +2,7 @@ import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { fittingHints } from "./panel-layout.js";
 import { sanitizeTerminalText } from "./presentation.js";
+import { t } from "./i18n/index.js";
 
 export type KeyHint = readonly [key: string, label: string];
 type HintTheme = Pick<Theme, "fg" | "bold">;
@@ -38,7 +39,7 @@ export function confirmationKeyHints(cancel: KeyHint, confirm: KeyHint, width: n
 }
 
 export function discardKeyHints(width: number, theme: HintTheme): string {
-  return confirmationKeyHints(["Esc", width >= 29 ? "Keep editing" : "Keep"], ["y", "Discard"], width, theme);
+  return confirmationKeyHints(["Esc", width >= 29 ? t("Keep editing") : t("Keep")], ["y", t("Discard")], width, theme);
 }
 
 export function passiveHeaderHints(hints: KeyHint[], compact: KeyHint[], width: number, theme: HintTheme): string {

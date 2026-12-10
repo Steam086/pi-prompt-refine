@@ -9,6 +9,7 @@ import type { createRequestFlows } from "./request-flows.js";
 import type { createModelSelection } from "./model-selection.js";
 import type { createEditorActions } from "./editor-actions.js";
 import type { Notify } from "./contracts.js";
+import { t } from "../i18n/index.js";
 
 interface CommandDependencies {
   controller: Pick<RefineController,
@@ -51,7 +52,7 @@ export function createCommands({ controller, taskPositions, useContext, host, re
     dismiss: (ctx) => {
       useContext(ctx);
       controller.cancelAndDismiss();
-      notify(ctx, "Refinement cancelled. Editor unchanged.", "info");
+      notify(ctx, t("Refinement cancelled. Editor unchanged."), "info");
     },
     selectModel: (ctx) => selectModel(ctx),
     cycleModel: (ctx) => cycleModel(ctx),
@@ -59,17 +60,17 @@ export function createCommands({ controller, taskPositions, useContext, host, re
   };
 
   const subcommands: Record<string, { description: string; run(ctx: ExtensionContext): void | Promise<void> }> = {
-    optimize: { description: "Refine the editor or supplied text", run: (ctx) => { triggerOptimize(ctx, true); } },
-    view: { description: "Review the current result", run: actions.view },
-    settings: { description: "Open Refine settings", run: (ctx) => showPreview(ctx, "settings") },
-    model: { description: "Choose the optimizer model", run: actions.selectModel },
-    cycle: { description: "Cycle optimizer models", run: actions.cycleModel },
-    history: { description: "Browse earlier prompts", run: (ctx) => showPreview(ctx, "history") },
-    "history clear": { description: "Clear saved Refine history", run: clearHistory },
-    usage: { description: "Review usage and run history", run: (ctx) => showPreview(ctx, "usage") },
-    cancel: { description: "Cancel the current refinement", run: actions.dismiss },
-    dismiss: { description: "Cancel the current refinement", run: actions.dismiss },
-    restore: { description: "Restore the draft before acceptance", run: actions.restore },
+    optimize: { description: t("Refine the editor or supplied text"), run: (ctx) => { triggerOptimize(ctx, true); } },
+    view: { description: t("Review the current result"), run: actions.view },
+    settings: { description: t("Open Refine settings"), run: (ctx) => showPreview(ctx, "settings") },
+    model: { description: t("Choose the optimizer model"), run: actions.selectModel },
+    cycle: { description: t("Cycle optimizer models"), run: actions.cycleModel },
+    history: { description: t("Browse earlier prompts"), run: (ctx) => showPreview(ctx, "history") },
+    "history clear": { description: t("Clear saved Refine history"), run: clearHistory },
+    usage: { description: t("Review usage and run history"), run: (ctx) => showPreview(ctx, "usage") },
+    cancel: { description: t("Cancel the current refinement"), run: actions.dismiss },
+    dismiss: { description: t("Cancel the current refinement"), run: actions.dismiss },
+    restore: { description: t("Restore the draft before acceptance"), run: actions.restore },
   };
 
   function getArgumentCompletions(prefix: string): AutocompleteItem[] | null {

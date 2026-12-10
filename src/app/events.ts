@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 /** Instance-local invalidation, never a global bus or a clock. */
 export function createApplicationEvents() {
   let revision = 0;
@@ -21,7 +22,7 @@ export function createApplicationEvents() {
       });
     },
     subscribe(listener: (revision: number) => void, synchronous = false): () => void {
-      if (listeners.size + immediate.size >= 64) throw new Error("Subscription capacity reached");
+      if (listeners.size + immediate.size >= 64) throw new Error(t("Subscription capacity reached"));
       const target = synchronous ? immediate : listeners;
       target.add(listener);
       return () => { target.delete(listener); };

@@ -1,5 +1,6 @@
 import { rename } from "node:fs/promises";
 import { PREFERENCE_MAX_BYTES, readPreferenceText, withPreferenceFileLock, writePreferenceTemp } from "./preference-files.js";
+import { t } from "./i18n/index.js";
 
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -27,7 +28,7 @@ export class SelectionUsageFile<Group extends string> {
   }
 
   async increment(key: string): Promise<void> {
-    if (!this.group(key)) throw new Error("Invalid identity for selection counts.");
+    if (!this.group(key)) throw new Error(t("Invalid identity for selection counts."));
     await withPreferenceFileLock(this.path, async (temp) => {
       const counts = await this.load();
       const next = Math.min(Number.MAX_SAFE_INTEGER, (counts.get(key) ?? 0) + 1);
@@ -48,6 +49,6 @@ export class SelectionUsageFile<Group extends string> {
       if (Buffer.byteLength(content) > PREFERENCE_MAX_BYTES) throw new Error(`Usage exceeds 1 MiB. Close Pi writers and move ${this.path} aside to reset ranking.`);
       await writePreferenceTemp(temp, content);
       await rename(temp, this.path);
-    }, { label: "Selection counts", retries: 100 });
+    }, { label: t("Selection counts"), retries: 100 });
   }
 }

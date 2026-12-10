@@ -1,4 +1,5 @@
 import { Input, isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
+import { t } from "../i18n/index.js";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { confirmationKeyHints, discardKeyHints, fittingKeyHints, type KeyHint } from "../key-hints.js";
 import { focusHeading, panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
@@ -85,7 +86,7 @@ export class OptimizationPromptPage {
       const text = this.input.editor.getExpandedText();
       const name = this.name?.getValue().trim();
       const nameError = name !== undefined ? this.target.validateName?.(name) : undefined;
-      this.error = nameError ?? (!text.trim() ? "Prompt cannot be empty." : "");
+      this.error = nameError ?? (!text.trim() ? t("Prompt cannot be empty.") : "");
       if (this.error) {
         if (this.name) {
           this.editingName = !!nameError;
@@ -121,7 +122,7 @@ export class OptimizationPromptPage {
     this.saveProgress.start();
     let result: SettingsResult;
     try { result = await (name === undefined ? this.target.save(text) : this.target.save(text, name)); }
-    catch { result = { message: "Not persisted · Could not save optimization prompt.", persisted: false }; }
+    catch { result = { message: t("Not persisted · Could not save optimization prompt."), persisted: false }; }
     this.saveProgress.stop();
     if (!this.disposed) {
       this.close(result);
@@ -134,26 +135,26 @@ export class OptimizationPromptPage {
     const { innerWidth: width } = layout;
     const confirming = this.confirmation !== undefined;
     const discard = this.confirmation?.kind === "discard";
-    const confirmTitle = discard ? "Discard unsaved prompt?" : "Save optimization prompt?";
+    const confirmTitle = discard ? t("Discard unsaved prompt?") : t("Save optimization prompt?");
     const saving = this.saveProgress.visible;
-    const heading = saving ? "Saving prompt…" : confirming
-      ? (visibleWidth(confirmTitle) <= width ? confirmTitle : discard ? "Discard prompt?" : "Save prompt?")
-      : this.name ? this.target.name ? "Edit optimization prompt" : "New optimization prompt" : "Optimization prompt";
+    const heading = saving ? t("Saving prompt…") : confirming
+      ? (visibleWidth(confirmTitle) <= width ? confirmTitle : discard ? t("Discard prompt?") : t("Save prompt?"))
+      : this.name ? this.target.name ? t("Edit optimization prompt") : "New optimization prompt": t("Optimization prompt");
     const title = theme.fg("text", theme.bold(heading));
-    const scope = width >= 34 ? "Refine only · Applies next round" : "Refine only · Next round";
-    const status = this.error && !confirming ? theme.fg("warning", visibleWidth(this.error) <= width ? this.error : this.name ? "Invalid prompt" : "Empty prompt")
+    const scope = width >= 34 ? t("Refine only · Applies next round") : t("Refine only · Next round");
+    const status = this.error && !confirming ? theme.fg("warning", visibleWidth(this.error) <= width ? this.error : this.name ? t("Invalid prompt") : t("Empty prompt"))
       : !confirming && visibleWidth(scope) <= width ? theme.fg("muted", scope) : "";
     const border = (text: string) => theme.fg("borderMuted", text);
     if (confirming) {
       const hints = saving && layout.height - layout.topSeparatorHeight === 1 ? ""
-        : discard ? discardKeyHints(width, theme) : confirmationKeyHints(["Esc", "Back"], ["y", "Save"], width, theme);
-      const notes = discard ? [] : wrapTextWithAnsi("Writes to prompt-refine.json for the next round.", Math.min(width, 56));
+        : discard ? discardKeyHints(width, theme) : confirmationKeyHints(["Esc", t("Back")], ["y", t("Save")], width, theme);
+      const notes = discard ? [] : wrapTextWithAnsi(t("Writes to prompt-refine.json for the next round."), Math.min(width, 56));
       return panelConfirmation(layout, title, hints, notes.map((line) => theme.fg("muted", line)), border);
     }
     const tabs = workspaceTabs(layout, "Settings", theme);
-    const primary: KeyHint[] = [["Esc", width >= 10 ? "Cancel" : ""], [width >= 34 ? "Ctrl+S" : "^S", "Save"]];
-    if (this.name) primary.push(["Tab", this.editingName ? "Requirements" : "Name"]);
-    if (!this.editingName) primary.push(["Enter", "Newline"]);
+    const primary: KeyHint[] = [["Esc", width >= 10 ? t("Cancel") : ""], [width >= 34 ? "Ctrl+S" : "^S", t("Save")]];
+    if (this.name) primary.push(["Tab", this.editingName ? t("Requirements") : t("Name")]);
+    if (!this.editingName) primary.push(["Enter", t("Newline")]);
     const hints = fittingKeyHints(primary, layout.innerWidth, theme, width < 27 ? " " : " · ");
     const header = layout.headerHeight === 1 && this.error ? [status] : [title, status];
     const chrome = panelHeader(layout, header, tabs, hints);
@@ -165,12 +166,12 @@ export class OptimizationPromptPage {
     let requirementsPrefix = "";
     if (this.name) {
       if (height > body.length && (height - body.length > 1 || this.editingName)) {
-        const prefix = fieldPrefix("Name:", this.hasFocus && this.editingName);
+        const prefix = fieldPrefix(t("Name:"), this.hasFocus && this.editingName);
         body.push(prefix + theme.fg("text", this.name.render(width - visibleWidth(prefix))[0]!));
       }
       const focused = this.hasFocus && !this.editingName;
-      if (height - body.length > 1) body.push(focusHeading(theme, width, "Requirements", focused));
-      else requirementsPrefix = fieldPrefix("Requirements", focused);
+      if (height - body.length > 1) body.push(focusHeading(theme, width, t("Requirements"), focused));
+      else requirementsPrefix = fieldPrefix(t("Requirements"), focused);
     }
     if (height > body.length) body.push(...this.input.render(width - visibleWidth(requirementsPrefix), height - body.length)
       .map((line) => requirementsPrefix + theme.fg("text", line)));

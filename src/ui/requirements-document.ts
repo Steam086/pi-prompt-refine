@@ -1,7 +1,8 @@
 import { preferenceGroup, preferenceGroupOrder, preferenceSelectionLabel, uniquePreferences, type SelectedPreference } from "../revision-preferences.js";
+import { t } from "../i18n/index.js";
 import { PREFERENCE_SOURCE_LABELS } from "../preference-row.js";
 
-export function requirementsDocument(selected: readonly SelectedPreference[], text: string, textLabel = "Temporary editing requirements"): string {
+export function requirementsDocument(selected: readonly SelectedPreference[], text: string, textLabel = t("Temporary editing requirements")): string {
   const entries = uniquePreferences(selected).sort((a, b) => preferenceGroupOrder(a) - preferenceGroupOrder(b));
   const sections: string[] = [];
   if (text.trim()) sections.push(`${textLabel}\n${text}`);
@@ -13,5 +14,5 @@ export function requirementsDocument(selected: readonly SelectedPreference[], te
     sections.push(`${heading}${entry.name} · ${source} v${entry.version} · ${preferenceSelectionLabel(entry)}\n${entry.body}`);
     group = nextGroup;
   }
-  return sections.join("\n\n") || "No editing requirements or result notes.";
+  return sections.join("\n\n") || t("No editing requirements or result notes.");
 }

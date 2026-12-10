@@ -1,4 +1,5 @@
 import { parseKey, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
+import { t } from "../i18n/index.js";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { focusLabel, panelHeader, type PanelLayoutProvider } from "../panel-layout.js";
 import { fittingKeyHints, type KeyHint } from "../key-hints.js";
@@ -72,7 +73,7 @@ export class RevisePage {
     return {
       selected: this.revisionSelected, freeText: this.revisionInput.editor.getExpandedText(),
       updateSelection: (selected) => {
-        if (!target || target !== this.revisionTarget) return "Result changed; reopen Revise to select preferences.";
+        if (!target || target !== this.revisionTarget) return t("Result changed; reopen Revise to select preferences.");
         const error = target.validateSelection?.();
         if (error) return error;
         this.revisionSelected = selected;
@@ -124,8 +125,7 @@ export class RevisePage {
       if (key === "ctrl+s") {
         const requirements = composeRevision(this.revisionSelected, text);
         const requests = resultNoteRequests(this.revisionSelected);
-        const error = !requirements.trim() ? "Select preferences or enter additional requirements before submitting."
-          : this.revisionTarget?.submit(requirements, this.revisionSelected,
+        const error = !requirements.trim() ? t("Select preferences or enter additional requirements before submitting.") : this.revisionTarget?.submit(requirements, this.revisionSelected,
             requests.length ? { requests, promptInstruction: promptInstructions(this.revisionSelected, text) } : undefined);
         this.inputError = this.revisionTarget ? error ?? "" : "No current result to revise.";
         if (!this.inputError) {
@@ -140,13 +140,13 @@ export class RevisePage {
   }
   private renderRequirements(width: number): string[] {
     const layout = this.layout(width);
-    const text = requirementsDocument(this.revisionSelected, this.revisionInput.editor.getExpandedText(), "Additional requirements");
+    const text = requirementsDocument(this.revisionSelected, this.revisionInput.editor.getExpandedText(), t("Additional requirements"));
     if (this.requirementsCache?.text !== text || this.requirementsCache.width !== layout.innerWidth) {
       this.requirementsCache = { text, width: layout.innerWidth,
         lines: text.split("\n").flatMap((line) => wrapTextWithAnsi(sanitizeTerminalText(line), layout.innerWidth)) };
     }
-    const hints = fittingKeyHints([["Esc", "Back"], ["↑↓ / PgUp/PgDn", "Scroll"]], layout.innerWidth, this.theme);
-    const chrome = panelHeader(layout, [this.theme.fg("text", this.theme.bold("Full revision requirements")),
+    const hints = fittingKeyHints([["Esc", t("Back")], ["↑↓ / PgUp/PgDn", t("Scroll")]], layout.innerWidth, this.theme);
+    const chrome = panelHeader(layout, [this.theme.fg("text", this.theme.bold(t("Full revision requirements"))),
       this.theme.fg("muted", `${text.length} chars`)], [], hints);
     this.requirementsViewport = chrome.layout.bodyHeight;
     this.requirementsScroll = Math.min(this.requirementsScroll, Math.max(0, this.requirementsCache.lines.length - this.requirementsViewport));
@@ -165,16 +165,16 @@ export class RevisePage {
     const { theme } = this;
     const canInline = this.canInlineRevision(width);
     const inline = !this.revisionExpanded && canInline;
-    const title = this.excerpt !== undefined ? "Refine · Revise" : layout.innerWidth < 64 ? "Revise" : "Revise current result";
+    const title = this.excerpt !== undefined ? t("Refine · Revise") : layout.innerWidth < 64 ? t("Revise") : t("Revise current result");
     const identity = this.revisionTarget?.label ? theme.fg("muted", sanitizeTerminalText(` · ${this.revisionTarget.label}`)) : "";
     const selected = this.revisionSelected.length ? `${this.revisionSelected.length} · ${this.revisionSelected.map((item) => item.name + (item.body !== item.sourceBody ? "*" : "")).join(", ")}` : "None";
-    const status = this.inputError || (this.revisionSelected.some((item) => item.body !== item.sourceBody) ? "* Edited for this revision only" : this.excerpt !== undefined ? `Current result: ${this.excerpt}` : "");
+    const status = this.inputError || (this.revisionSelected.some((item) => item.body !== item.sourceBody) ? "* Edited for this revision only": this.excerpt !== undefined ? t("Current result: {result}", { result: this.excerpt }) : "");
     const warning = !!this.inputError;
     const feedback = theme.fg(warning ? "warning" : "muted", sanitizeTerminalText(`${warning ? "⚠ " : ""}${status}`));
     const control = (label: string, active: boolean) => focusLabel(theme, layout.innerWidth, label, active);
-    const preferences = this.options.preferences ? control(sanitizeTerminalText(`Preferences: ${selected}`), this.revisionFocus === "preferences") : undefined;
-    const review = control("Review full requirements", this.revisionFocus === "requirements");
-    const inputs = control("Additional requirements:", this.revisionFocus === "input");
+    const preferences = this.options.preferences ? control(sanitizeTerminalText(t("Preferences: {selected}", { selected })), this.revisionFocus === "preferences") : undefined;
+    const review = control(t("Review full requirements"), this.revisionFocus === "requirements");
+    const inputs = control(t("Additional requirements:"), this.revisionFocus === "input");
     const tools = preferences ? [preferences, review] : [review];
     const strip = tools.join(theme.fg("muted", " · "));
     // Keep both explicit navigation targets, but avoid a separate row for every control.
@@ -182,9 +182,9 @@ export class RevisePage {
     const header = [theme.fg("text", theme.bold(title)) + identity, feedback];
     if (layout.headerHeight === 1 && warning) header[0] = feedback;
     const narrow = layout.innerWidth < 30;
-    const hints: KeyHint[] = [["Esc", layout.innerWidth < 11 ? "" : "Back"], [narrow ? "^S" : "Ctrl+S", layout.innerWidth >= 18 ? "Revise" : layout.innerWidth >= 15 ? "Run" : ""], ["Tab", "Focus"]];
-    if (canInline) hints.push(["Ctrl+E", inline ? "Editor only" : "Show source"]);
-    hints.push(["Enter", this.revisionFocus === "input" ? "Newline" : this.revisionFocus === "preferences" ? "Preferences" : "Review"]);
+    const hints: KeyHint[] = [["Esc", layout.innerWidth < 11 ? "" : t("Back")], [narrow ? "^S" : "Ctrl+S", layout.innerWidth >= 18 ? t("Revise") : layout.innerWidth >= 15 ? t("Run") : ""], ["Tab", t("Focus")]];
+    if (canInline) hints.push(["Ctrl+E", inline ? t("Editor only") : t("Show source")]);
+    hints.push(["Enter", this.revisionFocus === "input" ? t("Newline") : this.revisionFocus === "preferences" ? t("Preferences") : t("Review")]);
     const chrome = panelHeader(inline ? { ...layout, topSeparatorHeight: 0 } : layout, header, [], fittingKeyHints(hints, layout.innerWidth, theme, narrow ? " " : " · "));
     const { bodyHeight } = chrome.layout;
     const editorHeight = inline ? Math.min(10, Math.max(5, Math.floor(bodyHeight * 0.3))) : bodyHeight;

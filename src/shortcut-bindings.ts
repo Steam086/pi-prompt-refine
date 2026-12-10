@@ -1,16 +1,17 @@
 import type { KeybindingsManager, KeyId } from "@earendil-works/pi-tui";
 import { canonicalShortcut, globalShortcutProblem, parseConfig, type ShortcutAction, type ShortcutConfig } from "./config.js";
 import { formatBindingKey } from "./key-hints.js";
+import { t } from "./i18n/index.js";
 
 export const bindingLabels = {
-  optimize: "Refine / Open", view: "View Refine",
-  selectModel: "Choose optimizer model", cycleModel: "Cycle optimizer model",
-  restore: "Restore original draft", dismiss: "Cancel refinement",
+  optimize: t("Refine / Open"), view: t("View Refine"),
+  selectModel: t("Choose optimizer model"), cycleModel: t("Cycle optimizer model"),
+  restore: t("Restore original draft"), dismiss: t("Cancel refinement"),
 } satisfies Record<ShortcutAction, string>;
 export const bindingActions: readonly ShortcutAction[] = Object.keys(bindingLabels) as ShortcutAction[];
 
 export const bindingHelp = (bindings: Readonly<ShortcutConfig>) => [
-  "Settings → Interface → Keyboard shortcuts", ...bindingActions.flatMap(action => {
+  t("Settings → Interface → Keyboard shortcuts"), ...bindingActions.flatMap(action => {
     const key = bindings[action];
     return key ? [`${formatBindingKey(key)} · ${bindingLabels[action]}`] : [];
   }),
@@ -32,7 +33,7 @@ export function shortcutBindingProblem(bindings: Readonly<ShortcutConfig>, actio
   const owner = piBindingOwner(keys, key);
   if (owner) return `${label} is bound to Pi: ${owner}.`;
   if (!/(?:^|\+)(?:ctrl|alt|super)\+/.test(identity))
-    return "Use Ctrl, Alt or Super so the shortcut does not take over ordinary editor input.";
+    return t("Use Ctrl, Alt or Super so the shortcut does not take over ordinary editor input.");
   const parsed = parseConfig({ version: 1, shortcuts: { ...bindings, [action]: key } });
   if (parsed.warnings.length || parsed.shortcutsMigrated || canonicalShortcut(parsed.config.shortcuts[action] ?? "") !== identity)
     return `${label} is not supported for ${bindingLabels[action]}. Try a modified non-function key.`;

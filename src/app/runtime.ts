@@ -29,6 +29,7 @@ import { createConfigService } from "./config-service.js";
 import { createTuiOperations } from "../adapters/tui-operations.js";
 import { createRpcSlash } from "../adapters/rpc-slash.js";
 import type { ModelIdentity, Thinking } from "./api.js";
+import { t } from "../i18n/index.js";
 
 interface RuntimePreferenceRepository extends PreferenceRepository {
   getDefaultPreferences(overrides?: ReadonlyMap<string, boolean>): SelectedPreference[];
@@ -131,7 +132,7 @@ export async function createRefineApplication(pi: Pick<ExtensionAPI, "getSession
   });
   function executionContext(): ExtensionContext {
     if (!completionContext || completionContext.sessionManager.getSessionId() !== controller.getSessionId()) {
-      throw new Error("No current execution binding");
+      throw new Error(t("No current execution binding"));
     }
     return completionContext;
   }

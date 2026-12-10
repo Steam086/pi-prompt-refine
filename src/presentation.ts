@@ -1,6 +1,7 @@
 import type { ResultNote } from "./revision-preferences.js";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { ControllerState } from "./request-types.js";
+import { t } from "./i18n/index.js";
 
 /** Keep prose readable on wide terminals; widths are terminal columns, not characters. */
 export const READING_WIDTH = 100;
@@ -27,10 +28,9 @@ export interface SummaryOptions {
 export function resultHeading(options: SummaryOptions, theme: PresentationTheme, spinner = "◌"): string {
   const { state } = options;
   const time = `${options.elapsedSeconds}s`;
-  const label = state.phase === "generating" ? options.queued ? "Queued" : `${spinner} Refining · ${time}`
-    : state.phase === "error" ? `! Failed · ${time}`
-      : state.phase === "idle" ? "Refine"
-        : `✓ Done · ${time}`;
+  const label = state.phase === "generating" ? options.queued ? t("Queued") : t("{spinner} Refining · {time}", { spinner, time })
+    : state.phase === "error" ? t("! Failed · {time}", { time })
+      : state.phase === "idle" ? t("Refine") : t("✓ Done · {time}", { time });
   const color = state.phase === "error" ? "error" : state.phase === "ready" ? "success" : "accent";
   const warning = state.budget && (state.budget.status !== "ok" || state.budget.message) ? theme.fg("warning", " ⚠") : "";
   return theme.fg(color, theme.bold(label)) + warning;
@@ -38,7 +38,7 @@ export function resultHeading(options: SummaryOptions, theme: PresentationTheme,
 
 export function resultNoteHint(notes: readonly ResultNote[] | undefined, theme: PresentationTheme): string {
   if (!notes?.length) return "";
-  return theme.fg("muted", ` · ${notes.length} ${notes.length === 1 ? "note" : "notes"} below`);
+  return theme.fg("muted", t(notes.length === 1 ? " · {count} note below" : " · {count} notes below", { count: notes.length }));
 }
 
 export function resultNoteLabel(note: ResultNote): string {
@@ -47,12 +47,12 @@ export function resultNoteLabel(note: ResultNote): string {
 
 export function resultNoteLines(notes: readonly ResultNote[] | undefined, theme: PresentationTheme): string[] {
   if (!notes?.length) return [];
-  const lines = ["", theme.fg("muted", "Result notes") + theme.fg("dim", " · preview only")];
+  const lines = ["", theme.fg("muted", t("Result notes")) + theme.fg("dim", t(" · preview only"))];
   for (const note of notes) {
     lines.push("", theme.fg("accent", theme.bold(resultNoteLabel(note))));
     if (note.text) {
       for (const line of sanitizeTerminalText(note.text).split("\n")) lines.push(line ? theme.fg("text", line) : "");
-    } else lines.push(theme.fg("warning", "Note unavailable for this run."));
+    } else lines.push(theme.fg("warning", t("Note unavailable for this run.")));
   }
   return lines;
 }

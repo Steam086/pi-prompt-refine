@@ -5,6 +5,7 @@ import { bindingLabels } from "./shortcut-bindings.js";
 import { createRefineApplication } from "./app/runtime.js";
 import { createSlashAdapter } from "./adapters/slash.js";
 import { createSessionEventsBridge } from "./adapters/session-events.js";
+import { t } from "./i18n/index.js";
 
 export { modelPickerItems } from "./app/model-selection.js";
 
@@ -18,7 +19,7 @@ export default async function promptRefineExtension(pi: ExtensionAPI): Promise<v
     });
   }
   pi.registerCommand("refine", {
-    description: "Prompt Refine: rewrite a draft, review results, or open settings",
+    description: t("Prompt Refine: rewrite a draft, review results, or open settings"),
     getArgumentCompletions: app.getArgumentCompletions,
     handler: app.command,
   });
@@ -26,7 +27,7 @@ export default async function promptRefineExtension(pi: ExtensionAPI): Promise<v
   const slash = createSlashAdapter(app.api);
   const collisionNotice = "The /refine-api command is unavailable or registered more than once. Resolve the conflicting extension; no Refine API operation was executed.";
   pi.registerCommand("refine-api", {
-    description: "Refine application: status, tasks, runs, drafts, models, optimizer, optimize",
+    description: t("Refine application: status, tasks, runs, drafts, models, optimizer, optimize"),
     handler: async (args, ctx) => {
       if (!apiCommandAvailable) { ctx.ui.notify(collisionNotice, "warning"); return; }
       await slash(args, ctx);

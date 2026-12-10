@@ -8,6 +8,7 @@ import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from 
 import { selectionWindow } from "../selection-window.js";
 import { bindingActions, bindingLabels, piBindingOwner, shortcutBindingProblem } from "../shortcut-bindings.js";
 import { DelayedProgress } from "./delayed-progress.js";
+import { t } from "../i18n/index.js";
 
 export interface ShortcutSettings {
   active: Readonly<ShortcutConfig>;
@@ -18,16 +19,16 @@ export interface ShortcutSettings {
 type ShortcutMode = { kind: "browse" | "discard" } | { kind: "record"; candidate?: KeyId };
 
 const compactLabels: Record<ShortcutAction, string> = {
-  optimize: "Refine", view: "View result", dismiss: "Cancel run",
-  selectModel: "Choose model", cycleModel: "Cycle model", restore: "Restore draft",
+  optimize: t("Refine"), view: t("View result"), dismiss: t("Cancel run"),
+  selectModel: t("Choose model"), cycleModel: t("Cycle model"), restore: t("Restore draft"),
 };
 const details: Record<ShortcutAction, string> = {
-  optimize: "Open Refine from the Pi editor.", view: "Review the current result.",
-  dismiss: "Cancel the current rewrite without changing the editor.",
-  selectModel: "Choose the default optimizer model.", cycleModel: "Cycle through task models and favorites.",
-  restore: "Restore the draft from before acceptance.",
+  optimize: t("Open Refine from the Pi editor."), view: t("Review the current result."),
+  dismiss: t("Cancel the current rewrite without changing the editor."),
+  selectModel: t("Choose the default optimizer model."), cycleModel: t("Cycle through task models and favorites."),
+  restore: t("Restore the draft from before acceptance."),
 };
-const keyLabel = (key: KeyId | null) => key === null ? "Disabled" : formatBindingKey(key);
+const keyLabel = (key: KeyId | null) => key === null ? t("Disabled") : formatBindingKey(key);
 
 export class ShortcutPage {
   private draft: Readonly<ShortcutConfig>;
@@ -58,8 +59,8 @@ export class ShortcutPage {
     this.savedBeforeWrite = undefined;
     if (this.disposed) return;
     const pending = this.dirty(this.settings.active);
-    this.notice = ok ? { text: pending ? "Saved. Run /reload to apply." : "Saved." }
-      : { text: "Not saved. Check prompt-refine.json and retry.", error: true };
+    this.notice = ok ? { text: pending ? t("Saved. Run /reload to apply.") : t("Saved.") }
+      : { text: t("Not saved. Check prompt-refine.json and retry."), error: true };
     this.redraw();
   }
 
@@ -84,8 +85,7 @@ export class ShortcutPage {
         this.draft = { ...this.draft, [action]: this.mode.candidate };
         this.mode = { kind: "browse" };
       } else {
-        const problem = data === "\t" ? "Tab is reserved by Pi. Ctrl+I can send the same input."
-          : key ? shortcutBindingProblem(this.draft, action, key, this.keys) : "Unrecognized key.";
+        const problem = data === "\t" ? t("Tab is reserved by Pi. Ctrl+I can send the same input.") : key ? shortcutBindingProblem(this.draft, action, key, this.keys) : t("Unrecognized key.");
         this.mode.candidate = problem ? undefined : key;
         this.notice = problem ? { text: problem, error: true } : undefined;
       }
@@ -115,29 +115,29 @@ export class ShortcutPage {
     const activeKey = active[action];
     const width = layout.innerWidth;
     const border = (line: string) => theme.fg("borderMuted", line);
-    if (this.mode.kind === "discard") return panelConfirmation(layout, theme.fg("text", theme.bold("Discard unsaved shortcuts?")),
+    if (this.mode.kind === "discard") return panelConfirmation(layout, theme.fg("text", theme.bold(t("Discard unsaved shortcuts?"))),
       discardKeyHints(width, theme), [], border);
 
     const recording = this.mode.kind === "record" ? this.mode : undefined;
     const dirty = this.dirty(saved);
     const pending = bindingActions.some(entry => saved[entry] !== active[entry]);
     const owner = activeKey && !recording && !dirty && !pending ? piBindingOwner(this.keys, activeKey) : undefined;
-    const notice = this.saveProgress.visible ? { text: "Saving…" } : this.notice ?? (recording
-      ? { text: recording.candidate ? `Received ${formatBindingKey(recording.candidate)}. Press Enter to use it.` : "Press a new key combination." }
-      : dirty ? { text: "Unsaved shortcut change." }
-      : pending ? { text: "Saved. Run /reload to apply." }
-      : owner ? { text: `Also bound to Pi: ${owner}. Check /hotkeys.`, error: true }
+    const notice = this.saveProgress.visible ? { text: t("Saving…") } : this.notice ?? (recording
+      ? { text: recording.candidate ? t("Received {key}. Press Enter to use it.", { key: formatBindingKey(recording.candidate) }) : t("Press a new key combination.") }
+      : dirty ? { text: t("Unsaved shortcut change.") }
+      : pending ? { text: t("Saved. Run /reload to apply.") }
+      : owner ? { text: t("Also bound to Pi: {owner}. Check /hotkeys.", { owner }), error: true }
       : { text: details[action] });
     const hints: KeyHint[] = recording
-      ? [["Esc", "Cancel"], ...(recording.candidate ? [["Enter", "Use key"] as const] : [])]
-      : [["Esc", "Back"], ...(dirty ? [["Ctrl+S", "Save"] as const] : []), ["Enter", "Change"], ["↑↓", "Move"],
+      ? [["Esc", t("Cancel")], ...(recording.candidate ? [["Enter", t("Use key")] as const] : [])]
+      : [["Esc", t("Back")], ...(dirty ? [["Ctrl+S", t("Save")] as const] : []), ["Enter", t("Change")], ["↑↓", t("Move")],
         ...(this.draft[action] !== null ? [["d", "Disable"] as const] : []),
         ...(this.draft[action] !== DEFAULT_SHORTCUTS[action] ? [["r", "Default"] as const] : [])];
     const narrow = width < 32;
     const compact = hints.map(([key, label]): KeyHint => [key === "Ctrl+S" ? "^S" : key === "Enter" ? "↵" : key,
       key === "↑↓" || (width < 24 && (key === "Esc" || key === "Enter")) || width < 15 ? "" : label]);
     const footer = fittingKeyHints(narrow ? compact : hints, width, theme, narrow ? " " : " · ");
-    const chrome = panelHeader(layout, [theme.fg("text", theme.bold("Keyboard shortcuts"))],
+    const chrome = panelHeader(layout, [theme.fg("text", theme.bold(t("Keyboard shortcuts")))],
       workspaceTabs(layout, "Settings", theme), footer);
 
     const clip = (line: string, room: number) => stripVTControlCharacters(truncateToWidth(line, room, room > 2 ? "…" : ""));
@@ -146,7 +146,7 @@ export class ShortcutPage {
     const valueRoom = width - nameWidth - 4;
     const feedback = wrapTextWithAnsi(sanitizeTerminalText(notice.text), width).map(line => theme.fg(notice.error ? "warning" : "muted", line));
     if (saved[action] !== activeKey && !recording && !this.saveProgress.visible) {
-      feedback.push(...wrapTextWithAnsi(sanitizeTerminalText(`Current until /reload: ${keyLabel(activeKey)}`), width)
+      feedback.push(...wrapTextWithAnsi(sanitizeTerminalText(t("Current until /reload: {key}", { key: keyLabel(activeKey) })), width)
         .map(line => theme.fg("muted", line)));
     }
     const { bodyHeight } = chrome.layout;

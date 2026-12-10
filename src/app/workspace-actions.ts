@@ -1,4 +1,5 @@
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
+import { t } from "../i18n/index.js";
 import { type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ConfigReader, OptimizationPromptConfig } from "../config.js";
 import { REFINE_SYSTEM_PROMPT } from "../context.js";
@@ -66,7 +67,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
       setCompletionContext(ctx);
       const thinking = effectiveThinkingLevel(check.model, readConfig().thinkingLevel, ctx.thinkingLevel);
       const result = operations.start(id, modelRef(check.model), thinking);
-      if (result.kind !== "started") notify(ctx, `Request not started (${result.kind}); existing work kept.`, "info");
+      if (result.kind !== "started") notify(ctx, t("Request not started ({kind}); existing work kept.", { kind: result.kind }), "info");
     };
     const currentSession = () => !isClosed() && ctx.sessionManager.getSessionId() === sessionId && controller.getSessionId() === sessionId;
     return {
@@ -85,7 +86,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
           return {
             selected: [...next.selected], temporaryInstruction: next.temporaryInstruction, nextRun: true,
             save: (selected, temporaryInstruction) => {
-              if (!currentSession()) return "Session changed; no selection applied.";
+              if (!currentSession()) return t("Session changed; no selection applied.");
               const result = controller.updateNextRunPreferences(source.id, version, selected, temporaryInstruction);
               if (typeof result === "string") return result;
               version = result;
@@ -99,9 +100,8 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         if (submitted) {
           return { selected, temporaryInstruction: revision || edit ? undefined : source.input.temporaryInstruction, audit: {
             scope: revision ? "Revision" : original ? "Original" : undefined,
-            unavailable: edit ? "No model request for this edit"
-              : source.input.contextUnavailable || (revision && source.input.revisionPreferences === undefined)
-                ? "Preference snapshot not recorded" : undefined,
+            unavailable: edit ? t("No model request for this edit") : source.input.contextUnavailable || (revision && source.input.revisionPreferences === undefined)
+                ? t("Preference snapshot not recorded") : undefined,
           } };
         }
         if (!original || source.status !== "unsent" || source.input.contextUnavailable) return { selected };
@@ -124,7 +124,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         const text = source?.input.draft ?? "";
         const created = inPlace ? undefined : operations.create(text);
         if (!inPlace && created?.kind !== "captured") {
-          notify(ctx, `Could not create draft (${created?.kind}); existing work kept.`, "warning");
+          notify(ctx, t("Could not create draft ({kind}); existing work kept.", { kind: created?.kind ?? "" }), "warning");
           return undefined;
         }
         const targetId = inPlace ? source.id : (created as Extract<TriggerResult, { kind: "captured" }>).recordId;
@@ -135,9 +135,9 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         return {
           text,
           save: (value) => {
-            if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId || controller.getSessionId() !== sessionId) return "Session changed; draft not saved.";
-            if (value.length > readConfig().maxDraftChars) return `The draft exceeds ${readConfig().maxDraftChars} characters.`;
-            return operations.update(targetId, targetVersion, value) ? undefined : "The draft or conversation context changed; cancel and reopen to edit a new copy.";
+            if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId || controller.getSessionId() !== sessionId) return t("Session changed; draft not saved.");
+            if (value.length > readConfig().maxDraftChars) return t("The draft exceeds {limit} characters.", { limit: readConfig().maxDraftChars });
+            return operations.update(targetId, targetVersion, value) ? undefined : t("The draft or conversation context changed; cancel and reopen to edit a new copy.");
           },
           cancel: () => {
             if (!inPlace && controller.getSessionId() === sessionId) operations.discard(targetId, targetVersion);
@@ -162,7 +162,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         records: () => controller.getTaskDisplayRecords(),
         editorDraft,
         elapsedSeconds: (id) => controller.getRunElapsed(id),
-        launchModel: () => controller.getModel() ? displayModel(controller.getModel()!) : "No model",
+        launchModel: () => controller.getModel() ? displayModel(controller.getModel()!) : t("No model"),
         showOptimizerQuota,
         appliedId: () => controller.getAppliedRecordId(),
         activate: (id) => {
@@ -176,7 +176,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         chooseModel: (id) => openModelPicker(id),
         accept: (id) => {
           if (controller.applyResult(id)) finish({ action: "accept", generation: controller.getGeneration(), token: controller.getCandidateToken() });
-          else notify(ctx, "Select an available result to accept.", "warning");
+          else notify(ctx, t("Select an available result to accept."), "warning");
         },
       },
       context: settings.contextSettings,
@@ -188,13 +188,10 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         const thinkingEnabled = !!model && getSupportedThinkingLevels(model).length > 1;
         return {
           model: ref ? displayModel(ref) : "Not configured",
-          thinking: !model ? "Unavailable" : !thinkingEnabled ? "Fixed"
-            : effectiveThinkingLevel(model, thinkingLevel, ctx.thinkingLevel),
-          thinkingDetail: !model ? "To change thinking, select an available model first."
-            : !thinkingEnabled ? "Thinking is fixed for this model."
-            : `${thinkingSource(thinkingLevel, ctx.thinkingLevel)}. Changes save immediately.`,
+          thinking: !model ? t("Unavailable") : !thinkingEnabled ? t("Fixed") : effectiveThinkingLevel(model, thinkingLevel, ctx.thinkingLevel),
+          thinkingDetail: !model ? t("To change thinking, select an available model first.") : !thinkingEnabled ? t("Thinking is fixed for this model.") : `${thinkingSource(thinkingLevel, ctx.thinkingLevel)}. Changes save immediately.`,
           thinkingEnabled,
-          prompt: activeOptimizationPrompt ?? (activeOptimizationPrompt === null || !systemPrompt ? "Built-in" : "Custom (legacy)"),
+          prompt: activeOptimizationPrompt ?? (activeOptimizationPrompt === null || !systemPrompt ? t("Built-in") : t("Custom (legacy)")),
         };
       },
       chooseModel: () => openModelPicker(undefined, "settings"),
@@ -203,20 +200,19 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         const generation = controller.getGeneration();
         const { systemPrompt, optimizationPrompts, activeOptimizationPrompt } = readConfig();
         const snapshot = { systemPrompt, optimizationPrompts, activeOptimizationPrompt };
-        const stale = { message: "Not persisted · Context or policy changed. Reopen to edit.", persisted: false };
+        const stale = { message: t("Not persisted · Context or policy changed. Reopen to edit."), persisted: false };
         const isCurrent = () => currentSession() && controller.getGeneration() === generation;
         const update = async (change: OptimizationPromptChange) => {
           if (!isCurrent()) return stale;
           switch (await settings.updateOptimizationPrompt(snapshot, change)) {
             case "stale": return stale;
-            case "invalid": return { message: "Not persisted · Invalid optimization prompt.", persisted: false };
-            case "unchanged": return { message: "No optimization prompt changes.", persisted: true };
+            case "invalid": return { message: t("Not persisted · Invalid optimization prompt."), persisted: false };
+            case "unchanged": return { message: t("No optimization prompt changes."), persisted: true };
             case "saved": return {
-              message: change.kind === "select" ? "Optimization prompt selected · Applies next round"
-                : "Optimization prompt saved",
+              message: change.kind === "select" ? t("Optimization prompt selected · Applies next round") : "Optimization prompt saved",
               persisted: true,
             };
-            case "memory-only": return { message: "Not persisted · Prompt settings updated in this process only", persisted: false };
+            case "memory-only": return { message: t("Not persisted · Prompt settings updated in this process only"), persisted: false };
           }
         };
         return {
@@ -225,10 +221,10 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
             if (!isCurrent()) return stale;
             switch (await settings.saveSystemPrompt(systemPrompt, text)) {
               case "stale": return stale;
-              case "empty": return { message: "Not persisted · Prompt cannot be empty.", persisted: false };
+              case "empty": return { message: t("Not persisted · Prompt cannot be empty."), persisted: false };
               case "unchanged": return { message: "No optimization prompt changes.", persisted: true };
-              case "saved": return { message: "Optimization prompt saved · Applies next round", persisted: true };
-              case "memory-only": return { message: "Not persisted · Policy applied in this process only", persisted: false };
+              case "saved": return { message: t("Optimization prompt saved · Applies next round"), persisted: true };
+              case "memory-only": return { message: t("Not persisted · Policy applied in this process only"), persisted: false };
             }
           },
           library: {
@@ -239,22 +235,21 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         };
       },
       cycleThinking: async () => {
-        if (!currentSession()) return { message: "Session changed; settings not saved.", persisted: false };
+        if (!currentSession()) return { message: t("Session changed; settings not saved."), persisted: false };
         const ref = controller.getModel();
         const model = registeredModels(ctx).find((candidate) => ref && sameModel(candidate, ref));
-        if (!model) return { message: "Choose an available model first.", persisted: false };
+        if (!model) return { message: t("Choose an available model first."), persisted: false };
         const levels = getSupportedThinkingLevels(model);
-        if (levels.length <= 1) return { message: "Thinking level is fixed for this model.", persisted: false };
+        if (levels.length <= 1) return { message: t("Thinking level is fixed for this model."), persisted: false };
         const current = effectiveThinkingLevel(model, readConfig().thinkingLevel, ctx.thinkingLevel);
         const next = levels[(levels.indexOf(current) + 1) % levels.length]!;
         const persisted = await saveOptimizer(ref!, next);
-        return { message: persisted ? "Thinking level saved" : "Not persisted · Thinking applied in this process only", persisted };
+        return { message: persisted ? t("Thinking level saved") : t("Not persisted · Thinking applied in this process only"), persisted };
       },
       saveContext: async (selected) => {
         if (!currentSession()) return { message: "Session changed; settings not saved.", persisted: false };
         const persisted = await settings.saveContext(selected);
-        return { message: persisted ? "Settings saved · Context applies to next round; limits apply to new work"
-          : "Not persisted · Settings applied in this process only", persisted };
+        return { message: persisted ? t("Settings saved · Context applies to next round; limits apply to new work") : t("Not persisted · Settings applied in this process only"), persisted };
       },
       revisionDrafts,
       revision: (id) => {
@@ -269,11 +264,11 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
           label: `#${controller.getCandidate()!.recordId ?? "?"} · ${displayModel(controller.getCandidate()!.model)}`,
           validateSelection: () => {
             if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return "Session changed; no selection applied.";
-            if (!controller.isCandidateCurrent(token)) return "The result changed. Reopen Revise for the current result.";
+            if (!controller.isCandidateCurrent(token)) return t("The result changed. Reopen Revise for the current result.");
             return undefined;
           },
           submit: (text, selected, resultNotes) => {
-            if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return "Session changed; no request sent.";
+            if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return t("Session changed; no request sent.");
             const result = reviseCandidate(ctx, token, text, selected, resultNotes);
             if (typeof result === "string") return result;
             onRevisionRun?.(result);
@@ -286,7 +281,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
         const check = checkOptimization(ctx, text);
         if ("error" in check) return check.error;
         const result = triggerOptimize(ctx, true, text, true, controller.hasWorkspaceContent() ? "capture" : "run");
-        return result && ["started", "captured", "duplicate", "ready"].includes(result.kind) ? undefined : "Could not add input; existing work kept.";
+        return result && ["started", "captured", "duplicate", "ready"].includes(result.kind) ? undefined : t("Could not add input; existing work kept.");
       },
     };
   };

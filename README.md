@@ -69,6 +69,9 @@ Pick any available rewrite model and keep your main agent's model. Press `m` in 
 - **Privacy.** The rewrite provider receives your draft, submitted editing instructions, and enabled context. By default, that includes selected recent messages. [See what is sent and how to limit it.](docs/tui-guide.md#what-the-rewrite-provider-receives)
 - **Local history.** By default, Refine saves submitted drafts, results, and editing instructions alongside your Pi session file when one exists. [Manage or clear saved history.](docs/tui-guide.md#local-history-and-cleanup)
 
+## Language
+
+Refine's interface defaults to English, so existing setups behave exactly as before. Add `"locale": "zh-CN"` to `prompt-refine.json` and reload Pi to read the interface in Simplified Chinese. Any string the catalog does not translate falls back to English, and prompts sent to the optimizer keep your own language. The catalog is `src/i18n/zh-CN.ts`.
 ## Documentation
 
 - [TUI guide](docs/tui-guide.md)

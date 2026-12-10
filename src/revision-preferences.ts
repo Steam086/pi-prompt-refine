@@ -1,3 +1,4 @@
+import { t } from "./i18n/index.js";
 export type PreferenceScope = "project" | "global";
 export interface PreferenceMetadata {
   description: string;
@@ -55,7 +56,7 @@ export function preferenceGroup(entry: Pick<RevisionPreference, "metadata">): st
   switch (entry.metadata?.kind) {
     case "rewrite": return "Prompt rewriting";
     case "result": return "Result notes";
-    default: return "Unclassified";
+    default: return t("Unclassified");
   }
 }
 export function preferenceGroupOrder(entry: RevisionPreference): number {
@@ -100,7 +101,7 @@ export function preferenceSelectionLabel(entry: SelectedPreference): string {
     case "project-default": return "Project default";
     case "global-default": return "Global default";
     case "session-override": return "Session override";
-    default: return "Manually selected";
+    default: return t("Manually selected");
   }
 }
 
@@ -157,10 +158,9 @@ export function uniquePreferences(selected: readonly SelectedPreference[]): Sele
 export function composeRevision(selected: readonly SelectedPreference[], freeText: string): string {
   const entries = uniquePreferences(selected);
   const blocks = entries.map((entry) => {
-    const purpose = !entry.metadata ? "Saved editing requirements"
-      : entry.metadata.kind === "result" ? "Result note instructions" : "Prompt rewriting instructions";
+    const purpose = !entry.metadata ? t("Saved editing requirements") : entry.metadata.kind === "result" ? "Result note instructions" : "Prompt rewriting instructions";
     const adoption = entry.selectionSource === "project-default" || entry.selectionSource === "global-default"
-      ? preferenceSelectionLabel(entry).toLowerCase() : "manually selected";
+      ? preferenceSelectionLabel(entry).toLowerCase() : t("manually selected");
     return `${purpose} (${adoption}):\n${entry.body}`;
   });
   if (freeText.trim()) blocks.push(entries.length ? `Current user instructions:\n${freeText}` : freeText);
@@ -173,10 +173,10 @@ function metadataIssue(value: unknown, legacy: boolean): PreferenceValidationIss
   if (!value || typeof value !== "object" || Array.isArray(value)) return typeIssue("Metadata must be a JSON object.");
   const data = value as Record<string, unknown>;
   if (typeof data.description !== "string" || !data.description.trim() || data.description.length > 2000) {
-    return { field: "description", message: "Description must contain 1–2000 characters." };
+    return { field: "description", message: t("Description must contain 1–2000 characters.") };
   }
   if (data.kind !== "rewrite" && data.kind !== "result" && !(legacy && data.kind === "task")) {
-    return typeIssue("Preference type must be rewrite or result.");
+    return typeIssue(t("Preference type must be rewrite or result."));
   }
   if (data.activation !== "manual" && !(legacy && data.activation === "auto")) return typeIssue("Preferences must be selected manually.");
   if (legacy) {

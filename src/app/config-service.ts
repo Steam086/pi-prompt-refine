@@ -2,6 +2,7 @@ import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { modelKey, validOptimizationPromptName, type ConfigReader, type ContextSettings, type ModelRef,
   type OptimizationPromptConfig, type OptimizationPromptPreset, type RefineConfig, type ShortcutConfig } from "../config.js";
 import { immutable } from "../immutable.js";
+import { setLocale } from "../i18n/index.js";
 import type { OptimizerDto } from "./api.js";
 
 export type OptimizationPromptChange =
@@ -15,6 +16,8 @@ export function createConfigService(initial: RefineConfig, deps: {
   unsaved(reason: "blocked" | "failed"): void;
 }) {
   let config: ReturnType<ConfigReader> = immutable(structuredClone(initial));
+  // Copy follows the saved config, so a language switch needs no restart of the extension host.
+  setLocale(initial.locale);
   let version = 1;
   const initialPersistence = deps.write ? "persisted" : "blocked";
   let optimizerSave: { pending: number; persistence: OptimizerDto["persistence"] } = { pending: 0, persistence: initialPersistence };
@@ -57,6 +60,7 @@ export function createConfigService(initial: RefineConfig, deps: {
 
   function apply(next: ReturnType<ConfigReader>) {
     config = immutable(next);
+    setLocale(next.locale);
     return persist(config);
   }
 
@@ -65,13 +69,13 @@ export function createConfigService(initial: RefineConfig, deps: {
     read: (): ReturnType<ConfigReader> => config,
     contextSettings(): ContextSettings {
       const { context, projectContext, maxOutputTokens, timeoutMs, maxDraftChars,
-        quickPreviewNotes, workspaceSize, generateSessionTitle, desktopNotifications } = config;
+        quickPreviewNotes, workspaceSize, locale, generateSessionTitle, desktopNotifications } = config;
       return {
         instructions: !projectContext.instructionsEnabled ? "off" : projectContext.instructionsOnFollowUp ? "always" : "first",
         tree: projectContext.tree.enabled, skills: projectContext.skillsEnabled, enabled: projectContext.enabled,
         referencedDirectories: projectContext.referencedDirectories.enabled,
         maxMessages: context.maxMessages, historyMaxChars: context.maxChars, maxOutputTokens, timeoutMs, maxDraftChars,
-        quickPreviewNotes, workspaceSize, generateSessionTitle, desktopNotifications,
+        quickPreviewNotes, workspaceSize, locale, generateSessionTitle, desktopNotifications,
       };
     },
     optimizerState: () => ({ version, persistence: optimizerSave.persistence }),
@@ -134,6 +138,7 @@ export function createConfigService(initial: RefineConfig, deps: {
         maxDraftChars: selected.maxDraftChars ?? config.maxDraftChars,
         quickPreviewNotes: selected.quickPreviewNotes ?? config.quickPreviewNotes,
         workspaceSize: selected.workspaceSize ?? config.workspaceSize,
+        locale: selected.locale ?? config.locale,
         generateSessionTitle: selected.generateSessionTitle ?? config.generateSessionTitle,
         desktopNotifications: selected.desktopNotifications ?? config.desktopNotifications,
       });

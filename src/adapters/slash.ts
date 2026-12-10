@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { t } from "../i18n/index.js";
 import { Text, matchesKey } from "@earendil-works/pi-tui";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { ApplicationApi, Mutation, MutationMeta, Query, Reply } from "../app/api.js";
@@ -86,7 +87,7 @@ export function createSlashAdapter(api: ApplicationApi) {
   const retryScopes = new Map<string, MutationMeta>();
   return async (source: string, ctx: ExtensionContext): Promise<void> => {
     const command = parseSlash(source);
-    if (!command) { ctx.ui.notify("Invalid /refine-api command; see docs/usage.md. No changes made.", "warning"); return; }
+    if (!command) { ctx.ui.notify(t("Invalid /refine-api command; see docs/usage.md. No changes made."), "warning"); return; }
     const hello = api.hello("native-slash");
     let result: Reply<unknown> = hello;
     let operationId: string | undefined;
@@ -107,7 +108,7 @@ export function createSlashAdapter(api: ApplicationApi) {
     }
     if (ctx.mode !== "tui") {
       // Native slash has no browser-client identity; never broadcast full result bodies.
-      const detail = result.kind === "ok" ? "Query the Refine application for full results." : result.code;
+      const detail = result.kind === "ok" ? t("Query the Refine application for full results.") : result.code;
       ctx.ui.notify(`Refine ${result.kind}${operationId ? ` · operation ${operationId}` : ""}. ${detail}`,
         result.kind === "ok" ? "info" : "warning");
       return;
@@ -133,10 +134,10 @@ export function createSlashAdapter(api: ApplicationApi) {
         render(width) {
           const layout = workspaceLayout(width, tui.terminal.rows);
           const lines = text.render(layout.innerWidth);
-          const title = theme.fg("text", theme.bold("Refine API"));
+          const title = theme.fg("text", theme.bold(t("Refine API")));
           const warning = result.kind === "ok" ? "" : theme.fg("warning", result.code);
           const chrome = panelHeader(layout, [layout.headerHeight === 1 && warning ? warning : title, warning],
-            [], fittingKeyHints([["Esc", "Back"], ["↑↓", "Scroll"]], layout.innerWidth, theme));
+            [], fittingKeyHints([["Esc", t("Back")], ["↑↓", t("Scroll")]], layout.innerWidth, theme));
           page = chrome.layout.bodyHeight;
           count = lines.length;
           offset = Math.max(0, Math.min(offset, count - page));

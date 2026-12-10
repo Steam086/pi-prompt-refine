@@ -12,6 +12,7 @@ import { DelayedProgress } from "./ui/delayed-progress.js";
 import { PreferenceDefaultsView } from "./ui/preference-defaults-view.js";
 import { PreferenceClicks, preferenceHeading, preferencePanes, preferenceTabWidth } from "./ui/preference-navigation.js";
 import { preferenceListGrouping, preferenceRankingWarning, rankPreferenceChoices, recordPreferenceSelection } from "./ui/preference-list.js";
+import { t } from "./i18n/index.js";
 import { preferenceGroup, RESULT_NOTE_HINT, composeRevision, preferenceContentKey, preferenceKey, preferenceSelectionLabel,
   preferenceValidationIssue, searchPreferences, selectPreference, PREFERENCE_SELECTION_LIMIT,
   type PreferenceLibrary, type PreferenceMetadata, type PreferenceRepository, type PreferenceScope, type PreferenceValue, type RevisionPreference, type SelectedPreference } from "./revision-preferences.js";
@@ -55,15 +56,15 @@ const ACTIONS = [
 const KINDS = ["rewrite", "result"] as const;
 const SCOPES = ["project", "global"] as const;
 const TYPE_LABELS = KINDS.map((kind) => preferenceGroup({ metadata: { kind, description: "", activation: "manual" } }));
-const SHORT_TYPES = ["Rewrite", "Result"];
+const SHORT_TYPES = [t("Rewrite"), t("Result")];
 const TYPE_HELP = {
-  rewrite: "Guides how Refine rewrites the prompt.",
+  rewrite: t("Guides how Refine rewrites the prompt."),
   result: RESULT_NOTE_HINT,
 };
 const textEditBindings = ["cursorLineStart", "cursorLineEnd", "deleteToLineStart", "deleteToLineEnd",
   "deleteCharBackward", "deleteCharForward", "yank"] as const;
 const isTextField = (field: FormField): field is TextField => field === "name" || field === "instruction" || field === "description";
-const scopeLabel = (scope: PreferenceScope) => scope === "project" ? "Project" : "Global";
+const scopeLabel = (scope: PreferenceScope) => scope === "project" ? t("Project") : t("Global");
 
 function moveFormFocus(form: Form, step: number): void {
   const fields: readonly FormField[] = form.kind === "new" ? FORM_FIELDS : FORM_FIELDS.filter((field) => field !== "scope");
@@ -231,7 +232,7 @@ export class PreferencePanel {
       if (this.loading) { this.loading = false; this.redraw(); }
     }
   }
-  private error(error: unknown): string { return error instanceof Error ? error.message : "Could not access preference library."; }
+  private error(error: unknown): string { return error instanceof Error ? error.message : t("Could not access preference library."); }
   private setLibrary(library: PreferenceLibrary): void {
     this.library = library;
     if (this.actions.session) this.setSelection(this.actions.session.read(library));
@@ -267,13 +268,13 @@ export class PreferencePanel {
     if (!entry) return;
     const index = this.selected.findIndex((item) => preferenceKey(item) === preferenceKey(entry));
     if (index < 0 && (!this.source(entry) || this.library.errors[entry.scope])) {
-      this.setNotice("Library entry unavailable or deleted; no selection applied.", "warning");
+      this.setNotice(t("Library entry unavailable or deleted; no selection applied."), "warning");
     } else if (index < 0 && this.selected.some((item) => preferenceContentKey(item) === preferenceContentKey(entry))) {
-      this.setNotice("Same requirements already selected. Use Selected only (s) to inspect or remove them.", "warning");
+      this.setNotice(t("Same requirements already selected. Use Selected only (s) to inspect or remove them."), "warning");
     } else if (this.actions.session) {
       if (this.changeSessionSelection({ kind: "set", key: preferenceKey(entry), enabled: index < 0 }) && index < 0) this.recordSelection(entry);
     } else if (index >= 0) this.updateSelection(this.selected.filter((_, i) => i !== index));
-    else if (this.selected.length >= PREFERENCE_SELECTION_LIMIT) this.setNotice(`Select at most ${PREFERENCE_SELECTION_LIMIT} preferences for one ${this.choosingRefinement ? "refinement" : "revision"}.`, "warning");
+    else if (this.selected.length >= PREFERENCE_SELECTION_LIMIT) this.setNotice(t("Select at most {limit} preferences for one {kind}.", { limit: PREFERENCE_SELECTION_LIMIT, kind: this.choosingRefinement ? t("refinement") : t("revision") }), "warning");
     else if (this.updateSelection([...this.selected, selectPreference(entry)])) this.recordSelection(entry);
   }
   private recordSelection(entry: RevisionPreference): void {
@@ -303,8 +304,8 @@ export class PreferencePanel {
     const changed = local && source && (source.version !== local.version || source.body !== local.sourceBody || source.name !== local.name ||
       JSON.stringify(source.metadata) !== JSON.stringify(local.metadata));
     const unavailable = !!this.library.errors[entry.scope];
-    const status = local ? [local.body !== local.sourceBody ? "Edited for this revision" : "Saved snapshot",
-      unavailable ? "Library unavailable" : !source ? "Source deleted" : changed ? "Library changed; snapshot kept" : ""].filter(Boolean).join(" · ") : "Library entry";
+    const status = local ? [local.body !== local.sourceBody ? t("Edited for this revision") : t("Saved snapshot"),
+      unavailable ? t("Library unavailable") : !source ? t("Source deleted") : changed ? t("Library changed; snapshot kept") : ""].filter(Boolean).join(" · ") : t("Library entry");
     const gap = { text: "", color: "text" } as const;
     const details = (value: RevisionPreference, state: PreferenceDocument): PreferenceDocument => {
       const adoption = value === local && local.selectionSource ? preferenceSelectionLabel(local).toLowerCase() : "manual";
@@ -319,16 +320,16 @@ export class PreferencePanel {
         ...metadata.filter(Boolean).map((text) => ({ text, color: "muted" as const })),
         ...state,
         ...(description.length ? [gap, ...description.map((text) => ({ text, color: "muted" as const }))] : []),
-        ...(value.body ? [gap, { text: "Instructions", color: "muted" as const, heading: true }, { text: value.body, color: "text" as const }] : []),
+        ...(value.body ? [gap, { text: t("Instructions"), color: "muted" as const, heading: true }, { text: value.body, color: "text" as const }] : []),
       ];
     };
     let document: PreferenceDocument;
     if (this.actions.session) {
       const override = this.actions.session.override(preferenceKey(entry));
-      document = details(entry, [{ text: override === undefined ? "Inherits defaults" : `Override · ${override ? "On" : "Off"}`, color: "muted" },
-        ...(!source || unavailable ? [{ text: unavailable ? "Library unavailable" : "Deleted source", color: "warning" as const }] : [])]);
+      document = details(entry, [{ text: override === undefined ? t("Inherits defaults") : t("Override · {state}", { state: override ? "On": t("Off") }), color: "muted" },
+        ...(!source || unavailable ? [{ text: unavailable ? t("Library unavailable") : t("Deleted source"), color: "warning" as const }] : [])]);
     } else if (this.selectedOnly && local) {
-      document = [{ text: "Selected snapshot", color: "text", heading: true }, ...details(local, [
+      document = [{ text: t("Selected snapshot"), color: "text", heading: true }, ...details(local, [
         { text: status, color: unavailable || !source || changed ? "warning" : "muted" },
         ...(!compact || local.selectionSource ? [{ text: preferenceSelectionLabel(local), color: "muted" as const }] : []),
       ])];
@@ -336,8 +337,8 @@ export class PreferencePanel {
         { text: "", color: "text" }, { text: "Current library entry", color: "text", heading: true }, ...details(source, []));
     } else {
       const differentSnapshot = local && (changed || local.body !== entry.body);
-      document = details(entry, differentSnapshot ? [{ text: "Current library version · not the selected snapshot", color: "warning" }]
-        : compact && source && !unavailable ? [] : [{ text: unavailable ? "Library unavailable" : source ? "Library entry" : "Deleted source",
+      document = details(entry, differentSnapshot ? [{ text: t("Current library version · not the selected snapshot"), color: "warning" }]
+        : compact && source && !unavailable ? [] : [{ text: unavailable ? t("Library unavailable") : source ? t("Library entry") : t("Deleted source"),
           color: unavailable || !source ? "warning" : "muted" }]);
       if (local && (!compact || differentSnapshot || !source || unavailable)) document.push({ text: "", color: "text" }, { text: "Selected snapshot", color: "text", heading: true },
         { text: status, color: unavailable || !source || changed ? "warning" : "muted" },
@@ -346,7 +347,7 @@ export class PreferencePanel {
           { text: preferenceGroup(local), color: "muted" as const },
           { text: local.metadata.description, color: "muted" as const },
         ] : [{ text: `${local.metadata.kind} · ${preferenceSelectionLabel(local)} · ${local.metadata.description}`, color: "muted" as const }] : []),
-        gap, { text: "Instructions", color: "muted", heading: true }, { text: local.body, color: "text" });
+        gap, { text: t("Instructions"), color: "muted", heading: true }, { text: local.body, color: "text" });
     }
     this.descriptionCache = { entry, version: this.contentVersion, compact, document };
     return document;
@@ -367,15 +368,15 @@ export class PreferencePanel {
   private read(title: string, document: PreferenceDocument): void { this.page = { kind: "read", title, document, scroll: 0 }; }
   private listHelp(): KeyHelpSection[] {
     const browse: KeyHint[] = [
-      ["Tab / Shift+Tab", "Switch between list and Search"],
+      ["Tab / Shift+Tab", t("Switch between list and Search")],
       ["/", "Search by name, description, or instruction"],
-      ["↑↓ / PgUp / PgDn", "Browse entries"],
-      [this.quick ? "o / Enter" : "Enter", "Read the highlighted entry; leave Search first"],
-      ["Esc", "Go back; leave Search first"],
+      ["↑↓ / PgUp / PgDn", t("Browse entries")],
+      [this.quick ? "o / Enter" : "Enter", t("Read the highlighted entry; leave Search first")],
+      ["Esc", t("Go back; leave Search first")],
     ];
     if (this.purpose !== "audit") browse.push(["s", "Switch between All and Selected only"]);
     const session = this.actions.session;
-    const selection: KeyHint[] = this.selectable ? [["Space", session ? "Toggle the highlighted preference for this session" : "Toggle and save the highlighted selection"],
+    const selection: KeyHint[] = this.selectable ? [["Space", session ? t("Toggle the highlighted preference for this session") : t("Toggle and save the highlighted selection")],
       ["c", "Clear selections"]] : [];
     if (this.selectable && session) selection.push(["r", "Reset the override and follow the effective default"],
       ["", "S marks a session override in Library"]);
@@ -383,8 +384,8 @@ export class PreferencePanel {
     if (this.choosingRefinement || this.purpose === "audit") selection.push(["v", "Review full requirements"]);
     const library: KeyHint[] = [];
     if (this.canOpenDefaults) library.push(["→", "Open Defaults for future drafts"]);
-    if (this.purpose !== "audit") library.push(["n / e / x", "Add, edit, or delete in Library (All)"]);
-    return [{ title: "Browse", hints: browse }, { title: "Selection", hints: selection }, { title: "Library & defaults", hints: library }];
+    if (this.purpose !== "audit") library.push(["n / e / x", t("Add, edit, or delete in Library (All)")]);
+    return [{ title: t("Browse"), hints: browse }, { title: t("Selection"), hints: selection }, { title: t("Library & defaults"), hints: library }];
   }
   private bodyText(form: Form): string {
     const text = form.body.editor.getExpandedText();
@@ -422,19 +423,19 @@ export class PreferencePanel {
     if (action === "new") this.openForm("new");
     else {
       const source = entry && this.source(entry);
-      if (!source) { this.setNotice("Select a saved preference to edit or delete.", "warning"); return; }
+      if (!source) { this.setNotice(t("Select a saved preference to edit or delete."), "warning"); return; }
       if (source.scope === "builtin") {
         if (action === "edit") {
           this.openForm("new", source);
-          this.setNotice("Editing a new copy of this built-in preference.");
-        } else this.setNotice("Built-in preferences cannot be deleted.", "warning");
+          this.setNotice(t("Editing a new copy of this built-in preference."));
+        } else this.setNotice(t("Built-in preferences cannot be deleted."), "warning");
         return;
       }
       if (action === "edit") this.openForm("library", source);
       else this.page = { kind: "delete", entry: structuredClone(source), document: [
         { text: `${source.name.replace(/\n/g, " ")} · ${source.scope === "global" ? "Global" : "Project"}`, color: "muted" },
         { text: source.body.trim(), color: "text" },
-        ...(this.local(source) ? [{ text: "Selected snapshot kept", color: "muted" } as const] : []),
+        ...(this.local(source) ? [{ text: t("Selected snapshot kept"), color: "muted" } as const] : []),
       ] };
     }
   }
@@ -469,15 +470,15 @@ export class PreferencePanel {
         }
         const index = this.entries().findIndex((entry) => preferenceKey(entry) === preferenceKey(saved));
         this.index = Math.max(0, index);
-        const feedback = `Saved; not selected.${reset ? " Filters reset to All." : ""}`;
-        const missing = index < 0 ? " Saved entry no longer in library; could not reveal it." : "";
-        this.setNotice(errors.length ? `Refresh failed after save; not selected.${reset ? " Filters reset to All." : ""} ${errors.join(" · ")}${missing}`
+        const feedback = t("Saved; not selected.{reset}", { reset: reset ? " Filters reset to All.": "" });
+        const missing = index < 0 ? " Saved entry no longer in library; could not reveal it.": "";
+        this.setNotice(errors.length ? t("Refresh failed after save; not selected.{reset} {errors}{missing}", { reset: reset ? " Filters reset to All.": "", errors: errors.join(" · "), missing })
           : feedback + missing,
           errors.length ? "error" : index < 0 ? "warning" : "muted");
       } else {
         await this.reload();
         if (this.disposed) return;
-        this.setNotice("Saved to library; current selection unchanged.");
+        this.setNotice(t("Saved to library; current selection unchanged."));
       }
       this.page = { kind: "list" };
     } catch (error) { if (!this.disposed) this.setNotice(this.error(error), "error"); }
@@ -490,7 +491,7 @@ export class PreferencePanel {
       if (this.disposed) return;
       await this.reload();
       if (this.disposed) return;
-      this.setNotice(this.actions.session ? "Deleted from library; existing prompts unchanged." : "Deleted from library; selected snapshots kept.");
+      this.setNotice(this.actions.session ? t("Deleted from library; existing prompts unchanged.") : t("Deleted from library; selected snapshots kept."));
     } catch (error) { if (!this.disposed) this.setNotice(this.error(error), "error"); }
     finally {
       if (!this.disposed) this.page = { kind: "list" };
@@ -569,7 +570,7 @@ export class PreferencePanel {
       else if (key === "ctrl+s") {
         if (this.updateSelection(this.selected, this.page.input.editor.getExpandedText())) {
           this.page = { kind: "list" };
-          this.setNotice("Temporary requirements saved.");
+          this.setNotice(t("Temporary requirements saved."));
         }
       } else this.page.input.handleInput(data);
       this.redraw();
@@ -577,11 +578,7 @@ export class PreferencePanel {
     }
     if (key === "ctrl+s") {
       if (this.page.kind === "form") { void this.save(this.page.form); return; }
-      this.setNotice(this.purpose === "manage" ? "Library management only; no request sent."
-        : this.purpose === "audit" ? "Read-only snapshot; no request sent."
-        : this.purpose === "session" ? "Session choices are saved on Space; no request sent."
-        : this.purpose === "nextRun" ? "Choices saved on Space for the next run of this original."
-        : this.purpose === "refine" ? "Return to the Unsent original and press Enter to refine." : "Return to Revise to request revision with Ctrl+S.");
+      this.setNotice(this.purpose === "manage" ? t("Library management only; no request sent.") : this.purpose === "audit" ? t("Read-only snapshot; no request sent.") : this.purpose === "session" ? t("Session choices are saved on Space; no request sent.") : this.purpose === "nextRun" ? t("Choices saved on Space for the next run of this original.") : this.purpose === "refine" ? t("Return to the Unsent original and press Enter to refine.") : t("Return to Revise to request revision with Ctrl+S."));
       this.redraw(); return;
     }
     const enter = this.keys.matches(data, "tui.input.submit");
@@ -612,16 +609,16 @@ export class PreferencePanel {
       input.editor.setText(this.freeText);
       this.page = { kind: "temporary", input };
     } else if (key === "v" && (this.choosingRefinement || this.purpose === "audit")) {
-      this.read("Full requirements", [{ text: requirementsDocument(this.selected, this.freeText), color: "text" }]);
+      this.read(t("Full requirements"), [{ text: requirementsDocument(this.selected, this.freeText), color: "text" }]);
     } else if (key === "s" && this.purpose !== "audit") this.toggleView();
     else if (key === "?") this.page = { kind: "help", sections: this.listHelp(), scroll: 0 };
     else if (key === "c" && this.selectable) {
       const cleared = this.actions.session ? this.changeSessionSelection({ kind: "clear" }) : this.selected.length && this.updateSelection([]);
-      if (cleared) this.setNotice("Selection cleared; defaults unchanged.");
+      if (cleared) this.setNotice(t("Selection cleared; defaults unchanged."));
     } else if (key === "right" && this.canOpenDefaults) { this.switchDefaults(); return; }
     else if (key === "r" && this.selectable && this.actions.session) {
       const entry = this.highlighted();
-      if (entry && this.changeSessionSelection({ kind: "inherit", key: preferenceKey(entry) })) this.setNotice("Session now follows the effective default for this item.");
+      if (entry && this.changeSessionSelection({ kind: "inherit", key: preferenceKey(entry) })) this.setNotice(t("Session now follows the effective default for this item."));
     } else if (key === "/") this.focus = "search";
     else {
       const action = this.canManageEntries && ACTIONS.find((action) => action.key === key);
@@ -637,12 +634,10 @@ export class PreferencePanel {
       else if (key === "end") this.index = max;
       else if (key === "space") {
         if (this.selectable) this.toggle();
-        else this.setNotice(this.purpose === "audit" ? "Read-only snapshot. Edit future choices in Prompts."
-          : "Select an Unsent original or open Revise to change preferences.", "warning");
+        else this.setNotice(this.purpose === "audit" ? t("Read-only snapshot. Edit future choices in Prompts.") : t("Select an Unsent original or open Revise to change preferences."), "warning");
       } else if (enter || (this.quick && key === "o")) {
         const entry = this.highlighted();
-        if (entry) this.read(this.purpose === "audit" ? "Adopted preference" : this.purpose === "manage" || this.purpose === "session" ? "Preference details"
-          : this.choosingRefinement ? "Full editing instruction" : "Full revision instruction", this.description(entry));
+        if (entry) this.read(this.purpose === "audit" ? t("Adopted preference") : this.purpose === "manage" || this.purpose === "session" ? t("Preference details") : this.choosingRefinement ? t("Full editing instruction") : t("Full revision instruction"), this.description(entry));
       }
     }
     this.redraw();
@@ -662,10 +657,10 @@ export class PreferencePanel {
     const { theme } = this;
     const active = field === form.focus;
     if (field === "scope" && form.kind === "library") {
-      return [focusLabel(theme, width, `Scope: ${scopeLabel(form.scope)} (fixed)`, false)];
+      return [focusLabel(theme, width, t("Scope: {scope} (fixed)", { scope: scopeLabel(form.scope) }), false)];
     }
 
-    const label = field === "scope" ? "Scope:" : "Type:";
+    const label = field === "scope" ? t("Scope:") : t("Type:");
     const scopeLabels = SCOPES.map(scopeLabel);
     const labels = field === "scope" ? scopeLabels : TYPE_LABELS;
     const short = field === "scope" ? scopeLabels : SHORT_TYPES;
@@ -693,7 +688,7 @@ export class PreferencePanel {
     const full = pack(names);
     const lines = full.length <= height ? full : pack(short);
     if (lines.length > height) {
-      const value = selected < 0 ? "Unclassified" : `● ${short[selected]}`;
+      const value = selected < 0 ? t("Unclassified") : `● ${short[selected]}`;
       return [prefix + theme.fg("text", truncateToWidth(value, available, "…"))];
     }
     const indent = " ".repeat(visibleWidth(prefix));
@@ -705,22 +700,22 @@ export class PreferencePanel {
     const type = this.renderChoiceField(form, "type", width, height);
     const fixedRows = scope.length + type.length + 4;
     if (width >= 32 && height >= fixedRows + 2) {
-      const help = form.metadata ? TYPE_HELP[form.metadata.kind] : "Current type: Unclassified (legacy)";
+      const help = form.metadata ? TYPE_HELP[form.metadata.kind] : t("Current type: Unclassified (legacy)");
       type.push(this.theme.fg("muted", "  " + truncateToWidth(help, width - 2, "…")));
     }
 
     const active = form.focus === "instruction";
-    const instructionLabel = focusLabel(this.theme, width, "Instruction:", active);
+    const instructionLabel = focusLabel(this.theme, width, t("Instruction:"), active);
     const instruction = height > 1
       ? [instructionLabel, ...form.body.render(width, Math.max(1, height - scope.length - type.length - 4))]
       : form.body.editor.focused ? form.body.render(width, 1) : [instructionLabel];
     const blocks: Record<FormField, string[]> = {
-      name: [this.textField(form.name, "Name:", width, form.focus === "name")],
+      name: [this.textField(form.name, t("Name:"), width, form.focus === "name")],
       instruction,
       scope,
       type,
-      description: [this.textField(form.description, "Description:", width, form.focus === "description")],
-      save: [focusLabel(this.theme, width, "Save to library", form.focus === "save")],
+      description: [this.textField(form.description, t("Description:"), width, form.focus === "description")],
+      save: [focusLabel(this.theme, width, t("Save to library"), form.focus === "save")],
     };
     const rows = FORM_FIELDS.flatMap((field) => blocks[field]);
     const focusStart = FORM_FIELDS.slice(0, FORM_FIELDS.indexOf(form.focus))
@@ -746,25 +741,25 @@ export class PreferencePanel {
     const audit = this.purpose === "audit";
     const session = this.purpose === "session";
     const searching = this.focus === "search";
-    const shortTarget = this.purpose === "refine" ? "Unsent" : this.purpose === "nextRun" ? "Next run" : "Revision";
-    const target = this.purpose === "refine" ? "Unsent original" : this.purpose === "nextRun" ? shortTarget : `This ${shortTarget.toLowerCase()}`;
+    const shortTarget = this.purpose === "refine" ? t("Unsent") : this.purpose === "nextRun" ? t("Next run") : t("Revision");
+    const target = this.purpose === "refine" ? t("Unsent original") : this.purpose === "nextRun" ? shortTarget : t("This {target}", { target: shortTarget.toLowerCase() });
     const selectionLabel = `${this.selected.length} selected`;
     const count = ` · ${selectionLabel}`;
     const summarySuffixes = session ? [`${count} · Future prompts in this session`, `${count} · This session`,
-      ...(this.selectedOnly ? [" · This session"] : []), count]
+      ...(this.selectedOnly ? [t(" · This session")] : []), count]
       : selectable ? [count] : [`${count} (read-only)`, count];
     const auditScope = this.actions.audit?.scope;
-    const auditTitle = auditScope ? `Adopted preferences · ${auditScope}` : "Adopted preferences";
-    const shortAuditTitle = auditScope ? `${auditScope} audit` : "Adopted";
-    let title = managing && !this.canOpenDefaults ? "Preferences library" : managing || session ? "Preferences" : audit ? auditTitle : `Preferences · ${target}`;
-    const tabWidth = preferenceTabWidth("Library") + 2;
+    const auditTitle = auditScope ? t("Adopted preferences · {scope}", { scope: t(auditScope) }) : t("Adopted preferences");
+    const shortAuditTitle = auditScope ? t("{scope} audit", { scope: t(auditScope) }) : t("Adopted");
+    let title = managing && !this.canOpenDefaults ? t("Preferences library") : managing || session ? t("Preferences") : audit ? auditTitle : t("Preferences · {target}", { target });
+    const tabWidth = preferenceTabWidth(t("Library")) + 2;
     const showTabs = this.canOpenDefaults && w >= tabWidth - 2 && layout.headerHeight > 0;
     const unavailable = this.actions.audit?.unavailable;
     const border = (line: string) => this.theme.fg("borderMuted", line);
     const heading = (text: string) => this.theme.fg("text", this.theme.bold(text));
     const libraryHeading = (text: string, defaults: boolean) => this.canOpenDefaults
-      ? preferenceHeading(layout, this.theme, heading(text), "Library", defaults, this.clicks, () => this.switchDefaults()) : heading(text);
-    const shortTitle = managing ? "Preferences" : audit ? shortAuditTitle : session ? "Preferences" : shortTarget;
+      ? preferenceHeading(layout, this.theme, heading(text), t("Library"), defaults, this.clicks, () => this.switchDefaults()) : heading(text);
+    const shortTitle = managing ? t("Preferences") : audit ? shortAuditTitle : session ? t("Preferences") : shortTarget;
     const libraryTitle = visibleWidth(title) > w - (showTabs ? tabWidth : 0) ? shortTitle : title;
     if (this.page.kind === "defaults") {
       const chrome = panelHeader(layout, [libraryHeading(libraryTitle, true)], [], this.defaults.hints(w, this.theme));
@@ -773,7 +768,7 @@ export class PreferencePanel {
         topSeparatorHeight + headerHeight + separatorHeight), border);
     }
     if (unavailable) {
-      const hints = fittingKeyHints([["Esc", "Back"]], w, this.theme);
+      const hints = fittingKeyHints([["Esc", t("Back")]], w, this.theme);
       const chrome = panelHeader(layout, [heading(visibleWidth(auditTitle) <= w ? auditTitle : shortAuditTitle)], [], hints);
       return chrome.render(wrap(unavailable).map((line) => this.theme.fg("muted", line)), border);
     }
@@ -781,53 +776,52 @@ export class PreferencePanel {
     let subtitleColor: DocumentPart["color"] = "muted";
     let rankingAdvisory = false;
     let renderBody: (height: number) => string[];
-    const back: KeyHint = ["Esc", "Back"];
+    const back: KeyHint = ["Esc", t("Back")];
     let hints: KeyHint[];
     const page = this.page;
     if (page.kind === "read" || page.kind === "help") {
-      title = page.kind === "read" ? page.title : "Preferences keys";
+      title = page.kind === "read" ? page.title : t("Preferences keys");
       renderBody = (h) => {
         const lines = page.kind === "read" ? this.document(page.document, Math.min(w, 90)) : keyHelpSections(page.sections, w, this.theme);
         this.viewport = h;
         page.scroll = Math.min(page.scroll, Math.max(0, lines.length - h));
         return lines.slice(page.scroll, page.scroll + h);
       };
-      hints = [w < 8 ? ["Esc", ""] : back, [w >= 37 ? "↑↓ / PgUp / PgDn" : "↑↓", "Scroll"]];
+      hints = [w < 8 ? ["Esc", ""] : back, [w >= 37 ? "↑↓ / PgUp / PgDn" : "↑↓", t("Scroll")]];
     } else if (page.kind === "delete") {
-      title = this.progress.visible ? "Deleting…" : w < 21 ? "Delete entry?" : "Delete library entry?";
+      title = this.progress.visible ? t("Deleting…") : w < 21 ? t("Delete entry?") : t("Delete library entry?");
       const actions = this.progress.visible ? "" : confirmationKeyHints(["Esc", "Back"], ["y", "Delete"], w, this.theme);
       const detail = this.document(page.document, Math.min(w, 56)).slice(0, 5);
       return panelConfirmation(layout, this.theme.fg("warning", this.theme.bold(title)), actions, detail, border);
     } else if (page.kind === "temporary") {
-      title = "Temporary requirements";
-      hints = [back, [w < 30 ? "^S" : "Ctrl+S", "Save"], [w < 40 ? "↵" : "Enter", "Newline"]];
+      title = t("Temporary requirements");
+      hints = [back, [w < 30 ? "^S" : "Ctrl+S", t("Save")], [w < 40 ? "↵" : "Enter", t("Newline")]];
       renderBody = (h) => page.input.render(w, h);
     } else if (page.kind === "form") {
       const form = page.form;
-      title = form.kind === "library" ? "Edit library entry" : "Save new preference";
+      title = form.kind === "library" ? t("Edit library entry") : t("Save new preference");
       renderBody = (h) => this.renderForm(form, w, h);
       const compact = w < 30;
       const editing = form.editing;
       const action: KeyHint = [w < 46 ? "↵" : "Enter",
-        editing ? form.focus === "instruction" ? compact ? "NL" : "Newline" : "Next"
-          : form.focus === "scope" || form.focus === "type" ? w >= 72 ? "Next option" : "Next" : form.focus === "save" ? "Save" : "Edit"];
-      hints = [["Esc", w < 20 ? "" : editing ? "Done" : "Back"], [w < 30 ? "^S" : "Ctrl+S", w >= 11 ? "Save" : ""],
-        ...(editing ? [] : [["↑↓", w >= 56 ? "Fields" : ""] as const]), action];
+        editing ? form.focus === "instruction" ? compact ? "NL": t("Newline") : "Next": form.focus === "scope" || form.focus === "type" ? w >= 72 ? t("Next option") : "Next": form.focus === "save" ? t("Save") : t("Edit")];
+      hints = [["Esc", w < 20 ? "" : editing ? t("Done") : t("Back")], [w < 30 ? "^S" : "Ctrl+S", w >= 11 ? t("Save") : ""],
+        ...(editing ? [] : [["↑↓", w >= 56 ? t("Fields") : ""] as const]), action];
     } else {
       const entries = this.entries();
       this.index = Math.min(this.index, Math.max(0, entries.length - 1));
       const errors = Object.values(this.library.errors);
       const status = this.selectedOnly && !this.selected.length
-        ? audit ? "No adopted preferences" : "No selections" : !this.library.entries.length && !this.selected.length
-          ? "Library is empty" : !entries.length ? "No matches" : "";
+        ? audit ? t("No adopted preferences") : "No selections": !this.library.entries.length && !this.selected.length
+          ? t("Library is empty") : !entries.length ? t("No matches") : "";
       const compact = w < 36;
       hints = [compact ? ["Esc", ""] : back];
-      if (searching) hints.push(["Enter", compact ? "" : "Browse"]);
+      if (searching) hints.push(["Enter", compact ? "" : t("Browse")]);
       else {
         hints.push(["?", compact ? "" : "Keys"]);
         if (this.choosingRefinement) hints.push(["t", compact ? "" : "Edit"]);
         if (this.choosingRefinement || audit) hints.push(["v", compact ? "" : "Review"]);
-        if (selectable && entries.length) hints.push(["Space", compact ? "" : this.selectedOnly ? "Deselect" : "Toggle"]);
+        if (selectable && entries.length) hints.push(["Space", compact ? "" : this.selectedOnly ? t("Deselect") : t("Toggle")]);
         if (entries.length) hints.push(quick ? ["o", "Read"] : compact ? ["↵", ""] : ["Enter", "Read"]);
         if (this.canOpenDefaults) hints.push(["→", compact ? "" : "Defaults"]);
         hints.push(["/", compact ? "" : "Search"]);
@@ -845,7 +839,7 @@ export class PreferencePanel {
         const panes = preferencePanes(w, height, quick, this.theme);
         const { leftWidth, rightWidth } = panes;
         const available = Math.max(1, height - listHeaderHeight);
-        const search = [this.textField(this.search, "Search:", leftWidth, searching, true)];
+        const search = [this.textField(this.search, t("Search:"), leftWidth, searching, true)];
         const { group } = preferenceListGrouping(entries, this.library.usage, this.selectedOnly || quick);
         const window = selectionWindow(entries.length, this.index, available, this.top, group, !quick && available >= 10 ? 1 : 0, this.navigationDirection);
         this.top = window.start;
@@ -863,7 +857,7 @@ export class PreferencePanel {
           const unavailable = !!this.library.errors[entry.scope];
           const changed = local && source && (local.version !== source.version || local.name !== source.name || local.sourceBody !== source.body ||
             JSON.stringify(local.metadata) !== JSON.stringify(source.metadata));
-          const warning = unavailable ? "unavailable" : !source ? "deleted" : changed ? "snapshot kept" : "";
+          const warning = unavailable ? t("unavailable") : !source ? t("deleted") : changed ? t("snapshot kept") : "";
           const cursor = active ? "›" : " ";
           if (!this.loading && !this.progress.active && (room || !searching)) {
             const toggleOnClick = selectable && !searching;
@@ -891,7 +885,7 @@ export class PreferencePanel {
         const detail = !entry || !rightWidth ? [] : quick && !session && !audit
           ? renderPreferenceSummary(entry, rightWidth, height, this.theme, false)
           : this.renderDetail(entry, rightWidth, height, layout.inset + panes.rightOffset, bodyY);
-        const listName = audit ? "Adopted " : this.selectedOnly ? "Selected only " : session || showTabs ? "" : "Library ";
+        const listName = audit ? t("Adopted ") : this.selectedOnly ? t("Selected only ") : session || showTabs ? "" : t("Library ");
         const position = heading(`${listName}${entries.length ? this.index + 1 : 0}/${entries.length}`);
         const summary = !managing || this.selected.length ? summarySuffixes.map((suffix) =>
           position + this.theme.fg("muted", suffix)).find((line) => visibleWidth(line) <= leftWidth) : undefined;
@@ -901,16 +895,16 @@ export class PreferencePanel {
         const rowsInPanes = panes.join(left, detail);
         return [...before, ...Array.from({ length: height }, (_, i) => rowsInPanes[i] ?? ""), ...after];
       };
-      if (errors.length) { subtitle = `Load failed · ${errors.join(" · ")}`; subtitleColor = "error"; }
+      if (errors.length) { subtitle = t("Load failed · {errors}", { errors: errors.join(" · ") }); subtitleColor = "error"; }
       else if (selectable && this.selected.length > PREFERENCE_SELECTION_LIMIT) {
-        subtitle = `Too many selected · limit ${PREFERENCE_SELECTION_LIMIT}`; subtitleColor = "warning";
+        subtitle = t("Too many selected · limit {limit}", { limit: PREFERENCE_SELECTION_LIMIT }); subtitleColor = "warning";
       } else if (selectable && this.requirementsChars > this.maxChars) {
-        subtitle = `Too long · ${this.requirementsChars}/${this.maxChars} chars`; subtitleColor = "warning";
+        subtitle = t("Too long · {used}/{max} chars", { used: this.requirementsChars, max: this.maxChars }); subtitleColor = "warning";
       } else if (!this.selectedOnly && this.library.usageError) {
         subtitle = preferenceRankingWarning(this.library); subtitleColor = "warning"; rankingAdvisory = true;
       }
     }
-    if (this.loading || this.progress.visible) { subtitle = "Working…"; subtitleColor = "muted"; rankingAdvisory = false; }
+    if (this.loading || this.progress.visible) { subtitle = t("Working…"); subtitleColor = "muted"; rankingAdvisory = false; }
     else if (this.notice && (this.noticeColor !== "muted" || subtitleColor === "muted" || rankingAdvisory)) {
       subtitleColor = this.noticeColor;
       subtitle = this.notice;

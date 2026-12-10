@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { composeRevision, effectivePreferenceDefaults, PREFERENCE_SELECTION_LIMIT, preferenceKey, resolvePreferenceSelection,
   type PreferenceLibrary, type SelectedPreference } from "../revision-preferences.js";
 
@@ -28,7 +29,7 @@ export class SessionPreferences {
         } else if (change.kind === "inherit") next.delete(change.key);
         else {
           if (change.enabled && !library.entries.some((entry) => preferenceKey(entry) === change.key && !library.errors[entry.scope])) {
-            return "Library entry unavailable or deleted; no selection applied.";
+            return t("Library entry unavailable or deleted; no selection applied.");
           }
           next.set(change.key, change.enabled);
         }

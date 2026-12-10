@@ -1,4 +1,5 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import { t } from "../i18n/index.js";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { passiveHeaderHints, type KeyHint } from "../key-hints.js";
 import { panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
@@ -15,7 +16,7 @@ export interface NumberSettingDraft {
 
 const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
 const format = (value: number) => grouped.format(value);
-const presetLabel = (value: number) => value === 0 ? "Off (0)" : format(value);
+const presetLabel = (value: number) => value === 0 ? t("Off (0)") : format(value);
 
 function valueRows(draft: NumberSettingDraft, width: number, height: number, theme: Theme): string[] {
   const active = draft.preset === undefined;
@@ -68,16 +69,16 @@ export function renderNumberSetting(layout: PanelLayout, draft: NumberSettingDra
   const { innerWidth: width } = layout;
   const { spec, preset, error } = draft;
   const browsing = preset !== undefined;
-  const exit = browsing ? "Back" : "Cancel";
-  const submit = browsing ? "Use preset" : "Stage";
-  const hints: KeyHint[] = [["Esc", exit], ["Ctrl+S", width >= 62 ? "Save value" : "Save"],
+  const exit = browsing ? t("Back") : t("Cancel");
+  const submit = browsing ? t("Use preset") : t("Stage");
+  const hints: KeyHint[] = [["Esc", exit], ["Ctrl+S", width >= 62 ? t("Save value") : t("Save")],
     [width < 52 ? "↵" : "Enter", submit],
-    ["Tab", browsing ? "Value" : "Presets"], ["↑↓", "Browse"]];
-  const compact: KeyHint[] = [["Esc", width >= 18 ? exit : ""], ["^S", width >= 11 ? "Save" : ""],
+    ["Tab", browsing ? t("Value") : t("Presets")], ["↑↓", t("Browse")]];
+  const compact: KeyHint[] = [["Esc", width >= 18 ? exit : ""], ["^S", width >= 11 ? t("Save") : ""],
     ["↵", width >= 30 ? browsing ? "Use" : "Stage" : ""], ["Tab", ""], ["↑↓", ""]];
   const footer = passiveHeaderHints(hints, compact, width, theme);
   const warning = error || saveError;
-  const feedback = saving ? "Saving…" : warning;
+  const feedback = saving ? t("Saving…") : warning;
   const range = `${format(spec.min)}–${format(spec.max)} ${spec.unit}`;
   const limits = `${range} · Default ${format(defaultNumberSettingValue(spec.field) / spec.scale)}`;
   const status = theme.fg(!saving && warning ? "warning" : "muted", sanitizeTerminalText(feedback || (visibleWidth(limits) <= width ? limits : range)));

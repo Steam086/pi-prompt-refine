@@ -1,5 +1,8 @@
 # Changelog
 
+## [Unreleased]
+
+- **Optional Simplified Chinese interface:** Set `"locale": "zh-CN"` in `prompt-refine.json` to read Refine's TUI copy in Simplified Chinese. English stays the default, untranslated strings fall back to English, and the prompts sent to the optimizer are unchanged. Extend `src/i18n/zh-CN.ts` to translate more copy.
 ## [0.6.0]
 
 - **Native Skill Picker:** Press `s` in Quick to search and preview Pi Skills before or after a rewrite. Accept can place a selected native skill command and the full result in the editor without sending it or changing the optimizer request.
