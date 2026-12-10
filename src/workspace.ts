@@ -271,6 +271,7 @@ export class RefineWorkspace implements Component, Focusable {
   get copyingSinglePane(): boolean {
     return this.mode === "main" && !this.preferencePanel && !!this.taskPanel?.copyingSinglePane;
   }
+  isResult(): boolean { return this.mode === "result"; }
   isSettings(): boolean { return this.mode === "context"; }
   keepsOpenOnIdle(): boolean { return this.isSettings() || this.cancellingOriginal; }
   openTasks(focusEditorDraft = false): void { this.taskPanel?.openList(focusEditorDraft); this.switchMode("main"); }
@@ -361,6 +362,7 @@ export class RefineWorkspace implements Component, Focusable {
       this.tui.requestRender();
       return true;
     }
+    if (this.mode === "result" && this.keys.matches(data, "tui.select.cancel") && this.panel.closeHelp()) return true;
     if (this.mode === "result" && this.returnToTasks && (key === "q" || this.keys.matches(data, "tui.select.cancel"))) {
       this.switchMode("main");
       return true;

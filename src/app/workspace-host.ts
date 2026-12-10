@@ -3,7 +3,7 @@ import { mountQuick, type QuickSelection } from "./quick-session.js";
 import { quickTarget } from "../quick-preview.js";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { TuiOperations } from "../adapters/tui-operations.js";
-import { getKeybindings, matchesKey, parseKey, type KeyId, type Component, type Focusable } from "@earendil-works/pi-tui";
+import { getKeybindings, isKeyRelease, isKeyRepeat, matchesKey, parseKey, type KeyId, type Component, type Focusable } from "@earendil-works/pi-tui";
 import { copyToClipboard } from "@earendil-works/pi-coding-agent";
 import type { ExtensionContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { modelKey, type ConfigReader } from "../config.js";
@@ -44,6 +44,7 @@ type InitialPage = "usage" | "history" | "settings";
 type QuickEntry = QuickSelection | { kind: "draft-request"; draft: string; remembered: Map<number, number> };
 
 interface NextDraftOptions {
+  draft?: string;
   sessionId: string;
   leaf: string | null;
   preferences?: SelectedPreference[];
@@ -86,7 +87,6 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
   let quick: ReturnType<typeof mountQuick> | undefined;
   let staged: ReturnType<typeof mountDraftRequest> | undefined;
   let interacting = false;
-  // Only Empty can leave unbound choices behind. New drafts take ownership in their mounted panel.
   let nextDraft: NextDraftOptions | undefined;
   let draftEpoch = 0;
   const discardNextDraft = () => { nextDraft = undefined; draftEpoch++; };
@@ -112,7 +112,8 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     if (closePreview) return; // One user-opened panel; never stack dialogs on repeated shortcuts.
     const sessionId = ctx.sessionManager.getSessionId();
     const leaf = ctx.sessionManager.getLeafId();
-    if (nextDraft && (nextDraft.sessionId !== sessionId || nextDraft.leaf !== leaf)) discardNextDraft();
+    if (nextDraft && (nextDraft.sessionId !== sessionId || nextDraft.leaf !== leaf ||
+      (nextDraft.draft !== undefined && nextDraft.draft !== ctx.ui.getEditorText()))) discardNextDraft();
     const epoch = draftEpoch;
     const sameDraftScope = () => epoch === draftEpoch && ctx.sessionManager.getSessionId() === sessionId &&
       controller.getSessionId() === sessionId && ctx.sessionManager.getLeafId() === leaf;
@@ -327,16 +328,17 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           let name = modelName(choice?.model ?? defaults.model);
           let stagedSkill = pending?.skill;
           const currentEditor = () => sameDraftScope() && ctx.ui.getEditorText() === draft;
-          staged = mountDraftRequest({ initial, initialTemporary: pending?.temporaryInstruction, repository: preferenceRepository(ctx),
-            returnToEditor: empty ? (selected, temporaryInstruction) => {
+          staged = mountDraftRequest({ empty, initial, initialTemporary: pending?.temporaryInstruction, repository: preferenceRepository(ctx),
+            returnToEditor: (selected, temporaryInstruction) => {
               if (currentEditor()) {
                 const preferences = isDeepStrictEqual(selected, defaults.preferences) ? undefined : selected;
-                if (preferences || temporaryInstruction || override || stagedSkill) {
-                  nextDraft = { sessionId, leaf, preferences, temporaryInstruction, model: override, thinking: thinkingOverrides, skill: stagedSkill };
+                if (preferences || temporaryInstruction || override || thinkingOverrides.size || stagedSkill) {
+                  nextDraft = { sessionId, leaf, draft: empty ? undefined : draft, preferences, temporaryInstruction,
+                    model: override, thinking: thinkingOverrides, skill: stagedSkill };
                 }
               }
               finish();
-            } : undefined,
+            },
             skill: () => stagedSkill?.name,
             chooseSkill: () => chooseSkill(stagedSkill, (skill) => { if (currentEditor()) stagedSkill = skill; }, draft, currentEditor),
             tui, theme, keys: keybindings, placement, maxChars: () => actions.preferences?.maxChars ?? Infinity, cancel: () => finish(),
@@ -452,7 +454,12 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
             if (handled === "close") { leaveWorkspace(); return; }
             if (handled) return;
             if (keybindings.matches(data, "tui.select.cancel") || (shortcut && matchesKey(data, shortcut))) { leaveWorkspace(); return; }
-            if (keybindings.matches(data, "tui.input.submit")) return;
+            if (keybindings.matches(data, "tui.input.submit")) {
+              if (workspace.isResult() && panel.canRefine() && !isKeyRelease(data) && !isKeyRepeat(data)) {
+                finish({ action: "optimize", generation: controller.getGeneration() });
+              }
+              return;
+            }
             if (keybindings.matches(data, "tui.editor.cursorUp")) panel.scrollBy(-1);
             else if (keybindings.matches(data, "tui.editor.cursorDown")) panel.scrollBy(1);
             else if (keybindings.matches(data, "tui.editor.pageUp")) panel.page(-1);
@@ -463,7 +470,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
                 controller.cycleCandidate(key === "[" ? -1 : 1);
                 return;
               }
-              if ((key === "x" || key === "d") && controller.getState().phase === "generating") {
+              if (key === "x" && controller.getState().phase === "generating") {
                 controller.stopRequest();
                 return;
               }
@@ -479,9 +486,9 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
                 tui.requestRender();
                 return;
               }
-              const keys: Record<string, PreviewAction> = {
-                a: "accept", e: "edit", x: "dismiss", d: "dismiss", z: "restore",
-                r: "optimize", m: "model", q: "close",
+              const keys: Partial<Record<string, PreviewAction>> = {
+                a: "accept", e: "edit", d: controller.getState().phase === "generating" ? undefined : "dismiss", z: "restore",
+                m: "model", q: "close",
               };
               const action = key ? keys[key] : undefined;
               if (action === "close") { leaveWorkspace(); return; }

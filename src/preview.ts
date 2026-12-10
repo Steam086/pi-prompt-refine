@@ -1,6 +1,6 @@
 import { Markdown, ScrollView, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type MarkdownTheme } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { COMPACT_SEPARATOR_WIDTH, fittingKeyHints, formatKeyHint, hintSeparator, type KeyHint } from "./key-hints.js";
+import { compactKey, COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, fittingKeyHints, formatKeyHint, hintSeparator, type KeyHint } from "./key-hints.js";
 import { panelHeader, panelLayout, workspaceTabs, type PanelLayoutProvider } from "./panel-layout.js";
 import { formatRunUsage, formatTokenUsage } from "./usage.js";
 import type { ResultNote } from "./revision-preferences.js";
@@ -153,6 +153,12 @@ export class PreviewPanel implements Component {
     if (!this.originalVisible) { this.scroll.scrollToStart(); this.heightAnchor = 0; }
   }
 
+  closeHelp(): boolean {
+    if (!this.helpVisible) return false;
+    this.toggleHelp();
+    return true;
+  }
+
   toggleHelp(): void {
     this.helpVisible = !this.helpVisible;
     this.cachedBody = undefined;
@@ -192,6 +198,11 @@ export class PreviewPanel implements Component {
       !this.options.accepted && !this.helpVisible;
   }
 
+  canRefine(): boolean {
+    return !this.helpVisible && !this.referenceOnly && this.options.state.phase !== "generating" &&
+      (!this.options.candidateText || (!this.originalVisible && !this.sourceVisible));
+  }
+
   private hasActionableCandidate(): boolean {
     return this.options.candidateText !== undefined && !this.options.accepted &&
       this.options.state.phase !== "generating";
@@ -218,10 +229,10 @@ export class PreviewPanel implements Component {
         if (!options.contextUnavailable) helpLine(["f", "Revise current result with new instructions (model call)"]);
         if (!options.contextUnavailable) paragraph("Inside Revise: Tab to Preferences or full requirements", "muted");
       }
-      helpLine(["x/d", "Stop request / discard result (not just close)"]);
+      helpLine(["x", "Stop request"], ["d", "Discard result"]);
       helpLine(["z", "Restore draft before acceptance"]);
       lines.push("", theme.fg("muted", "Refine & navigate"));
-      helpLine(["r", "Refine current draft in this round (model call)"]);
+      helpLine(["Enter", "Refine current draft in this round (model call)"]);
       if (!options.contextUnavailable) helpLine(["g", "Generate from the same frozen input (model call)"]);
       helpLine(["m", "Model"], ["c", "Cycle task models + favorites"]);
       helpLine(["[ / ]", "Previous / next candidate for this model"]);
@@ -355,14 +366,15 @@ export class PreviewPanel implements Component {
     const spinnerVisible = layout.headerHeight > 1 ? warningWidth < innerWidth : !editorChanged;
     if (generating && spinnerVisible && options.state.recordId !== undefined) animateRun?.(options.state.recordId);
     // Keep the main decision visible; secondary actions remain available in Help.
+    const execute = compactKey("Enter", innerWidth < COMPACT_HINT_WIDTH);
     const primary: KeyHint[] = options.state.phase === "generating"
       ? [["x", "Stop"]]
       : options.accepted
-        ? [["r", innerWidth < 30 ? "Refine" : "Refine draft"], ...(options.canRestore ? [["z", "Restore"] as KeyHint] : [])]
+        ? [[execute, innerWidth < 40 ? "Refine" : "Refine draft"], ...(options.canRestore ? [["z", "Restore"] as KeyHint] : [])]
         : this.hasActionableCandidate()
           ? [["a", innerWidth < 13 ? "" : "Accept"], ["e", "Edit"],
             ...(!options.contextUnavailable ? [["f", "Revise"] as KeyHint] : [])]
-          : [["r", options.state.phase === "error" ? "Retry" : "Refine"], ["m", "Model"], ["i", "Input"]];
+          : [[execute, options.state.phase === "error" ? "Retry" : "Refine"], ["m", "Model"], ["i", "Input"]];
     const back: KeyHint = ["Esc", innerWidth <= 20 && !!primary.length ? "" : "Back"];
     const help: KeyHint = ["?", innerWidth < 25 && primary.length ? "" : this.helpVisible
       ? innerWidth < 44 ? "Hide" : "Hide help" : "Help"];

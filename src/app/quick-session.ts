@@ -117,7 +117,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       if (page !== "reader") return false;
       const target = record();
       return !reader.help && reader.noteIndex === undefined && !pendingWrite && !!target &&
-        (isQuickRunning(target) ? !target.input.revision : !reader.expanded);
+        (isQuickRunning(target) || !reader.expanded);
     },
     valid: () => !!record(),
     back() {
@@ -204,16 +204,15 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       if (key === "escape" || key === "q") {
         if (reader.help) reader.help = false;
         else if (noteIndex !== undefined) focusNote();
-        else if (isQuickRunning(target)) {
-          operations.stop(id);
-          const parent = target.input.revision && records().find(r => r.id === target.parentId && r.candidate);
-          if (parent) select(parent.id);
-          else close();
-        }
-        else if (reader.expanded) reader.expanded = false;
+        else if (!isQuickRunning(target) && reader.expanded) reader.expanded = false;
         else close();
       } else if (key && ["up","down","pageUp","pageDown","home","end"].includes(key)) reader.scroll(key);
       else if (reader.help) return true;
+      else if (key === "x" && isQuickRunning(target) && !isKeyRepeat(data)) {
+        operations.stop(id);
+        const parent = target.input.revision && records().find(r => r.id === target.parentId && r.candidate?.text);
+        if (parent) select(parent.id);
+      }
       else if (key === "left" || key === "right" || key === "shift+left" || key === "shift+right") {
         const group = runGroup(target);
         if (group.length > 1) {
@@ -241,7 +240,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
         reader.expanded = !reader.expanded;
       } else if (key === "f" && target.candidate) { workspace.openRevision(id, target.candidate.text); if (workspace.inQuickChild()) page = "revision"; }
       else if (key === "enter" && !isKeyRepeat(data) && target.status === "unsent") run(id);
-      else if (key === "r" && ["cancelled","interrupted","error"].includes(target.status)) {
+      else if (key === "enter" && !isKeyRepeat(data) && ["cancelled","interrupted","error"].includes(target.status)) {
         const validation = check(ctx, target.input.draft, target.input.model);
         if ("error" in validation) ctx.ui.notify(validation.error, "warning");
         else {

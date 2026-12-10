@@ -124,7 +124,7 @@ export function createRequestFlows({ controller, readConfig, useContext, setComp
     if (result.kind === "captured" && defaultsTooLong) {
       const scope = input.preferences?.every((entry) => entry.selectionSource === "project-default") ? "Project defaults"
         : input.preferences?.every((entry) => entry.selectionSource === "global-default") ? "Global defaults" : "Initial preferences";
-      notify(ctx, `${scope} exceed ${maxDraftChars} characters. Reduce the selection or use c to clear all in Preferences before optimizing.`, "warning");
+      notify(ctx, `${scope} exceed ${maxDraftChars} characters. Reduce the selection or use Ctrl+X to clear all in Preferences before optimizing.`, "warning");
     }
     return result;
   }

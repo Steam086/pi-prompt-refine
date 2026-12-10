@@ -133,19 +133,25 @@ key C-\\
 wait_for 'Enter Refine'
 key Enter
 wait_for 'Refining'
-wait_for 'Esc Cancel'
+wait_for 'Esc Hide'
 wait_for 'w Workspace'
 wait_for 'Preferences: None'
 capture refining
 key Escape
 for ((i=0; i<100; i++)); do
-  if ! screen | rg -Fq 'Esc Cancel'; then break; fi
+  if ! screen | rg -Fq 'Esc Hide'; then break; fi
   sleep .05
 done
-! screen | rg -Fq 'Esc Cancel'
+! screen | rg -Fq 'Esc Hide'
 key C-\\
+wait_for 'x Stop'
+key x
 wait_for 'Cancelled'
+wait_for 'Enter Retry'
 key r
+wait_for 'Enter Retry'
+capture stopped
+key Enter
 wait_for 'Refining'
 key Enter Enter C-\\
 wait_for '1 running'
@@ -181,7 +187,7 @@ key -l 'Keep the second line.'
 wait_for 'Keep the second line.'
 [[ $(rg -c '^fixture stream$' "$box/events") == 2 ]]
 key C-s
-wait_for 'Esc Cancel revision'
+wait_for 'Esc Hide'
 capture revising
 assert_reader_above_editor revising 'Review scheduling' 'Revising'
 rg -Fq '▪ Refine · ← Run 3/3 →' "$out/revising.txt"
@@ -249,7 +255,7 @@ key -l 'Long fixture'
 key C-\\
 wait_for 'Enter Refine'
 key Enter
-wait_for '1–9 / 60 lines'
+wait_for '1–10 / 60 lines'
 capture long
 wait_for 'Fixture overlay'
 key C-\\ a Enter
@@ -269,7 +275,7 @@ wait_for 'a Accept'
 t send-keys -H 1b 5b 34 7e  # legacy End: ESC [ 4 ~
 wait_for '60. Compare'
 t send-keys -H 1b 5b 31 7e  # legacy Home: ESC [ 1 ~
-wait_for '1–9 / 60 lines'
+wait_for '1–10 / 60 lines'
 key PageDown
 sleep .13
 capture scrolled
@@ -284,7 +290,7 @@ for pair in 80x24 160x50 240x60 48x18 40x12; do
   sleep .18
   wait_for 'a Accept'
   capture "ready-$pair"
-  if [[ ${pair%x*} -ge 80 ]]; then wait_for '? Help'; fi
+  if [[ ${pair%x*} -ge 160 ]]; then wait_for '? Help'; fi
 done
 key v
 wait_for 'Esc Collapse'

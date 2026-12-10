@@ -315,7 +315,7 @@ describe("three-action preference library", () => {
     f.panel.handleInput("?");
     expect(text(f.panel)).toMatch(/n \/ e \/ x +Add, edit, or delete in Library \(All\)/);
     expect(text(f.panel)).toMatch(/s +Switch between All and Selected only/);
-    expect(text(f.panel)).toMatch(/c +Clear selections/);
+    expect(text(f.panel)).toMatch(/Ctrl\+X +Clear selections/);
     expect(text(f.panel)).not.toContain("Manage library");
     f.panel.handleInput(esc);
     expect(highlightedRow(f.panel)).toContain(a.name);

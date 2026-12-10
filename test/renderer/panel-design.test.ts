@@ -163,7 +163,7 @@ async function exercisePanels(themeName: typeof themes[number], columns: number,
   const completion = deferred<ReturnType<typeof refinement>>();
   h.complete.mockReturnValueOnce(completion.promise);
   const quick = shortcut(h, "ctrl+\\")(h.context);
-  await waitFor("› [ ] Review Points");
+  await waitFor("› [x] Review Points");
   const editorRow = () => screen().findIndex((line) => strip(line).includes(draft));
   const dock = editorRow();
   press(keys.enter);

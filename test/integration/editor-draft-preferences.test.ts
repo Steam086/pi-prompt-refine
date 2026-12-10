@@ -29,7 +29,7 @@ describe("Preferences for the editor's current draft", () => {
     expect(screen()).toMatch(/Skill +None +s Select +│/);
     expect(screen()).toMatch(/Requirements +None +t Edit · r Saved +│/);
     expect(screen()).toContain("Enter Refine · Space Toggle · ↑↓ Move");
-    expect(screen()).toContain("w Workspace · Esc Cancel · ? Help");
+    expect(screen()).toContain("w Workspace · Esc Editor · ? Help");
     expect(screen()).not.toMatch(/Enter Select|Refine draft|Defaults|\[x\]/);
     expect(h.complete).not.toHaveBeenCalled();
     h.panelInput(enter); h.panelInput(enter);
@@ -171,8 +171,8 @@ describe("Preferences for the editor's current draft", () => {
           expect(dividers).toEqual([inside[1], inside.at(-3)]);
           expect(dividers[1]).toBe(dividers[0]);
         } else expect(dividers).toHaveLength(0);
-        if (rows === 10) expect(body.at(-1)).toBe("Enter Refine · Space Toggle · Esc Cancel");
-        else expect(body.slice(-2)).toEqual(["Enter Refine · Space Toggle · ↑↓ Move", "w Workspace · Esc Cancel · ? Help"]);
+        if (rows === 10) expect(body.at(-1)).toBe("Enter Refine · Space Toggle · Esc Editor");
+        else expect(body.slice(-2)).toEqual(["Enter Refine · Space Toggle · ↑↓ Move", "w Workspace · Esc Editor · ? Help"]);
         expect(h.getEditor()).toBe("Original draft");
       }
       input("\x1b[H");
@@ -253,7 +253,7 @@ describe("Preferences for the editor's current draft", () => {
         expect(requirements).toMatch(/t\s*$/u);
         expect(header).not.toContain(" · m");
         expect(plain.slice(-2).map(line => line.trim())).toEqual([
-          expect.stringMatching(/^(?:Enter|↵) Refine {2}Space(?: {2}↑↓)?$/u), expect.stringMatching(/^Esc Cancel\b/u),
+          expect.stringMatching(/^(?:Enter|↵) Refine {2}Space(?: {2}↑↓)?$/u), expect.stringMatching(/^Esc Editor\b/u),
         ]);
       }
     }
@@ -301,7 +301,7 @@ describe("Preferences for the editor's current draft", () => {
     press(esc); await next;
   });
 
-  it.each([false, true])("Esc leaves no draft or choice behind before direct Refine (toggled: %s)", async (toggle) => {
+  it.each([false, true])("Esc keeps the draft choices before direct Refine (toggled: %s)", async (toggle) => {
     const h = await makeHarness();
     h.setEditorText(draft); h.holdPanel();
     const open = shortcut(h, "ctrl+\\")(h.context);
@@ -321,7 +321,7 @@ describe("Preferences for the editor's current draft", () => {
     await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
     expect(h.complete).toHaveBeenCalledTimes(1);
     expect(request(h.complete.mock.calls[0]!)).toMatchObject({ draft });
-    expect(request(h.complete.mock.calls[0]!)).not.toHaveProperty("result_note_requests");
+    expect(!!request(h.complete.mock.calls[0]!).result_note_requests).toBe(toggle);
     h.panelInput(esc); await view;
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });
@@ -420,13 +420,14 @@ describe("Preferences for the editor's current draft", () => {
     expect(screen()).toMatch(/Requirements +None/);
     press(esc); await view;
 
+    h.setEditorText(draft + " (new)");
     const next = open();
     expect(screen()).toMatch(/Requirements +1 saved/);
     press("r");
     await vi.waitFor(() => expect(screen()).toContain("[x] Baseline"));
     press(esc, enter);
     await vi.waitFor(() => expect(screen()).toContain("Refined prompt"));
-    expect(request(h.complete.mock.calls[0]!)).toMatchObject({ draft, editing_instruction: expect.stringContaining(entry.body) });
+    expect(request(h.complete.mock.calls[0]!)).toMatchObject({ draft: draft + " (new)", editing_instruction: expect.stringContaining(entry.body) });
     press(esc); await next;
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
   });

@@ -147,7 +147,7 @@ export class PreferenceDefaultsView {
     const feedback = this.progress.visible ? theme.fg("muted", "Saving default…")
       : warning ? theme.fg("error", width < 3 ? "⚠" : `⚠ ${sanitizeTerminalText(warning)}`)
       : this.feedback ? theme.fg(this.feedback.color, this.feedback.text)
-      : entries[this.index] ? theme.fg("muted", `${scopeLabel[entries[this.index]!.scope]} entry · Applies to future drafts`) : "";
+      : entries[this.index] ? theme.fg("muted", `${scopeLabel[entries[this.index]!.scope]} entry · Saves immediately · Applies to future drafts`) : "";
     if (!entries.length) return [truncateToWidth(feedback || theme.fg("muted", this.loading() ? "Loading preferences…" : "No defaults to manage."), width, "…")];
 
     if (height === 1 && warning) return [truncateToWidth(feedback, width, "…")];

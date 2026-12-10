@@ -52,6 +52,15 @@ export function parseNumberSettingValue(raw: string, spec: NumberSettingSpec): n
   return value;
 }
 
+const stagedFields: Partial<Record<number, keyof ContextSettings>> = {
+  0: "instructions", 1: "tree", 2: "skills", 6: "enabled", 7: "referencedDirectories",
+  13: "quickPreviewNotes", 15: "desktopNotifications", 16: "generateSessionTitle", 17: "workspaceSize",
+};
+export function settingRowDirty(selected: ContextSettings, original: ContextSettings, index: number): boolean {
+  const field = NUMBER_SETTINGS[index]?.field ?? stagedFields[index];
+  return field !== undefined && selected[field] !== original[field];
+}
+
 export function settingsDirty(selected: ContextSettings, original: ContextSettings): boolean {
   return (Object.keys({ ...selected, ...original }) as (keyof ContextSettings)[]).some((key) => selected[key] !== original[key]);
 }

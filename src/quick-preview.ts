@@ -1,7 +1,7 @@
 import { ScrollView, stripTerminalSequences, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { TaskDisplayRecord } from "./history.js";
-import { fittingKeyHints, formatBindingKey, formatKeyHint, orderKeyHints, type KeyHint } from "./key-hints.js";
+import { COMPACT_HINT_WIDTH, compactKey, fittingKeyHints, formatBindingKey, formatKeyHint, orderKeyHints, type KeyHint } from "./key-hints.js";
 import { fittingHints, panelHeader } from "./panel-layout.js";
 import { READING_WIDTH, resultNoteLabel, sanitizeTerminalText } from "./presentation.js";
 import type { ResultNote } from "./revision-preferences.js";
@@ -50,9 +50,10 @@ function quickHints(record: TaskDisplayRecord, expanded: boolean, runHint?: KeyH
   if (!running && (expanded || record.candidate)) hints.push(["v", expanded ? "Collapse" : "Expand"]);
   if (noteHint) hints.push(noteHint);
   if (record.status === "unsent") hints.push(["Enter", "Start"]);
-  if (["cancelled", "error", "interrupted"].includes(record.status)) hints.push(["r", "Retry"]);
-  hints.push(["Esc", running ? (record.input.revision ? "Cancel revision" : "Cancel") : expanded ? "Collapse" : "Close"]);
+  if (["cancelled", "error", "interrupted"].includes(record.status)) hints.push(["Enter", "Retry"]);
+  hints.push(["Esc", running ? "Hide" : expanded ? "Collapse" : "Close"]);
   if (running) {
+    hints.push(["x", "Stop"]);
     if (runHint) hints.push(runHint);
     hints.push(["w", "Workspace"]);
   }
@@ -83,9 +84,10 @@ function quickHelp(hints: KeyHint[], width: number): string {
 function quickFooter(hints: KeyHint[], width: number, theme: Theme, focused: boolean,
   { running, result, note, noteKey, runHint }: { running: boolean; result: boolean; note: boolean; noteKey?: string; runHint?: KeyHint }) {
   const digits = noteKey ? [noteKey] : [];
+  const retry = hints.some(([key, label]) => key === "Enter" && label === "Retry");
   const priority = note ? ["a", "v", "↑↓", "Enter", "s", ...digits, "Tab", "?", "←→", "Esc"]
     : result ? ["a", "Esc", "←→", "↑↓", "s", ...digits, "v", "f", "?", "Tab", "m", ...(!runHint ? ["w"] : [])]
-      : ["Enter", "r", "Esc", "←→", ...(running ? ["w"] : []), "s", "v", "m", "?", "w", "↑↓"];
+      : ["Enter", "x", "Esc", ...(retry ? ["?"] : []), "←→", ...(running ? ["w"] : []), "s", "v", "m", "?", "w", "↑↓"];
   const backKey = note ? "v" : "Esc";
   const backAlias = note ? "Esc" : "v";
   const backLabel = hints.find(([key]) => key === backKey)?.[1];
@@ -96,10 +98,11 @@ function quickFooter(hints: KeyHint[], width: number, theme: Theme, focused: boo
   for (const key of priority) {
     const hint = hints.find(([shortcut]) => shortcut === key);
     if (!hint || shown.has(key) || (sharedBack && key === backAlias)) continue;
+    const displayKey = compactKey(key, retry && width < COMPACT_HINT_WIDTH);
     const labels = [hint[1]];
+    if (retry && key === "?") labels.push("");
     if (key === "a") labels.push(...(note ? ["Accept + note", "+note"] : ["Accept", ""]));
     if (key === noteKey) labels.push("View");
-    if (key === "Esc" && hint[1] === "Cancel revision") labels.push("Cancel");
     if (key === "Esc" || (key === "v" && note) || (key === "w" && running) || key === "↑↓" || (key === "←→" && result)) labels.push("");
     let reserve = 0;
     if (key === "a") {
@@ -113,13 +116,13 @@ function quickFooter(hints: KeyHint[], width: number, theme: Theme, focused: boo
         reserve += split + visibleWidth(arrows);
       }
     }
-    const label = labels.find(text => visibleWidth(text ? `${key} ${text}` : key) + HINT_SEPARATOR.length <= room - reserve);
+    const label = labels.find(text => visibleWidth(text ? `${displayKey} ${text}` : displayKey) + HINT_SEPARATOR.length <= room - reserve);
     if (label === undefined) continue;
-    room -= visibleWidth(label ? `${key} ${label}` : key) + HINT_SEPARATOR.length;
+    room -= visibleWidth(label ? `${displayKey} ${label}` : displayKey) + HINT_SEPARATOR.length;
     if (key === backKey) labeledBack = !!label;
     const text = label ? `${theme.bold(key)} ${label}` : theme.bold(key);
     shown.set(key, key === "a" && focused ? theme.fg("accent", text) : key === "v" && label === "Expand"
-      ? theme.fg("text", text) : formatKeyHint([key, label], theme));
+      ? theme.fg("text", text) : formatKeyHint([displayKey, label], theme));
   }
   if (sharedBack && labeledBack && room >= backAlias.length + 1) {
     shown.set(backKey, formatKeyHint(["v/Esc", backLabel], theme));

@@ -169,7 +169,7 @@ it("puts the editor draft above Earlier without capturing it, and keeps New draf
   expect(h.editorWrites).toEqual([]);
 });
 
-it("can select a non-thinking model without a default, and discards the choice on draft or branch exit", async () => {
+it("can select a non-thinking model without a default, and keeps it until branch exit", async () => {
   const h = await makeHarness({ configureModel: false, reasoning: true, thinkingLevel: "high" });
   const { plain } = addModels(h);
   const initial = await hello(h);
@@ -192,7 +192,7 @@ it("can select a non-thinking model without a default, and discards the choice o
   expect(await snapshot(h, initial)).toMatchObject({ tasks: [], runs: [] });
   expect(h.getEditor()).toBe(draft);
   view = open(h);
-  expect(frame(h)).toContain("No optimizer model");
+  expect(frame(h)).toContain("Plain model · off");
   h.panelInput("m"); h.panelInput("plain");
   await h.handlers.get("session_before_tree")![0]!({}, h.context);
   await view;
@@ -385,12 +385,29 @@ it("keeps prepared options separate from matches before opening Quick and while 
   press(esc); await view;
 });
 
+it("keeps bound draft options on q and discards only after confirmation", async () => {
+  const h = await makeHarness();
+  h.holdPanel(); h.setEditorText(draft);
+  let view = open(h);
+  ["t", "Keep the examples", "\x13", "q"].forEach(h.panelInput); await view;
+  view = open(h);
+  expect(frame(h)).toContain("Keep the examples");
+  h.panelInput("d"); expect(frame(h)).toContain("Discard draft options?");
+  h.panelInput(esc); expect(frame(h)).toContain("Keep the examples");
+  h.panelInput("d"); h.panelInput("y"); await view;
+  view = open(h);
+  expect(frame(h)).not.toContain("Keep the examples");
+  expect(h.getEditor()).toBe(draft);
+  expect(h.complete).not.toHaveBeenCalled();
+  h.panelInput(esc); await view;
+});
+
 it.each(["discard", "cancel", "session_before_tree", "session_before_switch", "message_start", "bound draft cancel"] as const)(
   "clears prepared requirements on %s", async boundary => {
     const h = await makeHarness();
     h.holdPanel(); h.setEditorText("");
     const view = open(h);
-    ["t", "Temporary choice", "\x13", boundary === "discard" ? "q" : esc].forEach(h.panelInput);
+    ["t", "Temporary choice", "\x13", ...(boundary === "discard" ? ["d", "y"] : [esc])].forEach(h.panelInput);
     await view;
     if (boundary === "cancel") await h.command("cancel", h.context);
     else if (boundary === "session_before_tree" || boundary === "session_before_switch") {

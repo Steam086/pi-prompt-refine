@@ -376,7 +376,7 @@ export class PreferencePanel {
     if (this.purpose !== "audit") browse.push(["s", "Switch between All and Selected only"]);
     const session = this.actions.session;
     const selection: KeyHint[] = this.selectable ? [["Space", session ? "Toggle the highlighted preference for this session" : "Toggle and save the highlighted selection"],
-      ["c", "Clear selections"]] : [];
+      ["Ctrl+X", "Clear selections"]] : [];
     if (this.selectable && session) selection.push(["r", "Reset the override and follow the effective default"],
       ["", "S marks a session override in Library"]);
     if (this.choosingRefinement) selection.push(["t", "Edit temporary requirements"]);
@@ -615,7 +615,7 @@ export class PreferencePanel {
       this.read("Full requirements", [{ text: requirementsDocument(this.selected, this.freeText), color: "text" }]);
     } else if (key === "s" && this.purpose !== "audit") this.toggleView();
     else if (key === "?") this.page = { kind: "help", sections: this.listHelp(), scroll: 0 };
-    else if (key === "c" && this.selectable) {
+    else if (key === "ctrl+x" && this.selectable) {
       const cleared = this.actions.session ? this.changeSessionSelection({ kind: "clear" }) : this.selected.length && this.updateSelection([]);
       if (cleared) this.setNotice("Selection cleared; defaults unchanged.");
     } else if (key === "right" && this.canOpenDefaults) { this.switchDefaults(); return; }

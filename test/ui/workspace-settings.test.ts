@@ -75,6 +75,19 @@ describe("shared refine workspace", () => {
     }
   });
 
+  it("removes the dirty marker when a staged toggle returns to its original value", () => {
+    const { workspace, theme } = create(24, "dark", true);
+    workspace.openSettings(undefined, 1);
+    const marker = theme.fg("warning", "*");
+    const frame = () => workspace.render(32).join("\n");
+    expect(frame()).not.toContain(marker);
+    workspace.handleInput(" ");
+    expect(frame()).toContain(marker);
+    workspace.handleInput(" ");
+    expect(frame()).not.toContain(marker);
+    workspace.dispose();
+  });
+
   it.each(["dark", "light"])("moves the accent and full-row highlight with Settings focus in %s", (name) => {
     const { workspace, theme, actions } = create(40, name, true);
     const row = (frame: string[], label: string) => frame.find((line) => stripVTControlCharacters(line).includes(label))!;
@@ -84,7 +97,8 @@ describe("shared refine workspace", () => {
         const before = workspace.render(width);
         const selected = row(before, "Project instructions");
         expect(stripVTControlCharacters(selected)).toMatch(/› Project instructions:? +Off/);
-        expect(selected).toContain(theme.getBgAnsi("selectedBg") + theme.fg("accent", "› "));
+        expect(selected).toContain(theme.getBgAnsi("selectedBg") + theme.fg("warning", "*") + theme.fg("accent", "› "));
+        expect(before.join("\n")).toContain("Ctrl+S to save.");
         expect(selected).toContain(theme.fg("accent", "Off"));
         expect(row(before, "Directory tree")).toContain(theme.fg("muted", "[x] On"));
         workspace.handleInput("\x1b[B");
@@ -256,7 +270,7 @@ describe("shared refine workspace", () => {
         workspace.openSettings(selected, cursor);
         const frame = workspace.render(width);
         const plain = frame.map((line) => stripVTControlCharacters(line).replace(/^│|│$/g, "").trim());
-        const row = plain.find((line) => line.startsWith("› "))!;
+        const row = plain.find((line) => /^\*?› /.test(line))!;
         expect(row).toMatch(value);
         if (cursor !== 3) expect(row).not.toContain("…");
         else if (width === 120) expect(row).toContain(model);
@@ -303,7 +317,7 @@ describe("shared refine workspace", () => {
       id += lines.slice(lastSetting + 1, page).join("");
       workspace.handleInput("\x1b[6~");
     }
-    expect(id).toBe(model);
+    expect(id).toBe(model + "Confirm in the selector to save.");
     workspace.handleInput("\x1b[5~");
     expect(plain().join(" ")).toContain(`${pages - 1}/${pages}`);
     workspace.handleInput("\x1b[B");

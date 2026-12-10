@@ -32,7 +32,7 @@ describe("shared refine workspace", () => {
       expect(main).toContain(formatKeyHint(hint, theme));
     }
     panel.toggleHelp();
-    expect(textOf(workspace.render(100))).toContain(formatKeyHint(["r", "Refine current draft in this round (model call)"], theme));
+    expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Enter", "Refine current draft in this round (model call)"], theme));
     workspace.openSettings();
     expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Ctrl+S", "Save"], theme));
     workspace.handleInput("\x1b[D");

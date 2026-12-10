@@ -15,6 +15,6 @@ exports[`Preferences for the editor's current draft > scrolls the notes and pres
 │    [ ] Note 5 中文                                                                                                   │
 │  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────  │
 │  Enter Refine · Space Toggle · ↑↓ Move                                                                               │
-│  w Workspace · Esc Cancel · ? Help                                                                                   │
+│  w Workspace · Esc Editor · ? Help                                                                                   │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯"
 `;

@@ -23,21 +23,22 @@ const TEMPORARY: KeyHint = ["t", "Edit requirements"];
 const WORKSPACE: KeyHint = ["w", "Workspace"];
 const CANCEL: KeyHint = ["Esc", "Cancel"];
 const EDITOR: KeyHint = ["Esc", "Editor"];
-const DISCARD: KeyHint = ["q", "Discard"];
+const DISCARD: KeyHint = ["d", "Discard draft options"];
 const BACK: KeyHint = ["Esc", "Back"];
 const HELP: KeyHint = ["?", "Help"];
 const SAVED_REQUIREMENTS: KeyHint = ["r", "Saved requirements"];
 const REVIEW: KeyHint = ["v", "Review requirements"];
 const READ: KeyHint = ["o", "Read highlighted item"];
 const SEARCH: KeyHint = ["/", "Search"];
-const CLEAR: KeyHint = ["c", "Clear this list's selection"];
+const CLEAR: KeyHint = ["Ctrl+X", "Clear this list's selection"];
 
-type DraftView = "main" | "saved" | "help" | "temporary" | "requirements";
+type DraftView = "main" | "saved" | "help" | "discard" | "temporary" | "requirements";
 
 interface DraftRequestOptions {
   initial: SelectedPreference[];
   initialTemporary?: string;
-  returnToEditor?(selected: SelectedPreference[], temporaryInstruction: string): void;
+  empty: boolean;
+  returnToEditor(selected: SelectedPreference[], temporaryInstruction: string): void;
   repository: PreferenceRepository;
   tui: TUI;
   theme: Theme;
@@ -101,7 +102,7 @@ function draftFooter(width: number, rows: number, theme: Theme, focused: boolean
   const refine = theme.fg(focused ? "accent" : "muted", theme.bold(primary));
   const toggle: KeyHint = compact ? [TOGGLE[0], ""] : TOGGLE;
   const move: KeyHint = compact ? [MOVE[0], ""] : MOVE;
-  const cancel: KeyHint = width >= (twoRows ? 10 : 40) ? CANCEL : [CANCEL[0], ""];
+  const cancel: KeyHint = width >= (twoRows ? 10 : 40) ? EDITOR : [EDITOR[0], ""];
   const separator = theme.fg("muted", sep);
   const actions = (hints: KeyHint[]) => fittingStyledHints([{ key: REFINE[0], text: refine, role: "primary" },
     ...hints.map(hint => ({ key: hint[0], text: formatKeyHint(hint, theme) }))], width, separator);
@@ -109,10 +110,9 @@ function draftFooter(width: number, rows: number, theme: Theme, focused: boolean
   return [actions(compact ? [cancel, toggle, move, HELP] : [toggle, cancel, move, WORKSPACE, HELP])];
 }
 
-export function mountDraftRequest({ initial, initialTemporary = "", returnToEditor, repository, tui, theme, keys, placement,
+export function mountDraftRequest({ empty, initial, initialTemporary = "", returnToEditor, repository, tui, theme, keys, placement,
   model, chooseModel, skill, chooseSkill, openWorkspace, maxChars, submit, cancel }: DraftRequestOptions):
   Component & Focusable & { dispose(): void; returnsToEditor(): boolean } {
-  const empty = !!returnToEditor;
   let selected = initial;
   let temporaryInstruction = initialTemporary;
   let temporaryEditor: PromptInput | undefined;
@@ -199,7 +199,10 @@ export function mountDraftRequest({ initial, initialTemporary = "", returnToEdit
     const back = keys.matches(data, "tui.select.cancel");
     const enter = keys.matches(data, "tui.input.submit");
     clicks.clear();
-    if (view === "temporary" && temporaryEditor) {
+    if (view === "discard") {
+      if (key === "y" && !isKeyRepeat(data)) cancel();
+      else if (back || key === "n") showView("main");
+    } else if (view === "temporary" && temporaryEditor) {
       if (back) {
         error = undefined;
         showView("main");
@@ -226,12 +229,13 @@ export function mountDraftRequest({ initial, initialTemporary = "", returnToEdit
     } else if (picker.hints !== "select") picker.handleInput(data);
     else if (back || key === "q") {
       if (view === "saved") showView("main");
-      else if (back && returnToEditor) {
+      else {
         const leave = () => returnToEditor(selected, temporaryInstruction);
         if (pendingToggles > 0) afterLoad = leave;
         else leave();
-      } else cancel();
-    } else if (enter) {
+      }
+    } else if (view === "main" && key === DISCARD[0]) showView("discard");
+    else if (enter) {
       if (!empty && !isKeyRepeat(data)) {
         if (view === "main" && pendingToggles > 0) afterLoad = confirm;
         else confirm();
@@ -298,13 +302,13 @@ export function mountDraftRequest({ initial, initialTemporary = "", returnToEdit
       const layout = workspaceLayout(width, rows, placement, cap);
       const cols = layout.innerWidth;
       const brand = theme.fg(focused ? "accent" : "muted", theme.bold(`${focused ? "▪ " : "  "}Refine`)) + theme.fg("muted", " ·");
-      const page = view === "temporary" ? "Temporary requirements" : view === "requirements" ? "Full requirements"
+      const page = view === "discard" ? "Discard draft options?" : view === "temporary" ? "Temporary requirements" : view === "requirements" ? "Full requirements"
         : view === "help" ? "Help" : mode === "read" ? (view === "saved" ? "Read requirement" : "Read result note")
         : mode === "search" ? "Search" : "This draft";
       const childSep = hintSeparator(cols < COMPACT_SEPARATOR_WIDTH);
       const childCompact = cols < COMPACT_HINT_WIDTH;
       const savedSubmit: KeyHint = [compactKey(REFINE[0], childCompact), REFINE[1]];
-      const hints = view === "temporary" ? fittingKeyHints([CANCEL, [compactKey("Ctrl+S", childCompact), "Save"],
+      const hints = view === "discard" ? fittingKeyHints([["y", "Discard"], BACK], cols, theme, childSep) : view === "temporary" ? fittingKeyHints([CANCEL, [compactKey("Ctrl+S", childCompact), "Save"],
         [compactKey("Enter", childCompact), "Newline"]], cols, theme, childSep) : view === "saved" && mode === "select"
         ? fittingKeyHints(empty ? [BACK, TOGGLE, HELP] : [savedSubmit, BACK, TOGGLE, HELP], cols, theme, childSep)
         : fittingKeyHints(listing() && mode === "search" ? [BACK, [compactKey("Enter", childCompact), "Results"]]
@@ -312,7 +316,8 @@ export function mountDraftRequest({ initial, initialTemporary = "", returnToEdit
       const chrome = panelHeader(layout, [brand + theme.fg("text", ` ${page}`)], [], hints);
       const { bodyHeight, inset, headerHeight, separatorHeight, topSeparatorHeight } = chrome.layout;
       let body: readonly string[];
-      if (view === "temporary" && temporaryEditor) {
+      if (view === "discard") body = wrapTextWithAnsi("Discard this draft’s options? The Pi editor text will not change.", cols);
+      else if (view === "temporary" && temporaryEditor) {
         const showWarning = !!error && bodyHeight > 1;
         body = [...(showWarning ? [warning(cols)] : []), ...temporaryEditor.render(cols, bodyHeight - Number(showWarning))];
       } else if (view === "requirements" || view === "help") {
@@ -320,12 +325,11 @@ export function mountDraftRequest({ initial, initialTemporary = "", returnToEdit
           requirementsLines = { width: cols, lines: requirements.split("\n").flatMap((line) =>
             wrapTextWithAnsi(sanitizeTerminalText(line), Math.min(cols, READING_WIDTH))) };
         }
-        const primary: KeyHint[] = empty
-          ? [["Esc", "Keep choices and return to the Pi editor"], ["q", "Discard choices and return to the editor"]] : [REFINE];
+        const primary: KeyHint[] = empty ? [] : [REFINE];
         const lines = view === "requirements" ? requirementsLines!.lines : keyHelpSections([{
           title: "", hints: helpParent === "main"
             ? [...primary, TOGGLE, ["↑↓", "Move between notes"], SKILL, MODEL, TEMPORARY, WORKSPACE, SAVED_REQUIREMENTS, REVIEW, READ, SEARCH, CLEAR,
-              ...(empty ? [] : [CANCEL])]
+              ["Esc/q", "Keep choices and return to the Pi editor"], DISCARD]
             : [TOGGLE, ["↑↓", "Move between requirements"], READ, SEARCH, CLEAR, BACK],
         }], Math.min(cols, READING_WIDTH), theme);
         documentViewport = bodyHeight;

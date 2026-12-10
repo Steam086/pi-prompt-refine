@@ -31,7 +31,7 @@ export function renderTaskPreferences(
   const primary: KeyHint[] = mode === "select" ? [back, submit]
     : mode === "search" ? [back, ["Enter", "Results"]] : [back, ["↑↓", "Scroll"]];
   const secondary: KeyHint[] = mode === "select"
-    ? [["Space", "Toggle"], ["p", "More"], ["Tab", "Tasks"], ["/", "Search"], ["o", "Read"], ["c", "Clear all"]] : [];
+    ? [["Space", "Toggle"], ["p", "More"], ["Tab", "Tasks"], ["/", "Search"], ["o", "Read"], ["Ctrl+X", "Clear all"]] : [];
   if (expansion) secondary.push(expansion);
   const separator = hintSeparator(width < COMPACT_SEPARATOR_WIDTH);
   const pairFits = visibleWidth(formatKeyHint(primary[0]!, theme) + separator + formatKeyHint(primary[1]!, theme)) <= width;

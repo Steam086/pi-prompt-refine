@@ -51,7 +51,7 @@ Pick any available rewrite model and keep your main agent's model. Press `m` in 
 3. Press `Ctrl+\` to check the draft’s model and thinking, then press Enter to refine. Press `m` to choose a model or Space to toggle the focused Result Note. The same Refine shortcut reopens a matching run in the current round.
 4. In the preview, use `m` then Enter to run the same original with another model, or `v` to expand the result. Press `a` to accept the selected result into the Pi editor. Edit and submit it yourself when you're ready.
 
-With a blank editor, you can open Quick first and make the same choices. Press Esc to keep them while you write the next draft, or `q` to discard them. These choices do not change your defaults.
+With a blank editor, you can open Quick first and make the same choices. Press Esc to keep them while you write the next draft, or `d` then `y` to discard them. These choices do not change your defaults.
 
 ## Shortcuts and commands
 

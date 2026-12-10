@@ -290,7 +290,7 @@ describe("result reading panel", () => {
     const text = panel.render(100).join("\n");
     expect(text).toContain("✓ Accepted · 0s");
     expect(text).toContain("read-only");
-    expect(text).toContain("r Refine draft");
+    expect(text).toContain("Enter Refine draft");
     expect(text).not.toContain("a Accept");
     expect(text).not.toContain("e Edit");
     expect(text).not.toContain("f Revise");
@@ -313,10 +313,10 @@ describe("result reading panel", () => {
     expect(lines.slice(divider + 1, -1).filter((line) => line.trim())).toEqual([lines[emptyRow]]);
     expect(lines[emptyRow]).toBe(" ".repeat(layout.inset + Math.floor((layout.innerWidth - "No result yet.".length) / 2)) + "No result yet.");
     expect(frameHints(lines)).toEqual([
-      "  r Refine · m Model · i Input · Esc Back · ? Help",
+      "  Enter Refine · m Model · i Input · Esc Back · ? Help",
     ]);
     const text = lines.join("\n");
-    expect(text.match(/r Refine/g)).toHaveLength(1);
+    expect(text.match(/Enter Refine/g)).toHaveLength(1);
     for (const redundant of ["Refine · Prompt Refine", "Context: not captured", "x Cancel", "Enter won't send"]) {
       expect(text).not.toContain(redundant);
     }
@@ -337,7 +337,7 @@ describe("result reading panel", () => {
       expect(text).toContain("q returns to editing; work continues.");
       expect(text).not.toContain("Restart");
     }
-    if (phase === "error") expect(text.match(/r Retry/g)).toHaveLength(1);
+    if (phase === "error") expect(text.match(/Enter Retry/g)).toHaveLength(1);
     if (phase === "ready") expect(text).toContain("a Accept");
     else expect(text).not.toContain("a Accept");
     expect(text).not.toContain("s sends directly");
@@ -388,7 +388,7 @@ describe("result reading panel", () => {
     const first = panel.render(100).join("\n");
     panel.page(1);
     const text = first + "\n" + panel.render(100).join("\n");
-    for (const hint of ["Accept into Pi editor", "Edit candidate (no model call)", "x/d Stop request / discard result", "z Restore", "r Refine", "m Model", "c Cycle task models + favorites", "o Original", "v Formatted/source", "i Input", "←/→ Page", "↑↓ Settings rows", "Nothing to restore"]) {
+    for (const hint of ["Accept into Pi editor", "Edit candidate (no model call)", "x Stop request", "d Discard result", "z Restore", "Enter Refine", "m Model", "c Cycle task models + favorites", "o Original", "v Formatted/source", "i Input", "←/→ Page", "↑↓ Settings rows", "Nothing to restore"]) {
       expect(text).toContain(hint);
     }
     panel.toggleHelp();
@@ -498,7 +498,7 @@ describe("result reading panel", () => {
     const text = panel.render(100).join("\n");
     expect(text).toContain("previous result kept");
     expect(frameHints(panel.render(100)).join("\n")).toContain("e Edit · f Revise");
-    expect(text).not.toContain("r Retry");
+    expect(text).not.toContain("Enter Retry");
   });
 
   it("aligns result actions with navigation using the same column stops as Tasks", () => {
@@ -526,7 +526,7 @@ describe("result reading panel", () => {
           const footer = frameHints(panel.render(width));
           const bottom = stripVTControlCharacters(footer.at(-1)!);
           expect(footer).toHaveLength(1);
-          expect(bottom.trimStart()).toMatch(/^(?:a Accept|x Stop|r Retry|r Refine|Esc Back)/);
+          expect(bottom.trimStart()).toMatch(/^(?:a Accept|x Stop|(?:Enter|↵) (?:Retry|Refine)|Esc Back)/);
           expect(bottom).toContain("Esc Back");
           expect(bottom).toContain(helpVisible ? width === 40 ? "? Hide" : "? Hide help" : "? Help");
           expect(footer.at(-1)).toContain(theme.fg("text", theme.bold("Esc")));

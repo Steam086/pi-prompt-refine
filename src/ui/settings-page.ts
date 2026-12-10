@@ -6,7 +6,7 @@ import { discardKeyHints, passiveHeaderHints, type KeyHint } from "../key-hints.
 import type { PromptInput } from "../prompt-input.js";
 import { formatCount, sanitizeTerminalText } from "../presentation.js";
 import { DEFAULT_CONFIG, QUICK_PREVIEW_NOTES, type QuickPreviewNotes } from "../config.js";
-import { NUMBER_SETTINGS, numberSettingValue, parseNumberSettingValue, settingsDirty, type ContextSettings, type NumberSettingSpec, type SettingsResult } from "../settings.js";
+import { NUMBER_SETTINGS, numberSettingValue, parseNumberSettingValue, settingRowDirty, settingsDirty, type ContextSettings, type NumberSettingSpec, type SettingsResult } from "../settings.js";
 import { DelayedProgress } from "./delayed-progress.js";
 import { renderNumberSetting, type NumberSettingDraft } from "./number-setting-view.js";
 import { OptimizationPromptPage, type OptimizationPromptTarget } from "./optimization-prompt-page.js";
@@ -470,11 +470,11 @@ export class SettingsPage {
     const addOptimizer = () => {
       if (!optimizer) return;
       add(3, "Default model", optimizer.model, "", false, { shortLabel: "Model",
-        detail: optimizer.model === "Not configured" ? "Choose a model. Refine does not use the main agent's model." : "" });
+        detail: (optimizer.model === "Not configured" ? "Choose a model. Refine does not use the main agent's model. " : "") + "Confirm in the selector to save." });
       add(4, "Thinking", optimizer.thinking, "", !optimizer.thinkingEnabled,
-        { detail: optimizer.thinkingDetail });
+        { detail: optimizer.thinkingDetail ?? (optimizer.thinkingEnabled ? "Saves immediately." : undefined) });
       if (this.actions.editSystemPrompt) add(5, "Optimization prompt", optimizer.prompt || "Built-in", "Applies next round", false, {
-        shortLabel: "Prompt", detail: "Refine's rewrite policy, not the main agent's prompt. Applies next round.",
+        shortLabel: "Prompt", detail: "Refine's rewrite policy, not the main agent's prompt. Applies next round. Save in the prompt editor.",
       });
     };
     for (const section of groups) {
@@ -484,7 +484,7 @@ export class SettingsPage {
       else if (section.label === "Optimizer") addOptimizer();
       for (const index of section.rows) {
         if (index === shortcutsRow) {
-          add(index, "Keyboard shortcuts", "Configure", "", false, { shortValue: "Edit", detail: "Change Refine shortcuts for the Pi editor." });
+          add(index, "Keyboard shortcuts", "Configure", "", false, { shortValue: "Edit", detail: "Save in Shortcuts with Ctrl+S, then /reload to apply." });
           continue;
         }
         if (index === workspaceSizeRow) {
@@ -532,17 +532,18 @@ export class SettingsPage {
       if (typeof entry === "string") { rows.push(entry); continue; }
       const { index, label, value, note, disabled, detail, shortLabel, shortValue = value } = entry;
       const active = index === this.cursor;
+      const changed = settingRowDirty(this.selected, this.original, index);
       let shownLabel = label;
       let shownValue = value;
       let gap = "";
       let description = "";
       if (valueRoom >= 19) {
         gap = pad(label, labelWidth) + "  ";
-        const showNote = note && visibleWidth(note) <= noteRoom && visibleWidth(value) <= valueWidth;
-        shownValue = clip(value, showNote ? valueWidth : valueRoom);
+        const showNote = note && visibleWidth(note) <= noteRoom - Number(changed) && visibleWidth(value) <= valueWidth;
+        shownValue = clip(value, showNote ? valueWidth : valueRoom - Number(changed));
         if (showNote) description = pad(shownValue, valueWidth) + "  " + theme.fg("muted", note);
       } else {
-        const available = Math.max(0, tableWidth - 2);
+        const available = Math.max(0, tableWidth - 2 - Number(changed));
         const fits = (name: string, val: string) => visibleWidth(name) + (val ? 2 + visibleWidth(val) : 0) <= available;
         if (!fits(label, value)) {
           if (fits(label, shortValue)) shownValue = shortValue;
@@ -561,13 +562,14 @@ export class SettingsPage {
           shownValue = "";
         }
       }
-      const marker = active ? theme.fg("accent", tableWidth < 2 ? "›" : "› ") : "  ".slice(0, tableWidth);
+      const marker = (changed ? theme.fg("warning", "*") : "") +
+        (active ? theme.fg("accent", tableWidth < 2 ? "›" : "› ") : "  ".slice(0, tableWidth));
       const name = theme.fg(disabled ? "dim" : "text", active ? theme.bold(shownLabel) : shownLabel);
       const current = shownValue ? theme.fg(disabled ? "dim" : active ? "accent" : "muted", shownValue) : "";
       const row = marker + name + gap + current + description;
       if (active) {
         focusStart = rows.length;
-        focusedDetail = [shownValue !== value ? value : "", detail ?? note].filter(Boolean).join("\n");
+        focusedDetail = [changed ? "Ctrl+S to save." : "", shownValue !== value ? value : "", detail ?? note].filter(Boolean).join("\n");
       }
       rows.push(active ? theme.bg("selectedBg", row + pad(row, tableWidth)) : row);
       if (active) focusEnd = rows.length;

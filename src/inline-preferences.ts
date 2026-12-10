@@ -212,7 +212,7 @@ export class InlinePreferences {
     else if (key === "p" && this.options.manage !== false) return "manage";
     else if (this.keys.matches(data, "tui.input.submit")) return "submit";
     else if (key === "/") position.searching = true;
-    else if (key === "c") this.notice = target.save(target.include ? target.selected.filter((entry) => !target.include!(entry)) : []) ?? "";
+    else if (key === "ctrl+x") this.notice = target.save(target.include ? target.selected.filter((entry) => !target.include!(entry)) : []) ?? "";
     else {
       const entry = this.highlighted(target, position);
       const entries = this.entries(target, position);

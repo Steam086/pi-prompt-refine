@@ -54,7 +54,7 @@ describe.each(["regular", "fullscreen"] as const)("preference selection terminal
       input(" "); expect(render()).toMatch(/\[ \] Default.* +Global/);
       input("\r"); input("\x1b[6~"); render(); input("\x1b[5~"); input("\x1b");
       input("\t"); render(); input("\x1b[Z"); render();
-      input(" "); input("c");
+      input(" "); input("\x18");
       expect(updateSelection).toHaveBeenLastCalledWith([]);
       input("\x1b"); expect(close).toHaveBeenCalledExactlyOnceWith(); expect(enabled).toBe(true);
       expect(setProjectDefault).toHaveBeenCalledTimes(1);

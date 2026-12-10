@@ -27,7 +27,7 @@ When refactoring a suite, preserve the scenarios and side effects each case chec
 
 ## Verify the draft request flow in Pi
 
-Use the [draft request smoke script](../test/pty/draft-request.sh) with tmux and the installed dependencies. It drives an isolated Pi process with an offline provider, checks Quick configuration and both run confirmations, and captures plain and ANSI output. See the [Quick screenshots](design-evidence/README.md#quick-draft-panel).
+Use the [draft request smoke script](../test/pty/draft-request.sh) with tmux and the installed dependencies. It drives an isolated Pi process with an offline provider, checks Quick configuration and both run confirmations, and captures plain and ANSI output. See the [Phase 2 keyboard check](design-evidence/phase2-keys.md) and [Quick screenshots](design-evidence/README.md#quick-draft-panel).
 
 Run [Quick-first](../test/pty/quick-first.sh) as `bash test/pty/quick-first.sh <output-dir> dark fullscreen` or `light regular`. It checks the blank-editor dock, Workspace return, one-shot preparation, and Direct Skill on blank and nonblank editors. It resizes to 48 × 18 and checks that the only model call is the explicit rewrite and that nothing is sent.
 

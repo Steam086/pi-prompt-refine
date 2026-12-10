@@ -173,7 +173,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.panelInput("q"); await view;
   });
 
-  it("uses the shortcut to inspect failures and retries the frozen input only on r",  async () => {
+  it("uses the shortcut to inspect failures and retries the frozen input only on Enter",  async () => {
     const harness = await makeHarness({ useDefaultShortcuts: true });
     harness.complete.mockRejectedValueOnce(new Error("offline"));
     await trigger(harness);
@@ -181,7 +181,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     await shortcut(harness, "ctrl+\\")(harness.context);
     expect(harness.panelLines().join("\n")).toContain("Failed");
     expect(harness.complete).toHaveBeenCalledTimes(1);
-    harness.setCustomAction("r");
+    harness.setCustomAction("\r");
     await shortcut(harness, "ctrl+\\")(harness.context);
     await flushPromises();
     expect(harness.complete).toHaveBeenCalledTimes(2);
@@ -196,11 +196,11 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.customCalls()).toBe(0);
   });
 
-  it.each(["", "x".repeat(101)])("preserves the ready result when r is requested with an invalid draft", async (draft) => {
+  it.each(["", "x".repeat(101)])("preserves the ready result when Enter is pressed with an invalid draft", async (draft) => {
     const harness = await makeHarness({ config: { maxDraftChars: 100 } });
     await trigger(harness);
     harness.setEditorText(draft);
-    harness.setCustomAction("r");
+    harness.setCustomAction("\r");
     await harness.command("view", harness.context);
     await flushPromises();
     expect(harness.complete).toHaveBeenCalledTimes(1);

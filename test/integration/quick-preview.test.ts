@@ -612,7 +612,7 @@ describe("quick preview transactions", () => {
       h.complete.mockImplementationOnce(() => new Promise(() => {}));
       const view = open(h);
       await flushPromises();
-      h.panelInput("\x1b"); await view;
+      h.panelInput("x"); h.panelInput("\x1b"); await view;
     }
     h.setEditorText("Third");
     const view = open(h);
@@ -624,7 +624,7 @@ describe("quick preview transactions", () => {
     h.panelInput("w"); expect(screen(h)).toContain("3 prompts · 3 runs");
     h.panelInput("\x1b");
 
-    h.panelInput("r"); await flushPromises();
+    h.panelInput("\r"); await flushPromises();
     expect(screen(h)).toContain("← Run 2/2 → · Ready");
     expect(screen(h)).toContain("←→ Switch");
     h.panelInput("\x1b[D"); expect(screen(h)).toContain("← Run 1/2 → · Cancelled");
@@ -646,7 +646,7 @@ describe("quick preview transactions", () => {
     h.holdPanel();
     const quick = open(h);
     await vi.waitFor(() => expect(h.complete).toHaveBeenCalledOnce());
-    h.panelInput("\x1c"); await quick;
+    h.panelInput("\x1b"); await quick;
     h.setEditorText("");
     const workspace = open(h);
     expect(screen(h)).toContain("No prompt to refine yet.");
@@ -674,16 +674,20 @@ describe("quick preview transactions", () => {
     h.panelInput("\x1c"); await a;
     h.setEditorText("B"); const b = open(h); await flushPromises();
     const [first, second] = h.complete.mock.calls;
-    expect(screen(h)).toContain("Esc Cancel");
+    expect(screen(h)).toContain("Esc Hide");
     h.panelInput("?"); expect(screen(h)).toContain("Ctrl+\\ Hide · keep running");
     h.panelInput("\x1b");
     expect(second![2].signal.aborted).toBe(false);
     h.panelInput("\x1b"); await b;
+    expect(second![2].signal.aborted).toBe(false);
+    const retry = open(h);
+    h.panelInput("x");
     expect(first![2].signal.aborted).toBe(false);
     expect(second![2].signal.aborted).toBe(true);
-    const retry = open(h);
     expect(screen(h)).toContain("Cancelled");
-    h.setEditorText("C"); h.panelInput("r"); h.panelInput("r"); await flushPromises();
+    h.setEditorText("C"); h.panelInput("r");
+    expect(h.complete).toHaveBeenCalledTimes(2);
+    h.panelInput("\r"); h.panelInput("\r"); await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(3);
     expect(h.complete.mock.calls[2]![1]).toEqual({ ...second![1],
       messages: [{ ...second![1].messages[0], timestamp: expect.any(Number) }] });
@@ -781,7 +785,7 @@ describe("quick preview transactions", () => {
     await vi.waitFor(() => expect(screen(h)).toContain("Settings saved"));
     h.panelInput("\x1b");
 
-    h.panelInput("r");
+    h.panelInput("\r");
     await flushPromises();
     expect(h.complete).toHaveBeenCalledTimes(2);
     expect(h.notifications.at(-1)).toContain("too-long");
@@ -849,14 +853,14 @@ describe("quick preview transactions", () => {
     if (!expanded) expect(pending).toMatch(/Lines 1–9\/19/);
     h.panelInput("\x1b[F");
     expect(screen(h)).toContain("Previous last");
-    expect(pending).toContain("Esc Cancel revision");
+    expect(pending).toContain("Esc Hide");
     expect(pending).not.toMatch(/a Accept|f Revise/);
     expect(h.panelLines(100)).toHaveLength(height);
     h.panelInput("?"); expect(screen(h)).toContain("m Model");
     h.panelInput("\x1b");
     h.panelInput("m"); expect(screen(h)).toContain("Run original with another model");
     h.panelInput("\x1b");
-    await vi.waitFor(() => expect(screen(h)).toContain("Esc Cancel revision"));
+    await vi.waitFor(() => expect(screen(h)).toContain("Esc Hide"));
     expect(h.complete.mock.calls[1]![2].signal.aborted).toBe(false);
     h.panelInput("a"); h.panelInput("y"); h.panelInput("f");
     expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Revising/);
@@ -895,6 +899,22 @@ describe("quick preview transactions", () => {
     expect(h.sent).toEqual([]);
   });
 
+  it.each(["\x1b", "q"])("hides a pending revision without stopping it (%j)", async key => {
+    const h = await makeHarness();
+    h.holdPanel();
+    const view = open(h); await flushPromises();
+    const result = deferred<ReturnType<typeof refinement>>();
+    h.complete.mockReturnValueOnce(result.promise);
+    h.panelInput("f"); h.panelInput("Another pass"); h.panelInput("\x13"); await flushPromises();
+    h.panelInput(key); await view;
+    expect(h.complete.mock.calls[1]![2].signal.aborted).toBe(false);
+    result.resolve(refinement("Finished revision")); await flushPromises();
+    const reopened = open(h);
+    expect(screen(h)).toContain("Finished revision");
+    h.panelInput("\x1b"); await reopened;
+    expect(h.complete).toHaveBeenCalledTimes(2);
+  });
+
   it.each([false, true])("cancels only the revision and returns to its source (expanded=%s)", async expanded => {
     const h = await makeHarness();
     h.holdPanel();
@@ -906,8 +926,8 @@ describe("quick preview transactions", () => {
     h.panelInput("f"); h.panelInput("Another pass"); h.panelInput("\x13");
     await flushPromises();
     const signal = h.complete.mock.calls[1]![2].signal;
-    expect(screen(h)).toContain("Esc Cancel revision");
-    h.panelInput("\x1b");
+    expect(screen(h)).toContain("Esc Hide");
+    h.panelInput("x");
     expect(signal.aborted).toBe(true);
     expect(screen(h)).toMatch(/Refine(?: · ← Run 1\/2 →)? · Ready/);
     expect(screen(h)).toContain(expanded ? "Esc Collapse" : "v Expand");

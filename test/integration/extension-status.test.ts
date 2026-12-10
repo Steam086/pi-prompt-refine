@@ -303,7 +303,9 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
       help += harness.panelLines().join("\n");
     }
     expect(help).toContain("Cycle task models + favorites");
-    harness.panelInput("?");
+    harness.panelInput("\r");
+    expect(harness.complete).toHaveBeenCalledOnce();
+    harness.panelInput("\x1b");
     harness.panelInput("v");
     expect(harness.panelLines().join("\n")).toContain("source");
     harness.panelInput("\r");
@@ -326,6 +328,9 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.holdPanel();
     const view = harness.command("view", harness.context);
     expect(harness.panelLines().join("\n")).toContain("x Stop");
+    harness.panelInput("d"); harness.panelInput("r"); harness.panelInput("\r");
+    expect(signal.aborted).toBe(false);
+    expect(harness.complete).toHaveBeenCalledOnce();
     harness.panelInput("x");
     expect(harness.panelLines().join("\n")).toContain("Same input");
     harness.panelInput("q");
@@ -393,6 +398,8 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(write).not.toHaveBeenCalled();
     harness.complete.mockImplementation(async () => ({ content: [{ type: "text", text: JSON.stringify({ prompt: "retry succeeded" }) }], stopReason: "stop" }));
     harness.panelInput("r");
+    expect(harness.complete).toHaveBeenCalledOnce();
+    harness.panelInput("\r");
     await view;
     await flushPromises();
     expect(harness.widgetLines().join("\n")).toContain("1 new");

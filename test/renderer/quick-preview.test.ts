@@ -348,7 +348,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(refining[1]).toBe(queued[1]);
     expect(refining[1]).toMatch(/^│  ▪ Refine +model-1 · xhigh · 0s {2}│$/);
     expect(refining[3]).toMatch(/^│  [\u2801-\u28ff] Refining +│$/);
-    expect(refining.at(-2)).toContain("w Workspace · m Model · Esc Cancel · ? Help");
+    expect(refining.at(-2)).toContain("w Workspace · m Model · Esc Hide · ? Help");
     expect(refining.at(-2)).not.toMatch(/x Cancel|Esc Close/);
     reader.help = true;
     const help = render(pending);
@@ -361,7 +361,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(unsent[3]).toContain(ready.input.draft);
     expect(unsent.at(-2)).toContain("Enter Start");
     expect(inside(failed[3]!)).toBe("Model request timed out.");
-    expect(failed.at(-2)).toContain("r Retry · m Model · w Workspace · Esc Close · ? Help");
+    expect(failed.at(-2)).toContain("Enter Retry · m Model · w Workspace · Esc Close · ? Help");
     for (const lines of [queued, help, result, failed, unsent]) {
       expect(lines).toHaveLength(16);
       expect(lines[0]).toBe(refining[0]);
@@ -396,10 +396,10 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(large).toHaveLength(9);
     expect(large[3]).toContain("Refining");
     expect(large[4]).toBe("Preferences: Clear�[2J 🐙 intent · +2");
-    expect(large.at(-2)).toMatch(/w Workspace · m Model · ←→ Switch · Esc Cancel/);
+    expect(large.at(-2)).toMatch(/w Workspace · m Model · ←→ Switch · Esc Hide/);
     const narrow = render(pending, 24);
     expect(narrow).toContain("Prefs: 3");
-    expect(narrow.at(-1)).toBe("w · Esc Cancel");
+    expect(narrow.at(-1)).toBe("x Stop · Esc Hide");
     const revised = { ...pending, input: { ...pending.input, revision: { instruction: "Correct it", previousCandidate: "Earlier result" },
       revisionPreferences: [pref("Keep examples", "revision")] } };
     const revision = render(revised);
@@ -410,7 +410,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     const short = render(revised, 40, 11);
     expect(short[1]).toContain("Revising");
     expect(short[2]).toBe("Earlier result");
-    expect(short.at(-1)).toMatch(/w · ←→ Switch · Esc Cancel revision/);
+    expect(short.at(-1)).toMatch(/w · ←→ Switch · Esc Hide/);
   });
 
   it("animates generating without changing layout or treating status as focus", () => {

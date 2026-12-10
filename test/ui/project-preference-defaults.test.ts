@@ -65,7 +65,8 @@ describe.each(["dark", "light"])("Defaults view (%s)", (themeName) => {
     expect(highlightedRow(f.panel)).toBe(before);
     expect(text(f.panel)).toContain("2 selected"); expect(f.updateSelection).not.toHaveBeenCalled();
     f.panel.handleInput("/"); f.panel.handleInput("Literal"); f.panel.handleInput(enter);
-    f.panel.handleInput("c"); expect(text(f.panel)).toContain("Selection cleared");
+    f.panel.handleInput("c"); expect(text(f.panel)).not.toContain("Selection cleared");
+    f.panel.handleInput("\x18"); expect(text(f.panel)).toContain("Selection cleared");
     expect(f.updateSelection).toHaveBeenLastCalledWith([]);
     f.panel.handleInput(esc); expect(f.close).toHaveBeenCalledExactlyOnceWith();
     f.panel.dispose();

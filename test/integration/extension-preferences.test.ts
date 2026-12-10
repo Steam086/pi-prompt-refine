@@ -174,7 +174,7 @@ describe("explicit candidate revision", () => {
       expect(output()).toContain("[x] Literal commands");
       expect(output()).not.toContain("Working…");
     });
-    press("c");
+    press("\x18");
     findPreference(h, "Domain Terminology"); press(" ", "t", "Only shorten the wording.", "\x13", "\x1b", "p");
     findPreference(h, "Domain Terminology");
     await vi.waitFor(() => expect(output()).toContain("[x] Domain Terminology"));
