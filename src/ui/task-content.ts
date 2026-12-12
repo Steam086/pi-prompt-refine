@@ -4,19 +4,19 @@ import { stripVTControlCharacters } from "node:util";
 import type { TaskDisplayRecord } from "../history.js";
 import { formatKeyHint } from "../key-hints.js";
 import { compactFocusHeading, focusHeading } from "../panel-layout.js";
-import { READING_WIDTH, formatCount, resultNoteHint, resultNoteLines, sanitizeTerminalText } from "../presentation.js";
+import { READING_WIDTH, formatCount, resultNoteHint, resultNoteLines, runLabels, runStatus, sanitizeTerminalText } from "../presentation.js";
 import { cacheHitRate, formatReferenceCost, totalInputTokens, truncatedOutputHint } from "../usage.js";
 import { runSpinnerFrame, type AnimateRun } from "./run-spinner.js";
 
 export interface TaskRow { record: TaskDisplayRecord; original: boolean; records: TaskDisplayRecord[] }
 export const pending = (record: TaskDisplayRecord) => record.status === "queued" || record.status === "generating";
 
-const STATUS_BADGES = {
-  unsent: "◦ Unsent", queued: "▫ Queued", generating: "◌ Refining", timedOut: "! Timed out", error: "! Failed",
-  cancelled: "× Cancelled", interrupted: "× Interrupted", sent: "✓ Sent to Pi", accepted: "✓ Accepted",
-  edit: "✓ Edited", revise: "✓ Revised", refine: "✓ Ready",
+const statusSymbols = {
+  unsent: "◦", queued: "▫", generating: "◌", timedOut: "!", error: "!", cancelled: "×", interrupted: "×",
+  sent: "✓", accepted: "✓", edit: "✓", revise: "✓", refine: "✓",
 };
-const RUN_BADGE_WIDTH = Math.max(...Object.values(STATUS_BADGES).map(visibleWidth));
+const statusBadge = (status: keyof typeof runLabels) => `${statusSymbols[status]} ${runLabels[status]}`;
+const RUN_BADGE_WIDTH = Math.max(...Object.keys(runLabels).map(key => visibleWidth(statusBadge(key as keyof typeof runLabels))));
 const budgetWarning = (record: TaskDisplayRecord) => record.input.budget && (record.input.budget.status !== "ok" || record.input.budget.message) ? "⚠ " : "";
 
 // The Tasks summary stays a single pane; only its prose gets a shorter measure.
@@ -57,19 +57,12 @@ export class TaskContent {
     return this.theme.fg("warning", labels.find((label) => visibleWidth(label) <= width) ?? "⚠");
   }
   badge(record: TaskDisplayRecord): string {
-    return budgetWarning(record) + this.statusBadge(record);
+    return budgetWarning(record) + statusBadge(runStatus(record));
   }
   styledBadge(record: TaskDisplayRecord, spinner?: string): string {
     const warning = budgetWarning(record);
-    const badge = spinner ? `${spinner} Refining` : this.statusBadge(record);
+    const badge = spinner ? `${spinner} Refining` : statusBadge(runStatus(record));
     return (warning ? this.theme.fg("warning", warning) : "") + this.theme.fg(this.color(record), badge);
-  }
-  private statusBadge(record: TaskDisplayRecord): string {
-    if (record.status === "error" && record.error === "timeout") return STATUS_BADGES.timedOut;
-    if (record.status !== "generated") return STATUS_BADGES[record.status];
-    if (record.sentAt !== undefined) return STATUS_BADGES.sent;
-    if (record.acceptedAt !== undefined) return STATUS_BADGES.accepted;
-    return STATUS_BADGES[record.kind];
   }
   color(record: TaskDisplayRecord): "error" | "warning" | "accent" | "success" | "muted" {
     return record.status === "error" ? "error" : record.status === "interrupted" ? "warning"
@@ -136,7 +129,7 @@ export class TaskContent {
     const header: string[] = previewDetails && !row.original
       ? [...this.wrapped([
         status,
-        this.muted(`${record.input.model.provider} · Thinking ${record.input.thinkingLevel ?? "default"}`),
+        this.muted(`${record.input.model.provider} · Thinking: ${record.input.thinkingLevel ?? "default"}`),
         record.elapsedSeconds !== undefined && record.status !== "queued" && record.status !== "unsent"
           ? this.muted(`${record.elapsedSeconds}s`) : "",
       ].filter(Boolean).join(this.muted(" · ")), width)]
@@ -157,7 +150,7 @@ export class TaskContent {
       const elapsed = record.elapsedSeconds;
       const duration = elapsed !== undefined && record.status !== "queued" && record.status !== "unsent"
         ? this.muted(`${elapsed}s`) : "";
-      const model = this.muted(`${record.input.model.provider} · Thinking ${record.input.thinkingLevel ?? "default"}`);
+      const model = this.muted(`${record.input.model.provider} · Thinking: ${record.input.thinkingLevel ?? "default"}`);
       const revision = record.kind === "revise" && record.parentId ? this.muted(`Revision of run #${record.parentId}`) : "";
       const lines = [model, duration, revision].filter(Boolean);
       header.push(...this.wrapped(lines.join(options.taskPreview ? "\n" : this.muted(" · ")), width));

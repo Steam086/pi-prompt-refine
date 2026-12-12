@@ -108,7 +108,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  Prompt details                 Prompts    Settings   │
 │  #1 · model-1                                         │
 │  ───────────────────────────────────────────────────  │
-│  ✓ Ready · openai-codex · Thinking xhigh · 23s        │
+│  ✓ Ready · openai-codex · Thinking: xhigh · 23s       │
 │  › Result                                             │
 │  Result 1                                             │
 │  Literal **正文** 中文😀                              │
@@ -125,7 +125,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  Prompt details                 Prompts    Settings   │
 │  #1 · model-1                                         │
 │  ───────────────────────────────────────────────────  │
-│  ✓ Ready · openai-codex · Thinking xhigh · 23s        │
+│  ✓ Ready · openai-codex · Thinking: xhigh · 23s       │
 │  › Result · 2 notes below                             │
 │  Result notes · preview only                          │
 │                                                       │
@@ -144,7 +144,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │  ───────────────────────────────────────────────────  │
 │  › A · #1   B · #2                                    │
 │  model-1                                     ✓ Ready  │
-│  openai-codex · Thinking xhigh · 23s                  │
+│  openai-codex · Thinking: xhigh · 23s                 │
 │                                                       │
 │  Result                                               │
 │                                                       │

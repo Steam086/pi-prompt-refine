@@ -76,7 +76,7 @@ describe("Tasks preview hierarchy", () => {
         expect(lines.map(plain).slice(0, start).join("\n")).not.toContain("─");
         if (current === running) {
           expect(lines[0]).toContain(theme.fg("accent", "◌ Refining"));
-          expect(lines[1]).toContain(theme.fg("muted", "openai-codex · Thinking xhigh"));
+          expect(lines[1]).toContain(theme.fg("muted", "openai-codex · Thinking: xhigh"));
           expect(lines[2]).toContain(theme.fg("muted", "23s"));
         }
         const short = content.pane(row, width, start + 1, previewOptions);

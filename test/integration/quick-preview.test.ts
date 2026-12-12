@@ -393,13 +393,13 @@ describe("quick preview transactions", () => {
     await vi.waitFor(() => expect(screen(h)).toContain("Refining"));
     height(draftHeight);
     await launch("alternate", 2);
-    expect(screen(h)).toMatch(/Run 2\/2.*alternate/);
+    expect(screen(h)).toMatch(/Run 2\/2.*Alternate optimizer/);
     height(draftHeight);
 
     const long = ["First result", ...Array.from({ length: 32 }, (_, i) => `Result line ${i + 1}`), "End of first result"];
     runs[0]!.resolve(refinement(long.join("\n")));
     await flushPromises();
-    expect(screen(h)).toMatch(/Run 2\/2.*alternate/);
+    expect(screen(h)).toMatch(/Run 2\/2.*Alternate optimizer/);
     expect(screen(h)).toContain("Refining");
     height(24);
     h.panelInput("\x1b[D");
@@ -408,7 +408,7 @@ describe("quick preview transactions", () => {
     expect(screen(h)).toContain("End of first result");
     height(24);
     await launch("third", 3);
-    expect(screen(h)).toMatch(/Run 3\/3.*third/);
+    expect(screen(h)).toMatch(/Run 3\/3.*Third optimizer/);
     height(24);
     runs[2]!.resolve(refinement(""));
     runs[1]!.resolve(refinement("Second result"));
@@ -691,7 +691,7 @@ describe("quick preview transactions", () => {
     expect(h.complete).toHaveBeenCalledTimes(3);
     expect(h.complete.mock.calls[2]![1]).toEqual({ ...second![1],
       messages: [{ ...second![1].messages[0], timestamp: expect.any(Number) }] });
-    expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 2\/2 → · Editor changed\s+fake-chat/);
+    expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 2\/2 → · Editor changed\s+Fake Chat/);
     expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
     expect(h.editorWrites).toEqual([]); expect(h.sent).toEqual([]);
     h.panelInput("\x1b"); await retry;
@@ -715,7 +715,7 @@ describe("quick preview transactions", () => {
     expect(h.complete).toHaveBeenCalledOnce();
     for (const key of "alternate") h.panelInput(key);
     h.panelInput("\r");
-    await vi.waitFor(() => expect(screen(h).split("\n")[1]).toMatch(/Refine.*alternate ·/));
+    await vi.waitFor(() => expect(screen(h).split("\n")[1]).toMatch(/Refine.*Alternate model ·/));
     expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
     expect(h.complete).toHaveBeenCalledTimes(2);
     const [first, comparison] = h.complete.mock.calls;
@@ -743,18 +743,18 @@ describe("quick preview transactions", () => {
 
     h.context.thinkingLevel = "medium";
     h.panelInput("\x1b[D");
-    expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 1\/2 → +fake-chat · low · \d+s/);
+    expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 1\/2 → +Fake Chat · low · \d+s/);
     expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
     h.panelInput("\x1b[C");
-    expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 2\/2 → +fake-chat · high · \d+s/);
+    expect(screen(h).split("\n")[1]).toMatch(/Refine · ← Run 2\/2 → +Fake Chat · high · \d+s/);
     expect(screen(h).split("\n")[3]).toMatch(/[\u2801-\u28ff] Refining/);
 
     finishes[0]!(refinement("Low result"));
     finishes[1]!(refinement("High result"));
-    await vi.waitFor(() => expect(screen(h)).toMatch(/Refine · ← Run 2\/2 → · Ready +fake-chat · high · \d+s/));
+    await vi.waitFor(() => expect(screen(h)).toMatch(/Refine · ← Run 2\/2 → · Ready +Fake Chat · high · \d+s/));
     expect(screen(h)).toContain("High result");
     h.panelInput("\x1b[D");
-    await vi.waitFor(() => expect(screen(h)).toMatch(/Refine · ← Run 1\/2 → · Ready +fake-chat · low · \d+s/));
+    await vi.waitFor(() => expect(screen(h)).toMatch(/Refine · ← Run 1\/2 → · Ready +Fake Chat · low · \d+s/));
     expect(screen(h)).toContain("Low result");
     expect(h.customCalls()).toBe(1);
     h.panelInput("q");
@@ -878,7 +878,7 @@ describe("quick preview transactions", () => {
     finish(revised);
     await flushPromises();
     const ready = screen(h);
-    expect(ready).toContain("Refine · ← Run 2/2 → · Ready");
+    expect(ready).toContain("Refine · ← Run 2/2 → · Revised");
     expect(ready).toContain("Revised candidate");
     expect(ready).not.toContain("Previous last");
     expect(ready).toContain(expanded ? "Esc Collapse" : "v Expand");

@@ -2,6 +2,7 @@ import { decodeKittyPrintable, isKeyRelease, isKeyRepeat, parseKey, SelectList }
 import { getSupportedThinkingLevels, type Api, type Model, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { modelKey, type ModelRef, type ConfigReader } from "../config.js";
+import { runLabels, runStatus } from "../presentation.js";
 import { formatBindingKey } from "../key-hints.js";
 import { renderFramedModelPicker, type ModelChoice, type ModelPickerPosition } from "../model-picker.js";
 import { REFINE_OVERLAY_OPTIONS } from "../workspace-overlay.js";
@@ -163,7 +164,7 @@ export function createModelSelection({ controller, readConfig, useContext, setCo
               const runs = retained.filter((record) => displayModel(record.input.model) === item.value);
               const running = runs.find((record) => record.status === "generating" || record.status === "queued");
               const latest = running ?? runs.at(-1);
-              const status = latest ? ({ generating: "Refining", queued: "Queued", generated: "Ready", error: "Failed", cancelled: "Cancelled", interrupted: "Interrupted", unsent: "Unsent" })[latest.status] : "";
+              const status = latest ? runLabels[runStatus(latest)] : "";
               const favorite = favorites.some((model) => displayModel(model) === item.value);
               return { ...item, runStatus: status, priorityLabel: recent.includes(item.value) ? "Recent" : favorite ? "Favorite" : undefined };
             }),

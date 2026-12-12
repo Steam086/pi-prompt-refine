@@ -3,7 +3,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { TaskDisplayRecord } from "./history.js";
 import { COMPACT_HINT_WIDTH, compactKey, fittingKeyHints, formatBindingKey, formatKeyHint, keyHelpSections, orderKeyHints, type KeyHint } from "./key-hints.js";
 import { fittingHints, panelHeader } from "./panel-layout.js";
-import { READING_WIDTH, resultNoteLabel, sanitizeTerminalText } from "./presentation.js";
+import { READING_WIDTH, resultNoteLabel, runLabels, runStatus, sanitizeTerminalText } from "./presentation.js";
 import type { ResultNote } from "./revision-preferences.js";
 import { quickDraftHeight, quickPanelHeight, workspaceFrame, workspaceHeight, workspaceLayout, type PanelPlacement } from "./workspace-overlay.js";
 import { runSpinnerFrame, type AnimateRun } from "./ui/run-spinner.js";
@@ -24,8 +24,6 @@ export function quickTarget(records: readonly TaskDisplayRecord[], round: number
     ?? runs.findLast(r => r.candidate) ?? runs.at(-1);
 }
 
-const labels = { unsent: "Unsent", queued: "Queued", generating: "Refining", generated: "Ready",
-  error: "Failed", cancelled: "Cancelled", interrupted: "Interrupted" };
 export type QuickQuestion = { action: "replace" | "new"; text: string };
 export const QUICK_NOTE_KEYS = ["1", "2", "3", "4"] as const;
 
@@ -164,7 +162,7 @@ function submittedPreferenceSummary(record: TaskDisplayRecord, width: number): s
 }
 
 function quickHeader(title: string, details: string[], changed: boolean, record: TaskDisplayRecord, elapsed: number,
-  width: number, theme: Theme): string {
+  width: number, theme: Theme, modelName?: string): string {
   const muted = (text: string) => theme.fg("muted", text);
   const left = visibleWidth(title) <= width
     ? fittingHints([title, ...details.filter(Boolean).map(muted)], width, muted(" · ")) : title;
@@ -172,12 +170,14 @@ function quickHeader(title: string, details: string[], changed: boolean, record:
     .find(text => visibleWidth(left + text) <= width) ?? "" : "";
   const heading = left + editor;
   const time = `${elapsed}s`;
-  const model = sanitizeTerminalText(record.input.model.id).replace(/\n/g, " ");
+  const id = sanitizeTerminalText(record.input.model.id).replace(/\n/g, " ");
+  const name = modelName && sanitizeTerminalText(modelName).replace(/\n/g, " ");
+  const models = name && name !== id ? [name, id] : [id];
   const thinking = record.status === "unsent" ? undefined : record.input.thinkingLevel;
   const room = width - visibleWidth(heading);
   const right = [
-    ...(thinking ? [`${model} · ${thinking} · ${time}`] : []),
-    `${model} · ${time}`,
+    ...(thinking ? models.map(model => `${model} · ${thinking} · ${time}`) : []),
+    ...models.map(model => `${model} · ${time}`),
     time,
   ].find(text => visibleWidth(text) + 2 <= room);
   return right ? heading + " ".repeat(room - visibleWidth(right)) + muted(right) : heading;
@@ -277,9 +277,9 @@ export class QuickReader {
 
   render(width: number, rows: number, record: TaskDisplayRecord, runPosition: { current: number; total: number } | undefined,
     changed: boolean, elapsed: number, theme: Theme, placement: PanelPlacement = "dock",
-    { question, hideKey, animateRun, draftBodyRows, skill, inEditor }: {
+    { question, hideKey, animateRun, draftBodyRows, skill, modelName, inEditor }: {
       question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun; draftBodyRows?: number;
-      skill?: { name?: string }; inEditor?: boolean;
+      skill?: { name?: string }; modelName?: string; inEditor?: boolean;
     } = {}) {
     const budget = this.expanded ? workspaceHeight(rows, "dock")
       : draftBodyRows !== undefined ? quickDraftHeight(width, rows, placement, draftBodyRows) : quickPanelHeight(rows);
@@ -303,7 +303,7 @@ export class QuickReader {
     const progress = running && !this.help && !question;
     const progressInBody = progress && (previous === undefined || bodyHeight > 1);
     const generating = progress && record.status === "generating";
-    const progressLine = generating ? `${runSpinnerFrame()} ${previous !== undefined ? "Revising" : labels.generating}` : labels.queued;
+    const progressLine = generating ? `${runSpinnerFrame()} ${previous !== undefined ? "Revising" : runLabels.generating}` : runLabels.queued;
     const submitted = progress && bodyHeight > Number(progressInBody) + Number(previous !== undefined)
       ? submittedPreferenceSummary(record, inner) : "";
 
@@ -361,12 +361,12 @@ export class QuickReader {
     const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(`${this.focused ? "▪ " : "  "}Refine`));
     const status = progress ? (progressInBody ? "" : progressLine) : question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
       record.status === "generated" ? "success" : record.status === "error" ? "error" : "muted",
-      inEditor ? "In editor" : record.acceptedAt !== undefined ? "Accepted" : labels[record.status]);
+      inEditor ? "In editor" : runLabels[runStatus(record)]);
     const arrow = (key: string) => theme.fg("text", theme.bold(key));
     const navigation = runPosition && !this.help && !question
       ? ` · ${arrow("←")} ${theme.fg("muted", `Run ${runPosition.current}/${runPosition.total}`)} ${arrow("→")}` : "";
     const statusSuffix = status ? ` · ${status}` : "";
-    const statusForFit = progressInBody ? ` · ${labels.generated}` : statusSuffix;
+    const statusForFit = progressInBody ? ` · ${runLabels[record.kind]}` : statusSuffix;
     const showNavigation = navigation !== "" && visibleWidth(title + navigation + statusForFit) <= inner;
     const heading = title + (showNavigation ? navigation : "") + statusSuffix;
     const fallbackHeading = compactNoteHeading && visibleWidth(heading + HINT_SEPARATOR + compactNoteHeading) > inner
@@ -381,7 +381,7 @@ export class QuickReader {
       if (counts) details.push(counts);
     }
     if (notesAt !== undefined && notesAt >= offset + view) details.push("Notes below");
-    const header = quickHeader(fallbackHeading, details, changed && !question, record, elapsed, inner, theme);
+    const header = quickHeader(fallbackHeading, details, changed && !question, record, elapsed, inner, theme, modelName);
     const helpActions: KeyHint[] = [["Esc", "Back"], ...(overflow ? [["↑↓", "Scroll"] as const] : [])];
     const confirmationActions = fittingKeyHints([["Esc", "Back"], ["y", replacing ? "Replace" : "Confirm"]], Infinity, theme);
     const visible = lines.slice(offset, offset + view);

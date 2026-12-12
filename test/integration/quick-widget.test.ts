@@ -237,7 +237,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     input("m");
     for (const key of "alternate") input(key);
     input("\r");
-    await vi.waitFor(() => expect(screen()).toMatch(/alternate.*\n.*\n.*Refining/));
+    await vi.waitFor(() => expect(screen()).toMatch(/Alternate optimizer.*\n.*\n.*Refining/));
     expect(lines()).toHaveLength(height);
     expect(editorRow()).toBe(row);
     const longerResult = ["Long result", ...Array.from({ length: 14 }, (_, i) => `Result line ${i + 2}`), "End of longer result"];

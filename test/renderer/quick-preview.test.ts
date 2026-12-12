@@ -349,6 +349,9 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     run.input.thinkingLevel = "off";
     expect(header()).toMatch(/model-1 · off · 0s {2}│$/);
     expect(header({ ...run, status: "unsent", candidate: undefined })).toMatch(/model-1 · 0s {2}│$/);
+    const modelHeader = (modelName: string) => strip(new QuickReader().render(80, 40, run, undefined, false, 0, theme, "dock", { modelName })[1]!);
+    expect(modelHeader("模型\x1b[2J")).toContain("模型 · off · 0s");
+    expect(modelHeader("模型".repeat(60))).toContain("model-1 · off · 0s");
     delete run.input.thinkingLevel;
     expect(header()).toMatch(/model-1 · 0s {2}│$/);
   });
@@ -379,6 +382,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(result.join("\n")).toContain("Fourth line");
     expect(unsent[3]).toContain(ready.input.draft);
     expect(unsent.at(-2)).toContain("Enter Start");
+    expect(failed[1]).toContain("Refine · Timed out");
     expect(inside(failed[3]!)).toBe("Model request timed out.");
     expect(failed.at(-2)).toContain("Enter Retry · m Model · w Workspace · Esc Close · ? Help");
     for (const lines of [queued, help, result, failed, unsent]) {

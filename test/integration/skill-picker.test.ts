@@ -363,7 +363,7 @@ it("shows the editor prefix through a short draft, comparison and reference befo
   await vi.waitFor(() => expect(screen()).toContain("a Accept + skill"));
   resize(100, 30);
   input("f"); input("Revise this"); input(apply);
-  await vi.waitFor(() => expect(screen()).toContain("Run 2/2 → · Ready"));
+  await vi.waitFor(() => expect(screen()).toContain("Run 2/2 → · Revised"));
   input("w");
   expect(screen()).toMatch(/Skill +verify[\s\S]*a Accept \+ skill/);
   input(enter); input("c");

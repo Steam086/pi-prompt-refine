@@ -96,7 +96,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     resolve({ content: [{ type: "text", text: JSON.stringify({ prompt: "Automatic visible result", title: "Background refinement" }) }], stopReason: "stop" });
     await flushPromises();
     expect(harness.widgetLines().join("\n")).toContain("1 ready");
-    expect(harness.widgetLines().join("\n")).toContain("Ctrl+\\ Refine · /refine Tasks");
+    expect(harness.widgetLines().join("\n")).toContain("Ctrl+\\ Refine · /refine Prompts");
     expect(harness.widgetLines()).toHaveLength(1);
     expect(harness.customCalls()).toBe(0);
     expect(harness.getEditor()).toBe("Draft B");
@@ -112,7 +112,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     let view = shortcut(harness, "ctrl+\\")(harness.context);
     harness.panelInput("\r");
     await vi.waitFor(() => expect(harness.complete).toHaveBeenCalledTimes(1));
-    expect(harness.panelLines()[1]).toMatch(/Refine\s+fake-chat/);
+    expect(harness.panelLines()[1]).toMatch(/Refine\s+Fake Chat/);
     expect(harness.panelLines()[3]).toMatch(/[\u2801-\u28ff] Refining/);
     harness.panelInput("\x1c"); await view;
     view = shortcut(harness, "ctrl+\\")(harness.context);

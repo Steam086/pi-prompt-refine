@@ -48,7 +48,7 @@ export function renderTaskDocument(
     title = `${page.kind === "usage" ? "Usage" : "Reference"} · ${label}`;
     if (page.kind === "reference") body.push(...content.reference(row));
     else {
-      body.push(content.muted(`${record.input.model.provider}/${record.input.model.id} · Thinking ${record.input.thinkingLevel ?? "default"}`));
+      body.push(content.muted(`${record.input.model.provider}/${record.input.model.id} · Thinking: ${record.input.thinkingLevel ?? "default"}`));
       if (options.audit) body.push(content.muted("p Submitted preferences · read-only"));
       body.push(...content.usageDetails(row, width));
     }

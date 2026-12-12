@@ -193,7 +193,7 @@ assert_reader_above_editor revising 'Review scheduling' 'Revising'
 rg -Fq '▪ Refine · ← Run 3/3 →' "$out/revising.txt"
 rg -Fq '←→ Switch' "$out/revising.txt"
 rg -Fq 'Review the scheduling design and explain the main trade-offs.' "$out/revising.txt"
-wait_for '▪ Refine · ← Run 3/3 → · Ready'
+wait_for '▪ Refine · ← Run 3/3 → · Revised'
 wait_for 'a Accept'
 key p
 wait_for 'Preferences'

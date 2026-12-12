@@ -29,7 +29,7 @@ describe.each(["dark", "light"])("run preview navigation (%s)", theme => {
     expect(panel.render(84).join("\n")).toContain(f.theme.fg("muted", f.theme.bold(" Result ")) + f.theme.fg("muted", " · shared · alpha"));
     expect(frame()).toContain("Result 3");
     expect(frame()).toContain("a Accept");
-    expect(frame()).not.toContain("Thinking xhigh");
+    expect(frame()).not.toContain("Thinking: xhigh");
     panel.handleInput("\x1b[B");
     expect(stripVTControlCharacters(selectedTreeRow(panel.render(84), f.theme)!)).toMatch(/└─ shared[^\n]*◌ Refining/);
     expect(position.selectedId).toBe(2);

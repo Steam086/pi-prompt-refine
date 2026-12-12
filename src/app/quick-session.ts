@@ -29,6 +29,7 @@ interface QuickMount {
   operations: TuiOperations;
   check: ReturnType<typeof createRequestFlows>["checkOptimization"];
   model(id: number): void;
+  modelName(model: TaskDisplayRecord["input"]["model"]): string;
   selectedSkill(task: TaskDisplayRecord): NativeSkill | undefined;
   chooseSkill(task: TaskDisplayRecord): void;
   acceptIntoEditor: ReturnType<typeof createEditorActions>["acceptIntoEditor"];
@@ -40,9 +41,10 @@ interface QuickMount {
 }
 
 export function mountQuick({ selection, controller, ctx, theme, placement, tui, position, workspace, run, operations,
-  check, model, selectedSkill, chooseSkill, acceptIntoEditor, shortcut, notesMode, draftBodyRows = 7, undoKey, close }: QuickMount) {
+  check, model, modelName, selectedSkill, chooseSkill, acceptIntoEditor, shortcut, notesMode, draftBodyRows = 7, undoKey, close }: QuickMount) {
   const session = controller.getSessionId();
   const round = controller.getRoundId();
+  let headerModel: { id: number; name: string } | undefined;
   const reader = new QuickReader(notesMode !== "hidden", workspace.shortcutHelp);
   let pendingBodyRows: number | undefined = draftBodyRows;
   let expandOnReady = notesMode === "expanded";
@@ -144,10 +146,11 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       const runPosition = group.length > 1 ? { current: group.findIndex(r => r.id === id) + 1, total: group.length } : undefined;
       const text = ctx.ui.getEditorText();
       const { rows, columns } = tui.terminal;
+      if (headerModel?.id !== id) headerModel = { id, name: modelName(target.input.model) };
       const lines = reader.render(width, rows, target, runPosition, editorChanged(target, text),
         (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0,
         theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun, draftBodyRows: pendingBodyRows,
-          inEditor: controller.getAcceptedEditorRecordId(text) === id,
+          modelName: headerModel.name, inEditor: controller.getAcceptedEditorRecordId(text) === id,
           skill: canPickSkill(target) ? { name: selectedSkill(target)?.name } : undefined });
       frame = reader.acceptVisible || reader.copyVisible || reader.confirmationVisible
         ? { rows, columns, lines, version: controller.getRunVersion(id), accept: reader.acceptVisible, copy: reader.copyVisible } : undefined;

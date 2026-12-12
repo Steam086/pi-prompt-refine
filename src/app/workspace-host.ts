@@ -6,7 +6,7 @@ import type { TuiOperations } from "../adapters/tui-operations.js";
 import { getKeybindings, isKeyRelease, isKeyRepeat, matchesKey, parseKey, type KeyId, type Component, type Focusable } from "@earendil-works/pi-tui";
 import { copyToClipboard } from "@earendil-works/pi-coding-agent";
 import type { ExtensionContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
-import { modelKey, type ConfigReader } from "../config.js";
+import { modelKey, type ModelRef, type ConfigReader } from "../config.js";
 import { RefineWorkspace } from "../workspace.js";
 import { REFINE_OVERLAY_OPTIONS, workspaceOverlayWidth, type PanelPlacement } from "../workspace-overlay.js";
 import { muteInactiveEditor } from "../ui/inactive-editor.js";
@@ -297,10 +297,17 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           restoreEditorPresentation = undefined;
           done(value);
         };
+        const modelName = (ref: ModelRef | undefined) => {
+          if (!ref) return "Not selected";
+          const available = registeredModels(ctx);
+          const model = available.find(model => sameModel(model, ref));
+          return model && available.some(other => !sameModel(other, ref) && other.name === model.name)
+            ? modelKey(ref) : model?.name ?? (ref.id || "Not selected");
+        };
         const openQuick = (selection: QuickSelection, draftBodyRows?: number) => {
           quick = mountQuick({ controller, selection, ctx, workspace, theme, position, placement, tui, draftBodyRows,
             operations, shortcut, notesMode: readConfig().quickPreviewNotes, run: id => actions.tasks?.run(id),
-            model: openModelPicker, check: requests.checkOptimization, undoKey, close: finish,
+            model: openModelPicker, modelName, check: requests.checkOptimization, undoKey, close: finish,
             acceptIntoEditor, selectedSkill: skills.selected,
             chooseSkill: (target) => {
               const current = () => !!quick?.valid() && controller.getRecord(target.id)?.input.draft === target.input.draft;
@@ -322,13 +329,6 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           const thinkingOverrides = new Map(pending?.thinking);
           const thinking = new Map(thinkingOverrides);
           if (choice) thinking.set(modelKey(choice.model), choice.thinking);
-          const modelName = (ref: typeof defaults.model) => {
-            if (!ref) return "Not selected";
-            const available = registeredModels(ctx);
-            const model = available.find(model => sameModel(model, ref));
-            return model && available.some(other => !sameModel(other, ref) && other.name === model.name)
-              ? modelKey(ref) : model?.name ?? (ref.id || "Not selected");
-          };
           let name = modelName(choice?.model ?? defaults.model);
           let stagedSkill = pending?.skill;
           const currentEditor = () => sameDraftScope() && ctx.ui.getEditorText() === draft;
