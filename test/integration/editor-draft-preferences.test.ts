@@ -496,9 +496,9 @@ describe("Preferences for the editor's current draft", () => {
     await vi.waitFor(() => expect(screen()).toContain("Global default not saved: Disk unavailable"));
     expect(screen(40)).toContain("Global default not saved");
     expect(screen()).not.toContain("\x1b[999C");
-    expect(screen()).toMatch(/Domain Terminology +Inherit +›Off/);
+    expect(screen()).toMatch(/Domain Terminology +Inherit +› Off/);
     press(" ");
-    await vi.waitFor(() => expect(screen()).toMatch(/Domain Terminology +Inherit +›On/));
+    await vi.waitFor(() => expect(screen()).toMatch(/Domain Terminology +Inherit +› On/));
     press(esc, esc, esc, esc); await view;
     expect(save).toHaveBeenCalledTimes(2);
     expect(h.complete).not.toHaveBeenCalled();

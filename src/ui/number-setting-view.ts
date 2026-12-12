@@ -67,11 +67,11 @@ export function renderNumberSetting(layout: PanelLayout, draft: NumberSettingDra
   const { spec, preset, error } = draft;
   const browsing = preset !== undefined;
   const exit = browsing ? "Back" : "Cancel";
-  const submit = browsing ? "Use preset" : "Stage";
-  const hints: KeyHint[] = [["Esc", exit], ["Ctrl+S", width >= 62 ? "Save value" : "Save"],
+  const submit = browsing ? "Fill value" : "Stage";
+  const hints: KeyHint[] = [["Esc", exit], ["Ctrl+S", width >= 66 ? "Save changes" : "Save"],
     ["Enter", submit], ["Tab", browsing ? "Value" : "Presets"], ["↑↓", "Move"]];
   const compact: KeyHint[] = [["Esc", width >= 18 ? exit : ""], ["^S", width >= 11 ? "Save" : ""],
-    ["↵", width >= 30 ? browsing ? "Use" : "Stage" : ""], ["Tab", ""], ["↑↓", ""]];
+    ["↵", width >= 30 ? browsing ? "Fill" : "Stage" : ""], ["Tab", ""], ["↑↓", ""]];
   const footer = passiveHeaderHints(hints, compact, width, theme);
   const warning = error || saveError;
   const feedback = saving ? "Saving…" : warning;

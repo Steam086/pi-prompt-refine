@@ -86,16 +86,18 @@ export interface ModelPickerOptions {
   position?: ModelPickerPosition;
 }
 
-function formatThinkingStatus(status: string, width: number, theme: Theme): string {
+function formatThinkingStatus(status: string, width: number, theme: Theme, keys: string): string {
   const text = singleLine(status);
   const match = /^Thinking(?: level)?: (\S+)(?= · |$)/.exec(text);
   if (!match) return theme.fg("muted", clip(text.replace(/^Thinking level: /, "Thinking: "), width));
   const level = match[1]!;
   const label = visibleWidth(`Thinking: ${level}`) <= width ? "Thinking: " : "";
   const value = (label ? theme.fg("muted", label) : "") + theme.fg("text", theme.bold(clip(level, width)));
-  const room = width - visibleWidth(value);
   const note = text.slice(match[0].length);
-  return room > 4 && note ? value + theme.fg("muted", clip(note, room)) : value;
+  const shortcut = keys ? "  " + formatKeyHint([keys, "Change"], theme) : "";
+  const compact = keys ? "  " + formatKeyHint([keys, ""], theme) : "";
+  const hint = [shortcut, compact].find(part => visibleWidth(value + part) <= width) ?? "";
+  return value + (visibleWidth(value + note + hint) <= width ? theme.fg("muted", note) : "") + hint;
 }
 
 function optimizerCost(width: number, theme: Theme): string {
@@ -143,33 +145,32 @@ export function renderModelPicker(options: ModelPickerOptions, width: number, ro
   const separator = hintSeparator(w < COMPACT_SEPARATOR_WIDTH);
   const keys: KeyHint[] = [["Esc", w >= 16 ? (options.forDraft ? "Back" : "Cancel") : ""]];
   if (selected) {
-    keys.push([compactKey("Enter", compact), options.run ? "Run" : fromSettings ? "Save" : options.forDraft ? "Select" : compact ? "Use" : "Confirm"]);
+    const action = options.run ? "Run" : options.forDraft ? "Select" : compact ? "Save" : "Save default";
+    keys.push([compactKey("Enter", compact), action]);
     if (compact && visibleWidth(keys[0]!.join(" ") + separator + keys[1]!.join(" ")) > w) {
       keys[0] = ["Esc", ""];
       if (w < 12) keys[1] = ["↵", ""];
     }
-    if (options.thinkingKeys && options.forDraft) keys.push([options.thinkingKeys, "Thinking"]);
     keys.push(["↑↓", "Move"]);
-    if (options.thinkingKeys && !options.forDraft) keys.push([options.thinkingKeys, "Thinking"]);
   }
   const hints = fittingKeyHints(keys, w, theme, separator);
   const tabs = fromSettings ? workspaceTabs(layout, "Settings", theme) : [];
   const title = singleLine(options.title);
   const subtitle = singleLine(fromSettings ? "Saves only optimizer settings" : options.subtitle);
-  const inlineCost = selected && !options.forDraft && w >= 23 && layout.headerHeight === 1 && layout.bodyHeight <= 2;
+  const inlineCost = selected && options.run && w >= 23 && layout.headerHeight === 1 && layout.bodyHeight <= 2;
   const scope = options.forDraft && w >= visibleWidth("Optimizer model · This draft") ? theme.fg("muted", " · This draft") : "";
   const heading = theme.fg("text", theme.bold(inlineCost ? "Model" : visibleWidth(title) <= w ? title : "Optimizer model")) + scope;
   const chrome = panelHeader(layout, [heading + (inlineCost ? "  " + optimizerCost(w - 7, theme) : ""),
     !options.forDraft && visibleWidth(subtitle) <= w ? theme.fg("muted", subtitle) : ""], tabs, hints);
   const h = chrome.layout.bodyHeight;
-  const cost = selected && !inlineCost && h >= 2 && !options.forDraft ? [optimizerCost(w, theme)] : [];
-  const draftNote = options.forDraft && h >= 3 ? [theme.fg("muted", clip("Applies to this run only.", w))] : [];
+  const cost = selected && !inlineCost && h >= 2 && options.run ? [optimizerCost(w, theme)] : [];
+  const draftNote = options.forDraft && h >= 7 ? [theme.fg("muted", clip("Applies to this run only.", w))] : [];
   const duplicateName = selected && options.items.some(item => item.value !== selected.value && item.label === selected.label);
   const contentHeight = h - cost.length - draftNote.length;
   const search = contentHeight >= ((options.query || !selected) && !duplicateName ? 2 : 3) && w > 8 ? [theme.fg("muted", "Search: ") + theme.fg(options.query ? "text" : "muted",
     clip(singleLine(options.query || "Type to filter"), w - 8))] : [];
-  const thinking = selected && contentHeight - search.length >= (options.forDraft ? 2 : 3)
-    ? [formatThinkingStatus(options.thinkingStatus, w, theme)] : [];
+  const thinking = selected && contentHeight - search.length >= (duplicateName ? 3 : 2)
+    ? [formatThinkingStatus(options.thinkingStatus, w, theme, options.thinkingKeys)] : [];
   const room = contentHeight - search.length - thinking.length;
   // With duplicate names, the ID is the only unambiguous action target in a one-row viewport.
   const idOnly = room === 1 && duplicateName;

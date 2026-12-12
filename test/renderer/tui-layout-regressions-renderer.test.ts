@@ -84,7 +84,7 @@ describe.each(["regular", "fullscreen"] as const)("TUI layout regressions (%s)",
         Object.assign(terminal, { columns, rows });
         const output = render();
         expect(output).toContain(formatKeyHint(["Esc", "Cancel"], theme));
-        expect(output).toContain(formatKeyHint([columns <= 40 ? "↵" : "Enter", "Save"], theme));
+        expect(output).toContain(formatKeyHint([columns <= 40 ? "↵" : "Enter", columns <= 40 ? "Save" : "Save default"], theme));
         expect(output).toContain(theme.fg("text", "中文😀"));
         expect(output).toContain(theme.fg("text", theme.bold("Model 12 中文😀")));
         if (rows >= 12) expect(output).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Settings "))));

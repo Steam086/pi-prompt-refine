@@ -83,7 +83,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │    Either limit set to 0 turns off history. Counts    │
 │    role labels as well as message text.               │
 │                                                       │
-│  Ctrl+S Save · Enter Use preset · ↑↓ Move · Esc Back  │
+│  Ctrl+S Save · Enter Fill value · ↑↓ Move · Esc Back  │
 ╰───────────────────────────────────────────────────────╯
 
 === Settings / validation ===

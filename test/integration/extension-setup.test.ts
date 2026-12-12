@@ -107,7 +107,7 @@ describe("first optimizer model setup", () => {
     const harness = await makeHarness({ freshInstall: true });
     harness.holdPanel();
     const picker = harness.command("model", harness.context);
-    expect(harness.panelLines(80).join("\n")).toContain("May use optimizer quota or incur charges.");
+    expect(harness.panelLines(80).join("\n")).not.toMatch(/quota|charges/);
     expect(harness.complete).not.toHaveBeenCalled();
     harness.panelInput("\r");
     await picker;

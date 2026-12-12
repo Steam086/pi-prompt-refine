@@ -62,7 +62,7 @@ export function save(panel: { handleInput(data: string): unknown }) {
 
 export const listRows = (panel: PreferencePanel, width = 70) => text(panel, width).split("\n").filter((line) => /\[[x ]\]/.test(line));
 
-export const highlightedRow = (panel: PreferencePanel, width = 70) => text(panel, width).split("\n").find((line) => /^\s*›/.test(line));
+export const highlightedRow = (panel: PreferencePanel, width = 70) => text(panel, width).split("\n").find((line) => /^\s*›| +› (?:On|Off|Inherit)\b/.test(line));
 
 export function unsentWorkspaceSetup(theme = "dark", maxChars = 16000, maxConcurrent = 4) {
   const f = setup([], "", theme); f.panel.dispose();

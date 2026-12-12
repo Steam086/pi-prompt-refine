@@ -641,8 +641,8 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     await harness.command("model", harness.context);
     expect(harness.panelLines().join("\n")).toContain("Optimizer model");
     expect(harness.panelLines().join("\n")).toContain("Optimizer only · Main session unchanged");
-    expect(harness.panelLines().join("\n")).toContain("Enter Confirm · Shift+Tab Thinking · ↑↓ Move · Esc Cancel");
-    expect(harness.panelLines().join("\n")).toContain("Shift+Tab Thinking");
+    expect(harness.panelLines().join("\n")).toContain("Enter Save default · ↑↓ Move · Esc Cancel");
+    expect(harness.panelLines().join("\n")).toContain("Shift+Tab Change");
     for (const { width, lines } of harness.renderedWidths) {
       for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
     }

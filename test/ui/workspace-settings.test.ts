@@ -400,7 +400,7 @@ describe("shared refine workspace", () => {
             expect(hints).toContain("↑↓ Move");
             if (action) expect(hints).toContain(`Enter ${action}`);
             if (!action) expect(hints).not.toContain("Enter");
-            expect(footerRows[0]).toContain(formatKeyHint(["Ctrl+S", "Save"], theme));
+            expect(footerRows[0]).toContain(formatKeyHint(["Ctrl+S", dirty ? "Save changes" : "Save"], theme));
             expect(footerRows[0]).toContain(formatKeyHint(["Esc", dirty ? "Discard…" : "Close"], theme));
           }
           // Cache hits must retain the packed frame unchanged.
@@ -426,7 +426,7 @@ describe("shared refine workspace", () => {
       expect(footer(workspace.render(24)).map(stripVTControlCharacters).join("\n")).toMatch(/Esc:? Discard/);
     }
     terminal.rows = 5;
-    expect(stripVTControlCharacters(footer(workspace.render(40)).at(-1)!).trim()).toBe("^S Save · ↑↓ · ←→ Tabs · Esc Discard");
+    expect(stripVTControlCharacters(footer(workspace.render(40)).at(-1)!).trim()).toBe("^S Save · ↵ Choose · Esc Discard");
     workspace.openSettings();
     expect(stripVTControlCharacters(footer(workspace.render(40)).at(-1)!).trim()).toBe("^S Save · ↵ Choose · ↑↓ · Esc Close");
     expect(stripVTControlCharacters(footer(workspace.render(12)).at(-1)!).trim()).toBe("^S Save  Esc");
@@ -527,7 +527,7 @@ describe("shared refine workspace", () => {
       await vi.advanceTimersByTimeAsync(1);
       const saving = workspace.render(100);
       expect(stripVTControlCharacters(textOf(saving))).toMatch(/› Default model[\s\S]*Thinking +high/);
-      expect(textOf(saving)).toContain("Saving...");
+      expect(textOf(saving)).toContain("Saving…");
       expect(footer(saving)).toEqual(footer(before));
       for (const key of ["\x1b[D", "\x1b[C", "\t", "\x13", "\x1b[Z"]) {
         workspace.handleInput(key);
@@ -713,7 +713,7 @@ describe("shared refine workspace", () => {
       workspace.dispose();
       await vi.advanceTimersByTimeAsync(150);
       const disposed = workspace.render(80);
-      expect(textOf(disposed)).not.toContain("Saving...");
+      expect(textOf(disposed)).not.toContain("Saving…");
       resolve({ message: "Context saved", persisted: true });
       await vi.advanceTimersByTimeAsync(0);
       expect(workspace.render(80)).toEqual(disposed);

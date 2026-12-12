@@ -36,13 +36,13 @@ describe.each(["dark", "light"])("model picker layout (%s)", (name) => {
         expect(strip(lines.at(-1)!)).toMatch(/^╰─+╯$/);
         expect(output).toContain(theme.fg("text", "中文😀�[2J"));
         expect(output).toContain(formatKeyHint(["Esc", "Cancel"], theme));
-        expect(output).toContain(formatKeyHint([width <= 40 ? "↵" : "Enter", "Save"], theme));
+        expect(output).toContain(formatKeyHint([width <= 40 ? "↵" : "Enter", width <= 40 ? "Save" : "Save default"], theme));
         expect(strip(output)).toMatch(/› 模型 Model 13/);
       }
       if (width >= 80) {
         expect(output).toContain(theme.bg("selectedBg", theme.fg("text", theme.bold(" Settings "))));
-        expect(output).toContain(formatKeyHint(["Shift+Tab", "Thinking"], theme));
-        expect(output.match(/May use optimizer quota or incur charges\./g)).toHaveLength(1);
+        expect(output).toContain(formatKeyHint(["Shift+Tab", "Change"], theme));
+        expect(output).not.toMatch(/quota|charges/);
         expect(output).toContain(items[13]!.value);
       }
     }
@@ -52,6 +52,15 @@ describe.each(["dark", "light"])("model picker layout (%s)", (name) => {
     expect(empty).not.toContain("Enter Save");
   });
 
+  it.each(["draft", "settings", "default", "run"])("keeps the effect and thinking control visible at 48 columns in %s", mode => {
+    const options = picker({ selectedKey: items[12]!.value, run: mode === "run", forDraft: mode === "draft", fromSettings: mode === "settings" });
+    const output = strip(renderFramedModelPicker(options, 48, 18, theme, "dock").join("\n"));
+    expect(output).toContain(mode === "draft" ? "Enter Select" : mode === "run" ? "Enter Run" : "Enter Save default");
+    expect(output).toMatch(/Thinking: high +Shift\+Tab Change/);
+    expect(output.includes("charges")).toBe(mode === "run");
+    expect(output).toContain("Esc");
+  });
+
   it("keeps duplicate display names identifiable when the picker is short", () => {
     const twins = items.slice(0, 2).map((item, i) => ({ ...item, provider: "provider-" + i, value: "provider-" + i + "/model", label: "Writer" }));
     for (const item of twins) {
@@ -59,7 +68,7 @@ describe.each(["dark", "light"])("model picker layout (%s)", (name) => {
       const output = strip(frame.join("\n"));
       expect(output).toContain("› Writer");
       expect(output).toContain(item.value);
-      expect(output).toContain("charges");
+      expect(output).not.toMatch(/quota|charges/);
     }
   });
 

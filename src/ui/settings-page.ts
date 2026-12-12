@@ -257,7 +257,7 @@ export class SettingsPage {
     const theme = this.theme;
     const title = theme.fg("text", theme.bold(layout.innerWidth >= 26 ? "Discard unsaved settings?" : "Discard changes?"));
     const hints = discardKeyHints(layout.innerWidth, theme);
-    const details = wrapTextWithAnsi("Discarding closes the workspace.", Math.min(layout.innerWidth, 56));
+    const details = wrapTextWithAnsi("Only unsaved changes will be discarded.", Math.min(layout.innerWidth, 56));
     return panelConfirmation(layout, title, hints, details.map((line) => theme.fg("muted", line)), (text) => theme.fg("borderMuted", text));
   }
 
@@ -402,7 +402,7 @@ export class SettingsPage {
       return cached.lines;
     }
     const dirty = settingsDirty(this.selected, this.original);
-    const message = sanitizeTerminalText(saving ? "Saving..." : this.settingsNotice);
+    const message = sanitizeTerminalText(saving ? "Saving…" : this.settingsNotice);
     const notice = [message && theme.fg(!saving && this.settingsFailed ? "warning" : "muted", message),
       dirty && theme.fg("warning", "Unsaved settings changes")].filter(Boolean).join(theme.fg("muted", " · "));
     const optimizer = this.settingsOptimizer;
@@ -418,9 +418,9 @@ export class SettingsPage {
     const compactClose: KeyHint = ["Esc", innerWidth < (dirty ? 19 : 17) ? "" : dirty ? "Discard" : backLabel];
     const groupHints: KeyHint[] = groups.length > 1 ? [["Tab", "Group"]] : [];
     const { tabs, footer } = this.hintLayout(layout,
-      [close, ["Ctrl+S", "Save"], ["↑↓", "Move"], ...enterHint("Enter"),
+      [close, ["Ctrl+S", dirty && innerWidth >= 64 ? "Save changes" : "Save"], ...enterHint("Enter"), ["↑↓", "Move"],
         ["←→", "Tabs"], ...groupHints],
-      [compactClose, ["^S", innerWidth >= 11 ? "Save" : ""], ["↑↓", ""], ...enterHint("↵", innerWidth < 28),
+      [compactClose, ["^S", innerWidth >= 11 ? "Save" : ""], ...enterHint("↵", innerWidth < 28), ["↑↓", ""],
         ["←→", innerWidth >= 35 ? "Tabs" : ""], ...groupHints]);
     const timing = group === "Context" && this.cursor !== 12 ? "Context changes take effect next round" : "";
     const status = notice || theme.fg("muted", timing);
@@ -469,9 +469,9 @@ export class SettingsPage {
     };
     const addOptimizer = () => {
       if (!optimizer) return;
-      add(3, "Default model", optimizer.model, "", false, { shortLabel: "Model",
+      add(3, "Default model", optimizer.model, "Save in picker", false, { shortLabel: "Model",
         detail: (optimizer.model === "Not configured" ? "Choose a model. Refine does not use the main agent's model. " : "") + "Confirm in the selector to save." });
-      add(4, "Thinking", optimizer.thinking, "", !optimizer.thinkingEnabled,
+      add(4, "Thinking", optimizer.thinking, optimizer.thinkingEnabled ? "Saves immediately" : "", !optimizer.thinkingEnabled,
         { detail: optimizer.thinkingDetail ?? (optimizer.thinkingEnabled ? "Saves immediately." : undefined) });
       if (this.actions.editSystemPrompt) add(5, "Optimization prompt", optimizer.prompt || "Built-in", "Applies next round", false, {
         shortLabel: "Prompt", detail: "Refine's rewrite policy, not the main agent's prompt. Applies next round. Save in the prompt editor.",
@@ -484,7 +484,7 @@ export class SettingsPage {
       else if (section.label === "Optimizer") addOptimizer();
       for (const index of section.rows) {
         if (index === shortcutsRow) {
-          add(index, "Keyboard shortcuts", "Configure", "", false, { shortValue: "Edit", detail: "Save in Shortcuts with Ctrl+S, then /reload to apply." });
+          add(index, "Keyboard shortcuts", "Configure", "Save in Shortcuts", false, { shortValue: "Edit", detail: "Save in Shortcuts with Ctrl+S, then /reload to apply." });
           continue;
         }
         if (index === workspaceSizeRow) {

@@ -41,26 +41,26 @@ describe.each(["dark", "light"])("Defaults view (%s)", (themeName) => {
     f.panel.handleInput("g"); f.panel.handleInput("G"); f.panel.handleInput("\x1b[103:71;2u");
     expect(f.setProjectDefault).not.toHaveBeenCalled(); expect(f.setGlobalDefault).not.toHaveBeenCalled();
     f.panel.handleInput(right); f.panel.handleInput(right);
-    expect(text(f.panel)).toMatch(/Concise 中文 +›Inherit +On/);
+    expect(text(f.panel)).toMatch(/Concise 中文 +› Inherit +On/);
     expect(text(f.panel)).toContain("Space Change · Tab Column · ↑↓ Move · ←/Esc Library");
     expect(text(f.panel)).not.toMatch(/\[[x ]\]|n Add|e Edit|x Delete/);
-    f.panel.handleInput(tab); expect(highlightedRow(f.panel)).toMatch(/Concise 中文 +Inherit +›On/);
-    f.panel.handleInput(backTab); expect(highlightedRow(f.panel)).toMatch(/Concise 中文 +›Inherit +On/);
+    f.panel.handleInput(tab); expect(highlightedRow(f.panel)).toMatch(/Concise 中文 +Inherit +› On/);
+    f.panel.handleInput(backTab); expect(highlightedRow(f.panel)).toMatch(/Concise 中文 +› Inherit +On/);
     expect(f.setProjectDefault).not.toHaveBeenCalled(); expect(f.setGlobalDefault).not.toHaveBeenCalled();
     for (const [value, enabled] of [["On", true], ["Off", false], ["Inherit", undefined]] as const) {
       f.panel.handleInput(" "); await loaded(f.panel, `Project default saved: ${value}`);
       expect(f.setProjectDefault).toHaveBeenLastCalledWith(a, enabled, { explicit: true });
-      expect(highlightedRow(f.panel)).toContain(`›${value}`);
+      expect(highlightedRow(f.panel)).toContain(`› ${value}`);
     }
     f.panel.handleInput(tab); f.panel.handleInput(enter); await loaded(f.panel, "Global default saved: Off");
     expect(f.setGlobalDefault).toHaveBeenCalledExactlyOnceWith(a, false);
     f.panel.handleInput(down); f.panel.handleInput(tab); f.panel.handleInput(backTab);
-    expect(highlightedRow(f.panel)).toMatch(/Literal +›Inherit +—/);
+    expect(highlightedRow(f.panel)).toMatch(/Literal +› Inherit +—/);
     expect(text(f.panel, 20)).toContain("Project");
     f.panel.handleInput(" "); await loaded(f.panel, "Project default saved: On");
     expect(f.setProjectDefault).toHaveBeenLastCalledWith(b, true, { explicit: true });
     expect(f.setGlobalDefault).toHaveBeenCalledTimes(1);
-    f.panel.handleInput(up); expect(highlightedRow(f.panel)).toMatch(/Concise 中文 +Inherit +›Off/);
+    f.panel.handleInput(up); expect(highlightedRow(f.panel)).toMatch(/Concise 中文 +Inherit +› Off/);
     f.panel.handleInput(left);
     expect(highlightedRow(f.panel)).toBe(before);
     expect(text(f.panel)).toContain("2 selected"); expect(f.updateSelection).not.toHaveBeenCalled();
@@ -72,13 +72,26 @@ describe.each(["dark", "light"])("Defaults view (%s)", (themeName) => {
     f.panel.dispose();
   });
 
+  it("keeps the edited scope, timing and exit visible at 48 columns", async () => {
+    const f = defaultsSetup(themeName); await loaded(f.panel);
+    f.panel.handleInput(right);
+    for (const scope of ["Project", "Global"]) {
+      const screen = text(f.panel, 48);
+      expect(screen).toContain(`${scope} · Saves now · Future drafts`);
+      expect(screen).toContain("Space Change · Tab Column · Esc Back");
+      expect(screen.match(/›/g)).toHaveLength(1);
+      f.panel.handleInput(tab);
+    }
+    f.panel.dispose();
+  });
+
   it("keeps Defaults columns together and distinguishes the active cell on ultrawide terminals", async () => {
     const f = defaultsSetup(themeName); await loaded(f.panel);
     const render = () => f.panel.render(200, panelGeometry(200, 24, { maxWidth: 160, topSeparator: false, centered: true }));
     f.panel.handleInput(right);
     const frame = render();
     const header = frame.map(stripVTControlCharacters).find(line => /Preference +Project +Global/.test(line))!;
-    const row = frame.find(line => stripVTControlCharacters(line).includes(`› ${a.name}`))!;
+    const row = frame.find(line => stripVTControlCharacters(line).includes(a.name))!;
     const plain = stripVTControlCharacters(row);
     expect(header.indexOf("Global") - header.indexOf("Preference")).toBeLessThan(50);
     expect(visibleWidth(plain.slice(0, plain.indexOf("Inherit")))).toBe(header.indexOf("Project"));
@@ -86,7 +99,7 @@ describe.each(["dark", "light"])("Defaults view (%s)", (themeName) => {
     expect(row).toContain(f.theme.fg("accent", "›"));
     expect(row).toContain(f.theme.getBgAnsi("selectedBg"));
     f.panel.handleInput(tab);
-    expect(render().map(stripVTControlCharacters).find(line => line.includes(`› ${a.name}`))).toMatch(/Inherit +›On/);
+    expect(render().map(stripVTControlCharacters).find(line => line.includes(a.name))).toMatch(/Inherit +› On/);
     for (const [key, name] of [["\x1b[6~", b.name], ["\x1b[5~", a.name]] as const) {
       f.panel.handleInput(key);
       expect(highlightedRow(f.panel)).toContain(name);
@@ -103,7 +116,7 @@ describe.each(["dark", "light"])("Defaults view (%s)", (themeName) => {
       f.panel.handleInput(right);
       for (const entry of entries) {
         const lines = f.panel.render(100);
-        const row = lines.find(line => stripVTControlCharacters(line).includes("› Cache policy"))!;
+        const row = lines.find(line => stripVTControlCharacters(line).includes("Cache policy") && line.includes(f.theme.getBgAnsi("selectedBg")))!;
         expect(row).toContain("…");
         expect(row).not.toContain("\x1b[0m");
         expect(lines).toContainEqual(expect.stringContaining(f.theme.fg("text", entry.name)));
@@ -198,10 +211,10 @@ it("can remove unavailable saved defaults without exposing them in the library",
   const panel = new PreferencePanel(f.tui, f.theme, f.keys, { ...f.repo, setProjectDefault: f.setProjectDefault, setGlobalDefault: f.setGlobalDefault },
     [], "", 16000, { back: f.close }, "manage");
   await loaded(panel); expect(text(panel)).not.toContain("Unavailable default");
-  panel.handleInput(right); expect(text(panel)).toMatch(/Unavailable default · missing +›Off +On/);
+  panel.handleInput(right); expect(text(panel)).toMatch(/Unavailable default · missing +› Off +On/);
   panel.handleInput(" "); await loaded(panel, "Project default saved: Inherit");
   expect(f.setProjectDefault).toHaveBeenCalledWith(expect.objectContaining({ id: "missing", scope: "global" }), undefined, { explicit: true });
-  expect(highlightedRow(panel)).toContain("›On");
+  expect(highlightedRow(panel)).toContain("› On");
   panel.handleInput(" "); await loaded(panel, "Global default saved: Off");
   expect(f.setGlobalDefault).toHaveBeenCalledWith(expect.objectContaining({ id: "missing", scope: "global" }), false);
   expect(text(panel)).not.toContain("Unavailable default");
