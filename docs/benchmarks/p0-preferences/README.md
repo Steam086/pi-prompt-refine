@@ -1,5 +1,7 @@
 # Review the P0 preference rewrites
 
+This document records the original experiment. The complete schedule below uses the [pre-removal checkout](https://github.com/Steam086/pi-prompt-refine/tree/c93871d). On the current checkout, the runner still supports legacy inputs and notes cases that do not select task preferences; use a case such as `tight-two-notes`. The recorded task cases and historical budgets below do not describe the current schedule.
+
 [41 synthetic cases](../../../test/live/p0-preferences.cases.ts) exercise the built-in preferences. Each has a draft and a case-specific `review` expectation. The [runner](../../../test/live/p0-preferences.live.test.ts) uses the production packet builder, system prompt, note instructions and output parser. It does not send the rubric to the model or execute the rewritten task. For a bounded live comparison using the terminology cases, see the [terminology policy experiment](../../experiments/terminological-precision.md).
 
 ## Choose the comparison
