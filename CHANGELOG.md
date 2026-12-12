@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0]
+
+- **Settings → Context** now has a separate **Conversation history** switch. Turn it off and keep both limits editable for later. If either limit was previously set to zero, history stays off.
+- Context warns when no message fits or when **Directory tree** could send directory names on every request. Refine skips project resources it won't use.
+- **Settings → Optimizer** shows the default model's output cap and flags conflicts with Thinking or the rewrite prompt before you run. Thinking needs at least 2,048 output tokens.
+- Find **Quick preview notes** and **Desktop notifications** under **Interface**. Esc asks before discarding unsaved settings even after you switch back to Prompts.
+
 ## [0.7.0]
 
 - **Prepare a draft before typing.** Press `Ctrl+\` in a blank Pi editor to choose a model, skill, requirements and result notes. Esc keeps those options for the next new draft. Press `d` then `y` to discard them. Use `w` or `/refine` for Workspace.
