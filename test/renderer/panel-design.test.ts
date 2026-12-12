@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stripVTControlCharacters as strip } from "node:util";
 import { describe, expect, it, vi } from "vitest";
+import { READING_WIDTH } from "../../src/presentation.js";
 import { PreferenceStore } from "../../src/preference-store.js";
 import { quickPanelHeight, workspaceOverlayWidth, workspaceHeight } from "../../src/workspace-overlay.js";
 import { extensionHarnessEnvironment, refinement, shortcut } from "../support/extension-harness.js";
@@ -141,6 +142,14 @@ async function exercisePanels(themeName: typeof themes[number], columns: number,
   const choices = shortcut(h, "ctrl+\\")(h.context);
   await waitFor("› [ ] Domain Terminology");
   const compactDraft = frame("Quick draft", true);
+  const rowWidth = (label: string, action: string) => {
+    const row = screen().map(strip).find(line => line.includes(label) && line.includes(action))!;
+    return visibleWidth(row.slice(row.indexOf(label), row.indexOf(action) + action.length));
+  };
+  const skillWidth = rowWidth("Skill", "s Select");
+  expect(skillWidth).toBe(rowWidth("Requirements", "r Saved"));
+  expect(skillWidth).toBeLessThanOrEqual(READING_WIDTH);
+  if (columns >= 160) expect(skillWidth).toBe(READING_WIDTH);
   press(keys.down, " ");
   await waitFor("› [x] Review Points");
   stable(frame("Quick draft with a selected note"), compactDraft);

@@ -168,7 +168,7 @@ rg -Fq 'm Model' "$out/short.txt"
 if rg -q 'p Preferences|n New draft|w Workspace' "$out/short.txt"; then exit 1; fi
 key -l '?'
 wait_for 'Refine · Help'
-wait_for 'w Workspace'
+wait_for 'Workspace'
 capture help
 key Escape
 wait_for 'Refine · ← Run 2/2 → · Ready'

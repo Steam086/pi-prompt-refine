@@ -42,7 +42,7 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     for (const hint of [["f", "Revise"], ["Esc", "Close"], ["?", "Help"], ["←→", "Switch"]] as const) {
       expect(footer).toContain(formatKeyHint(hint, theme));
     }
-    const secondary = ["←→ Switch", "m Model", "p Preferences", "n New draft", "w Workspace", "↑↓ Scroll · PgUp/PgDn Page · Home/End"];
+    const secondary = ["←→ Switch", "m Model", "p Preferences", "n New draft", "w Workspace"];
     for (const hint of secondary.slice(2)) expect(strip(footer)).not.toContain(hint);
     expect(inside(render(27).at(-1)!)).toMatch(/^a Accept · Esc Close/);
 
@@ -52,12 +52,14 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(expanded.at(-2)).toMatch(/a Accept result · f Revise · m Model · ←→ Switch · (?:v\/)?Esc Collapse · \? Help/);
     expect(expanded.at(-2)).not.toContain("Esc Close");
     reader.help = true;
-    const expandedHelp = render().map(strip).join("\n");
+    expect(render().join("\n")).toContain(theme.fg("accent", theme.bold("a")));
+    const expandedHelp = render().map(strip).join("\n").replace(/ +/g, " ");
     expect(expandedHelp).not.toContain("Run 1/2");
-    for (const hint of ["a Accept", "v Collapse", secondary[0]!, secondary[1]!, secondary[4]!, secondary[5]!]) expect(expandedHelp).toContain(hint);
+    for (const hint of ["a Accept", "v Collapse", secondary[0]!, secondary[1]!, secondary[4]!, "PgUp/PgDn Page", "Home/End First"]) expect(expandedHelp).toContain(hint);
     for (const hint of secondary.slice(2, 4)) expect(expandedHelp).not.toContain(hint);
     reader.expanded = false;
-    const compactHelp = render().map(strip).join("\n");
+    const compactHelp = render().map(strip).join("\n").replace(/ +/g, " ");
+    expect(compactHelp).not.toMatch(/Esc Close|\? Help/);
     for (const hint of secondary) expect(compactHelp).toContain(hint);
     const narrowHelp = render(27).map(strip);
     expect(narrowHelp.at(-1)).toContain("Esc Back");
@@ -65,6 +67,22 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     expect(render(27).map(strip).join("\n")).toContain("Home/End");
     reader.help = false;
     expect(render()).toEqual(compact);
+  });
+
+  it("keeps Help and the return path beside the actual Accept target on narrow screens", () => {
+    const theme = getThemeByName(name)!;
+    const run = record(1);
+    run.candidate!.text = "Long result\n".repeat(30);
+    const reader = new QuickReader();
+    const footer = (skill?: string) => reader.render(48, 18, run, undefined, false, 0, theme, "dock",
+      { skill: { name: skill } }).map(strip).find(line => line.includes("Esc Close"));
+    expect(footer()).toMatch(/a Accept result.*Esc Close.*\? Help/);
+    expect(footer("review")).toMatch(/a Accept \+ skill.*Esc Close.*\? Help/);
+    run.candidate!.additional = [{ name: "Notes", text: "One note" }];
+    reader.noteIndex = 0;
+    const note = reader.render(29, 18, run, undefined, false, 0, theme, "dock", { skill: { name: "review" } });
+    expect(strip(note.at(-1)!)).toMatch(/a \+skill \+note.*v.*Result/);
+    expect(reader.acceptVisible).toBe(true);
   });
 
   it("lays out the result and notes vertically and keeps literal Markdown when focusing a note", () => {
@@ -169,7 +187,8 @@ describe.each(["light", "dark"])("%s quick reader", name => {
     reader.expanded = false;
     reader.noteIndex = 0;
     reader.help = true;
-    expect(render().join("\n")).toContain("In a note: a Accept result + note");
+    expect(render().join("\n")).toMatch(/a +Accept result \+ note/);
+    expect(render().join("\n")).toMatch(/Enter +Copy/);
     reader.help = false;
     expect(render()).toEqual(note);
     const narrow = render(36, 13);

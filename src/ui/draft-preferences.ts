@@ -70,7 +70,7 @@ function heading(info: ReturnType<DraftRequestOptions["model"]>, width: number, 
     : room >= Math.min(nameWidth, 10) + visibleWidth(compactHint) ? compactHint : "";
   const modelRoom = room - visibleWidth(hint);
   const thinking = modelRoom - visibleWidth(level) >= Math.min(nameWidth, 10) ? level : "";
-  const model = theme.fg("muted", truncateToWidth(name, modelRoom - visibleWidth(thinking), "…")) + theme.fg("dim", thinking) + hint;
+  const model = theme.fg("muted", truncateToWidth(name, modelRoom - visibleWidth(thinking), "…")) + theme.fg("muted", thinking) + hint;
   return theme.fg(focused ? "accent" : "muted", theme.bold(title))
     + " ".repeat(width - visibleWidth(title + model)) + model;
 }
@@ -170,6 +170,7 @@ export function mountDraftRequest({ empty, initial, initialTemporary = "", retur
     const summaryRoom = bodyRoom - (viewport.rows >= 6 ? 2 : 1) - Number(showWarning) - Number(empty && bodyRoom > 0);
     const savedCount = selected.filter(isSavedRequirement).length;
     const requirementSummary = [savedCount ? `${savedCount} saved` : "", singleLine(temporaryInstruction)].filter(Boolean).join(" · ");
+    const listWidth = Math.min(cols, READING_WIDTH);
     const selectedSkill = singleLine(skill() ?? "");
     const compactSkill = !!selectedSkill && summaryRoom < 3;
     const skillHint: KeyHint = compactSkill && requirementSummary ? ["v", "Requirements"] : ["s", "Select"];
@@ -183,13 +184,12 @@ export function mountDraftRequest({ empty, initial, initialTemporary = "", retur
       ...(summaryRoom >= 1 && !(compactSkill && summaryRoom === 1) ? [heading(model(), cols, theme, focused)] : []),
       ...divider,
       ...(summaryRoom >= 3 || (compactSkill && summaryRoom >= 1)
-        ? [statusRow(compactSkill && requirementSummary ? "s Skill" : "Skill", selectedSkill, skillHint, cols, theme)] : []),
-      ...(summaryRoom >= 2 && !compactSkill ? [statusRow("Requirements", requirementSummary, [TEMPORARY[0], "Edit"], cols, theme, [SAVED_REQUIREMENTS[0], "Saved"])] : []),
+        ? [statusRow(compactSkill && requirementSummary ? "s Skill" : "Skill", selectedSkill, skillHint, listWidth, theme)] : []),
+      ...(summaryRoom >= 2 && !compactSkill ? [statusRow("Requirements", requirementSummary, [TEMPORARY[0], "Edit"], listWidth, theme, [SAVED_REQUIREMENTS[0], "Saved"])] : []),
       ...(empty && bodyRoom > 0 ? [emptyNotice()] : summaryRoom >= 6 ? [""] : []),
       ...(showWarning ? [warning(cols)] : []),
     ];
     const listHeight = bodyRoom - prefix.length - divider.length;
-    const listWidth = Math.min(cols, READING_WIDTH);
     const list = picker.render(listWidth, listHeight, !error, false, (key, row) => {
       clicks.add(inset, prefix.length + row, listWidth, () => picker.toggleRow(key));
     });
@@ -314,7 +314,7 @@ export function mountDraftRequest({ empty, initial, initialTemporary = "", retur
       const savedSubmit: KeyHint = [compactKey(REFINE[0], childCompact), REFINE[1]];
       const hints = view === "discard" ? fittingKeyHints([["y", "Discard"], BACK], cols, theme, childSep) : view === "temporary" ? fittingKeyHints([CANCEL, [compactKey("Ctrl+S", childCompact), "Save"],
         [compactKey("Enter", childCompact), "Newline"]], cols, theme, childSep) : view === "saved" && mode === "select"
-        ? fittingKeyHints(empty ? [BACK, TOGGLE, HELP] : [savedSubmit, BACK, TOGGLE, HELP], cols, theme, childSep)
+        ? fittingKeyHints([...(!empty ? [savedSubmit] : []), BACK, TOGGLE, HELP, [READ[0], "Read"]], cols, theme, childSep)
         : fittingKeyHints(listing() && mode === "search" ? [BACK, [compactKey("Enter", childCompact), "Results"]]
           : [["Esc", cols < 8 ? "" : "Back"], ["↑↓", "Scroll"]], cols, theme, childSep);
       const chrome = panelHeader(layout, [brand + theme.fg("text", ` ${page}`)], [], hints);
@@ -334,7 +334,7 @@ export function mountDraftRequest({ empty, initial, initialTemporary = "", retur
           title: "", hints: helpParent === "main"
             ? [...primary, TOGGLE, ["↑↓", "Move between notes"], SKILL, MODEL, TEMPORARY, WORKSPACE, SAVED_REQUIREMENTS, REVIEW, READ, SEARCH, CLEAR,
               ["Esc/q", "Keep choices and return to the Pi editor"], DISCARD]
-            : [TOGGLE, ["↑↓", "Move between requirements"], READ, SEARCH, CLEAR, BACK],
+            : [...primary, TOGGLE, ["↑↓", "Move between requirements"], READ, SEARCH, CLEAR, MODEL, BACK],
         }], Math.min(cols, READING_WIDTH), theme);
         documentViewport = bodyHeight;
         scrollEnd = Math.max(0, lines.length - bodyHeight);

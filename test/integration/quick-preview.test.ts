@@ -675,7 +675,7 @@ describe("quick preview transactions", () => {
     h.setEditorText("B"); const b = open(h); await flushPromises();
     const [first, second] = h.complete.mock.calls;
     expect(screen(h)).toContain("Esc Hide");
-    h.panelInput("?"); expect(screen(h)).toContain("Ctrl+\\ Hide · keep running");
+    h.panelInput("?"); expect(screen(h)).toMatch(/Ctrl\+\\ +Hide · keep running/);
     h.panelInput("\x1b");
     expect(second![2].signal.aborted).toBe(false);
     h.panelInput("\x1b"); await b;
@@ -856,7 +856,7 @@ describe("quick preview transactions", () => {
     expect(pending).toContain("Esc Hide");
     expect(pending).not.toMatch(/a Accept|f Revise/);
     expect(h.panelLines(100)).toHaveLength(height);
-    h.panelInput("?"); expect(screen(h)).toContain("m Model");
+    h.panelInput("?"); expect(screen(h)).toMatch(/m +Model/);
     h.panelInput("\x1b");
     h.panelInput("m"); expect(screen(h)).toContain("Run original with another model");
     h.panelInput("\x1b");
