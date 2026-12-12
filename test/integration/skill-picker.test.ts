@@ -349,6 +349,7 @@ it("shows the editor prefix through a short draft, comparison and reference befo
   commands.push(await addSkill(h, "verify", "Verify results"));
   const { terminal, tui, input } = h.renderer!;
   const resize = (columns: number, rows: number) => { Object.assign(terminal, { columns, rows }); tui.renderNow(); };
+  if (tui.mode !== "fullscreen") throw new Error("Expected fullscreen renderer");
   const screen = () => { tui.renderNow(); return plain([...tui.getScreenLines()]); };
   h.setEditorText("Test draft");
   const view = open(h);
