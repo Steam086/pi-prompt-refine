@@ -101,7 +101,10 @@ function quickFooter(hints: KeyHint[], width: number, theme: Theme, focused: boo
     const displayKey = compactKey(key, retry && width < COMPACT_HINT_WIDTH);
     const labels = [hint[1]];
     if (retry && key === "?") labels.push("");
-    if (key === "a") labels.push(...(note ? ["Accept + note", "+note"] : ["Accept", ""]));
+    if (key === "a") {
+      if (hint[1].includes("+ skill")) labels.push(note ? "+skill +note" : "+skill");
+      else labels.push(...(note ? ["Accept + note", "+note"] : ["Accept", ""]));
+    }
     if (key === noteKey) labels.push("View");
     if (key === "Esc" || (key === "v" && note) || (key === "w" && running) || key === "↑↓" || (key === "←→" && result)) labels.push("");
     let reserve = 0;
@@ -267,9 +270,9 @@ export class QuickReader {
 
   render(width: number, rows: number, record: TaskDisplayRecord, runPosition: { current: number; total: number } | undefined,
     changed: boolean, elapsed: number, theme: Theme, placement: PanelPlacement = "dock",
-    { question, hideKey, animateRun, draftBodyRows, skill }: {
+    { question, hideKey, animateRun, draftBodyRows, skill, inEditor }: {
       question?: QuickQuestion; hideKey?: string; animateRun?: AnimateRun; draftBodyRows?: number;
-      skill?: { name?: string };
+      skill?: { name?: string }; inEditor?: boolean;
     } = {}) {
     const budget = this.expanded ? workspaceHeight(rows, "dock")
       : draftBodyRows !== undefined ? quickDraftHeight(width, rows, placement, draftBodyRows) : quickPanelHeight(rows);
@@ -310,6 +313,10 @@ export class QuickReader {
       ["Esc", "Result"], ["?", "Help"], ...(runHint ? [runHint] : []),
     ];
     const hints = note ? noteHints : resultHints;
+    if (skill?.name) {
+      const accept = hints.findIndex(([key]) => key === "a");
+      if (accept >= 0) hints[accept] = ["a", note ? "Accept + skill + note" : "Accept + skill"];
+    }
     let body = previous ?? record.candidate?.text ?? (running ? undefined :
       record.status === "unsent" ? record.input.draft : record.status === "error" ?
         (record.error === "timeout" ? "Model request timed out." : `Request failed: ${record.error ?? "failed"}`) :
@@ -334,7 +341,9 @@ export class QuickReader {
       this.wrapped.set(key, document);
     }
     const { lines, starts, notesAt } = document;
-    const questionLines = replacing ? wrapTextWithAnsi(sanitizeTerminalText(question.text), wrapWidth) : [];
+    const questionLines = replacing ? wrapTextWithAnsi(sanitizeTerminalText([
+      question.text, skill?.name ? `Skill  ${skill.name}` : "", note ? `Include note  ${resultNoteLabel(note)}` : "",
+    ].filter(Boolean).join("\n")), wrapWidth) : [];
     const headingRow = readingResult && !question && bodyHeight - Number(!!skillRow) >= 5;
     const view = Math.max(0, bodyHeight - Number(progressInBody) - Number(!!submitted) - Number(!!skillRow) -
       questionLines.length - Number(headingRow));
@@ -353,7 +362,8 @@ export class QuickReader {
     const compactNoteHeading = note && !headingRow ? `Note ${selected}` : "";
     const title = theme.fg(this.focused ? "accent" : "muted", theme.bold(`${this.focused ? "▪ " : "  "}Refine`));
     const status = progress ? (progressInBody ? "" : progressLine) : question ? (replacing ? "Editor changed" : "New draft") : this.help ? "Help" : theme.fg(
-      record.status === "generated" ? "success" : record.status === "error" ? "error" : "muted", labels[record.status]);
+      record.status === "generated" ? "success" : record.status === "error" ? "error" : "muted",
+      inEditor ? "In editor" : record.acceptedAt !== undefined ? "Accepted" : labels[record.status]);
     const arrow = (key: string) => theme.fg("text", theme.bold(key));
     const navigation = runPosition && !this.help && !question
       ? ` · ${arrow("←")} ${theme.fg("muted", `Run ${runPosition.current}/${runPosition.total}`)} ${arrow("→")}` : "";

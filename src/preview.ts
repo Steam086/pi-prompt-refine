@@ -9,6 +9,7 @@ import { runSpinnerFrame, type AnimateRun } from "./ui/run-spinner.js";
 
 export interface PreviewOptions extends SummaryOptions {
   additional?: ResultNote[];
+  skillName?: string;
   draft?: string;
   revisionInstruction?: string;
   editingInstruction?: string;
@@ -358,10 +359,12 @@ export class PreviewPanel implements Component {
     const notice = this.referenceOnly ? theme.fg("muted", "Read-only reference")
       : options.notice ? theme.fg("muted", sanitizeTerminalText(options.notice)) : "";
     const separator = theme.fg("muted", " · ");
-    const status = (scroll = "") => [editorChanged, pendingRun ? heading : notice || heading, pendingRun ? notice : "", scroll,
+    const skill = options.skillName && this.hasActionableCandidate() && !this.referenceOnly
+      ? `Skill  ${sanitizeTerminalText(options.skillName).replaceAll("\n", " ")}` : "";
+    const status = (scroll = "") => [editorChanged, skill, pendingRun ? heading : notice || heading, pendingRun ? notice : "", scroll,
       notice ? "" : theme.fg("muted", metadata), record].filter(Boolean).join(separator);
     header.push(status());
-    if (layout.headerHeight === 1) header[0] = editorChanged || (pendingRun ? heading : header[0]!);
+    if (layout.headerHeight === 1) header[0] = editorChanged || skill || (pendingRun ? heading : header[0]!);
     const warningWidth = editorChanged ? visibleWidth(editorChanged + separator) : 0;
     const spinnerVisible = layout.headerHeight > 1 ? warningWidth < innerWidth : !editorChanged;
     if (generating && spinnerVisible && options.state.recordId !== undefined) animateRun?.(options.state.recordId);
@@ -372,7 +375,7 @@ export class PreviewPanel implements Component {
       : options.accepted
         ? [[execute, innerWidth < 40 ? "Refine" : "Refine draft"], ...(options.canRestore ? [["z", "Restore"] as KeyHint] : [])]
         : this.hasActionableCandidate()
-          ? [["a", innerWidth < 13 ? "" : "Accept"], ["e", "Edit"],
+          ? [["a", skill ? "Accept + skill" : innerWidth < 13 ? "" : "Accept"], ["e", "Edit"],
             ...(!options.contextUnavailable ? [["f", "Revise"] as KeyHint] : [])]
           : [[execute, options.state.phase === "error" ? "Retry" : "Refine"], ["m", "Model"], ["i", "Input"]];
     const back: KeyHint = ["Esc", innerWidth <= 20 && !!primary.length ? "" : "Back"];

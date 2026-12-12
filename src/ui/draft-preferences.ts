@@ -170,17 +170,21 @@ export function mountDraftRequest({ empty, initial, initialTemporary = "", retur
     const summaryRoom = bodyRoom - (viewport.rows >= 6 ? 2 : 1) - Number(showWarning) - Number(empty && bodyRoom > 0);
     const savedCount = selected.filter(isSavedRequirement).length;
     const requirementSummary = [savedCount ? `${savedCount} saved` : "", singleLine(temporaryInstruction)].filter(Boolean).join(" · ");
+    const selectedSkill = singleLine(skill() ?? "");
+    const compactSkill = !!selectedSkill && summaryRoom < 3;
+    const skillHint: KeyHint = compactSkill && requirementSummary ? ["v", "Requirements"] : ["s", "Select"];
     const divider = summaryRoom >= 5 ? [theme.fg("borderMuted", "─".repeat(cols))] : [];
     const emptyNotice = () => fittingHints([
       theme.fg("muted", truncateToWidth(cols >= 34 ? "No prompt to refine yet." : "No prompt yet", cols, "…")),
-      ...(summaryRoom < 3 ? [formatKeyHint(SKILL, theme)] : []),
+      ...(summaryRoom < 3 && !compactSkill ? [formatKeyHint(SKILL, theme)] : []),
       ...(summaryRoom < 2 ? [formatKeyHint(["t/r", ""], theme)] : []),
     ], cols, theme.fg("muted", " · "));
     const prefix = [
-      ...(summaryRoom >= 1 ? [heading(model(), cols, theme, focused)] : []),
+      ...(summaryRoom >= 1 && !(compactSkill && summaryRoom === 1) ? [heading(model(), cols, theme, focused)] : []),
       ...divider,
-      ...(summaryRoom >= 3 ? [statusRow("Skill", singleLine(skill() ?? ""), [SKILL[0], "Select"], cols, theme)] : []),
-      ...(summaryRoom >= 2 ? [statusRow("Requirements", requirementSummary, [TEMPORARY[0], "Edit"], cols, theme, [SAVED_REQUIREMENTS[0], "Saved"])] : []),
+      ...(summaryRoom >= 3 || (compactSkill && summaryRoom >= 1)
+        ? [statusRow(compactSkill && requirementSummary ? "s Skill" : "Skill", selectedSkill, skillHint, cols, theme)] : []),
+      ...(summaryRoom >= 2 && !compactSkill ? [statusRow("Requirements", requirementSummary, [TEMPORARY[0], "Edit"], cols, theme, [SAVED_REQUIREMENTS[0], "Saved"])] : []),
       ...(empty && bodyRoom > 0 ? [emptyNotice()] : summaryRoom >= 6 ? [""] : []),
       ...(showWarning ? [warning(cols)] : []),
     ];

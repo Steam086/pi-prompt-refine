@@ -72,6 +72,7 @@ it.each([false, true])("keeps selection out of rewrite/revise and accepts the fu
   h.panelInput("verify-results"); h.panelInput(esc);
   expect(frame(h)).toContain("s Skill  review-later");
   if (withNote) expect(frame(h)).toContain("Complete note 中文");
+  expect(frame(h)).toContain(withNote ? "a Accept + skill + note" : "a Accept + skill");
   expect(h.complete).toHaveBeenCalledTimes(2);
   await expect(readFile(usageFile(h))).rejects.toMatchObject({ code: "ENOENT" });
   h.panelInput("a"); await view;
@@ -80,6 +81,7 @@ it.each([false, true])("keeps selection out of rewrite/revise and accepts the fu
   expect(h.sendUserMessage).not.toHaveBeenCalled();
   await expectCounts(h, [1]);
   const reopened = open(h);
+  expect(frame(h)).toContain("In editor");
   expect(frame(h)).toContain("s Skill  review-later");
   h.panelInput("s"); await vi.waitFor(() => expect(frame(h)).toMatch(/›✓\s+review-later/));
   h.panelInput(clear);
@@ -338,4 +340,39 @@ it("discards a picker and its draft choice on a session transition", async () =>
   h.panelInput(esc); await view;
   expect(h.complete).toHaveBeenCalledOnce();
   expect(h.editorWrites).toEqual([]);
+});
+
+it("shows the editor prefix through a short draft, comparison and reference before accepting", async () => {
+  const commands: Command[] = [];
+  const h = await makeHarness({ skillCommands: () => commands, widgetHost: true,
+    renderer: { mode: "fullscreen", theme: "light" } });
+  commands.push(await addSkill(h, "verify", "Verify results"));
+  const { terminal, tui, input } = h.renderer!;
+  const resize = (columns: number, rows: number) => { Object.assign(terminal, { columns, rows }); tui.renderNow(); };
+  const screen = () => { tui.renderNow(); return plain([...tui.getScreenLines()]); };
+  h.setEditorText("Test draft");
+  const view = open(h);
+  input("s");
+  await vi.waitFor(() => expect(screen()).toContain("›  verify"));
+  input(enter);
+  resize(48, 18);
+  expect(screen()).toMatch(/Skill +verify/);
+  expect(screen()).not.toMatch(/Requirements +None/);
+  input(enter);
+  await vi.waitFor(() => expect(screen()).toContain("a Accept + skill"));
+  resize(100, 30);
+  input("f"); input("Revise this"); input(apply);
+  await vi.waitFor(() => expect(screen()).toContain("Run 2/2 → · Ready"));
+  input("w");
+  expect(screen()).toMatch(/Skill +verify[\s\S]*a Accept \+ skill/);
+  input(enter); input("c");
+  expect(screen()).toMatch(/Skill +verify[\s\S]*a Accept #2 \+ skill/);
+  input(tab);
+  expect(screen()).toContain("a Accept #1 + skill");
+  input(esc); input("o");
+  expect(screen()).toMatch(/› Reference[\s\S]*a Accept result \+ skill/);
+  input("a"); await view;
+  expect(h.editorWrites).toEqual(["/skill:verify Refined prompt"]);
+  expect(h.notifications.at(-1)).toMatch(/Result in editor, not sent\. .* to undo/);
+  expect(h.sent).toEqual([]);
 });

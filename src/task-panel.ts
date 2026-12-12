@@ -22,6 +22,7 @@ interface EditorDraft {
 
 export interface TaskPanelActions {
   records(): readonly TaskDisplayRecord[];
+  skillName?(record: TaskDisplayRecord): string | undefined;
   editorDraft?(): EditorDraft | undefined;
   returnToQuick?: boolean;
   elapsedSeconds?(id: number): number | undefined;
@@ -789,10 +790,11 @@ export class TaskPanel {
       ? (actionWidth >= 24 ? "Back to draft" : "Back") : this.actions.returnToQuick ? "Back" : "Close"];
     // Reading the original does not change the action target. Name the result
     // explicitly here, even when the selected result itself is off screen.
+    const skill = run?.candidate && !this.referenceOnly ? this.actions.skillName?.(run) : undefined;
     const editorHint = other && run ? layout.innerWidth < 42 ? `#${run.id}` : `Accept #${run.id}`
-      : this.inspecting ? layout.innerWidth < 60 ? "Accept" : this.original ? "Accept result" : "Accept"
+      : this.inspecting && this.original && actionWidth >= 32 ? "Accept result"
       : "Accept";
-    const editorAction: KeyHint = ["a", editorHint];
+    const editorAction: KeyHint = ["a", skill ? `${editorHint} + skill` : editorHint];
     const compact = (hints: KeyHint[]): KeyHint[] => hints.map(([key, label]) => [compactKey(key, true), label]);
     const hasPromptRows = !!editorDraft || prompts > 0 || (earlierCount > 0 && this.earlierExpanded);
     const split = hasPromptRows && !this.inspecting && !this.retainedEarlier && actionWidth >= 72 && (!editorDraft || layout.bodyHeight >= 2);
@@ -887,17 +889,18 @@ export class TaskPanel {
     const counts = prompts && (selected || editorDraftFocused) ? this.content.muted(`${prompts} prompt${prompts === 1 ? "" : "s"} · ${runs} run${runs === 1 ? "" : "s"}`) : "";
     const browseStatus = fittingHints([model, preference, counts].filter(Boolean), layout.innerWidth, separator);
     const identity = this.retainedEarlier && run ? this.theme.fg("text", `#${run.id} ${sanitizeTerminalText(run.input.model.id)}`) : "";
+    const skillLabel = skill ? truncateToWidth(`Skill  ${sanitizeTerminalText(skill).replaceAll("\n", " ")}`, actionWidth, "…") : "";
     const status = this.referenceOnly ? this.content.muted("Read-only reference") : this.notice ? feedback
-      : fittingHints([earlier, identity || (this.inspecting ? inspectionSubtitle : browseStatus)].filter(Boolean), layout.innerWidth, separator);
+      : fittingHints([skillLabel, earlier, identity || (this.inspecting ? inspectionSubtitle : browseStatus)].filter(Boolean), layout.innerWidth, separator);
     const header = [this.content.heading(title), status];
     const banners: string[] = [];
-    if (layout.headerHeight === 1 && (this.notice || model || this.retainedEarlier)) {
+    if (layout.headerHeight === 1 && (this.notice || skill || model || this.retainedEarlier)) {
       header[0] = truncateToWidth(status || feedback || model, layout.innerWidth, "…");
     } else if (!layout.headerHeight && (this.notice || this.retainedEarlier)) banners.push(status || feedback);
     if (passiveHints && !this.notice && model && !restored && this.actions.showOptimizerQuota?.()) {
       banners.push(this.content.optimizerQuotaHint(layout.innerWidth));
     }
-    const visibleTabs = layout.headerHeight < 2 && (this.notice || this.retainedEarlier || model) ? []
+    const visibleTabs = layout.headerHeight < 2 && (this.notice || skill || this.retainedEarlier || model) ? []
       : layout.innerWidth < 38 && (this.inspecting || this.retainedEarlier) ? [] : tabs;
     const chrome = panelHeader(layout, header, visibleTabs, this.referenceOnly ? "" : footer);
     const height = Math.max(1, chrome.layout.bodyHeight - banners.length);

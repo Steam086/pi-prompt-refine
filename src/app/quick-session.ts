@@ -3,7 +3,7 @@ import { copyToClipboard, type ExtensionContext, type Theme } from "@earendil-wo
 import type { QuickPreviewNotes } from "../config.js";
 import type { RefineController } from "../controller.js";
 import type { TaskDisplayRecord } from "../history.js";
-import { formatBindingKey } from "../key-hints.js";
+import { acceptanceNotice, type createEditorActions } from "./editor-actions.js";
 import { sanitizeCopiedText } from "../presentation.js";
 import { canOpenQuickWorkspace, isQuickRunning, QUICK_NOTE_KEYS, QuickReader, type QuickQuestion } from "../quick-preview.js";
 import { frameOnScreen } from "../ui/frame-on-screen.js";
@@ -13,7 +13,6 @@ import type { RefineWorkspace } from "../workspace.js";
 import type { PanelPlacement } from "../workspace-overlay.js";
 import type { TuiOperations } from "../adapters/tui-operations.js";
 import type { createRequestFlows } from "./request-flows.js";
-import type { createEditorActions } from "./editor-actions.js";
 import type { NativeSkill } from "./skills.js";
 
 export type QuickSelection = { kind: "task"; id: number; remembered: Map<number, number> };
@@ -82,13 +81,12 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
     pendingWrite = { question, editor, version: controller.getRunVersion(id), noteIndex };
     frame = undefined;
   };
-  const undoHint = undoKey ? `${formatBindingKey(undoKey)} to undo.` : "/refine restore to undo.";
   const accept = (id: number, text: string, noteIndex?: number) => {
     if (!controller.applyResult(id)) return;
     const token = controller.getCandidateToken();
     if (!token || !acceptIntoEditor(ctx, token, text, true, noteIndex)) return;
     close();
-    ctx.ui.notify(`${noteIndex === undefined ? "Prompt refined." : "Prompt and selected note in editor."} ${undoHint}`, "info");
+    ctx.ui.notify(acceptanceNotice(undoKey, noteIndex), "info");
   };
   const copyNote = async (text: string) => {
     copyingNote = true;
@@ -149,6 +147,7 @@ export function mountQuick({ selection, controller, ctx, theme, placement, tui, 
       const lines = reader.render(width, rows, target, runPosition, editorChanged(target, text),
         (target.status === "generating" ? controller.getRunElapsed(id) : target.elapsedSeconds) ?? 0,
         theme, placement, { hideKey: shortcut ?? undefined, question: pendingWrite?.question, animateRun, draftBodyRows: pendingBodyRows,
+          inEditor: controller.getAcceptedEditorRecordId(text) === id,
           skill: canPickSkill(target) ? { name: selectedSkill(target)?.name } : undefined });
       frame = reader.acceptVisible || reader.copyVisible || reader.confirmationVisible
         ? { rows, columns, lines, version: controller.getRunVersion(id), accept: reader.acceptVisible, copy: reader.copyVisible } : undefined;

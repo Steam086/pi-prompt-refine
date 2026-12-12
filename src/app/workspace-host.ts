@@ -120,6 +120,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     const pending = nextDraft;
     const empty = quickEntry?.kind === "draft-request" && !quickEntry.draft.trim();
     let selection: WorkspaceSelection | undefined;
+    let undoKey: KeyId | undefined;
     let restoreEditorPresentation: (() => void) | undefined;
     let copyingSinglePane = () => false;
     const overlayPlacement = readConfig().workspaceSize === "compact" ? "compact-overlay" : "overlay";
@@ -138,6 +139,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     try {
       const factory = (tui: Parameters<Parameters<typeof ctx.ui.custom>[0]>[0], theme: Parameters<Parameters<typeof ctx.ui.custom>[0]>[1], keybindings: KeybindingsManager, done: (value: WorkspaceSelection | undefined) => void, placement: PanelPlacement = "overlay"): Component & { focused: boolean } => {
         terminal = tui.terminal;
+        undoKey = keybindings.getKeys("tui.editor.undo")[0];
         let displayedToken: CandidateToken | undefined;
         const runStatus = (id: number | undefined) => controller.getTaskDisplayRecords().find((record) => record.id === id)?.status;
         const snapshot = (): PreviewOptions => {
@@ -145,6 +147,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           const candidate = controller.getCandidate();
           const accepted = state.phase === "idle" ? controller.getViewedAccepted() : undefined;
           const displayed = candidate ?? accepted;
+          const run = candidate?.recordId === undefined ? undefined : controller.getTaskDisplayRecords().find(item => item.id === candidate.recordId);
           const source = controller.getRequestSource();
           // A failed revision may keep an older candidate. Its details must describe
           // that displayed result, not the instructions of the failed request.
@@ -159,6 +162,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
           displayedToken = controller.getCandidateToken();
           return {
             state: { ...state, usage: state.phase === "error" ? state.usage : displayed?.usage ?? state.usage, model },
+            skillName: run && skills.selected(run)?.name,
             candidateText: displayed?.text, additional: displayed?.additional,
             sessionTitle: candidate?.title && canNameSession(ctx) ? candidate.title : undefined,
             draft,
@@ -258,7 +262,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         taskPositions.set(sessionId, position);
         const actions = workspaceActions({
           ctx, sessionId, isClosed: () => closed,
-          position, openModelPicker, editorDraft: () => draftInWorkspace ? editorDraft : undefined,
+          position, openModelPicker, skillName: record => skills.selected(record)?.name, editorDraft: () => draftInWorkspace ? editorDraft : undefined,
           onRevisionRun: (id) => quick?.followRun(id), finish: (value) => finish(value),
         });
         const workspace = new RefineWorkspace(panel, tui, theme, keybindings, { ...actions, returnToQuick: !!quickEntry }, (text) => {
@@ -296,7 +300,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
         const openQuick = (selection: QuickSelection, draftBodyRows?: number) => {
           quick = mountQuick({ controller, selection, ctx, workspace, theme, position, placement, tui, draftBodyRows,
             operations, shortcut, notesMode: readConfig().quickPreviewNotes, run: id => actions.tasks?.run(id),
-            model: openModelPicker, check: requests.checkOptimization, undoKey: keybindings.getKeys("tui.editor.undo")[0], close: finish,
+            model: openModelPicker, check: requests.checkOptimization, undoKey, close: finish,
             acceptIntoEditor, selectedSkill: skills.selected,
             chooseSkill: (target) => {
               const current = () => !!quick?.valid() && controller.getRecord(target.id)?.input.draft === target.input.draft;
@@ -590,7 +594,7 @@ export function createWorkspaceHost({ controller, operations, shortcut, readConf
     else if (action === "optimize") {
       triggerOptimize(ctx, true);
     } else if (token && controller.isCandidateCurrent(token)) {
-      if (action === "accept") acceptCandidate(ctx, token);
+      if (action === "accept") acceptCandidate(ctx, token, undoKey);
       else if (action === "edit") {
         await editCandidate(ctx, token);
         if (ctx.sessionManager.getSessionId() === sessionId &&

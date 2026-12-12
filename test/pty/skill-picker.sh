@@ -93,6 +93,7 @@ wait_for '2–3 / 3'
 capture picker-48x18
 key Enter
 wait_for 'Enter Refine'
+wait_for 'Skill         verify-results'
 capture draft-48x18
 t resize-window -x 100 -y 30
 wait_for 'Enter Refine'
@@ -104,7 +105,9 @@ capture ready-100x30
 key s
 wait_for 'Ctrl+X Clear skill'
 key C-x
-wait_for 's Skill  None selected'
+wait_for 'a Accept result'
+wait_for 's Skill'
+! grep -Fq 's Skill  verify-results' <<<"$(screen)"
 key s
 key -l 'verify-results'
 wait_for '1 match  '

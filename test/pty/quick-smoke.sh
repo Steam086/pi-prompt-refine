@@ -229,7 +229,7 @@ sleep .2
 wait_for 'Review scheduling'
 wait_for 'a Accept'
 key a
-wait_for 'Prompt refined. Ctrl+- to undo.'
+wait_for 'Result in editor, not sent. Ctrl+- to undo.'
 capture accepted
 assert_cursor accepted 1
 ! rg -q 'a Accept|Esc to return' "$out/accepted.txt"
@@ -242,7 +242,7 @@ screen | rg -qx 'Review scheduling'
 key C-\\
 wait_for 'a Accept'
 key a
-wait_for 'Prompt refined.'
+wait_for 'Result in editor, not sent.'
 key Enter
 wait_for 'Review the scheduling design'
 for ((i=0; i<60 && $(rg -c '^user message_start' "$box/events" || echo 0) == 0; i++)); do sleep .05; done

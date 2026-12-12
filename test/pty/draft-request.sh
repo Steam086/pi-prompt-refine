@@ -157,7 +157,7 @@ wait_for 'Run 2/2'
 key Left
 wait_for 'Compare the scheduling options'
 key a
-wait_for 'Prompt refined.'
+wait_for 'Result in editor, not sent.'
 [[ $(count) == 2 ]]
 if grep -q '^user message_start$' "$box/events"; then exit 1; fi
 printf '%s: all sizes; two optimizer requests; no user message sent\n' "$theme"

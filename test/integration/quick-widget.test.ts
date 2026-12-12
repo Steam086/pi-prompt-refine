@@ -315,7 +315,7 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     await view;
     expect(tui.getFocusedComponent()).toBe(editor);
     expect(tui.hasOverlay()).toBe(false);
-    expect(h.notifications.at(-1)).toContain("Prompt refined.");
+    expect(h.notifications.at(-1)).toContain("Result in editor, not sent.");
     input("\x1b[45;5u"); // Pi's default ctrl+- binding, encoded with CSI u.
     expect(h.getEditor()).toBe("Draft A");
     expect(h.sent).toEqual([]);

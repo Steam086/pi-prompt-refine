@@ -51,7 +51,7 @@ wait_for 'a Accept result'
 assert_absent 'Result notes'
 capture short
 key a
-wait_for 'Prompt refined.'
+wait_for 'Result in editor, not sent.'
 t kill-server
 launch 1
 key -l 'Long fixture · Result notes fixture'
@@ -64,8 +64,12 @@ height=$(reader_height)
 [[ -n $height ]]
 capture result-top
 key PageDown
-wait_for '9–17 /'
-for ((i=0; i<6; i++)); do key PageDown; done
+wait_for '11. Compare'
+for ((i=0; i<12; i++)); do
+  if screen | rg -Fq '[1] Domain Terminology'; then break; fi
+  key PageDown
+  sleep .08
+done
 wait_for '60. Compare'
 wait_for '[1] Domain Terminology'
 capture result-notes
@@ -106,7 +110,7 @@ key PageDown
 wait_for 'Accept result + note'
 key a
 wait_for 'Term row 32.'
-wait_for 'Prompt and selected note in editor.'
+wait_for 'Result and selected note in editor, not sent.'
 assert_absent 'Accept result + note'
 capture accepted
 key C-\\

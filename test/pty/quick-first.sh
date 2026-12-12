@@ -81,7 +81,7 @@ key C-\\
 wait_for 'Enter Refine'
 pick_results
 t resize-window -x 48 -y 18
-wait_for '^S Apply'
+wait_for 'Ctrl+S Apply'
 key C-s
 wait_for 'y Apply · Esc Back'
 capture confirm-draft-48x18
@@ -138,7 +138,7 @@ key Enter
 wait_for 'Ready'
 wait_for 's Skill  verify-results'
 key a
-wait_for 'Prompt refined.'
+wait_for 'Result in editor, not sent.'
 wait_for '/skill:verify-results Review the scheduling design'
 [[ $(grep -cFx 'fixture stream' "$box/events") == 1 ]]
 ! grep -Fxq 'user message_start' "$box/events"

@@ -41,6 +41,7 @@ interface WorkspaceMount {
   ctx: ExtensionContext;
   sessionId: string;
   isClosed(): boolean;
+  skillName: TaskPanelActions["skillName"];
   editorDraft: TaskPanelActions["editorDraft"];
   position: TaskPanelPosition;
   onRevisionRun?(id: number): void;
@@ -54,7 +55,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
   // Runtime-only drafts survive overlay mounts, but never enter history persistence.
   const inputDrafts = new Map<string, string>();
   const revisionDrafts = new Map<string, RevisionDraft>();
-  return ({ ctx, sessionId, isClosed, position, editorDraft,
+  return ({ ctx, sessionId, isClosed, position, editorDraft, skillName,
     openModelPicker, onRevisionRun, finish }: WorkspaceMount): WorkspaceOptions => {
     const runRecord = (id: number) => {
       if (isClosed() || ctx.sessionManager.getSessionId() !== sessionId) return;
@@ -160,7 +161,7 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
       taskPosition: position,
       tasks: {
         records: () => controller.getTaskDisplayRecords(),
-        editorDraft,
+        editorDraft, skillName,
         elapsedSeconds: (id) => controller.getRunElapsed(id),
         launchModel: () => controller.getModel() ? displayModel(controller.getModel()!) : "No model",
         showOptimizerQuota,
