@@ -1,16 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-case "${1:-}" in
-  workflow|revise|compare)
-    scene=$1
-    ;;
-  *)
-    printf 'Usage: %s {workflow|revise|compare}\n' "$0" >&2
-    exit 2
-    ;;
-esac
-
 root=$(cd "$(dirname "$0")/../.." && pwd)
 box=$(mktemp -d)
 trap 'rm -rf -- "$box"' EXIT
@@ -27,9 +17,17 @@ offline=(
   COLORTERM=truecolor
   PI_CODING_AGENT_DIR="$box/agent"
   PI_OFFLINE=1
-  REFINE_DEMO_SCENE="$scene"
 )
 "${offline[@]}" git init --quiet --initial-branch=main
+
+skill() {
+  local dir="$box/agent/skills/$1"
+  mkdir -p "$dir"
+  printf '%s\n' '---' "name: $1" "description: $2" '---' "$2" > "$dir/SKILL.md"
+}
+skill review-code 'Check the diff for bugs and missing tests.'
+skill review-docs 'Check examples against the current behavior.'
+skill review-ui 'Check layout, focus and keyboard shortcuts.'
 
 cat > "$box/agent/prompt-refine.json" <<'JSON'
 {
@@ -54,7 +52,7 @@ fixture="$root/scripts/readme-demo/fixture.mjs"
 session=$("${offline[@]}" node "$fixture" "$box")
 "${offline[@]}" "$root/node_modules/.bin/pi" \
   --session "$session" \
-  --no-extensions --no-skills --no-prompt-templates --no-themes --no-tools \
+  --no-extensions --no-prompt-templates --no-themes --no-tools --no-mcp \
   -e "$fixture" \
   -e "$root/src/extension.ts" \
   --model demo/demo-writer \

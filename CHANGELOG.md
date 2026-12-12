@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0]
+
+- **Prepare a draft before typing.** Press `Ctrl+\` in a blank Pi editor to choose a model, skill, requirements and result notes. Esc keeps those options for the next new draft. Press `d` then `y` to discard them. Use `w` or `/refine` for Workspace.
+- **Apply a skill without rewriting.** In the Skill picker, press Ctrl+S then `y` to put the command and current draft in the editor without sending. Enter still selects a skill for use when accepting a rewrite.
+- **Updated controls:** Esc hides a running request, `x` stops it and Enter retries a failed or cancelled run. In `/refine view`, use Enter to refine the current draft and `d` to discard a result.
+- Quick shows whether accepting includes a skill or a focused note. Help preserves your reading position. Model and settings controls distinguish one-time choices, saved defaults and new requests.
+- Refresh the [TUI guide](docs/tui-guide.md) and README demos for the new Quick workflow.
+
 ## [0.6.0]
 
 - **Native Skill Picker:** Press `s` in Quick to search and preview Pi Skills before or after a rewrite. Accept can place a selected native skill command and the full result in the editor without sending it or changing the optimizer request.

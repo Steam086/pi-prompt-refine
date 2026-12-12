@@ -1,6 +1,6 @@
 {
   "name": "pi-prompt-refine",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "license": "MIT",
   "type": "module",
   "description": "Rewrite a draft against the current conversation and review it before sending it to the Pi agent.",

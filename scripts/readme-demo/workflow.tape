@@ -1,24 +1,29 @@
 Output docs/media/workflow.gif
 Source scripts/readme-demo/terminal.tape
 
+Set Height 948
+
 Hide
-Type@1ms "bash scripts/readme-demo/session.sh workflow"
+Type@1ms "bash scripts/readme-demo/session.sh"
 Enter
-Wait+Screen@30s /Each tab sizes the overlay/
-Type@85ms "fix it and test it"
+Wait+Screen@30s /Each tab sets its own height/
+Type@20ms "fix it and test it"
+Wait+Screen /fix it and test it/
 Show
-Sleep 2.5s
+Sleep 1.5s
 Ctrl+\
 Wait+Screen /Enter Refine/
-Sleep 3s
+Sleep 800ms
+Down 2
+Space
+Wait+Screen /\[x\] What Changed/
+Sleep 1.3s
 Enter
 Wait+Screen /Refining/
-Wait+Screen /a Accept/
+Wait+Screen /a Accept result/
 Wait+Screen /regression test for tab switching/
-Sleep 5.5s
+Wait+Screen /named the test to add/
+Sleep 4.5s
 Type "a"
-Wait+Screen /Prompt refined/
-Sleep 1.5s
-Type@70ms " Run the test locally."
-Wait+Screen /Run the test locally/
-Sleep 3.5s
+Wait+Screen /Result in editor, not sent/
+Sleep 2.5s

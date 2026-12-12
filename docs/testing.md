@@ -25,24 +25,32 @@ Use synthetic fixtures. Give each harness its own temporary state and cleanup. T
 
 When refactoring a suite, preserve the scenarios and side effects each case checks. Route Pi test internals through the existing compatibility helpers. Review changed renderer snapshots against the intended behavior in both themes. Use a physical terminal for keyboard and IME acceptance. [UI conventions](ui-conventions.md) · [Release checks](release.md#manual-checks)
 
-## Verify the draft request flow in Pi
+## Verify the native TUI
 
-Use the [draft request smoke script](../test/pty/draft-request.sh) with tmux and the installed dependencies. It drives an isolated Pi process with an offline provider, checks Quick configuration and both run confirmations, and captures plain and ANSI output. See the [Phase 2 keyboard check](design-evidence/phase2-keys.md) and [Quick screenshots](design-evidence/README.md#quick-draft-panel).
+Use the installed dependencies, tmux, fd, ripgrep, Perl and Python 3. These [PTY checks](../test/pty/) drive an isolated Pi session with synthetic drafts and an offline provider. Keep the generated text and ANSI captures in a temporary directory.
 
-Run [Quick-first](../test/pty/quick-first.sh) as `bash test/pty/quick-first.sh <output-dir> dark fullscreen` or `light regular`. It checks the blank-editor dock, Workspace return, one-shot preparation, and Direct Skill on blank and nonblank editors. It resizes to 48 × 18 and checks that the only model call is the explicit rewrite and that nothing is sent.
+```sh
+out=$(mktemp -d)
+bash test/pty/quick-first.sh "$out/first" dark fullscreen
+bash test/pty/draft-request.sh "$out/draft" light
+bash test/pty/quick-results.sh "$out/results" light regular
+bash test/pty/skill-picker.sh "$out/skills" dark true 5
+```
 
-## Verify the Quick Result reader in Pi
+- **Quick first:** check blank-editor preparation, returning from Workspace and applying a skill directly without sending.
+- **Draft request:** check resize, temporary choices and the difference between selecting a model and running it.
+- **Quick results:** check independent reading positions, note focus and which text reaches the editor.
+- **Skill picker:** check discovery, preview and Pi’s command expansion. For a large list with native autocomplete off, use `light false 200` as the last three arguments.
 
-Run `bash test/pty/quick-results.sh <output-dir> dark fullscreen` (or `light regular`). The isolated Pi session uses a local fixture to check vertical note layout, explicit note focus, independent positions, resizing, and acceptance without sending. The script saves plain and ANSI tmux captures. See the [captured terminal output](design-evidence/quick-result-reader.md).
+Swap `dark` and `light` to check both themes. For interactive testing, run `REFINE_FIXTURE_SKILLS=1 bash test/pty/demo.sh dark fullscreen`. To capture the [cross-page renderer](../test/renderer/panel-design.test.ts) at 100×30, run `REFINE_PANEL_DESIGN_CAPTURE="$out/panels.md" npm test -- test/renderer/panel-design.test.ts`.
 
 ## Record the README demos
 
-The [VHS tapes](../scripts/readme-demo/) drive the installed Pi TUI with a temporary session and a scripted offline model. Install the repository dependencies, VHS, ttyd, FFmpeg, fd, and JetBrains Mono. From the repository root, run the tapes to regenerate the GIF and screenshots in `docs/media/`.
+Install VHS, ttyd, FFmpeg, fd and JetBrains Mono alongside the repository dependencies. Run from the repository root:
 
 ```sh
-for scene in workflow preferences revise compare; do
-  vhs "scripts/readme-demo/$scene.tape" || exit 1
-done
+vhs scripts/readme-demo/workflow.tape
+vhs scripts/readme-demo/skills.tape
 ```
 
-For terminal screenshots, replay the ANSI from the PTY checks in Alacritty with JetBrains Mono. The evidence pages list the themes, terminal sizes, and historical revisions used for each scene. [Quick draft and panel comparison](design-evidence/README.md) · [Skill Picker](skill-picker-evidence/README.md) · [Historical draft menu](draft-request-evidence/README.md) · [Historical inline preview](inline-evidence/README.md)
+The [demo session](../scripts/readme-demo/session.sh) uses a temporary Pi profile, three local skills and a [scripted offline reply](../scripts/readme-demo/fixture.mjs). Check [workflow.gif](media/workflow.gif) for the **What Changed** note and the final unsent prompt without that note. In [skills.png](media/skills.png), `review-ui` should be focused, not selected.

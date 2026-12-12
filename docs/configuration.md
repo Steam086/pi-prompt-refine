@@ -4,13 +4,13 @@
 
 ## Settings 面板
 
-执行 `/refine settings` 打开设置。用 ↑／↓ 浏览 **Context** 和 **Optimizer** 的设置项，可用 Tab 跳到另一组。Enter／Space 操作高亮项，PgUp／PgDn 阅读详情。打开数值项后，可直接输入，也可按 Tab 切到预设，用方向键浏览，再按 Enter／Space 把高亮预设填入数值栏。实心圆表示数值栏当前的值，`›` 表示焦点；历史上限的 `Off (0)` 表示关闭历史正文。Esc 从预设返回数值，从数值取消编辑并返回列表。聚焦数值时，Enter 暂存。编辑页按 Ctrl+S 保存数值栏里的值和其他暂存修改，不会采用仅高亮的预设。设置列表用 `*` 标出等待 Ctrl+S 保存的行。有暂存修改时，Esc 会先询问是否放弃并关闭工作台。
+执行 `/refine settings` 打开设置。用 ↑／↓ 浏览 **Context**、**Optimizer** 和 **Interface** 的设置项，可用 Tab 切换分组。Enter／Space 操作高亮项，PgUp／PgDn 阅读详情。打开数值项后，可直接输入，也可按 Tab 切到预设，用方向键浏览，再按 Enter／Space 把高亮预设填入数值栏。实心圆表示数值栏当前的值，`›` 表示焦点；历史上限的 `Off (0)` 表示关闭历史正文。Esc 从预设返回数值，从数值取消编辑并返回列表。聚焦数值时，Enter 暂存。编辑页按 Ctrl+S 保存数值栏里的值和其他暂存修改，不会采用仅高亮的预设。设置列表用 `*` 标出等待 Ctrl+S 保存的行。有暂存修改时，Esc 会先询问是否放弃并关闭工作台。
 
 上下文和编辑策略从下一 round 生效。输出和超时设置用于之后实际启动的请求，包括届时启动的排队项。原稿长度限制用于新的输入及编辑校验，已有记录仍可阅读。保存失败时检查 `Not persisted`，已应用的设置可能只在当前进程有效。
 
 在 **Interface → Workspace size** 选择 **Compact** 或 **Max**。按 Ctrl+S 保存，关闭后重新打开 Refine 即可生效。配置项 `workspaceSize` 可设为 `compact` 或 `max`（默认）。Compact 缩小工作台浮层，不改变编辑器上方的快速预览。
 
-在 **Optimizer → Quick preview notes** 选择 **Below result**（默认，附注按顺序显示在正文下方）、**Hidden in Compact**（紧凑视图不在正文下方显示附注，仍可用快捷键打开）或 **Expanded**（结果就绪后直接打开较高的阅读区）。按 Ctrl+S 保存，下次打开快速预览时生效。配置项 `quickPreviewNotes` 对应 `hidden`、`compact` 和 `expanded`；旧值 `intent-preview` 仍可读取，等同于 `compact`。此项只控制显示，不会增加附注或请求。
+在 **Optimizer → Quick preview notes** 选择 **Below result**（默认，附注按顺序显示在正文下方）、**Hidden in Compact**（紧凑视图不在正文下方显示附注，仍可用快捷键打开）或 **Expanded**（结果就绪后直接打开较高的阅读区）。按 Ctrl+S 保存，下次打开快速预览时生效。配置项 `quickPreviewNotes` 依次对应 `compact`、`hidden` 和 `expanded`；旧值 `intent-preview` 仍可读取，等同于 `compact`。此项只控制显示，不会增加附注或请求。
 
 在 **Optimizer → Generate session title** 控制自动命名，按 Ctrl+S 保存。配置项 `generateSessionTitle` 默认为 `true`。开启时，未命名会话可在同一次改写请求中生成标题。`/refine view` 将标题和正文分开预览；接受结果时，只有会话仍未命名才写入。关闭后，后续请求不再要求标题，已生成或正在生成的候选标题也不会预览或写入，无需重载。
 
@@ -18,7 +18,7 @@
 
 ## 模型与改写策略
 
-- 用 `/refine model` 选择默认优化模型。Pi 管理 Provider 认证，主模型保持独立。模型、thinking 和策略各有保存确认。
+- 用 `/refine model` 选择默认优化模型。Pi 管理 Provider 认证，主模型保持独立。在选择器按 **Enter Save default** 保存默认模型。Settings 中的 **Thinking** 改动立即保存，不必按 Ctrl+S。在 Quick 草稿中用 `m` 和 **Enter Select** 只改本次选择。
 - **Optimizer → Optimization prompt** 打开模板列表，实心圆标记当前模板。高亮模板后按 Enter，再按 `y` 采用，从下一 round 生效。按 `n` 新建命名模板，按 `e` 编辑，Tab 在名称和要求之间移动，Ctrl+S 后按 `y` 保存。新模板保存后可从列表选用。已有的 `systemPrompt` 显示为 **Custom (legacy)**，可随时切回。
 - 手工预配置可填写 `optimizationPrompts`，每项包含唯一的单行 `name` 和非空的 `instructions`。将 `activeOptimizationPrompt` 设为模板名称可预选该项，设为 `null` 使用 **Built-in**。省略该字段时，优先使用旧的 `systemPrompt`，否则使用内置策略。模板可以调整措辞风格，但不能覆盖固定的字面保护、术语准确性和输出协议。[预设示例](../examples/prompt-refine.json)
 
@@ -37,7 +37,7 @@
 
 用 ↑／↓ 选中一项，按 Enter 开始录入，按下组合键后再按 Enter 暂存。`d` 禁用所选键位，`r` 恢复默认。按 `Ctrl+S` 保存，再运行 `/reload`；重载前，`?` 仍显示当前生效的键位。若 **Refine / Open** 已禁用或被 Pi 占用，启动提示会改为 `/refine`。
 
-这些设置不改变 Refine 面板内的按键。旧配置里的 `preferencesKey` 不再生效，无需手动删掉。草稿菜单和 Prompts 中仍可按 `p` 打开 **Preferences**；在 Revise 中用 Tab 移到 **Preferences**，再按 Enter。
+这些设置不改变 Refine 面板内的按键。旧配置里的 `preferencesKey` 不再生效，无需手动删掉。在 Quick 草稿按 `r` 选择已保存的要求，在 Prompts 按 `p` 打开 **Preferences**；在 Revise 中用 Tab 移到 **Preferences**，再按 Enter。
 
 Refine 不接受 `Ctrl+I` 绑定，因为部分终端无法区分它和 Tab。[快捷键排查](usage.md#快捷键无响应)
 
