@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { parseKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type KeybindingsManager } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
-import { panelConfirmation, panelHeader, workspaceTabs, type PanelLayout, type PanelLayoutProvider } from "../panel-layout.js";
+import { panelConfirmation, focusMarker, panelHeader, workspaceTabs, type PanelLayout, type PanelLayoutProvider } from "../panel-layout.js";
 import { discardKeyHints, passiveHeaderHints, type KeyHint } from "../key-hints.js";
 import type { PromptInput } from "../prompt-input.js";
 import { formatCount, sanitizeTerminalText } from "../presentation.js";
@@ -563,7 +563,7 @@ export class SettingsPage {
         }
       }
       const marker = (changed ? theme.fg("warning", "*") : "") +
-        (active ? theme.fg("accent", tableWidth < 2 ? "›" : "› ") : "  ".slice(0, tableWidth));
+        focusMarker(active, theme, tableWidth);
       const name = theme.fg(disabled ? "dim" : "text", active ? theme.bold(shownLabel) : shownLabel);
       const current = shownValue ? theme.fg(disabled ? "dim" : active ? "accent" : "muted", shownValue) : "";
       const row = marker + name + gap + current + description;

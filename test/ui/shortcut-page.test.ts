@@ -30,7 +30,7 @@ it.each(["dark", "light"])("keeps the active shortcut row visible through naviga
       const selected = lines.find(line => stripVTControlCharacters(line).trimStart().startsWith("› "))!;
       if (width >= 52) expect(selected).toContain(label);
       expect(selected).toContain(values[i]);
-      expect(selected).toContain(selectedBg);
+      expect(selected).toContain(selectedBg + theme.fg("accent", "› "));
       expect(visibleWidth(selected)).toBe(layout.inset + layout.innerWidth);
       expect(lines).toHaveLength(layout.height);
       expect(lines.every(line => visibleWidth(line) <= width)).toBe(true);
@@ -38,9 +38,9 @@ it.each(["dark", "light"])("keeps the active shortcut row visible through naviga
     }
     page.input("\x1b[B", false);
   }
-  expect(page.render(wide, theme).join("\n")).toContain("› Refine / Open");
+  expect(page.render(wide, theme).map(stripVTControlCharacters).join("\n")).toContain("› Refine / Open");
   page.input("\x1b[A", false);
-  expect(page.render(wide, theme).join("\n")).toContain("› Cancel refinement");
+  expect(page.render(wide, theme).map(stripVTControlCharacters).join("\n")).toContain("› Cancel refinement");
   page.dispose();
 });
 

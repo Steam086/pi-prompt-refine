@@ -245,7 +245,8 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         input("\t"); input("\x1b[C");
         const presets = frame("Settings / preset focus").join("\n");
         expect(strip(presets)).toMatch(/● 16,000\s+› ○ 32,000/);
-        expect(presets).toContain(theme.fg("accent", "●"));
+        expect(presets).toContain(theme.fg("text", "●"));
+        expect(presets).toContain(theme.fg("accent", "› ") + theme.fg("muted", "○"));
         expect(strip(presets)).toContain("Value: 16000");
         input("\x1b");
         input("\x15"); input("-1"); input("\r");

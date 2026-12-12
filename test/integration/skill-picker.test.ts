@@ -165,7 +165,7 @@ it.each([[5, "dark"], [70, "light"], [200, "dark"], [200, "light"]] as const)(
     expect(third).toMatch(/verify-002.*….*distinct/);
     expect(visibleWidth(first!.split("核对")[0]!)).toBe(visibleWidth(second!.split("核对")[0]!));
     expect(visibleWidth(first!.split("User pkg")[0]! + "User pkg")).toBe(visibleWidth(second!.split("Project")[0]! + "Project"));
-    expect(listRows()[0]).toContain(getThemeByName(theme)!.getBgAnsi("selectedBg"));
+    expect(listRows()[0]).toContain(getThemeByName(theme)!.getBgAnsi("selectedBg") + getThemeByName(theme)!.fg("accent", "›"));
     const detail = detailIndex(), height = rows().length;
     expect(detail).toBeGreaterThan(0);
     expect(stripTerminalSequences(rows()[detail + 2]!)).toMatch(/│ {2}│ \S/);

@@ -68,7 +68,7 @@ describe("Settings budgets and limits", () => {
         const field = frame.findIndex((line) => line.includes(CURSOR_MARKER));
         const divider = frame.findIndex((line) => /^[│ ]*─+[│ ]*$/u.test(stripVTControlCharacters(line)));
         expect(field).toBeGreaterThan(0);
-        expect(frame[field]).toContain(f.theme.getBgAnsi("selectedBg") + f.theme.fg("text", f.theme.bold("› Value: ")) + f.theme.getFgAnsi("text") + value);
+        expect(frame[field]).toContain(f.theme.getBgAnsi("selectedBg") + f.theme.fg("accent", "› ") + f.theme.fg("text", f.theme.bold("Value: ")) + f.theme.getFgAnsi("text") + value);
         if (divider >= 0) expect(field).toBe(divider + 1);
         const before = frame.slice(0, field).join("\n");
         expect(before).not.toContain("Presets");
@@ -82,7 +82,7 @@ describe("Settings budgets and limits", () => {
           expect(frame[field]).toContain(f.theme.fg("muted", `  ${spec.unit}`));
           expect(presets).toContain(f.theme.fg("text", f.theme.bold("  Presets")));
           expect(stripVTControlCharacters(presets)).toContain(choices.join("    "));
-          expect(presets).toContain(f.theme.fg("accent", "●"));
+          expect(presets).toContain(f.theme.fg("text", "●"));
         }
       }
       f.workspace.handleInput("\x1b");
@@ -157,7 +157,7 @@ describe("Settings budgets and limits", () => {
     for (const [columns, rows] of [[100, 40], [24, 8], [100, 40]]) {
       Object.assign(terminal, { columns, rows });
       const frame = workspace.render(columns!).join("\n");
-      const focused = theme.fg("text", theme.bold("› ")) + theme.fg("muted", "○") + " " + theme.fg("text", theme.bold("Off (0)"));
+      const focused = theme.fg("accent", "› ") + theme.fg("muted", "○") + " " + theme.fg("text", theme.bold("Off (0)"));
       expect(frame).toContain(theme.getBgAnsi("selectedBg") + focused);
       if (rows === 8) expect(stripVTControlCharacters(frame)).toContain("Off (0)  1/5");
       expect(frame).not.toContain(CURSOR_MARKER);

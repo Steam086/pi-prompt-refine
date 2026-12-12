@@ -2,7 +2,7 @@ import { isKeyRelease, parseKey, truncateToWidth, visibleWidth, type Keybindings
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { validOptimizationPromptName, type OptimizationPromptPreset } from "../config.js";
 import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, confirmationKeyHints, fittingKeyHints, hintSeparator, type KeyHint } from "../key-hints.js";
-import { childTitle, panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
+import { childTitle, panelConfirmation, focusMarker, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import type { PromptInput } from "../prompt-input.js";
 import { selectionWindow } from "../selection-window.js";
@@ -134,9 +134,9 @@ export class OptimizationPromptList {
     this.start = window.start;
     const body = this.entries.slice(window.start, window.end).map((item) => {
       const focused = item === entry;
-      const marker = focused ? "›" : " ";
+      const marker = focusMarker(focused, theme, width);
       if (width === 1) return marker;
-      const prefix = width > 3 ? `${marker} ${item === this.active ? "●" : "○"} ` : `${marker} `;
+      const prefix = marker + (width > 3 ? (item === this.active ? theme.fg("text", "● ") : theme.fg("muted", "○ ")) : "");
       const label = truncateToWidth(sanitizeTerminalText(item.label), width - visibleWidth(prefix));
       const row = prefix + theme.fg("text", focused ? theme.bold(label) : label);
       return focused ? theme.bg("selectedBg", row + " ".repeat(Math.max(0, width - visibleWidth(row)))) : row;

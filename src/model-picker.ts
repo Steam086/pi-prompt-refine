@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi, type SelectItem } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { sanitizeTerminalText } from "./presentation.js";
-import { fittingHints, panelHeader, panelLayout, workspaceTabs, type PanelLayout } from "./panel-layout.js";
+import { fittingHints, focusMarker, panelHeader, panelLayout, workspaceTabs, type PanelLayout } from "./panel-layout.js";
 import { workspaceFrame, workspaceLayout, workspaceViewport, type PanelPlacement } from "./workspace-overlay.js";
 import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, fittingKeyHints, formatKeyHint, hintSeparator, type KeyHint } from "./key-hints.js";
 import { selectionWindow } from "./selection-window.js";
@@ -58,13 +58,13 @@ export function renderModelChoices(
     if (typeof entry === "string") return theme.fg("muted", clip(singleLine(entry), width));
     const item = items[entry]!;
     const active = entry === selected;
-    const prefix = width === 1 ? (active ? "›" : " ") : active ? "› " : "  ";
+    const prefix = focusMarker(active, theme, width);
     const room = width - visibleWidth(prefix);
     const name = singleLine(item.label || item.value);
     const badges = rowBadges(item, mixedThinking, width);
     const metadata = badges.map((badge) => ` · ${badge}`).join("");
     const label = room > 0 ? clip(name, room - visibleWidth(metadata)) : "";
-    const row = (active ? theme.fg("accent", prefix) : prefix)
+    const row = prefix
       + theme.fg("text", active ? theme.bold(label) : label) + (metadata ? theme.fg("muted", metadata) : "");
     return active ? theme.bg("selectedBg", row + " ".repeat(Math.max(0, width - visibleWidth(row)))) : row;
   });

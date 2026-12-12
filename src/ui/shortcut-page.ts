@@ -4,7 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 import { DEFAULT_SHORTCUTS, type ShortcutAction, type ShortcutConfig } from "../config.js";
 import { sanitizeTerminalText } from "../presentation.js";
 import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, discardKeyHints, fittingKeyHints, formatBindingKey, hintSeparator, type KeyHint } from "../key-hints.js";
-import { childTitle, panelConfirmation, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
+import { childTitle, panelConfirmation, focusMarker, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
 import { selectionWindow } from "../selection-window.js";
 import { bindingActions, bindingLabels, piBindingOwner, shortcutBindingProblem } from "../shortcut-bindings.js";
 import { DelayedProgress } from "./delayed-progress.js";
@@ -158,12 +158,12 @@ export class ShortcutPage {
     this.start = window.start;
     const rows = bindingActions.slice(window.start, window.end).map(entry => {
       const selected = entry === action;
-      const marker = selected ? "› " : "  ";
-      const label = clip(marker + names[entry], Math.min(width, nameWidth + 2));
+      const marker = focusMarker(selected, theme, width);
+      const label = clip(names[entry], Math.max(0, Math.min(width - 2, nameWidth)));
       const key = (selected ? recording?.candidate : undefined) ?? this.draft[entry];
-      const value = valueRoom > 0 ? " ".repeat(nameWidth + 4 - visibleWidth(label)) +
+      const value = valueRoom > 0 ? " ".repeat(nameWidth + 2 - visibleWidth(label)) +
         theme.fg(key === null ? "muted" : "text", clip(sanitizeTerminalText(keyLabel(key)), valueRoom)) : "";
-      const row = theme.fg("text", selected ? theme.bold(label) : label) + value;
+      const row = marker + theme.fg("text", selected ? theme.bold(label) : label) + value;
       return selected ? theme.bg("selectedBg", row + " ".repeat(width - visibleWidth(row))) : row;
     });
     if (shownFeedback.length && rows.length + shownFeedback.length < bodyHeight) rows.push("");

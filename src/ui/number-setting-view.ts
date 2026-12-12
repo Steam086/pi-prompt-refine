@@ -1,7 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { passiveHeaderHints, type KeyHint } from "../key-hints.js";
-import { childTitle, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
+import { childTitle, focusMarker, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
 import { formatCount, sanitizeTerminalText } from "../presentation.js";
 import type { PromptInput } from "../prompt-input.js";
 import { defaultNumberSettingValue, parseNumberSettingValue, type NumberSettingSpec } from "../settings.js";
@@ -17,15 +17,15 @@ const presetLabel = (value: number) => value === 0 ? "Off (0)" : formatCount(val
 
 function valueRows(draft: NumberSettingDraft, width: number, height: number, theme: Theme): string[] {
   const active = draft.preset === undefined;
-  const marker = active ? "›" : " ";
-  const label = width >= 18 ? `${marker} Value: ` : width >= 6 ? `${marker} ` : "";
+  const label = width >= 18 ? "Value: " : "";
+  const prefix = width < 6 ? "" : focusMarker(active, theme) + theme.fg(active ? "text" : "muted", active ? theme.bold(label) : label);
+  const prefixWidth = visibleWidth(prefix);
   const unit = `  ${draft.spec.unit}`;
-  const showUnit = width >= label.length + 10 + unit.length;
-  const fieldWidth = Math.min(16, width - label.length - (showUnit ? unit.length : 0));
-  const prefix = theme.fg(active ? "text" : "muted", active ? theme.bold(label) : label);
+  const showUnit = width >= prefixWidth + 10 + unit.length;
+  const fieldWidth = Math.min(16, width - prefixWidth - (showUnit ? unit.length : 0));
   return draft.input.render(fieldWidth, height).map((line, i) => {
     const value = theme.fg("text", line + " ".repeat(Math.max(0, fieldWidth - visibleWidth(line))));
-    const row = (i === 0 ? prefix : " ".repeat(label.length)) + value
+    const row = (i === 0 ? prefix : " ".repeat(prefixWidth)) + value
       + (showUnit ? i === 0 ? theme.fg("muted", unit) : " ".repeat(unit.length) : "");
     return active ? theme.bg("selectedBg", row) : row;
   });
@@ -35,10 +35,10 @@ function presetRows(draft: NumberSettingDraft, width: number, height: number, th
   if (height < 1) return [];
   const { presets } = draft.spec;
   const current = parseNumberSettingValue(draft.input.editor.getExpandedText(), draft.spec);
-  const dot = (value: number) => theme.fg(value === current ? "accent" : "muted", value === current ? "●" : "○");
+  const dot = (value: number) => theme.fg(value === current ? "text" : "muted", value === current ? "●" : "○");
   const chip = (value: number, active: boolean) => {
     const label = presetLabel(value);
-    return (active ? theme.fg("text", theme.bold("› ")) : "  ") + dot(value) + " "
+    return focusMarker(active, theme) + dot(value) + " "
       + theme.fg(active || value === current ? "text" : "muted", active ? theme.bold(label) : label);
   };
   const lines: string[] = [];

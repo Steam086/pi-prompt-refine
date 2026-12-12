@@ -4,7 +4,7 @@ import { Input, ScrollView, isKeyRelease, isKeyRepeat, matchesKey, parseKey, sli
   wrapTextWithAnsi, type Component, type Focusable, type KeybindingsManager, type TUI } from "@earendil-works/pi-tui";
 import { rankSkills, readSkill, type NativeSkill, type createSkillSelections } from "../app/skills.js";
 import { COMPACT_HINT_WIDTH, COMPACT_SEPARATOR_WIDTH, compactKey, fittingKeyHints, fittingStyledHints, formatKeyHint, hintSeparator, type KeyHint } from "../key-hints.js";
-import { fittingHints, panelConfirmation, panelHeader } from "../panel-layout.js";
+import { fittingHints, focusMarker, panelConfirmation, panelHeader } from "../panel-layout.js";
 import { READING_WIDTH, sanitizeTerminalText } from "../presentation.js";
 import { frameOnScreen } from "./frame-on-screen.js";
 import { selectionRange } from "../selection-window.js";
@@ -49,10 +49,12 @@ function choiceRow(skill: NativeSkill, columns: ReturnType<typeof listColumns>, 
   const sourceWidth = visibleWidth(source);
   const showSource = description > 0 || visibleWidth(name) + sourceWidth + 2 <= content;
   const shownName = listName(name, description ? nameWidth : content - (showSource ? sourceWidth + 2 : 0));
-  const cursor = marker === 3 ? `${focused ? "›" : " "}${selected ? "✓" : " "} ` : marker ? (focused ? "›" : selected ? "✓" : " ") : "";
+  const check = selected ? theme.fg("text", "✓") : " ";
+  const cursor = marker === 3 ? focusMarker(focused, theme, 1) + check + " "
+    : marker ? (focused ? focusMarker(true, theme, 1) : check) : "";
   const label = theme.fg("text", focused ? theme.bold(shownName) : shownName);
   const summary = description ? "  " + theme.fg("muted", clipText(singleLine(skill.description), description)) : "";
-  const main = theme.fg(focused ? "accent" : "muted", cursor) + (summary ? pad(label, nameWidth) : label) + summary;
+  const main = cursor + (summary ? pad(label, nameWidth) : label) + summary;
   const row = showSource ? pad(main, width - sourceWidth) + theme.fg("muted", source) : pad(main, width);
   return focused ? theme.bg("selectedBg", row) : row;
 }

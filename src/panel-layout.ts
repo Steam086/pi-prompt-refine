@@ -3,6 +3,11 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import { stripVTControlCharacters } from "node:util";
 import { READING_WIDTH } from "./presentation.js";
 
+export function focusMarker(active: boolean, theme: Pick<Theme, "fg">, width = 2): string {
+  const marker = "› ".slice(0, Math.max(0, width));
+  return active ? theme.fg("accent", marker) : " ".repeat(marker.length);
+}
+
 /** Shared frame geometry. Explicit heights remain bounded by the terminal. */
 export function panelLayout(width: number, rows: number, requestedHeight = Math.min(24, Math.max(12, Math.round(rows * 0.65)))) {
   const height = Math.max(1, Math.min(rows - 4, Math.round(requestedHeight)));
