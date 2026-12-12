@@ -18,6 +18,7 @@
 | 修改范围 | 指南 |
 | --- | --- |
 | 上下文和偏好的设计目标 | [Context 与 Preferences](design.md#context-与-preferences) |
+| 改写要求与执行工作流的分工 | [Skill picker 的设计取舍](skill-picker.md) |
 | 扩展入口、状态和模型请求 | [架构](architecture.md) · [上下文与输出协议](context.md) · [设计取舍](design.md) |
 | 原生终端界面 | [TUI 维护约定](ui-conventions.md) · [离线验收](testing.md#verify-the-native-tui) · [录制 README 演示](testing.md#record-the-readme-demos) |
 | 应用 API、RPC 与实验 Web | [应用契约](application-api.md) · [RPC 宿主行为与验证范围](rpc-slash-verification.md) · [Web 子包](../packages/pi-web/README.md) |
