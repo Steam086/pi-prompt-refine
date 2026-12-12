@@ -58,8 +58,9 @@ const singleLine = (text: string) => sanitizeTerminalText(text).replace(/\s+/gu,
 const isNote = (entry: RevisionPreference) => entry.metadata?.kind === "result";
 const isSavedRequirement = (entry: RevisionPreference) => !isNote(entry);
 
-function heading(info: ReturnType<DraftRequestOptions["model"]>, width: number, theme: Theme, focused: boolean): string {
-  const title = truncateToWidth(`${focused ? "▪ " : "  "}Refine`, width, "…");
+function heading(info: ReturnType<DraftRequestOptions["model"]>, width: number, theme: Theme, focused: boolean, skill?: string): string {
+  const title = skill ? truncateToWidth(`s Skill  ${skill}`, Math.min(width, Math.max(16, Math.floor(width / 2))), "…")
+    : truncateToWidth(`${focused ? "▪ " : "  "}Refine`, width, "…");
   const name = info.selected ? singleLine(info.name) : "No optimizer model";
   const room = Math.max(0, width - visibleWidth(title) - 2);
   const level = info.thinking === undefined ? "" : ` · ${info.thinking}`;
@@ -70,7 +71,7 @@ function heading(info: ReturnType<DraftRequestOptions["model"]>, width: number, 
     : room >= Math.min(nameWidth, 10) + visibleWidth(compactHint) ? compactHint : "";
   const modelRoom = room - visibleWidth(hint);
   const thinking = modelRoom - visibleWidth(level) >= Math.min(nameWidth, 10) ? level : "";
-  const model = theme.fg("muted", truncateToWidth(name, modelRoom - visibleWidth(thinking), "…")) + theme.fg("muted", thinking) + hint;
+  const model = theme.fg("muted", truncateToWidth(name, modelRoom - visibleWidth(thinking), "…") + thinking) + hint;
   return theme.fg(focused ? "accent" : "muted", theme.bold(title))
     + " ".repeat(width - visibleWidth(title + model)) + model;
 }
@@ -93,7 +94,7 @@ function draftFooter(width: number, rows: number, theme: Theme, focused: boolean
   const sep = hintSeparator(width < COMPACT_SEPARATOR_WIDTH);
   if (empty) {
     const editor: KeyHint = width >= 10 ? EDITOR : ["Esc", ""];
-    const options = [WORKSPACE, DISCARD, HELP];
+    const options = [HELP, WORKSPACE, DISCARD];
     return twoRows ? [fittingKeyHints([editor, TOGGLE, MOVE], width, theme, sep), fittingKeyHints(options, width, theme, sep)]
       : [fittingKeyHints([editor, ...options, TOGGLE, MOVE], width, theme, sep)];
   }
@@ -106,8 +107,11 @@ function draftFooter(width: number, rows: number, theme: Theme, focused: boolean
   const separator = theme.fg("muted", sep);
   const actions = (hints: KeyHint[]) => fittingStyledHints([{ key: REFINE[0], text: refine, role: "primary" },
     ...hints.map(hint => ({ key: hint[0], text: formatKeyHint(hint, theme) }))], width, separator);
-  if (twoRows) return [actions([toggle, move]), fittingKeyHints([cancel, WORKSPACE, HELP], width, theme, sep)];
-  return [actions(compact ? [cancel, toggle, move, HELP] : [toggle, cancel, move, WORKSPACE, HELP])];
+  if (twoRows) return [actions([toggle, move]), fittingKeyHints([cancel, HELP, WORKSPACE], width, theme, sep)];
+  const room = width - visibleWidth(primary + cancel.join(" ").trimEnd() + sep.repeat(3));
+  const help: KeyHint = room >= visibleWidth(TOGGLE.join(" ") + HELP.join(" ")) ? HELP : ["?", ""];
+  const choice: KeyHint = room >= visibleWidth(TOGGLE.join(" ") + help[0]) ? toggle : [TOGGLE[0], ""];
+  return [actions([cancel, help, choice, move, WORKSPACE])];
 }
 
 export function mountDraftRequest({ empty, initial, initialTemporary = "", returnToEditor, repository, tui, theme, keys, placement,
@@ -181,9 +185,9 @@ export function mountDraftRequest({ empty, initial, initialTemporary = "", retur
       ...(summaryRoom < 2 ? [formatKeyHint(["t/r", ""], theme)] : []),
     ], cols, theme.fg("muted", " · "));
     const prefix = [
-      ...(summaryRoom >= 1 && !(compactSkill && summaryRoom === 1) ? [heading(model(), cols, theme, focused)] : []),
+      ...(summaryRoom >= 1 ? [heading(model(), cols, theme, focused, summaryRoom === 1 ? selectedSkill : undefined)] : []),
       ...divider,
-      ...(summaryRoom >= 3 || (compactSkill && summaryRoom >= 1)
+      ...(summaryRoom >= 3 || (compactSkill && summaryRoom === 2)
         ? [statusRow(compactSkill && requirementSummary ? "s Skill" : "Skill", selectedSkill, skillHint, listWidth, theme)] : []),
       ...(summaryRoom >= 2 && !compactSkill ? [statusRow("Requirements", requirementSummary, [TEMPORARY[0], "Edit"], listWidth, theme, [SAVED_REQUIREMENTS[0], "Saved"])] : []),
       ...(empty && bodyRoom > 0 ? [emptyNotice()] : summaryRoom >= 6 ? [""] : []),

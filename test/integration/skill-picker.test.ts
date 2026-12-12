@@ -359,6 +359,9 @@ it("shows the editor prefix through a short draft, comparison and reference befo
   resize(48, 18);
   expect(screen()).toMatch(/Skill +verify/);
   expect(screen()).not.toMatch(/Requirements +None/);
+  resize(44, 10);
+  expect(screen()).toMatch(/s Skill +verify +Fake Chat · off/);
+  resize(48, 18);
   input(enter);
   await vi.waitFor(() => expect(screen()).toContain("a Accept + skill"));
   resize(100, 30);

@@ -77,6 +77,14 @@ describe.each(["regular", "fullscreen"] as const)("quick widget (%s)", mode => {
     expect(h.widgetLines(100).map(stripTerminalSequences).join("\n")).toContain("No prompt to refine yet.");
     expect(screen()).toContain("Esc Editor");
     expect(screen()).not.toMatch(/Enter Refine|No current prompts\./);
+    const { terminal } = h.renderer!;
+    const { columns, rows } = terminal;
+    Object.assign(terminal, { columns: 48, rows: 18 });
+    tui.renderNow();
+    expect(screen()).toContain("w Workspace · ? Help");
+    expect(screen()).toContain("Esc Editor");
+    Object.assign(terminal, { columns, rows });
+    tui.renderNow();
     input("\r"); tui.renderNow();
     expect(screen()).toContain("No prompt to refine yet.");
     input("w"); tui.renderNow();

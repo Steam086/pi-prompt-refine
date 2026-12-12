@@ -171,7 +171,7 @@ describe("Preferences for the editor's current draft", () => {
           expect(dividers).toEqual([inside[1], inside.at(-3)]);
           expect(dividers[1]).toBe(dividers[0]);
         } else expect(dividers).toHaveLength(0);
-        if (rows === 10) expect(body.at(-1)).toBe("Enter Refine · Space Toggle · Esc Editor");
+        if (rows === 10) expect(body.at(-1)).toBe("Enter Refine · Space · Esc Editor · ?");
         else expect(body.slice(-2)).toEqual(["Enter Refine · Space Toggle · ↑↓ Move", "w Workspace · Esc Editor · ? Help"]);
         expect(h.getEditor()).toBe("Original draft");
       }
