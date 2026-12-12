@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { formatKeyHint } from "../../src/key-hints.js";
 import { PreviewPanel } from "../../src/preview.js";
 import { formatCount } from "../../src/presentation.js";
-import { NUMBER_SETTINGS, defaultNumberSettingValue, type ContextSettings } from "../../src/settings.js";
+import { NUMBER_SETTINGS, Row, outputFeedback, defaultNumberSettingValue, type ContextSettings } from "../../src/settings.js";
+import type { SettingsOptimizer } from "../../src/ui/settings-page.js";
 import { workspaceHeight } from "../../src/workspace-overlay.js";
 import { RefineWorkspace } from "../../src/workspace.js";
 import { getThemeByName } from "../support/pi-theme.js";
@@ -14,10 +15,10 @@ function fixture(name = "dark") {
   const tui = { terminal, requestRender: vi.fn() } as unknown as TUI;
   const theme = getThemeByName(name)!;
   const saved: ContextSettings = { instructions: "off", tree: false, skills: false, enabled: true,
-    referencedDirectories: true, maxMessages: 12, historyMaxChars: 16000, maxOutputTokens: 8192, timeoutMs: 60000, maxDraftChars: 16000 };
+    referencedDirectories: true, historyEnabled: true, maxMessages: 12, historyMaxChars: 16000, maxOutputTokens: 8192, timeoutMs: 60000, maxDraftChars: 16000 };
   const actions = {
     context: () => ({ ...saved }), contextEnabled: () => saved.enabled!,
-    optimizer: () => ({ model: "provider/中文😀\x1b[31m", thinking: "high", thinkingEnabled: true }),
+    optimizer: (): SettingsOptimizer => ({ model: "provider/中文😀\x1b[31m", thinking: "high", thinkingEnabled: true }),
     chooseModel: vi.fn(), editSystemPrompt: vi.fn(), cycleThinking: vi.fn(), submit: vi.fn(),
     saveContext: vi.fn(async (selected: ContextSettings) => { Object.assign(saved, selected); return { message: "Settings saved", persisted: true }; }),
   };
@@ -30,12 +31,84 @@ function fixture(name = "dark") {
   return { workspace, terminal, theme, actions, saved, text, value };
 }
 
-const presetLabel = (value: number) => value === 0 ? "Off (0)" : value.toLocaleString("en-US");
+const presetLabel = (value: number) => value.toLocaleString("en-US");
 
 describe("Settings budgets and limits", () => {
-  it.each(["dark", "light"])("renders all seven additions with neutral headings and stable bounds (%s)", (name) => {
+  it.each(["dark", "light"])("keeps history limits editable while off and warns when that enables the tree (%s)", name => {
     const f = fixture(name);
-    for (const [cursor, label] of [[6, "Project context"], [7, "Directory references"], [8, "History messages"],
+    f.saved.tree = true;
+    f.workspace.openSettings(undefined, Row.historyEnabled);
+    f.workspace.handleInput(" ");
+    expect(f.text()).toContain("*› Conversation history");
+    expect(f.text()).toMatch(/History messages +12 messages · inactive/);
+    expect(f.text()).toMatch(/History characters +16,000 characters · inactive/);
+    expect(f.text()).toContain("Directory tree can send names on every request");
+    expect(f.text()).toContain("Eligible on every request");
+    f.workspace.handleInput(" ");
+    expect(f.text()).not.toContain("Unsaved settings changes");
+    expect(f.text()).not.toContain("Eligible on every request");
+    f.saved.enabled = false;
+    f.workspace.openSettings(undefined, Row.historyEnabled);
+    f.workspace.handleInput(" ");
+    expect(f.text()).not.toContain("Directory tree can send");
+    f.workspace.handleInput("\x1b[B");
+    expect(f.text()).toContain("Editing this limit will not turn it on");
+    f.workspace.handleInput("\r"); f.value("4"); f.workspace.handleInput("\r");
+    f.workspace.handleInput("\x13");
+    expect(f.actions.saveContext).toHaveBeenCalledWith(expect.objectContaining({ historyEnabled: false, maxMessages: 4 }));
+    expect(f.actions.submit).not.toHaveBeenCalled();
+  });
+
+  it("warns about budgets too small for even one role label and a character", () => {
+    const f = fixture();
+    f.workspace.openSettings(undefined, Row.historyMaxChars);
+    f.workspace.handleInput("\r"); f.value("7");
+    expect(f.text()).toContain("No message fits");
+    f.value("8");
+    expect(f.text()).not.toContain("No message fits");
+    f.value("0"); f.workspace.handleInput("\x13");
+    expect(f.text()).toContain("Enter 1–100,000");
+    expect(f.actions.saveContext).not.toHaveBeenCalled();
+  });
+
+  it("accepts millisecond timeouts without floating-point rejection", () => {
+    const f = fixture();
+    f.workspace.openSettings(undefined, Row.timeoutMs);
+    f.workspace.handleInput("\r"); f.value("1.001"); f.workspace.handleInput("\x13");
+    expect(f.actions.saveContext).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 1001 }));
+  });
+
+  it.each(["dark", "light"])("keeps conflicts and the input visible across resize (%s)", name => {
+    const f = fixture(name);
+    f.actions.optimizer = () => ({ model: "vendor/中文", thinking: "high", thinkingEnabled: true,
+      capacity: { maxTokens: 8192, contextWindow: 128000, minimumInputTokens: 2000, thinkingLevel: "high", canDisableThinking: true } });
+    f.workspace.openSettings(undefined, Row.maxOutputTokens);
+    f.workspace.handleInput("\r"); f.value("1024");
+    for (const [width, rows] of [[100, 40], [40, 20], [24, 8], [60, 24]] as const) {
+      f.terminal.rows = rows;
+      const lines = f.workspace.render(width);
+      expect(lines.every(line => visibleWidth(line) <= width)).toBe(true);
+      expect(lines.join("")).toContain(CURSOR_MARKER);
+      expect(lines.join("")).toContain(f.theme.getFgAnsi("warning"));
+      if (rows >= 20) expect(stripVTControlCharacters(lines.join("\n"))).toContain("2,048");
+    }
+    expect(f.actions.saveContext).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes model limits from editable limits and respects fixed thinking", () => {
+    const model = { contextWindow: 128000, minimumInputTokens: 2000, maxTokens: 1024, thinkingLevel: "high", canDisableThinking: false } as const;
+    const conflict = outputFeedback(model, 8192);
+    expect(conflict?.warning).toBe(true);
+    expect(conflict?.text).toContain("Model cap is 1,024");
+    expect(conflict?.text).not.toMatch(/Raise|turn Thinking off/);
+    expect(outputFeedback({ ...model, thinkingLevel: "off" }, 8192)?.warning).toBe(false);
+    expect(outputFeedback({ ...model, contextWindow: 0 }, 8192)?.text).toContain("Missing model limits");
+    expect(outputFeedback({ ...model, maxTokens: 8192, contextWindow: 4096 }, 8192)?.text).toContain("No room for input");
+  });
+
+  it.each(["dark", "light"])("renders context and budget settings with neutral headings and stable bounds (%s)", (name) => {
+    const f = fixture(name);
+    for (const [cursor, label] of [[18, "Conversation history"], [6, "Project context"], [7, "Directory references"], [8, "History messages"],
       [9, "History characters"], [10, "Output token limit"], [11, "Request timeout"], [12, "Draft character limit"]] as const) {
       f.workspace.openSettings(undefined, cursor);
       const wide = f.workspace.render(100).join("\n");
@@ -139,7 +212,7 @@ describe("Settings budgets and limits", () => {
       expect(f.text()).toContain(`● ${presetLabel(preset)}`);
       f.workspace.handleInput("\r");
       const row = f.workspace.render(100).map(stripVTControlCharacters).find((line) => line.includes(`› ${spec.label}`));
-      expect(row).toContain(preset === 0 ? "Off" : `${formatCount(preset)} ${spec.unit}`);
+      expect(row).toContain(`${formatCount(preset)} ${spec.unit}`);
     }
     expect(f.actions.saveContext).not.toHaveBeenCalled();
     expect(f.actions.submit).not.toHaveBeenCalled();
@@ -157,15 +230,15 @@ describe("Settings budgets and limits", () => {
     for (const [columns, rows] of [[100, 40], [24, 8], [100, 40]]) {
       Object.assign(terminal, { columns, rows });
       const frame = workspace.render(columns!).join("\n");
-      const focused = theme.fg("accent", "› ") + theme.fg("muted", "○") + " " + theme.fg("text", theme.bold("Off (0)"));
+      const focused = theme.fg("accent", "› ") + theme.fg("muted", "○") + " " + theme.fg("text", theme.bold("1"));
       expect(frame).toContain(theme.getBgAnsi("selectedBg") + focused);
-      if (rows === 8) expect(stripVTControlCharacters(frame)).toContain("Off (0)  1/5");
+      if (rows === 8) expect(stripVTControlCharacters(frame)).toContain("1  1/5");
       expect(frame).not.toContain(CURSOR_MARKER);
     }
     workspace.handleInput("\x1b");
     expect(f.text()).toContain("› Value: 23");
     workspace.handleInput("\x1b[B");
-    expect(f.text()).toContain("› ○ Off (0)");
+    expect(f.text()).toContain("› ○ 1");
     actions.saveContext.mockRejectedValueOnce(new Error("Unavailable"));
     workspace.handleInput("\x13");
     await vi.waitFor(() => expect(f.text()).toContain("Could not save settings"));
@@ -294,7 +367,7 @@ describe("Settings budgets and limits", () => {
     expect(f.text()).toContain("No Pi-loaded rules (e.g. AGENTS.md) are sent to the optimizer");
     for (const cursor of [8, 9]) {
       f.workspace.openSettings(undefined, cursor);
-      expect(f.text(60)).toContain("Either limit set to 0 turns off history");
+      expect(f.text(60)).toContain("Turn off Conversation history");
     }
   });
 

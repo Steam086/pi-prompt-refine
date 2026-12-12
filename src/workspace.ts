@@ -273,7 +273,7 @@ export class RefineWorkspace implements Component, Focusable {
   }
   isResult(): boolean { return this.mode === "result"; }
   isSettings(): boolean { return this.mode === "context"; }
-  keepsOpenOnIdle(): boolean { return this.isSettings() || this.cancellingOriginal; }
+  keepsOpenOnIdle(): boolean { return this.isSettings() || this.settings.dirty || this.cancellingOriginal; }
   openTasks(focusEditorDraft = false): void { this.taskPanel?.openList(focusEditorDraft); this.switchMode("main"); }
 
   openResult(fromTasks = false): void { this.returnToTasks = fromTasks; this.switchMode("result"); }
@@ -291,6 +291,13 @@ export class RefineWorkspace implements Component, Focusable {
     this.settingsInitialized = true;
     this.settings.open(selected, cursor);
     this.switchMode("context");
+  }
+
+  private confirmSettingsDiscard(): boolean {
+    if (!this.settings.confirmDiscard()) return false;
+    this.switchMode("context");
+    this.refreshSettings();
+    return true;
   }
 
   /** Unhandled keys go to the host for overlay dismissal or guarded actions. */
@@ -339,7 +346,7 @@ export class RefineWorkspace implements Component, Focusable {
     }
     if (this.mode === "result" && this.panel.helpVisible) {
       if (isKeyRelease(data)) return true;
-      if (refineKey) return false;
+      if (refineKey) return this.confirmSettingsDiscard();
       if (key === "?" || key === "q" || this.keys.matches(data, "tui.select.cancel")) {
         this.panel.toggleHelp();
         this.tui.requestRender();
@@ -360,7 +367,7 @@ export class RefineWorkspace implements Component, Focusable {
       if (key !== "left" && key !== "right") return false;
     }
     if (refineKey) {
-      if (!activeTasks?.handleInput(data, true)) return false;
+      if (!activeTasks?.handleInput(data, true)) return this.confirmSettingsDiscard();
       this.tui.requestRender();
       return true;
     }
@@ -376,6 +383,7 @@ export class RefineWorkspace implements Component, Focusable {
       this.switchMode("main");
       return true;
     }
+    if (key?.toLowerCase() === "q" || this.keys.matches(data, "tui.select.cancel")) return this.confirmSettingsDiscard();
     if (key?.toLowerCase() === "f") {
       this.openRevision();
       return true;

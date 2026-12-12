@@ -35,6 +35,13 @@ describe("unified request budget", () => {
     expect(budgetRequest("system", input, model, 1024).input).toBe(input);
   });
 
+  it("leaves no project payload when a directory-only request loses its listing", () => {
+    const tree = "\n\nPROJECT TREE (names only, partial):\n" + "T".repeat(12000);
+    const result = budgetRequest("system", buildRefineInput("draft", empty, tree), { ...model, contextWindow: 8000 }, 1024);
+    expect(result.report.removedProjectParts).toEqual(["project tree"]);
+    expect(JSON.parse(result.input).project_context).toBeNull();
+  });
+
   it("drops tree then skills before touching history or project rules", () => {
     const history = selectHistory([message("u", "user", "Do not add dependencies.")], 12, 16_000);
     const project = 'PROJECT INSTRUCTIONS:\n{"content":"preserve rules"}' +

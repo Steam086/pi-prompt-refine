@@ -114,16 +114,18 @@ Retired built-in defaults and usage counts stop applying immediately and are dro
 
 Type `/refine ` to see subcommand suggestions in Pi. Run `/refine settings` to open the Settings tab directly.
 
-Use ↑/↓ to browse, Tab to jump between groups, Enter or Space to edit, and PgUp/PgDn to read details. **Ctrl+S saves rows marked `*`.** Esc asks before discarding staged changes. Save **Default model** in its picker. **Thinking** changes in Settings save immediately.
+Use ↑/↓ to browse, Tab to jump between groups, Enter or Space to edit, and PgUp/PgDn to read details. **Ctrl+S saves rows marked `*`.** Esc asks before discarding staged changes, even after you switch back to Prompts. Press `n` to return to Settings and keep editing. Save **Default model** in its picker. **Thinking** changes in Settings save immediately.
 
 For numeric settings, type a value or press Tab to browse presets. Enter or Space copies a preset into the field. Highlighting one is not enough. Enter on the field stages it; Ctrl+S saves the field and all other staged settings. Context changes apply next round.
 
 | Setting | Effect |
 | --- | --- |
 | **Interface → Workspace size** | **Max** by default. Choose **Compact** and reopen Refine for a smaller Workspace. Quick is unaffected. |
-| **Optimizer → Quick preview notes** | **Below result** by default. **Hidden in Compact** keeps note shortcuts available. **Expanded** opens the taller reader. Applies next time you open Quick and does not change the notes requested. |
+| **Interface → Quick preview notes** | **Below result** by default. **Hidden in Compact** keeps note shortcuts available. **Expanded** opens the taller reader. Applies next time you open Quick and does not change the notes requested. |
+| **Interface → Desktop notifications** | Off by default. Requires OSC 777 support. Notifications contain no draft or result text. |
 | **Optimizer → Generate session title** | On by default. For an unnamed session, Refine requests a title alongside the rewrite. Preview it in `/refine view`. Acceptance applies it only if the session is still unnamed. Turning this off also ignores pending titles. |
-| **Optimizer → Desktop notifications** | Off by default. Requires OSC 777 support. Notifications contain no draft or result text. |
+
+**Optimizer → Output token limit** shows the default model’s cap. With Thinking on, Refine needs at least 2,048 output tokens for reasoning and the answer together. If the model itself allows fewer, choose another model or turn Thinking off where supported. Settings also checks whether the selected rewrite policy fits with a minimal draft and no background. You can still save a limit for a different model. Each run checks the actual input and selected model before sending.
 
 **Optimizer → Optimization prompt** controls the rewrite policy. Press Enter then `y` to use the highlighted policy starting next round. Use `n` to add or `e` to edit, Tab between the fields, then Ctrl+S and `y` to save. Saving a new policy does not select it. Older custom policies appear as **Custom (legacy)**.
 
@@ -135,13 +137,15 @@ Refine sends the draft and selected context to the rewrite provider, which may d
 
 | Context | Default | How to limit it in **Settings → Context** |
 | --- | --- | --- |
-| Conversation history | Up to 12 visible user or assistant messages from the current branch, within a 16,000-character budget. Raw tool results and thinking are excluded. | Lower **History messages** or **History characters**. Set either to `0` to exclude conversation history. |
+| Conversation history | Up to 12 visible user or assistant messages from the current branch, within a 16,000-character budget. Raw tool results and thinking are excluded. | Turn off **Conversation history** to exclude message text. Both limits stay editable and are restored when you turn history back on. |
 | Working directory and rule sources | Refine uses the absolute working directory locally, not as a field in the request. Project rule sources are relative to that directory (e.g. `docs/AGENTS.md`); rules from elsewhere are labeled `external rule`. | No setting is needed to hide the absolute source path. Paths already in your draft, selected history or rule text are not redacted. |
 | Explicit directory references | On. Refine can include bounded name listings from directories inside the working directory, not file contents. | Turn **Directory references** off. This is separate from **Directory tree**. |
 | Project instructions | Off. When enabled, Refine can send rules Pi has already loaded, such as `AGENTS.md`, to the rewrite model. | **First request only** includes rules on the first request of each task, not on Revise. **Off** does not change the main agent's rules. |
 | Default directory tree and skill metadata | Both off unless enabled. Refine uses the default tree only when no conversation history is included. | Turn **Project context** off to exclude rules, skills, and both kinds of directory listing. Child settings keep their values; any that were on are marked inactive. Conversation history is unaffected. |
 
-To exclude both conversation history and project context, set either history limit to `0`, turn **Project context** off, and save with `Ctrl+S`. Use the next round for the new settings. The draft, rewrite policy, and any submitted editing instructions (including preferences enabled globally, by project, or manually) are still sent. Revise also sends the previous candidate and can include earlier editing instructions. These settings exclude conversation text, not the packet's history counts. Refine cannot redact arbitrary secrets or control a provider's retention. These context controls do not change local history storage.
+If **Directory tree** is on, turning history off can include directory names on every request. To exclude both sources of background, turn off **Conversation history** and **Project context** and press Ctrl+S. These changes apply next round. Existing drafts and retries keep their captured context.
+
+The draft, rewrite policy, and any submitted editing instructions (including preferences enabled globally, by project, or manually) are still sent. Revise also sends the previous candidate and can include earlier editing instructions. These settings exclude conversation text, not the packet's history counts. Refine cannot redact arbitrary secrets or control a provider's retention. These context controls do not change local history storage.
 
 ## Local history and cleanup
 

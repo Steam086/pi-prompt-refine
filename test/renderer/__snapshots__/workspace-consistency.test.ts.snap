@@ -29,7 +29,7 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 │    Directory tree          [ ] Off                    │
 │    Skill metadata          [ ] Off                    │
 │    Directory references    [x] On                     │
-│    History messages        12 messages                │
+│                                                       │
 │  Pi-loaded rules (e.g. AGENTS.md) may go to the       │
 │  optimizer, even in Revise. Main agent unchanged.     │
 │  Ctrl+S Save · Enter Change · ↑↓ Move · Esc Close     │
@@ -55,16 +55,16 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 === Settings / number ===
 ╭───────────────────────────────────────────────────────╮
 │  History characters             Prompts    Settings   │
-│  0–100,000 characters · Default 16,000                │
+│  1–100,000 characters · Default 16,000                │
 │  ───────────────────────────────────────────────────  │
 │  › Value: 16000             characters                │
 │                                                       │
 │    Presets                                            │
-│    ○ Off (0)    ○ 8,000    ● 16,000    ○ 32,000       │
+│    ○ 4,000    ○ 8,000    ● 16,000    ○ 32,000         │
 │    ○ 64,000    ○ 100,000                              │
 │                                                       │
-│    Either limit set to 0 turns off history. Counts    │
-│    role labels as well as message text.               │
+│    Turn off Conversation history to exclude text.     │
+│    The budget includes role labels.                   │
 │                                                       │
 │  Ctrl+S Save · Enter Stage · ↑↓ Move · Esc Cancel     │
 ╰───────────────────────────────────────────────────────╯
@@ -72,16 +72,16 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 === Settings / preset focus ===
 ╭───────────────────────────────────────────────────────╮
 │  History characters             Prompts    Settings   │
-│  0–100,000 characters · Default 16,000                │
+│  1–100,000 characters · Default 16,000                │
 │  ───────────────────────────────────────────────────  │
 │    Value: 16000             characters                │
 │                                                       │
 │    Presets                                            │
-│    ○ Off (0)    ○ 8,000    ● 16,000  › ○ 32,000       │
+│    ○ 4,000    ○ 8,000    ● 16,000  › ○ 32,000         │
 │    ○ 64,000    ○ 100,000                              │
 │                                                       │
-│    Either limit set to 0 turns off history. Counts    │
-│    role labels as well as message text.               │
+│    Turn off Conversation history to exclude text.     │
+│    The budget includes role labels.                   │
 │                                                       │
 │  Ctrl+S Save · Enter Fill value · ↑↓ Move · Esc Back  │
 ╰───────────────────────────────────────────────────────╯
@@ -89,16 +89,16 @@ exports[`workspace consistency (regular) > dark theme > keeps shared chrome and 
 === Settings / validation ===
 ╭───────────────────────────────────────────────────────╮
 │  History characters             Prompts    Settings   │
-│  Enter 0–100,000 characters (whole numbers).          │
+│  Enter 1–100,000 characters (whole numbers).          │
 │  ───────────────────────────────────────────────────  │
 │  › Value: -1                characters                │
 │                                                       │
 │    Presets                                            │
-│    ○ Off (0)    ○ 8,000    ○ 16,000    ○ 32,000       │
+│    ○ 4,000    ○ 8,000    ○ 16,000    ○ 32,000         │
 │    ○ 64,000    ○ 100,000                              │
 │                                                       │
-│    Either limit set to 0 turns off history. Counts    │
-│    role labels as well as message text.               │
+│    Turn off Conversation history to exclude text.     │
+│    The budget includes role labels.                   │
 │                                                       │
 │  Ctrl+S Save · Enter Stage · ↑↓ Move · Esc Cancel     │
 ╰───────────────────────────────────────────────────────╯

@@ -15,7 +15,7 @@ async function toggleTitleSetting(harness: Harness, from: "On" | "Off") {
   harness.holdPanel();
   const settings = harness.command("settings", harness.context);
   harness.panelInput("\t"); // Optimizer
-  for (let i = 0; i < 7; i++) harness.panelInput("\x1b[B");
+  for (let i = 0; i < 6; i++) harness.panelInput("\x1b[B");
   const row = () => harness.panelLines(100).find((line) => line.includes("› Generate session title"));
   expect(row()).toMatch(new RegExp(`title +${from}\\b`));
   harness.panelInput(" ");

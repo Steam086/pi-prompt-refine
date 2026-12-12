@@ -57,6 +57,29 @@ describe("shared refine workspace", () => {
     expect(workspace.handleInput("y")).toBe("close");
   });
 
+  it.each(["\x1b", "q", "\x1c"])("checks unsaved settings on top-level Prompts dismissal with %j", key => {
+    const { workspace, actions } = create(40, "dark", true, "", true);
+    const screen = () => stripVTControlCharacters(textOf(workspace.render(100)));
+    workspace.openSettings();
+    workspace.handleInput(" ");
+    workspace.handleInput("\x1b[C");
+    workspace.handleInput("?");
+    workspace.handleInput(key);
+    expect(screen()).not.toContain("Discard unsaved settings?");
+    expect(workspace.isSettings()).toBe(false);
+    expect(workspace.handleInput(key)).toBe(true);
+    expect(screen()).toContain("Discard unsaved settings?");
+    workspace.handleInput("n");
+    expect(screen()).toContain("*› Project instructions");
+    expect(actions.saveContext).not.toHaveBeenCalled();
+    workspace.handleInput("\x1b[D");
+    workspace.handleInput(key);
+    expect(workspace.handleInput("y")).toBe("close");
+    expect(actions.saveContext).not.toHaveBeenCalled();
+    expect(actions.submit).not.toHaveBeenCalled();
+    workspace.dispose();
+  });
+
   it("switches away from Prompts with arrows and keeps the selected record and reading state", () => {
     const { workspace, actions } = create(40, "dark", true, "", true);
     const input = { draft: "Original", model: { provider: "p", id: "m" }, sessionId: "session", branchLeafId: "leaf", systemPrompt: "Policy", history: selectHistory([], 12, 100) };
@@ -223,7 +246,7 @@ describe("shared refine workspace", () => {
     const { workspace } = create(40, "dark", true);
     workspace.openSettings(undefined, 6);
     workspace.handleInput("\x1b[A");
-    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Workspace size");
+    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Desktop notifications");
     workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Project context");
     workspace.handleInput("\x1b[B");
@@ -236,13 +259,13 @@ describe("shared refine workspace", () => {
     workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Draft character limit");
     workspace.handleInput("\x1b[B");
-    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Quick preview notes");
-    workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Generate session title");
     workspace.handleInput("\x1b[B");
-    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Desktop notifications");
-    workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Workspace size");
+    workspace.handleInput("\x1b[B");
+    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Quick preview notes");
+    workspace.handleInput("\x1b[B");
+    expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Desktop notifications");
     workspace.handleInput("\x1b[B");
     expect(stripVTControlCharacters(textOf(workspace.render(100)))).toContain("› Project context");
     workspace.openSettings(undefined, 9);
@@ -257,7 +280,7 @@ describe("shared refine workspace", () => {
     const optimizer = vi.spyOn(actions, "optimizer");
     const paint = vi.spyOn(theme, "fg");
     workspace.openSettings();
-    const rows = 17;
+    const rows = 18;
     for (let i = 0; i < rows; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }
     paint.mockClear();
     for (let i = 0; i < rows * 2; i++) { workspace.render(100); workspace.handleInput("\x1b[B"); }

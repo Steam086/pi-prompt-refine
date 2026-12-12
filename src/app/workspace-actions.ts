@@ -1,6 +1,7 @@
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { type ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { ConfigReader, OptimizationPromptConfig } from "../config.js";
+import { selectedOptimizationPrompt, type ConfigReader, type ContextSettings, type OptimizationPromptConfig } from "../config.js";
+import { minimumRewriteTokens } from "../budget.js";
 import { REFINE_SYSTEM_PROMPT } from "../context.js";
 import type { RefineController } from "../controller.js";
 import type { RefineRequestInput, TriggerResult } from "../request-types.js";
@@ -183,16 +184,21 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
       context: settings.contextSettings,
       contextEnabled: () => readConfig().projectContext.enabled,
       optimizer: () => {
-        const { thinkingLevel, activeOptimizationPrompt, systemPrompt } = readConfig();
+        const config = readConfig();
+        const { thinkingLevel, activeOptimizationPrompt, systemPrompt } = config;
         const ref = controller.getModel();
         const model = registeredModels(ctx).find((candidate) => ref && sameModel(candidate, ref));
-        const thinkingEnabled = !!model && getSupportedThinkingLevels(model).length > 1;
+        const levels = model ? getSupportedThinkingLevels(model) : [];
+        const thinkingEnabled = levels.length > 1;
+        const effective = model && effectiveThinkingLevel(model, thinkingLevel, ctx.thinkingLevel);
         return {
           model: ref ? displayModel(ref) : "Not configured",
-          thinking: !model ? "Unavailable" : !thinkingEnabled ? "Fixed"
-            : effectiveThinkingLevel(model, thinkingLevel, ctx.thinkingLevel),
+          thinking: !effective ? "Unavailable" : !thinkingEnabled ? "Fixed" : effective,
+          capacity: model && { maxTokens: model.maxTokens, contextWindow: model.contextWindow,
+            minimumInputTokens: minimumRewriteTokens(selectedOptimizationPrompt(config)),
+            thinkingLevel: effective, canDisableThinking: levels.includes("off") },
           thinkingDetail: !model ? "To change thinking, select an available model first."
-            : !thinkingEnabled ? "Thinking is fixed for this model."
+            : !thinkingEnabled ? `Thinking is fixed for this model. Level: ${effective}.`
             : `${thinkingSource(thinkingLevel, ctx.thinkingLevel)}. Changes save immediately.`,
           thinkingEnabled,
           prompt: activeOptimizationPrompt ?? (activeOptimizationPrompt === null || !systemPrompt ? "Built-in" : "Custom (legacy)"),
@@ -253,9 +259,16 @@ export function createWorkspaceActions({ controller, readConfig, settings, setCo
       },
       saveContext: async (selected) => {
         if (!currentSession()) return { message: "Session changed; settings not saved.", persisted: false };
+        const before = settings.contextSettings();
+        const changed = (key: keyof ContextSettings) => selected[key] !== undefined && selected[key] !== before[key];
+        const contextKeys = ["enabled", "instructions", "tree", "skills", "referencedDirectories",
+          "historyEnabled", "maxMessages", "historyMaxChars"] as const;
         const persisted = await settings.saveContext(selected);
-        return { message: persisted ? "Settings saved · Context applies to next round; limits apply to new work"
-          : "Not persisted · Settings applied in this process only", persisted };
+        if (!persisted) return { message: "Not persisted · Settings applied in this process only", persisted };
+        const message = ["Settings saved"];
+        if (contextKeys.some(changed)) message.push("Context applies to next round");
+        if (changed("timeoutMs") || changed("maxOutputTokens")) message.push("Running requests unchanged");
+        return { message: message.join(" · "), persisted };
       },
       revisionDrafts,
       revision: (id) => {

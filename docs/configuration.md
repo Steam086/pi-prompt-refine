@@ -4,17 +4,17 @@
 
 ## Settings 面板
 
-执行 `/refine settings` 打开设置。用 ↑／↓ 浏览 **Context**、**Optimizer** 和 **Interface** 的设置项，可用 Tab 切换分组。Enter／Space 操作高亮项，PgUp／PgDn 阅读详情。打开数值项后，可直接输入，也可按 Tab 切到预设，用方向键浏览，再按 Enter／Space 把高亮预设填入数值栏。实心圆表示数值栏当前的值，`›` 表示焦点；历史上限的 `Off (0)` 表示关闭历史正文。Esc 从预设返回数值，从数值取消编辑并返回列表。聚焦数值时，Enter 暂存。编辑页按 Ctrl+S 保存数值栏里的值和其他暂存修改，不会采用仅高亮的预设。设置列表用 `*` 标出等待 Ctrl+S 保存的行。有暂存修改时，Esc 会先询问是否放弃并关闭工作台。
+执行 `/refine settings` 打开设置。用 ↑／↓ 浏览 **Context**、**Optimizer** 和 **Interface** 的设置项，可用 Tab 切换分组。Enter／Space 操作高亮项，PgUp／PgDn 阅读详情。打开数值项后，可直接输入，也可按 Tab 切到预设，用方向键浏览，再按 Enter／Space 把高亮预设填入数值栏。实心圆表示数值栏当前的值，`›` 表示焦点。Esc 从预设返回数值，从数值取消编辑并返回列表。聚焦数值时，Enter 暂存。编辑页按 Ctrl+S 保存数值栏里的值和其他暂存修改，不会采用仅高亮的预设。设置列表用 `*` 标出等待 Ctrl+S 保存的行。即使已切回 **Prompts**，按 Esc 退出工作台前也会询问是否放弃暂存修改。选 `n` 可回到设置继续编辑。
 
 上下文和编辑策略从下一 round 生效。输出和超时设置用于之后实际启动的请求，包括届时启动的排队项。原稿长度限制用于新的输入及编辑校验，已有记录仍可阅读。保存失败时检查 `Not persisted`，已应用的设置可能只在当前进程有效。
 
 在 **Interface → Workspace size** 选择 **Compact** 或 **Max**。按 Ctrl+S 保存，关闭后重新打开 Refine 即可生效。配置项 `workspaceSize` 可设为 `compact` 或 `max`（默认）。Compact 缩小工作台浮层，不改变编辑器上方的快速预览。
 
-在 **Optimizer → Quick preview notes** 选择 **Below result**（默认，附注按顺序显示在正文下方）、**Hidden in Compact**（紧凑视图不在正文下方显示附注，仍可用快捷键打开）或 **Expanded**（结果就绪后直接打开较高的阅读区）。按 Ctrl+S 保存，下次打开快速预览时生效。配置项 `quickPreviewNotes` 依次对应 `compact`、`hidden` 和 `expanded`；旧值 `intent-preview` 仍可读取，等同于 `compact`。此项只控制显示，不会增加附注或请求。
+在 **Interface → Quick preview notes** 选择 **Below result**（默认，附注按顺序显示在正文下方）、**Hidden in Compact**（紧凑视图不在正文下方显示附注，仍可用快捷键打开）或 **Expanded**（结果就绪后直接打开较高的阅读区）。按 Ctrl+S 保存，下次打开快速预览时生效。配置项 `quickPreviewNotes` 依次对应 `compact`、`hidden` 和 `expanded`；旧值 `intent-preview` 仍可读取，等同于 `compact`。此项只控制显示，不会增加附注或请求。
 
 在 **Optimizer → Generate session title** 控制自动命名，按 Ctrl+S 保存。配置项 `generateSessionTitle` 默认为 `true`。开启时，未命名会话可在同一次改写请求中生成标题。`/refine view` 将标题和正文分开预览；接受结果时，只有会话仍未命名才写入。关闭后，后续请求不再要求标题，已生成或正在生成的候选标题也不会预览或写入，无需重载。
 
-在 **Optimizer → Desktop notifications** 开启通知，按 Ctrl+S 保存。配置项 `desktopNotifications` 默认为 `false`。开启后，新改写结果就绪时发送一次 OSC 777 通知，需终端支持。通知不含草稿或候选正文，编辑器上方的后台状态条照常显示。
+在 **Interface → Desktop notifications** 开启通知，按 Ctrl+S 保存。配置项 `desktopNotifications` 默认为 `false`。开启后，新改写结果就绪时发送一次 OSC 777 通知，需终端支持。通知不含草稿或候选正文，编辑器上方的后台状态条照常显示。
 
 ## 模型与改写策略
 
@@ -49,8 +49,10 @@ Pi 会话有对应文件时，Refine 默认将已提交的原稿、候选正文�
 
 ## 预算与上下文开关
 
-- **History messages** 或 **History characters** 任一设为 `0` 即排除会话历史正文。历史计数仍可存在。**Project context** 独立控制规则、技能和目录列表，关闭时保留子设置。
+- **Conversation history** 控制是否发送当前分支的会话正文。关闭后，**History messages** 和 **History characters** 显示为 `inactive`，仍可编辑。重新开启后两个上限同时生效。历史计数仍可发送，本地历史保存独立控制。
+- 旧配置的 `context.maxMessages` 或 `context.maxChars` 任一为 `0`，历史正文仍保持关闭。面板关闭历史时写入 `maxMessages: 0`，用 `resumeMaxMessages` 记住条数，旧版本也能识别关闭状态。旧配置中没有保留的上限，重新开启时使用面板显示的默认值。
+- **Project context** 独立控制规则、技能和目录列表，关闭时保留子设置。若已开启 **Directory tree**，关闭历史后每次请求都可能带上默认目录树。想同时排除会话和项目背景，请关闭两个总开关并按 Ctrl+S，下一轮生效。
 - **Directory references** 控制显式 `@目录` 列表，**Directory tree** 控制没有历史正文时可附带的默认树。**Project instructions** 的 `First request only` 指每个新优化任务的首次请求，`Always` 包含 Revise，`Off` 关闭规则发送。
 - 默认最多取当前分支 12 条可见的用户或助手消息，合计 16,000 个字符。启用目录引用时只列出目录内的名称。`@文件` 不会附带文件正文。扩展也不会主动附上工作目录的绝对路径，草稿、历史或规则正文中本来就有的路径则会保留。
 - 关闭 **Project context** 后，仍会发送草稿、改写策略、已提交的偏好或编辑要求，以及历史设置允许的会话文本。Revise 还会发送上一候选，可能附带先前的编辑要求。[请求协议](context.md)
-- 字符限额按 UTF-16 计算。**Output token limit** 约束模型输出预算，推理模型可能与正文共享额度。容量告警见运行详情。长输出截断时可考虑提高允许的输出量或降低 thinking。[预算预检](context.md#发送前统一预算)
+- 字符限额按 UTF-16 计算。**Output token limit** 和模型输出上限取较小值。开启 **Thinking** 时，Refine 要求推理和正文合计至少有 2,048 个 token。若模型上限不足，可切换模型，或在支持时关闭推理。面板按默认模型和所选模板估算最小请求能否放入窗口，不读取当前草稿。出现提示后仍可为其他模型保留设置。每次运行会结合实际输入和所选模型再做预检。[预算预检](context.md#发送前统一预算)

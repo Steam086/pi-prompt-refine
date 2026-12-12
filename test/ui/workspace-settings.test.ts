@@ -451,7 +451,7 @@ describe("shared refine workspace", () => {
       expect(stripVTControlCharacters(textOf(workspace.render(40)))).toContain(`› ${label}`);
       workspace.handleInput("\x1b[B");
     }
-    for (let i = 0; i < 7; i++) workspace.handleInput("\x1b[B");
+    for (let i = 0; i < 8; i++) workspace.handleInput("\x1b[B");
     workspace.handleInput("\x1b[C");
     workspace.handleInput("\x1b[D");
     expect(stripVTControlCharacters(textOf(workspace.render(40)))).toContain("› Directory tree: [x] On");

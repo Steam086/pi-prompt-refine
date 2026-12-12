@@ -91,6 +91,9 @@ export function historyPriority(messages: readonly Pick<HistoryItem, "role">[]):
   return [...new Set([users[0], assistant, users[1], ...newest])].filter((index) => index !== undefined);
 }
 
+const historyPrefix = (role: HistoryItem["role"]) => `[${role}]\n`;
+export const MIN_HISTORY_CHARS = historyPrefix("user").length + 1;
+
 export function selectHistory(branch: readonly unknown[], maxMessages: number, maxChars: number): HistorySnapshot {
   const messageLimit = Math.max(0, Math.floor(maxMessages));
   const characterLimit = Math.max(0, Math.floor(maxChars));
@@ -102,7 +105,7 @@ export function selectHistory(branch: readonly unknown[], maxMessages: number, m
   const latestAssistant = messages.findLastIndex((item) => item.role === "assistant");
   const latestUser = messages.findLastIndex((item) => item.role === "user");
   const selected = new Map<number, Pick<HistoryItem, "text" | "ranges">>();
-  const prefix = (message: VisibleMessage): string => `[${message.role}]\n`;
+  const prefix = (message: VisibleMessage): string => historyPrefix(message.role);
   let used = 0;
 
   const add = (index: number, budget: number): void => {

@@ -68,6 +68,8 @@ export interface RefineConfig {
   context: {
     maxMessages: number;
     maxChars: number;
+    /** Keep maxMessages at zero while paused, including for older extension versions. */
+    resumeMaxMessages?: number;
   };
   projectContext: ProjectContextConfig;
   maxDraftChars: number;
@@ -94,6 +96,7 @@ export interface ContextSettings {
   skills: boolean;
   enabled?: boolean;
   referencedDirectories?: boolean;
+  historyEnabled?: boolean;
   maxMessages?: number;
   historyMaxChars?: number;
   maxOutputTokens?: number;
@@ -432,6 +435,9 @@ export function parseConfig(value: unknown): LoadedConfig {
   } else if (isRecord(value.context)) {
     config.context.maxMessages = boundedInteger(value.context.maxMessages, DEFAULT_CONFIG.context.maxMessages, 0, 50, "context.maxMessages", warnings);
     config.context.maxChars = boundedInteger(value.context.maxChars, DEFAULT_CONFIG.context.maxChars, 0, 100_000, "context.maxChars", warnings);
+    if (!config.context.maxMessages && value.context.resumeMaxMessages !== undefined) {
+      config.context.resumeMaxMessages = boundedInteger(value.context.resumeMaxMessages, DEFAULT_CONFIG.context.maxMessages, 1, 50, "context.resumeMaxMessages", warnings);
+    }
   }
 
   return { config, warnings, ...(shortcutsMigrated ? { shortcutsMigrated: true } : {}) };

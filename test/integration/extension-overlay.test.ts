@@ -70,7 +70,7 @@ describe("native overlay workspace", () => {
         } else if (page === "Settings") {
           input("\x1b[D");
           input("\x1b[A"); // Project context master switch.
-          for (let i = 0; i < 5; i++) input("\x1b[B"); // History messages.
+          for (let i = 0; i < 6; i++) input("\x1b[B"); // History messages.
           input("\r");
           expect(text()).toContain("Esc Cancel");
           input("\x1b");

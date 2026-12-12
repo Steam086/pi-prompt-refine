@@ -42,11 +42,11 @@ function decodeXml(text: string): string {
 }
 
 /** Only extracts Pi's named resource sections, never its general system instructions/tools. */
-export function resourcesFromPrompt(prompt: string): { resources: HostResources; warnings: string[] } {
+export function resourcesFromPrompt(prompt: string, includeRules = true, includeSkills = true): { resources: HostResources; warnings: string[] } {
   const resources: HostResources = { contextFiles: [], skills: [] };
   const warnings: string[] = [];
   const projectSection = /(?:^|\n)<project_context>\n([\s\S]*?)\n<\/project_context>(?=\n|$)/.exec(prompt)?.[1];
-  if (projectSection !== undefined) {
+  if (includeRules && projectSection !== undefined) {
     const files: ContextFile[] = [];
     const pattern = /<project_instructions path="([^"\n]+)">\n([\s\S]*?)\n<\/project_instructions>/g;
     for (const match of projectSection.matchAll(pattern)) files.push({ path: match[1]!, content: match[2]! });
@@ -55,7 +55,7 @@ export function resourcesFromPrompt(prompt: string): { resources: HostResources;
     resources.contextFiles = files;
   }
   const skillSection = /(?:^|\n)<skills>\n([\s\S]*?)\n<\/skills>(?=\n|$)/.exec(prompt)?.[1];
-  if (skillSection !== undefined) {
+  if (includeSkills && skillSection !== undefined) {
     const skills: SkillMetadata[] = [];
     const catalog = /<available_skills>\s*([\s\S]*?)\s*<\/available_skills>/.exec(skillSection)?.[1];
     const pattern = /<skill>\s*<name>([\s\S]*?)<\/name>\s*<description>([\s\S]*?)<\/description>\s*<location>[\s\S]*?<\/location>\s*<\/skill>/g;
@@ -71,17 +71,19 @@ export function resourcesFromPrompt(prompt: string): { resources: HostResources;
 
 /** Command contexts expose structured base inputs; shortcuts use current rendered Pi sections. */
 export function captureProjectContext(ctx: ExtensionContext, config: ProjectContextPolicy, draft: string, followUp = false): ProjectSnapshot {
-  if (!config.enabled) return { text: "", warnings: [], instructionCount: 0, skillCount: 0 };
+  const includeRules = config.instructionsEnabled && (!followUp || config.instructionsOnFollowUp);
+  if (!config.enabled || (!includeRules && !config.skillsEnabled)) {
+    return { text: "", warnings: [], instructionCount: 0, skillCount: 0 };
+  }
   let resources: HostResources = {};
   let warnings: string[] = [];
   try {
     const command = ctx as ExtensionContext & { getSystemPromptOptions?: () => HostResources };
     if (typeof command.getSystemPromptOptions === "function") resources = command.getSystemPromptOptions();
-    else ({ resources, warnings } = resourcesFromPrompt(ctx.getSystemPrompt()));
+    else ({ resources, warnings } = resourcesFromPrompt(ctx.getSystemPrompt(), includeRules, config.skillsEnabled));
   } catch { warnings.push("Could not read Pi's loaded project instructions and skills; project resources are incomplete for this request."); }
-  const omitInstructions = !config.instructionsEnabled || (followUp && !config.instructionsOnFollowUp);
-  return formatProjectResources({ ...resources, cwd: ctx.cwd, ...(omitInstructions ? { contextFiles: [] } : {}),
-    ...(!config.skillsEnabled ? { skills: [] } : {}) }, config, draft, warnings);
+  return formatProjectResources({ cwd: ctx.cwd, contextFiles: includeRules ? resources.contextFiles : [],
+    skills: config.skillsEnabled ? resources.skills : [] }, config, draft, warnings);
 }
 
 function markdownSections(content: string): Array<{ startLine: number; content: string }> {

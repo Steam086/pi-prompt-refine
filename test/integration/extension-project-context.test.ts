@@ -266,7 +266,8 @@ describe("project context injection", () => {
       for (let i = 0; i < presses; i++) harness.panelInput(" ");
       expect(harness.panelLines().join("\n")).toMatch(new RegExp(`Project instructions +${mode}`));
       harness.panelInput("\x13");
-      await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Settings saved · Context applies to next round"));
+      await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Settings saved"));
+      expect(harness.panelLines().join("\n").includes("Context applies to next round")).toBe(presses > 0);
       harness.panelInput("\x1b"); harness.panelInput("q");
       await settings;
       const saved = JSON.parse(await readFile(join(harness.agentDir, "prompt-refine.json"), "utf8"));

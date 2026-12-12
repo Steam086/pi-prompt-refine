@@ -4,7 +4,7 @@ import { passiveHeaderHints, type KeyHint } from "../key-hints.js";
 import { childTitle, focusMarker, panelHeader, workspaceTabs, type PanelLayout } from "../panel-layout.js";
 import { formatCount, sanitizeTerminalText } from "../presentation.js";
 import type { PromptInput } from "../prompt-input.js";
-import { defaultNumberSettingValue, parseNumberSettingValue, type NumberSettingSpec } from "../settings.js";
+import { historyWarning, outputFeedback, type ContextSettings, type OptimizerCapacity, defaultNumberSettingValue, parseNumberSettingValue, type NumberSettingSpec } from "../settings.js";
 
 export interface NumberSettingDraft {
   spec: NumberSettingSpec;
@@ -12,8 +12,6 @@ export interface NumberSettingDraft {
   error: string;
   preset?: number;
 }
-
-const presetLabel = (value: number) => value === 0 ? "Off (0)" : formatCount(value);
 
 function valueRows(draft: NumberSettingDraft, width: number, height: number, theme: Theme): string[] {
   const active = draft.preset === undefined;
@@ -37,7 +35,7 @@ function presetRows(draft: NumberSettingDraft, width: number, height: number, th
   const current = parseNumberSettingValue(draft.input.editor.getExpandedText(), draft.spec);
   const dot = (value: number) => theme.fg(value === current ? "text" : "muted", value === current ? "●" : "○");
   const chip = (value: number, active: boolean) => {
-    const label = presetLabel(value);
+    const label = formatCount(value);
     return focusMarker(active, theme) + dot(value) + " "
       + theme.fg(active || value === current ? "text" : "muted", active ? theme.bold(label) : label);
   };
@@ -62,7 +60,7 @@ function presetRows(draft: NumberSettingDraft, width: number, height: number, th
 }
 
 export function renderNumberSetting(layout: PanelLayout, draft: NumberSettingDraft, theme: Theme,
-  saving: boolean, saveError: string): string[] {
+  saving: boolean, saveError: string, capacity: OptimizerCapacity | undefined, settings: ContextSettings): string[] {
   const { innerWidth: width } = layout;
   const { spec, preset, error } = draft;
   const browsing = preset !== undefined;
@@ -75,29 +73,46 @@ export function renderNumberSetting(layout: PanelLayout, draft: NumberSettingDra
   const footer = passiveHeaderHints(hints, compact, width, theme);
   const warning = error || saveError;
   const feedback = saving ? "Saving…" : warning;
+  const value = parseNumberSettingValue(draft.input.editor.getExpandedText(), spec);
+  const output = spec.field === "maxOutputTokens" && value !== undefined ? outputFeedback(capacity, value) : undefined;
   const range = `${formatCount(spec.min)}–${formatCount(spec.max)} ${spec.unit}`;
   const limits = `${range} · Default ${formatCount(defaultNumberSettingValue(spec.field) / spec.scale)}`;
-  const status = theme.fg(!saving && warning ? "warning" : "muted", sanitizeTerminalText(feedback || (visibleWidth(limits) <= width ? limits : range)));
+  const historyIssue = spec.field === "historyMaxChars" && settings.historyEnabled !== false && value !== undefined
+    ? historyWarning({ ...settings, historyMaxChars: value }, settings.enabled ?? true) : undefined;
+  const conflict = feedback ? undefined : output?.warning ? output.text : historyIssue;
+  const wrapConflict = conflict && visibleWidth(conflict) + 2 > width;
+  const conflictLabel = conflict && (!wrapConflict ? "⚠ " + conflict
+    : output?.warning ? "⚠ Default model blocked" : "⚠ Check history limit");
+  const status = theme.fg(!saving && (warning || conflict) ? "warning" : "muted",
+    sanitizeTerminalText(feedback || conflictLabel || (visibleWidth(limits) <= width ? limits : range)));
   const tabs = layout.headerHeight > 1 ? workspaceTabs(layout, "Settings", theme) : [];
   const titleRoom = tabs.length ? width - visibleWidth(tabs[0]!) - 2 : width;
   const title = childTitle("Settings", spec.label, titleRoom, theme);
-  const header = layout.headerHeight === 1 && feedback ? [status] : [title, status];
+  const header = layout.headerHeight === 1 && (feedback || conflict) ? [status] : [title, status];
   const chrome = panelHeader(layout, header, tabs, footer);
   const height = chrome.layout.bodyHeight;
-  const body: string[] = feedback && !layout.headerHeight && height > 1 ? [status] : [];
+  const body: string[] = (feedback || conflict) && !layout.headerHeight && height > 1 ? [status] : [];
   let room = height - body.length;
   if (!browsing || room > 1) {
     const value = valueRows(draft, width, Math.max(1, Math.min(3, room - 1)), theme);
     body.push(...value);
     room -= value.length;
   }
+  const indent = width >= 16 ? "  " : "";
+  if (conflict && wrapConflict && room > 1) {
+    const lines = wrapTextWithAnsi(conflict, width - indent.length).slice(0, room - 1);
+    body.push(...lines.map(line => indent + theme.fg("warning", line)));
+    room -= lines.length;
+  }
   const choices = presetRows(draft, width, room, theme);
   if (choices.length) {
     if (room > choices.length + 1 && choices.length > 1) body.push("");
     body.push(...choices);
   }
-  const indent = width >= 16 ? "  " : "";
-  const help = wrapTextWithAnsi(spec.description, Math.min(72, width - indent.length));
+  const paused = (spec.field === "maxMessages" || spec.field === "historyMaxChars") && settings.historyEnabled === false;
+  const helpText = conflict ? limits : paused ? "Conversation history stays off when you edit this limit."
+    : [output?.text, spec.description].filter(Boolean).join(" ");
+  const help = wrapTextWithAnsi(helpText, Math.min(72, width - indent.length));
   if (body.length + help.length <= height) {
     if (body.length + help.length < height) body.push("");
     body.push(...help.map(line => indent + theme.fg("muted", line)));

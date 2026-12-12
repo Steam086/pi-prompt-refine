@@ -323,7 +323,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(input).not.toContain("Extract PDF tables");
   });
 
-  it("saves all seven Settings additions and applies runtime limits without reload", async () => {
+  it("saves context choices and applies runtime limits without reload", async () => {
     const harness = await makeHarness({ config: { projectContext: projectConfig(false) } });
     vi.spyOn(harness.context, "getSystemPrompt").mockReturnValue(resourcePrompt());
     const file = join(harness.agentDir, "prompt-refine.json");
@@ -335,8 +335,8 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.panelInput("\x1b[D");
     harness.panelInput("\x1b[A"); harness.panelInput(" "); // Project context off.
     down(4); harness.panelInput(" "); // Explicit directory references off.
-    down(1); number("0");
-    down(1); number("9000");
+    down(1); harness.panelInput(" "); // Conversation history off.
+    down(2); number("9000");
     harness.panelInput("\t"); down(3); number("4096");
     down(1); number("120");
     down(1); harness.panelInput("\r"); harness.panelInput("\x15"); harness.panelInput("32");
@@ -372,7 +372,7 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     expect(harness.sent).toEqual([]);
   });
 
-  it.each([5, 6])("freezes history settings until the next round (Context row %i)", async (row) => {
+  it("freezes the history switch until the next round", async () => {
     const harness = await makeHarness();
     await trigger(harness);
     const packet = (index: number) => JSON.parse((harness.complete.mock.calls[index] as any[])[1].messages[0].content[0].text);
@@ -382,8 +382,9 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     const view = harness.command("view", harness.context);
     harness.panelInput("\x1b[D");
     harness.panelInput("\x1b[A"); // Start at the Project context master switch.
-    for (let i = 0; i < row; i++) harness.panelInput("\x1b[B");
-    harness.panelInput("\r"); harness.panelInput("\x15"); harness.panelInput("0"); harness.panelInput("\r");
+    for (let i = 0; i < 5; i++) harness.panelInput("\x1b[B");
+    expect(harness.panelLines().join("\n")).toContain("› Conversation history");
+    harness.panelInput(" ");
     harness.panelInput("\x13");
     await vi.waitFor(() => expect(harness.panelLines().join("\n")).toContain("Settings saved"));
     harness.panelInput("\x1b"); harness.panelInput("q"); await view;
@@ -392,6 +393,58 @@ describe("Pi extension integration (mocked TUI and provider)", () => {
     harness.handlers.get("message_start")?.[0]?.({ message: { role: "user", content: "Sent" } }, harness.context);
     harness.setEditorText("Third draft in a new round"); await trigger(harness);
     expect(packet(2).conversation.items).toEqual([]);
+  });
+
+  it.each([
+    { window: 5000, instructions: undefined },
+    { window: 12000, instructions: "Keep all terms. ".repeat(1800) },
+  ])("warns when the rewrite policy alone makes a $window-token window unusable", async ({ window, instructions }) => {
+    const h = await makeHarness({ config: instructions ? {
+      optimizationPrompts: [{ name: "Long policy", instructions }], activeOptimizationPrompt: "Long policy",
+    } : {} });
+    h.context.modelRegistry.getAvailable()[0]!.contextWindow = window;
+    h.holdPanel();
+    const view = h.command("settings", h.context);
+    h.panelInput("\t");
+    expect(h.panelLines(120).join("\n")).toContain("No room for the rewrite prompt");
+    h.panelInput("\x1b[B"); h.panelInput("\x1b[B");
+    expect(h.panelLines(120).join("\n")).toContain("No room for the rewrite prompt");
+    expect(h.complete).not.toHaveBeenCalled();
+    h.panelInput("\x1b"); await view;
+    await trigger(h);
+    expect(h.complete).not.toHaveBeenCalled();
+    expect(h.notifications.join(" ")).toContain("Request not sent");
+  });
+
+  it("checks the live field against inherited thinking and the model cap without running or changing the model", async () => {
+    const h = await makeHarness({ reasoning: true, thinkingLevel: "high" });
+    h.holdPanel();
+    const view = h.command("settings", h.context);
+    const screen = () => h.panelLines(120).join("\n");
+    h.panelInput("\t");
+    for (let i = 0; i < 3; i++) h.panelInput("\x1b[B");
+    expect(screen()).toContain("› Output token limit");
+    h.panelInput("\r");
+    const type = (text: string) => { h.panelInput("\x15"); h.panelInput(text); };
+    type("2047");
+    expect(screen()).toContain("Thinking needs at least 2,048 tokens");
+    h.panelInput("\r");
+    expect(screen()).toContain("Default model blocked");
+    expect(screen()).toContain("Raise Output token limit");
+    h.panelInput("\r"); type("65536");
+    expect(screen()).toContain("Default model caps output at 16,384 tokens");
+    h.panelInput("\r");
+    expect(screen()).toContain("Model cap 16,384");
+    expect(screen()).not.toContain("Default model blocked");
+    h.panelInput("\r"); type("2048"); h.panelInput("\x13");
+    await vi.waitFor(() => expect(screen()).toContain("Settings saved · Running requests unchanged"));
+    expect(screen()).not.toContain("Context applies to next round");
+    expect(screen()).not.toContain("Default model blocked");
+    h.panelInput("\x1b"); await view;
+    expect(h.complete).not.toHaveBeenCalled();
+    expect(h.context.thinkingLevel).toBe("high");
+    await trigger(h);
+    expect(h.complete.mock.calls[0]?.[2]).toMatchObject({ maxTokens: 2048, reasoning: "high" });
   });
 
   it("keeps running output limits unchanged when saving a smaller limit", async () => {

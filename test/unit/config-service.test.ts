@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createConfigService } from "../../src/app/config-service.js";
-import { DEFAULT_CONFIG, modelKey, selectedOptimizationPrompt, type ConfigReader } from "../../src/config.js";
+import { DEFAULT_CONFIG, parseConfig, modelKey, selectedOptimizationPrompt, type ConfigReader } from "../../src/config.js";
 import { deferred, flushPromises } from "../support/helpers.js";
 
 const optimizer = { provider: "local", id: "optimizer" };
@@ -16,6 +16,35 @@ function fixture() {
 }
 
 describe("configuration ownership", () => {
+  it.each([
+    { maxMessages: 0, maxChars: 2000 }, { maxMessages: 5, maxChars: 0 }, { maxMessages: 0, maxChars: 0 },
+  ])("preserves a legacy history opt-out on unrelated saves ($maxMessages, $maxChars)", async context => {
+    const service = createConfigService({ ...DEFAULT_CONFIG, context }, {
+      defaultSystemPrompt: "", write: async () => {}, changed() {}, unsaved() {},
+    });
+    const draft = service.contextSettings();
+    expect(draft).toMatchObject({ historyEnabled: false, maxMessages: context.maxMessages || 12, historyMaxChars: context.maxChars || 16_000 });
+    await service.saveContext({ ...draft, timeoutMs: 5000 });
+    expect(service.read().context).toEqual(context);
+    await service.saveContext({ ...draft, historyEnabled: true });
+    expect(service.read().context).toEqual({ maxMessages: draft.maxMessages, maxChars: draft.historyMaxChars });
+  });
+
+  it("retains custom limits across disabling, editing while off, reload and explicit reactivation", async () => {
+    const deps = { defaultSystemPrompt: "", write: async () => {}, changed() {}, unsaved() {} };
+    const service = createConfigService({ ...DEFAULT_CONFIG, context: { maxMessages: 17, maxChars: 1200 } }, deps);
+    await service.saveContext({ ...service.contextSettings(), historyEnabled: false });
+    expect(service.read().context).toEqual({ maxMessages: 0, resumeMaxMessages: 17, maxChars: 1200 });
+    await service.saveContext({ ...service.contextSettings(), maxMessages: 23, historyMaxChars: 4500 });
+    const { config, warnings } = parseConfig(JSON.parse(JSON.stringify(service.read())));
+    expect(warnings).toEqual([]);
+    expect(config.context.maxMessages).toBe(0);
+    const restored = createConfigService(config, deps);
+    expect(restored.contextSettings()).toMatchObject({ historyEnabled: false, maxMessages: 23, historyMaxChars: 4500 });
+    await restored.saveContext({ ...restored.contextSettings(), historyEnabled: true });
+    expect(restored.read().context).toEqual({ maxMessages: 23, maxChars: 4500 });
+  });
+
   it("renames an active prompt in the same snapshot as its selection and rejects stale or duplicate edits", async () => {
     const write = vi.fn(async (_snapshot: ReturnType<ConfigReader>) => {});
     const initial = { ...DEFAULT_CONFIG, systemPrompt: "Legacy policy", activeOptimizationPrompt: "First",

@@ -21,6 +21,18 @@ async function fixture(): Promise<string> {
 afterEach(async () => { vi.useRealTimers(); await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true }))); });
 
 describe("host project resources", () => {
+  it("skips Pi resources when only directory sources apply and ignores disabled sections", () => {
+    const getSystemPrompt = vi.fn(() => "<project_context>\nunknown\n</project_context>\n<skills>\nunknown\n</skills>");
+    const ctx = { getSystemPrompt } as unknown as ExtensionContext;
+    const rules = { ...DEFAULT_CONFIG.projectContext, instructionsOnFollowUp: false };
+    expect(captureProjectContext(ctx, DEFAULTS.projectContext, "draft")).toMatchObject({ text: "", warnings: [] });
+    expect(captureProjectContext(ctx, rules, "draft", true)).toMatchObject({ text: "", warnings: [] });
+    expect(getSystemPrompt).not.toHaveBeenCalled();
+    expect(captureProjectContext(ctx, rules, "draft").warnings).toEqual([expect.stringContaining("project instructions")]);
+    expect(captureProjectContext(ctx, { ...rules, skillsEnabled: true }, "draft", true).warnings)
+      .toEqual([expect.stringContaining("skills catalog")]);
+  });
+
   it("can extract the actual Pi 1.4.0 system-prompt format, including hidden skill filtering", async () => {
     const { buildSystemPrompt } = await import("../support/pi-system-prompt.js");
     const prompt = buildSystemPrompt({

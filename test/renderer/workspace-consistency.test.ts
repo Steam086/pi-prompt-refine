@@ -178,7 +178,7 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(focusedSetting).toContain(theme.getBgAnsi("selectedBg") + theme.fg("accent", "› "));
         expect(focusedSetting).toMatch(/\x1b\[1mProject instructions *\x1b\[22m/);
         expect(focusedSetting).toContain(theme.fg("accent", "Always"));
-        for (let i = 0; i < 6; i++) input("\x1b[B");
+        for (let i = 0; i < 7; i++) input("\x1b[B");
         const model = frame("Settings / cross-group focus", false).map(strip).join("\n");
         expect(model).toMatch(/› Default model:? +provider\/rewrite-model/);
         input("\x1b[B");
@@ -250,11 +250,11 @@ describe.each(["regular", "fullscreen"] as const)("workspace consistency (%s)", 
         expect(strip(presets)).toContain("Value: 16000");
         input("\x1b");
         input("\x15"); input("-1"); input("\r");
-        expect(frame("Settings / validation").join("\n")).toContain(theme.fg("warning", "Enter 0–100,000 characters (whole numbers)."));
+        expect(frame("Settings / validation").join("\n")).toContain(theme.fg("warning", "Enter 1–100,000 characters (whole numbers)."));
         Object.assign(terminal, { columns: 32, rows: 9 }); workspace.invalidate();
         const short = frame("Settings / validation after resize", false).join("\n");
         expect(short).toContain(`${theme.fg("text", theme.bold("Esc"))} ${theme.fg("muted", "Cancel")}`);
-        expect(short).toContain(theme.getFgAnsi("warning") + "Enter 0–100,000");
+        expect(short).toContain(theme.getFgAnsi("warning") + "Enter 1–100,000");
         expect(strip(short)).toContain("› Value: -1");
         Object.assign(terminal, { columns, rows }); workspace.invalidate();
         input("\x1b"); input("\x1b[D");

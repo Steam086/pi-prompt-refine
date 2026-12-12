@@ -1,5 +1,5 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
-import { modelKey, validOptimizationPromptName, type ConfigReader, type ContextSettings, type ModelRef,
+import { DEFAULT_CONFIG, modelKey, validOptimizationPromptName, type ConfigReader, type ContextSettings, type ModelRef,
   type OptimizationPromptConfig, type OptimizationPromptPreset, type RefineConfig, type ShortcutConfig } from "../config.js";
 import { immutable } from "../immutable.js";
 import type { OptimizerDto } from "./api.js";
@@ -7,6 +7,27 @@ import type { OptimizerDto } from "./api.js";
 export type OptimizationPromptChange =
   | { kind: "select"; name: string | null | undefined }
   | { kind: "save"; previousName?: string; preset: OptimizationPromptPreset };
+
+type HistoryConfig = Readonly<RefineConfig["context"]>;
+
+function historySettings(context: HistoryConfig) {
+  return {
+    historyEnabled: context.maxMessages > 0 && context.maxChars > 0,
+    maxMessages: context.maxMessages || context.resumeMaxMessages || DEFAULT_CONFIG.context.maxMessages,
+    historyMaxChars: context.maxChars || DEFAULT_CONFIG.context.maxChars,
+  };
+}
+
+function historyConfig(context: HistoryConfig, selected: ContextSettings): HistoryConfig {
+  const current = historySettings(context);
+  const enabled = selected.historyEnabled ?? current.historyEnabled;
+  const maxMessages = selected.maxMessages ?? current.maxMessages;
+  const maxChars = selected.historyMaxChars ?? current.historyMaxChars;
+  // Leave legacy opt-outs (including maxChars = 0) untouched on unrelated saves.
+  if (enabled === current.historyEnabled && maxMessages === current.maxMessages && maxChars === current.historyMaxChars) return context;
+  if (enabled) return { maxMessages, maxChars };
+  return { maxMessages: 0, maxChars, resumeMaxMessages: maxMessages };
+}
 
 export function createConfigService(initial: RefineConfig, deps: {
   defaultSystemPrompt: string;
@@ -70,7 +91,7 @@ export function createConfigService(initial: RefineConfig, deps: {
         instructions: !projectContext.instructionsEnabled ? "off" : projectContext.instructionsOnFollowUp ? "always" : "first",
         tree: projectContext.tree.enabled, skills: projectContext.skillsEnabled, enabled: projectContext.enabled,
         referencedDirectories: projectContext.referencedDirectories.enabled,
-        maxMessages: context.maxMessages, historyMaxChars: context.maxChars, maxOutputTokens, timeoutMs, maxDraftChars,
+        ...historySettings(context), maxOutputTokens, timeoutMs, maxDraftChars,
         quickPreviewNotes, workspaceSize, generateSessionTitle, desktopNotifications,
       };
     },
@@ -128,7 +149,7 @@ export function createConfigService(initial: RefineConfig, deps: {
           tree: { ...projectContext.tree, enabled: selected.tree },
           referencedDirectories: { ...projectContext.referencedDirectories, enabled: selected.referencedDirectories ?? projectContext.referencedDirectories.enabled },
         },
-        context: { maxMessages: selected.maxMessages ?? context.maxMessages, maxChars: selected.historyMaxChars ?? context.maxChars },
+        context: historyConfig(context, selected),
         maxOutputTokens: selected.maxOutputTokens ?? config.maxOutputTokens,
         timeoutMs: selected.timeoutMs ?? config.timeoutMs,
         maxDraftChars: selected.maxDraftChars ?? config.maxDraftChars,

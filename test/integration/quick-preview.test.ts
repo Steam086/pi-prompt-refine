@@ -49,7 +49,8 @@ describe("quick preview transactions", () => {
     const sessionWrites = h.sessionWrites.length;
     const settings = (label: string) => {
       h.panelInput("w"); h.panelInput("\x1b[D"); h.panelInput("\t");
-      for (let i = 0; i < 6; i++) h.panelInput("\x1b[B");
+      h.panelInput("\t"); // Interface
+      for (let i = 0; i < 2; i++) h.panelInput("\x1b[B");
       expect(screen(h)).toMatch(new RegExp(`› Quick preview notes +${label}`));
     };
     settings("Below result");
