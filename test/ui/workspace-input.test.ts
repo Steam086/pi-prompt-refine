@@ -31,8 +31,15 @@ describe("shared refine workspace", () => {
     for (const hint of [["a", "Accept"], ["e", "Edit"], ["f", "Revise"], ["Esc", "Back"], ["?", "Help"]] as const) {
       expect(main).toContain(formatKeyHint(hint, theme));
     }
+    workspace.openResult();
     panel.toggleHelp();
-    expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Enter", "Refine current draft in this round (model call)"], theme));
+    expect(textOf(workspace.render(100))).toContain(theme.fg("accent", theme.bold("Enter")));
+    for (const key of ["a", "d", "g", "x", "\r", "f", "i", "\x1b[C"]) {
+      expect(workspace.handleInput(key)).toBe(true);
+      expect(textOf(workspace.render(100))).toContain("Keyboard reference");
+    }
+    workspace.handleInput("\x1b");
+    expect(textOf(workspace.render(100))).toBe(main);
     workspace.openSettings();
     expect(textOf(workspace.render(100))).toContain(formatKeyHint(["Ctrl+S", "Save"], theme));
     workspace.handleInput("\x1b[D");

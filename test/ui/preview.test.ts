@@ -67,7 +67,7 @@ describe("result reading panel", () => {
     panel.scrollBy(10);
     fullHelp += "\n" + panel.render(100).join("\n");
     for (const hint of ["Accept into Pi editor", "Previous / next candidate", "c Cycle", "g Generate from the same frozen input", "6 msgs", "read 0", "think(out) 315"]) {
-      expect(fullHelp).toContain(hint);
+      expect(fullHelp.replace(/ +/g, " ")).toContain(hint);
     }
   });
 
@@ -247,8 +247,8 @@ describe("result reading panel", () => {
     panel.toggleHelp();
     const text = panel.render(100).join("\n");
     expect(text).toContain(theme.bold("Help · Keyboard reference"));
-    expect(text).toContain(theme.fg("muted", "Refine & navigate"));
-    expect(bold.mock.calls.map(([value]) => value)).not.toContain("Refine & navigate");
+    expect(text).toContain(theme.bold("Result actions"));
+    expect(text).toContain(theme.bold("Reading"));
     expect(text).toContain(theme.bold("a"));
     expect(text).not.toContain(theme.bold("Accept into Pi editor"));
   });
@@ -382,15 +382,28 @@ describe("result reading panel", () => {
     expect(options.candidateText).toContain("**用户目标**");
   });
 
+  it("restores the exact reading position on leaving Help", () => {
+    const panel = create({ candidateText: Array.from({ length: 90 }, (_, i) => `Paragraph ${i}`).join("\n\n") });
+    panel.render(80);
+    panel.page(2);
+    const before = panel.render(80);
+    panel.toggleHelp();
+    expect(panel.render(80).join("\n")).toContain("Keyboard reference");
+    panel.page(1);
+    panel.toggleHelp();
+    expect(panel.render(80)).toEqual(before);
+  });
+
   it("shows the complete keyboard reference on demand", () => {
     const panel = create();
     panel.toggleHelp();
     const first = panel.render(100).join("\n");
     panel.page(1);
-    const text = first + "\n" + panel.render(100).join("\n");
-    for (const hint of ["Accept into Pi editor", "Edit candidate (no model call)", "x Stop request", "d Discard result", "z Restore", "Enter Refine", "m Model", "c Cycle task models + favorites", "o Original", "v Formatted/source", "i Input", "←/→ Page", "↑↓ Settings rows", "Nothing to restore"]) {
+    const text = (first + "\n" + panel.render(100).join("\n")).replace(/ +/g, " ");
+    for (const hint of ["Accept into Pi editor", "Edit candidate (no model call)", "d Discard result", "Enter Refine", "m Model", "c Cycle task models + favorites", "o Original", "v Formatted/source", "i Input", "←→ Switch between Prompts and Settings"]) {
       expect(text).toContain(hint);
     }
+    expect(text).not.toMatch(/x Stop request|z Restore|Usage \/ Settings|Settings rows|Nothing to restore|请优化/);
     panel.toggleHelp();
     expect(panel.render(100).join("\n")).not.toContain("Keys");
   });
@@ -526,7 +539,7 @@ describe("result reading panel", () => {
           const footer = frameHints(panel.render(width));
           const bottom = stripVTControlCharacters(footer.at(-1)!);
           expect(footer).toHaveLength(1);
-          expect(bottom.trimStart()).toMatch(/^(?:a Accept|x Stop|(?:Enter|↵) (?:Retry|Refine)|Esc Back)/);
+          expect(bottom.trimStart()).toMatch(helpVisible ? /^(?:↑↓ Scroll|Esc Back)/ : /^(?:a Accept|x Stop|(?:Enter|↵) (?:Retry|Refine)|Esc Back)/);
           expect(bottom).toContain("Esc Back");
           expect(bottom).toContain(helpVisible ? width === 40 ? "? Hide" : "? Hide help" : "? Help");
           expect(footer.at(-1)).toContain(theme.fg("text", theme.bold("Esc")));

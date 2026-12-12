@@ -337,6 +337,16 @@ export class RefineWorkspace implements Component, Focusable {
       }
       return true;
     }
+    if (this.mode === "result" && this.panel.helpVisible) {
+      if (isKeyRelease(data)) return true;
+      if (refineKey) return false;
+      if (key === "?" || key === "q" || this.keys.matches(data, "tui.select.cancel")) {
+        this.panel.toggleHelp();
+        this.tui.requestRender();
+      } else if ((["tui.editor.cursorUp", "tui.editor.cursorDown", "tui.editor.pageUp", "tui.editor.pageDown"] as const).some(
+        binding => this.keys.matches(data, binding))) return false;
+      return true;
+    }
     const activeTasks = this.mode === "main" ? this.taskPanel : undefined;
     if (activeTasks?.ownsInput()) {
       activeTasks.handleInput(data, refineKey);
@@ -362,7 +372,6 @@ export class RefineWorkspace implements Component, Focusable {
       this.tui.requestRender();
       return true;
     }
-    if (this.mode === "result" && this.keys.matches(data, "tui.select.cancel") && this.panel.closeHelp()) return true;
     if (this.mode === "result" && this.returnToTasks && (key === "q" || this.keys.matches(data, "tui.select.cancel"))) {
       this.switchMode("main");
       return true;
